@@ -36,6 +36,18 @@ import { useAuth } from "@/modules/auth/application/use-auth";
 import { SUPER_ADMIN_ONLY_HINT } from "./super-admin-hint";
 
 const CAP_KEY = "ranking.worked_here_cap_pct";
+/** F2: os cinco prazos da empresa para aprovar o suplente formam um grupo só. */
+const APPROVAL_PREFIX = "reserve_approval.";
+const APPROVAL_GROUP_LABEL = "PRAZO PARA A EMPRESA APROVAR";
+
+/** O título pequeno de cada parâmetro: o do grupo só no primeiro dele (sem repetir cinco vezes). */
+function groupTag(param: PlatformParameter, index: number, params: PlatformParameter[]): string | null {
+  if (param.key === CAP_KEY) return "Ordem da sugestão";
+  if (param.key.startsWith(APPROVAL_PREFIX)) {
+    return params.findIndex((p) => p.key.startsWith(APPROVAL_PREFIX)) === index ? APPROVAL_GROUP_LABEL : null;
+  }
+  return "Regra";
+}
 
 const TEXTAREA_CLASS =
   "mt-1 flex w-full rounded-md border border-[#e5e5e5] bg-white px-3 py-2 text-sm text-[#1d1d1b] shadow-sm placeholder:text-[#a3a3a3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#eca826] disabled:cursor-not-allowed disabled:opacity-50";
@@ -259,11 +271,13 @@ export function PlatformParametersCard() {
             </div>
           ) : (
             <div className="mt-3 space-y-4">
-              {params.map((param) => (
+              {params.map((param, index) => (
                 <section key={param.key} aria-label={param.label} className="border-t border-[#f0f0f0] pt-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#737373]">
-                    {param.key === CAP_KEY ? "Ordem da sugestão" : "Regra"}
-                  </p>
+                  {groupTag(param, index, params) && (
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[#737373]">
+                      {groupTag(param, index, params)}
+                    </p>
+                  )}
                   <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
                     <span className="text-sm font-medium text-[#1d1d1b]">{param.label}</span>
                     <span className="text-lg font-bold text-[#1d1d1b]">

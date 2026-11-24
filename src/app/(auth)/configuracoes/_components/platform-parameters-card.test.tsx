@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -213,5 +213,74 @@ describe("PlatformParametersCard", () => {
     api.getPlatformParameters.mockResolvedValue([PARAM]);
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(await screen.findByText("Já trabalhou aqui: teto")).toBeInTheDocument();
+  });
+
+  describe("prazo para a empresa aprovar o suplente (F2, E6)", () => {
+    const prazo = (key: string, label: string, value: number, unit: string, min: number, max: number, inEffect = true) => ({
+      ...PARAM,
+      key,
+      label,
+      help: "Quanto tempo a empresa tem para aprovar o suplente que o Freela sugeriu. Sem resposta, abre um caso na fila do suporte. Vale para os próximos pedidos.",
+      unit,
+      value,
+      defaultValue: value,
+      min,
+      max,
+      inEffect,
+    });
+    const GRUPO = (inEffect = true) => [
+      PARAM,
+      prazo("reserve_approval.deadline_over_24h_min", "Prazo da empresa: turno em mais de 24 h", 120, "min", 10, 720, inEffect),
+      prazo("reserve_approval.deadline_6_24h_min", "Prazo da empresa: turno entre 6 e 24 h", 60, "min", 10, 360, inEffect),
+      prazo("reserve_approval.deadline_under_6h_min", "Prazo da empresa: turno em menos de 6 h", 20, "min", 5, 120, inEffect),
+      prazo("reserve_approval.far_hours", "Turno 'longe': mais de", 24, "h", 6, 72, inEffect),
+      prazo("reserve_approval.near_hours", "Turno 'perto': menos de", 6, "h", 1, 24, inEffect),
+    ];
+
+    it("mostra o grupo 'PRAZO PARA A EMPRESA APROVAR' uma vez, com os rótulos da API e a ajuda", async () => {
+      api.getPlatformParameters.mockResolvedValue(GRUPO());
+      renderCard();
+      expect(await screen.findByText("Prazo da empresa: turno em mais de 24 h")).toBeInTheDocument();
+      expect(screen.getAllByText("PRAZO PARA A EMPRESA APROVAR")).toHaveLength(1);
+      expect(screen.getByText("Prazo da empresa: turno entre 6 e 24 h")).toBeInTheDocument();
+      expect(screen.getByText("Prazo da empresa: turno em menos de 6 h")).toBeInTheDocument();
+      expect(screen.getByText("Turno 'longe': mais de")).toBeInTheDocument();
+      expect(screen.getByText("Turno 'perto': menos de")).toBeInTheDocument();
+      expect(screen.getByText("120 min")).toBeInTheDocument();
+      expect(screen.getAllByText(/Quanto tempo a empresa tem para aprovar/)).toHaveLength(5);
+      // O cartão do teto continua com o rótulo de sempre.
+      expect(screen.getByText("Ordem da sugestão")).toBeInTheDocument();
+    });
+
+    it("chave da F2 desligada: Guardado; regra desligada também no grupo", async () => {
+      api.getPlatformParameters.mockResolvedValue(GRUPO(false).slice(1));
+      renderCard();
+      await screen.findByText("Prazo da empresa: turno em mais de 24 h");
+      expect(screen.getAllByText("Guardado; regra desligada")).toHaveLength(5);
+    });
+
+    it("422 do cruzamento (longe precisa ser maior que perto) aparece no campo do valor", async () => {
+      api.getPlatformParameters.mockResolvedValue(GRUPO());
+      api.updatePlatformParameter.mockRejectedValue(
+        apiError(422, "PARAMETER_INVALID", "x", {
+          value: "O limite de 'longe' (5 h) precisa ser maior que o de 'perto' (6 h).",
+        }),
+      );
+      renderCard();
+      const section = await screen.findByRole("region", { name: "Turno 'longe': mais de" });
+      fireEvent.click(within(section).getByRole("button", { name: /Alterar/ }));
+      fireEvent.change(screen.getByLabelText("Novo valor"), { target: { value: "8" } });
+      fireEvent.change(screen.getByLabelText(/Motivo/), { target: { value: "Teste de cruzamento" } });
+      fireEvent.click(screen.getByRole("button", { name: "Salvar 8 h" }));
+      expect(
+        await screen.findByText("O limite de 'longe' (5 h) precisa ser maior que o de 'perto' (6 h)."),
+      ).toBeInTheDocument();
+    });
+
+    it("gêmeo campo ausente: sem as chaves novas, nenhum grupo novo aparece", async () => {
+      renderCard();
+      expect(await screen.findByText("Já trabalhou aqui: teto")).toBeInTheDocument();
+      expect(screen.queryByText("PRAZO PARA A EMPRESA APROVAR")).not.toBeInTheDocument();
+    });
   });
 });
