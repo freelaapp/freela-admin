@@ -17,7 +17,9 @@ export type SupportCaseReason =
   | "DAILY_CUTOFF"
   | "NO_SHOW"
   /** Pré-seleção curada (05/11): a janela fechou sem candidato. */
-  | "NO_CANDIDATES";
+  | "NO_CANDIDATES"
+  /** F2 (risco trabalhista): a empresa não respondeu ao pedido de OK do suplente sugerido. */
+  | "RESERVE_APPROVAL";
 export type SupportCaseRisk =
   | "NO_PRINCIPAL"
   | "PRINCIPAL_UNCONFIRMED"
@@ -31,6 +33,27 @@ export type SupportContactResult =
   "WILL_GO" | "WONT_GO" | "NO_ANSWER" | "THINKING" | "OTHER";
 export type SupportCaseCloseOutcome =
   "SAVED" | "NOT_SAVED" | "CONTRACTOR_CANCELLED" | "SYSTEM_RESOLVED";
+
+/** O resumo do pedido de OK no cartão (só nos casos `RESERVE_APPROVAL`, e só com a chave da API). */
+export interface SupportCaseReserveApproval {
+  requestId: string;
+  version: number;
+  /** `SUGGESTION` | `CALL_OPENED` | `OFFER_MISSED`. */
+  trigger: string;
+  /** O motivo da chamada que espera o OK (nulo na sugestão). */
+  callReason: string | null;
+  /** Quem saiu (ou quem não aceitou o convite). */
+  subjectFirstName: string | null;
+  /** Quando saiu (nulo na sugestão). */
+  subjectLeftAt: string | null;
+  suggested: {
+    name: string | null;
+    averageRating: number | null;
+    distanceInKm: number | null;
+  };
+  deadlineAt: string;
+  expiredAt: string | null;
+}
 
 export interface SupportCaseItem {
   id: string;
@@ -72,6 +95,11 @@ export interface SupportCaseItem {
    * ligada. Ausente = o caso aparece como sempre.
    */
   lot?: { id: string; casesInLot: number; leadCaseId: string; caseIds: string[] };
+  /**
+   * F2: só nos casos `RESERVE_APPROVAL`, com a chave da API ligada. `null` = a vaga já não tem
+   * pedido vivo. Ausente = o cartão é o de sempre.
+   */
+  reserveApproval?: SupportCaseReserveApproval | null;
 }
 
 export interface SupportCaseContact {
