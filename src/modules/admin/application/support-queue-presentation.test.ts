@@ -19,6 +19,7 @@ import {
   newsClock,
   readyMessages,
   reasonLabel,
+  reserveApprovalSummary,
   statusLabel,
   whenLabel,
 } from "./support-queue-presentation";
@@ -360,5 +361,126 @@ describe("só o do dia (noite 17→18/11, C3)", () => {
       reasonLabel({ reason: "NO_CANDIDATES", risk: null }, "16h30"),
     ).toBe("Ninguém se candidatou");
     expect(actionLabel("NO_CANDIDATES")).toBe("Convidar compatíveis; resgate");
+  });
+});
+
+describe("fila do suporte: pedido de OK do suplente (F2, E6)", () => {
+  const approval = (over: Record<string, unknown> = {}) => ({
+    requestId: "q1",
+    version: 2,
+    trigger: "CALL_OPENED",
+    callReason: "PRINCIPAL_WITHDREW",
+    subjectFirstName: "Ana",
+    subjectLeftAt: brt("2026-11-24T13:10:00").toISOString(),
+    suggested: { name: "Bruno Alves", averageRating: 4.8, distanceInKm: 2.1 },
+    deadlineAt: brt("2026-11-24T13:30:00").toISOString(),
+    expiredAt: brt("2026-11-24T13:30:00").toISOString(),
+    ...over,
+  });
+  const now = brt("2026-11-24T13:45:00");
+
+  it("selo e ação sugerida do motivo novo", () => {
+    const item = caseItem({ reason: "RESERVE_APPROVAL" });
+    expect(reasonLabel(item, "16h30")).toBe(
+      "Empresa não respondeu à sugestão de suplente",
+    );
+    expect(actionLabel("RESERVE_APPROVAL")).toBe(
+      "Ligar para a empresa e registrar a resposta",
+    );
+  });
+
+  it("resumo de quem saiu: saiu às, sugerido com nota e distância, prazo vencido", () => {
+    const item = caseItem({
+      reason: "RESERVE_APPROVAL",
+      reserveApproval: approval(),
+    });
+    expect(reserveApprovalSummary(item, now)).toBe(
+      "Ana saiu às 13h10. Sugerido: Bruno Alves (★4,8 · 2,1 km). Prazo da empresa: venceu 13h30.",
+    );
+  });
+
+  it("resumo da sugestão (ninguém saiu)", () => {
+    const item = caseItem({
+      reason: "RESERVE_APPROVAL",
+      reserveApproval: approval({
+        trigger: "SUGGESTION",
+        subjectFirstName: null,
+        subjectLeftAt: null,
+      }),
+    });
+    expect(reserveApprovalSummary(item, now)).toBe(
+      "Sugestão de suplente sem resposta. Sugerido: Bruno Alves (★4,8 · 2,1 km). Prazo da empresa: venceu 13h30.",
+    );
+  });
+
+  it("sem nota nem distância, o parêntese some; sem nome, 'o suplente'", () => {
+    const item = caseItem({
+      reason: "RESERVE_APPROVAL",
+      reserveApproval: approval({
+        suggested: { name: null, averageRating: null, distanceInKm: null },
+      }),
+    });
+    expect(reserveApprovalSummary(item, now)).toBe(
+      "Ana saiu às 13h10. Sugerido: o suplente. Prazo da empresa: venceu 13h30.",
+    );
+  });
+
+  it("convite não aceito: 'não aceitou o convite', sem hora de saída", () => {
+    const item = caseItem({
+      reason: "RESERVE_APPROVAL",
+      reserveApproval: approval({ trigger: "OFFER_MISSED", subjectFirstName: "Davi" }),
+    });
+    expect(reserveApprovalSummary(item, now)).toMatch(/^Davi não aceitou o convite\. Sugerido/);
+  });
+
+  it("prazo ainda não venceu: 'vence'", () => {
+    const item = caseItem({
+      reason: "RESERVE_APPROVAL",
+      reserveApproval: approval({ expiredAt: null }),
+    });
+    expect(
+      reserveApprovalSummary(item, brt("2026-11-24T13:20:00")),
+    ).toContain("Prazo da empresa: vence 13h30.");
+  });
+
+  it("caso fechado pelo suporte e pela resposta da empresa", () => {
+    expect(
+      reserveApprovalSummary(
+        caseItem({
+          reason: "RESERVE_APPROVAL",
+          status: "SAVED",
+          closeReason: "SUPPORT_FOUND",
+          closeNote:
+            "Aprovado pelo suporte em nome de Carla Mendes (ligação às 14h35): ok",
+          closedBy: { kind: "ADMIN", adminId: "a1", name: "Júlia Prado" },
+        }),
+        now,
+      ),
+    ).toBe("Aprovado pelo suporte (Júlia) em nome de Carla Mendes");
+    expect(
+      reserveApprovalSummary(
+        caseItem({
+          reason: "RESERVE_APPROVAL",
+          status: "SAVED",
+          closeReason: "SYSTEM_RESOLVED",
+          closeNote: "A empresa respondeu: Carla aprovou Bruno às 13h33.",
+          closedBy: { kind: "SYSTEM", adminId: null, name: null },
+        }),
+        now,
+      ),
+    ).toBe("A empresa respondeu");
+  });
+
+  it("gêmeo 'campo ausente': outros motivos e caso sem o resumo não ganham texto", () => {
+    expect(reserveApprovalSummary(caseItem(), now)).toBeNull();
+    expect(
+      reserveApprovalSummary(caseItem({ reason: "RESERVE_APPROVAL" }), now),
+    ).toBeNull();
+    expect(
+      reserveApprovalSummary(
+        caseItem({ reason: "RESERVE_APPROVAL", reserveApproval: null }),
+        now,
+      ),
+    ).toBeNull();
   });
 });

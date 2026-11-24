@@ -30,6 +30,7 @@ const REASON_LABEL: Record<SupportCaseReason, string> = {
   DAILY_CUTOFF: "Corte diário",
   NO_SHOW: "Não chegou",
   NO_CANDIDATES: "Ninguém se candidatou",
+  RESERVE_APPROVAL: "Empresa não respondeu à sugestão de suplente",
 };
 
 const RISK_LABEL: Record<SupportCaseRisk, string> = {
@@ -47,6 +48,7 @@ const ACTION_LABEL: Record<SupportCaseReason, string> = {
   DAILY_CUTOFF: "Resolver antes do fim do expediente",
   NO_SHOW: "Ligar uma vez para o freelancer; sem resposta, resgate",
   NO_CANDIDATES: "Convidar compatíveis; resgate",
+  RESERVE_APPROVAL: "Ligar para a empresa e registrar a resposta",
 };
 
 /** Selo do motivo: "Ninguém aceitou o chamado", "Corte das 16h30: sem confirmar". */
@@ -94,6 +96,53 @@ export function statusLabel(
 
 export function isActive(item: Pick<SupportCaseItem, "status">): boolean {
   return item.status === "OPEN" || item.status === "IN_PROGRESS";
+}
+
+const brNumber = (n: number) => String(n).replace(".", ",");
+
+/**
+ * Resumo do pedido de OK do suplente (F2), no cartão do caso `RESERVE_APPROVAL`:
+ * "Ana saiu às 13h10. Sugerido: Bruno Alves (★4,8 · 2,1 km). Prazo da empresa: venceu 13h30."
+ * Na sugestão: "Sugestão de suplente sem resposta. Sugerido: …". Caso fechado: como terminou
+ * ("Aprovado pelo suporte (Júlia) em nome de Carla Mendes" / "A empresa respondeu"). Sem o campo
+ * da API (chave desligada), outro motivo ou pedido já sem vida: `null` e o cartão fica como era.
+ */
+export function reserveApprovalSummary(
+  item: Pick<
+    SupportCaseItem,
+    "reason" | "status" | "reserveApproval" | "closeReason" | "closeNote" | "closedBy"
+  >,
+  now: Date = new Date(),
+): string | null {
+  if (item.reason !== "RESERVE_APPROVAL") return null;
+  if (!isActive(item)) {
+    const note = item.closeNote ?? "";
+    if (note.startsWith("A empresa respondeu")) return "A empresa respondeu";
+    const who = /em nome de (.+?) \(/.exec(note)?.[1];
+    if (item.closeReason === "SUPPORT_FOUND" && who) {
+      const admin = firstName(item.closedBy?.name);
+      return `Aprovado pelo suporte${admin ? ` (${admin})` : ""} em nome de ${who}`;
+    }
+    return null;
+  }
+  const a = item.reserveApproval;
+  if (!a) return null;
+  const details = [
+    typeof a.suggested.averageRating === "number" && a.suggested.averageRating > 0
+      ? `★${brNumber(a.suggested.averageRating)}`
+      : null,
+    typeof a.suggested.distanceInKm === "number"
+      ? `${brNumber(a.suggested.distanceInKm)} km`
+      : null,
+  ].filter(Boolean);
+  const suggested = `Sugerido: ${a.suggested.name?.trim() || "o suplente"}${details.length ? ` (${details.join(" · ")})` : ""}.`;
+  const opening =
+    a.trigger === "SUGGESTION" || !a.subjectFirstName
+      ? "Sugestão de suplente sem resposta."
+      : `${a.subjectFirstName} ${a.trigger !== "OFFER_MISSED" && a.subjectLeftAt ? `saiu às ${hourLabel(new Date(a.subjectLeftAt))}` : "não aceitou o convite"}.`;
+  const deadline = new Date(a.deadlineAt);
+  const expired = !!a.expiredAt || deadline.getTime() <= now.getTime();
+  return `${opening} ${suggested} Prazo da empresa: ${expired ? "venceu" : "vence"} ${hourLabel(deadline)}.`;
 }
 
 /** "14h30": a hora no formato das mensagens, em Brasília. */
