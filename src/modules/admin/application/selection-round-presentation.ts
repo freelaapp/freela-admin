@@ -70,14 +70,27 @@ export function deadlinesLine(round: AdminSelectionRound): string {
   return parts.join(" · ");
 }
 
+/** F2: os critérios que a empresa pode pedir primeiro na vaga (`SCORE` é a ordem de sempre). */
+const RANK_PRIORITY_LABEL: Record<string, string> = {
+  WORKED_HERE: "Já trabalhou aqui",
+  DISTANCE: "Mais perto",
+  EXPERIENCE: "Mais experiente",
+};
+
 /**
  * "Ordem usada: nota → distância → já trabalhou aqui (teto 30%)". Só na ordem V3; sem o campo
- * (chave desligada, rodada antiga) ou na V2 a seção fica como era.
+ * (chave desligada, rodada antiga) ou na V2 a seção fica como era. F2: se a empresa pediu outro
+ * critério primeiro (`rankPriority`), a linha diz qual; `SCORE`, nulo, ausente ou desconhecido
+ * mantêm o texto da F1.
  */
 export function rankingOrderLine(round: AdminSelectionRound): string | null {
   if (round.rankingOrder !== "V3") return null;
   const cap =
     typeof round.workedHereCapPct === "number" ? ` (teto ${round.workedHereCapPct}%)` : "";
+  const asked = round.rankPriority ? RANK_PRIORITY_LABEL[round.rankPriority] : undefined;
+  if (asked) {
+    return `Ordem usada: a empresa pediu ${asked} primeiro, depois nota → distância → já trabalhou aqui${cap}`;
+  }
   return `Ordem usada: nota → distância → já trabalhou aqui${cap}`;
 }
 

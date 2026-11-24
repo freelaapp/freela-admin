@@ -464,6 +464,33 @@ describe("ordem usada e nota da rodada (risco trabalhista F1)", () => {
     );
   });
 
+  it("F2: a empresa pediu outro critério primeiro, com o rótulo e o teto", () => {
+    const base = "depois nota → distância → já trabalhou aqui (teto 30%)";
+    expect(rankingOrderLine(round({ rankPriority: "WORKED_HERE" }))).toBe(
+      `Ordem usada: a empresa pediu Já trabalhou aqui primeiro, ${base}`,
+    );
+    expect(rankingOrderLine(round({ rankPriority: "DISTANCE" }))).toBe(
+      `Ordem usada: a empresa pediu Mais perto primeiro, ${base}`,
+    );
+    expect(rankingOrderLine(round({ rankPriority: "EXPERIENCE" }))).toBe(
+      `Ordem usada: a empresa pediu Mais experiente primeiro, ${base}`,
+    );
+    expect(
+      rankingOrderLine(round({ rankPriority: "EXPERIENCE", workedHereCapPct: undefined })),
+    ).toBe(
+      "Ordem usada: a empresa pediu Mais experiente primeiro, depois nota → distância → já trabalhou aqui",
+    );
+  });
+
+  it("F2 gêmeo campo ausente: SCORE, nulo ou ausente mantêm o texto da F1; sem V3 nada aparece", () => {
+    const f1 = "Ordem usada: nota → distância → já trabalhou aqui (teto 30%)";
+    expect(rankingOrderLine(round({ rankPriority: "SCORE" }))).toBe(f1);
+    expect(rankingOrderLine(round({ rankPriority: null }))).toBe(f1);
+    expect(rankingOrderLine(round({ rankPriority: undefined }))).toBe(f1);
+    expect(rankingOrderLine(round({ rankPriority: "DISTANCE", rankingOrder: undefined }))).toBeNull();
+    expect(rankingOrderLine(round({ rankPriority: "ALGO_NOVO" }))).toBe(f1);
+  });
+
   it("rodada antiga ou chave desligada (tudo ausente) e V2: sem a linha", () => {
     expect(rankingOrderLine(round({ rankingOrder: undefined, workedHereCapPct: undefined }))).toBeNull();
     expect(rankingOrderLine(round({ rankingOrder: null }))).toBeNull();

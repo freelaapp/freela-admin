@@ -90,6 +90,11 @@ export interface AdminSelectionRound {
   rankingOrder?: "V2" | "V3" | null;
   /** O teto de "já trabalhou aqui" (%) valendo na rodada; só com `rankingOrder = V3`. */
   workedHereCapPct?: number | null;
+  /**
+   * Risco trabalhista F2: o critério que a empresa escolheu na vaga e a rodada fotografou. Só com
+   * a chave V3. `SCORE` ou ausente = a ordem da F1.
+   */
+  rankPriority?: "WORKED_HERE" | "DISTANCE" | "SCORE" | "EXPERIENCE" | null;
 }
 
 export interface AdminSelectionPerson {
