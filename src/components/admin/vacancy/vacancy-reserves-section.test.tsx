@@ -10,6 +10,7 @@ import type {
   VacancyReserveChange,
   VacancyReservesView,
 } from "@/modules/admin/infrastructure/admin-api";
+import type { ReserveApprovalRequest } from "@/modules/admin/infrastructure/reserve-approvals-api";
 
 const api = vi.hoisted(() => ({
   getVacancyReserves: vi.fn(),
@@ -1153,7 +1154,7 @@ describe("VacancyReservesSection: OK da empresa para o suplente (F2, E6)", () =>
     vi.spyOn(window, "confirm").mockReturnValue(true);
   });
 
-  const pedido = (over: Record<string, unknown> = {}) => ({
+  const pedido = (over: Partial<ReserveApprovalRequest> = {}): ReserveApprovalRequest => ({
     requestId: "q1",
     version: 2,
     status: "OPEN",
