@@ -58,6 +58,16 @@ import {
 } from "@/modules/admin/application/support-queue.test-fixtures";
 import FilaDoSuportePage from "../page";
 
+vi.mock("../_components/approve-on-behalf-dialog", () => ({
+  ApproveOnBehalfDialog: ({
+    vacancyId,
+    requestId,
+  }: {
+    vacancyId: string;
+    requestId?: string | null;
+  }) => <div role="dialog" aria-label="Aprovar em nome da empresa">{`${vacancyId}/${requestId}`}</div>,
+}));
+
 function apiError(status: number, code: string, message = "x") {
   return new AxiosError(message, "ERR_BAD_REQUEST", undefined, undefined, {
     status,
@@ -572,5 +582,86 @@ describe("Fila do suporte: só o do dia e tempo real (noite 17→18/11, C3)", ()
     expect(
       await screen.findByText(/A lista veio cortada em 200 casos/),
     ).toBeInTheDocument();
+  });
+});
+
+describe("Fila do suporte: pedido de OK do suplente (F2, E6)", () => {
+  const approvalItem = (over = {}) =>
+    supportCaseItem({
+      id: "c-ok",
+      reason: "RESERVE_APPROVAL",
+      reserveApproval: {
+        requestId: "q1",
+        version: 2,
+        trigger: "CALL_OPENED",
+        callReason: "PRINCIPAL_WITHDREW",
+        subjectFirstName: "Ana",
+        subjectLeftAt: brt("2026-11-07T07:10:00").toISOString(),
+        suggested: { name: "Bruno Alves", averageRating: 4.8, distanceInKm: 2.1 },
+        deadlineAt: brt("2026-11-07T07:30:00").toISOString(),
+        expiredAt: brt("2026-11-07T07:30:00").toISOString(),
+      },
+      startTime: brt("2026-11-07T18:00:00").toISOString(),
+      ...over,
+    });
+
+  it("o cartão mostra o motivo, o resumo e o botão Aprovar em nome da empresa, que abre o diálogo", async () => {
+    vi.mocked(listSupportCases).mockResolvedValue(
+      supportCaseList({ items: [approvalItem()] }),
+    );
+    renderPage();
+    expect(
+      await screen.findByText("Empresa não respondeu à sugestão de suplente"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Ana saiu às 7h10. Sugerido: Bruno Alves (★4,8 · 2,1 km). Prazo da empresa: venceu 7h30.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Ação sugerida: Ligar para a empresa e registrar a resposta"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Registrar contato" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Aprovar em nome da empresa" }));
+    expect(await screen.findByRole("dialog", { name: "Aprovar em nome da empresa" })).toHaveTextContent(
+      "vac-1/q1",
+    );
+  });
+
+  it("gêmeo campo ausente: caso de outro motivo, ou sem o resumo, não ganha o botão nem a linha", async () => {
+    vi.mocked(listSupportCases).mockResolvedValue(
+      supportCaseList({
+        items: [
+          supportCaseItem({ id: "c-a" }),
+          approvalItem({ id: "c-b", reserveApproval: undefined }),
+        ],
+      }),
+    );
+    renderPage();
+    await screen.findAllByRole("article");
+    expect(screen.queryByRole("button", { name: "Aprovar em nome da empresa" })).toBeNull();
+    expect(screen.queryByText(/Prazo da empresa/)).toBeNull();
+  });
+
+  it("caso fechado: mostra como terminou e não oferece aprovar", async () => {
+    vi.mocked(listSupportCases).mockResolvedValue(
+      supportCaseList({
+        items: [
+          approvalItem({
+            status: "SAVED",
+            closeReason: "SUPPORT_FOUND",
+            closeNote: "Aprovado pelo suporte em nome de Carla Mendes (ligação às 14h35): ok",
+            closedBy: { kind: "ADMIN", adminId: "a1", name: "Júlia Prado" },
+            closedAt: brt("2026-11-07T09:00:00").toISOString(),
+          }),
+        ],
+      }),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("tab", { name: /Fechados hoje/ }));
+    expect(
+      await screen.findByText("Aprovado pelo suporte (Júlia) em nome de Carla Mendes"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aprovar em nome da empresa" })).toBeNull();
   });
 });

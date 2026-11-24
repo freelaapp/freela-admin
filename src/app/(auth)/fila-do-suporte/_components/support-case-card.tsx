@@ -9,6 +9,7 @@ import {
   MessageSquareText,
   Phone,
   PhoneCall,
+  ShieldCheck,
   UserCheck,
   Wrench,
   XCircle,
@@ -21,11 +22,17 @@ import {
   isActive,
   newsClock,
   reasonLabel,
+  reserveApprovalSummary,
   statusLabel,
   whenLabel,
 } from "@/modules/admin/application/support-queue-presentation";
 
-export type SupportCaseDialog = "messages" | "contact" | "close" | "tools";
+export type SupportCaseDialog =
+  | "messages"
+  | "contact"
+  | "close"
+  | "tools"
+  | "approve";
 
 /**
  * Um caso da fila (designer, lote 2 §5.3): quando, motivo (texto + ícone, nunca só cor), vaga e
@@ -54,6 +61,10 @@ export function SupportCaseCard({
     .filter(Boolean)
     .join(" · ");
   const status = statusLabel(item, myAdminId);
+  const approvalSummary = reserveApprovalSummary(item, now);
+  // F2: só com o pedido vivo no cartão (a API manda `reserveApproval`); sem ele, o cartão é o de sempre.
+  const canApproveOnBehalf =
+    active && item.reason === "RESERVE_APPROVAL" && !!item.reserveApproval;
 
   return (
     <article
@@ -84,6 +95,10 @@ export function SupportCaseCard({
         <p className="mt-0.5 text-xs text-[#737373]">
           Ação sugerida: {actionLabel(item.reason)}
         </p>
+      )}
+
+      {approvalSummary && (
+        <p className="mt-1 text-xs text-[#1d1d1b]">{approvalSummary}</p>
       )}
 
       {clock && (
@@ -139,6 +154,12 @@ export function SupportCaseCard({
               <Phone className="h-3.5 w-3.5" aria-hidden="true" />
               Ligar para a empresa
             </a>
+          </Button>
+        )}
+        {canApproveOnBehalf && (
+          <Button size="sm" onClick={() => onOpenDialog("approve")}>
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            Aprovar em nome da empresa
           </Button>
         )}
         {active && (

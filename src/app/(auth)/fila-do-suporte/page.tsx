@@ -39,6 +39,7 @@ import { CaseMessagesDialog } from "./_components/case-messages-dialog";
 import { RecordContactDialog } from "./_components/record-contact-dialog";
 import { CloseCaseDialog } from "./_components/close-case-dialog";
 import { CaseToolsDialog } from "./_components/case-tools-dialog";
+import { ApproveOnBehalfDialog } from "./_components/approve-on-behalf-dialog";
 
 const EMPTY: Record<SupportCaseFilter, string> = {
   open: "Nenhum caso aberto. O sistema está dando conta sozinho.",
@@ -369,6 +370,13 @@ export default function FilaDoSuportePage() {
       {dialog?.kind === "close" && (
         <CloseCaseDialog
           caseId={dialog.item.id}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === "approve" && (
+        <ApproveOnBehalfDialog
+          vacancyId={dialog.item.vacancyId}
+          requestId={dialog.item.reserveApproval?.requestId ?? null}
           onClose={() => setDialog(null)}
         />
       )}
