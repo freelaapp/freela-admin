@@ -3,6 +3,7 @@ import { isAxiosError } from "axios";
 
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 import type { OrientationStatus } from "./orientation-api";
+import type { ReserveApprovalRequest } from "./reserve-approvals-api";
 import type { VacancyNfseInvoice } from "./vacancy-documents-api";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
@@ -931,6 +932,24 @@ export interface VacancyReservePerson {
   matchScore?: number | null;
 }
 
+/**
+ * F2 do risco trabalhista (só com `RESERVE_APPROVAL_REQUIRED_ENABLED` na API): o estado da
+ * aprovação de uma linha da lista. Ausente = a tela é a de sempre.
+ */
+export interface VacancyReserveApproval {
+  /** Sugestão do sistema (sem OK) ou aprovada. */
+  status: "PROPOSED" | "APPROVED";
+  /** COMPANY_LIST | COMPANY_APPROVED | AUTO_RULE | SUPPORT | null */
+  basis: string | null;
+  byName: string | null;
+  at: string | null;
+  /** O pedido vivo (OPEN/EXPIRED) desta linha, se houver. */
+  requestId: string | null;
+  requestStatus: string | null;
+  deadlineAt: string | null;
+  version: number | null;
+}
+
 export interface VacancyReserveItem extends VacancyReservePerson {
   reserveId: string;
   position: number;
@@ -938,6 +957,8 @@ export interface VacancyReserveItem extends VacancyReservePerson {
   status: string;
   /** CONTRACTOR | ADMIN | SYSTEM (SYSTEM só nas listas de antes de 28/10) */
   designatedBy: string;
+  /** F2: só com a chave da API ligada. */
+  approval?: VacancyReserveApproval;
 }
 
 export interface VacancyReserveCallView {
@@ -947,6 +968,11 @@ export interface VacancyReserveCallView {
   closeReason: string | null;
   createdAt: string;
   offeredTo: { candidacyId: string; name: string | null; position: number; expiresAt: string } | null;
+  /**
+   * F2: a chamada aberta sem oferta espera o OK da empresa para o pedido `requestId`. Só com a
+   * chave da API ligada.
+   */
+  awaitingApproval?: { requestId: string; reserveId: string; deadlineAt: string };
 }
 
 export interface VacancyReserveCallHistory {
@@ -1025,6 +1051,11 @@ export interface VacancyReservesView {
   /** @deprecated sempre vazio desde 28/10. */
   eligible: VacancyReservePerson[];
   openCall: VacancyReserveCallView | null;
+  /**
+   * F2 (só com a chave da API ligada): os pedidos de OK da vaga (vivos e os decididos há pouco).
+   * Ausente = a tela é a de sempre.
+   */
+  approvalRequests?: ReserveApprovalRequest[];
   history: {
     calls: VacancyReserveCallHistory[];
     principalChanges: VacancyPrincipalChange[];
@@ -1067,6 +1098,10 @@ export interface VacancyReserveChange {
    * nas outras linhas e nas saídas ainda sem perdão. API anterior: ausente.
    */
   reinstatedAt?: string | null;
+  /** F2 (só com a chave da API ligada): estado gravado, base e texto da trilha da linha. */
+  approvalStatus?: string | null;
+  approvalBasis?: string | null;
+  approvalLabel?: string;
 }
 
 export async function getVacancyReserves(vacancyId: string): Promise<VacancyReservesView> {

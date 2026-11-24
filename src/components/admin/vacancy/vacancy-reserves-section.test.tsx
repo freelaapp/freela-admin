@@ -28,6 +28,15 @@ vi.mock("@/modules/admin/infrastructure/admin-api", async (importOriginal) => ({
   adminReinstateReserve: api.adminReinstateReserve,
 }));
 
+vi.mock(
+  "@/app/(auth)/fila-do-suporte/_components/approve-on-behalf-dialog",
+  () => ({
+    ApproveOnBehalfDialog: ({ requestId }: { requestId?: string | null }) => (
+      <div role="dialog" aria-label="Aprovar em nome da empresa">{`pedido ${requestId}`}</div>
+    ),
+  }),
+);
+
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
@@ -1135,5 +1144,168 @@ describe("VacancyReservesSection (lista escolhida pela empresa, 28/10)", () => {
     const { container } = renderSection();
     await waitFor(() => expect(api.getVacancyReserves).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("VacancyReservesSection: OK da empresa para o suplente (F2, E6)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+  });
+
+  const pedido = (over: Record<string, unknown> = {}) => ({
+    requestId: "q1",
+    version: 2,
+    status: "OPEN",
+    trigger: "CALL_OPENED",
+    callReason: "PRINCIPAL_WITHDREW",
+    title: "Ana não vai mais",
+    subject: { candidacyId: "c-ana", firstName: "Ana" },
+    suggested: {
+      reserveId: "r-c-bia",
+      candidacyId: "c-bia",
+      name: "Bia Lima",
+      firstName: "Bia",
+      profileImage: null,
+      averageRating: 4.8,
+      completedServices: 32,
+      distanceInKm: 2.1,
+      workedHereCount: 0,
+      confirmedAvailable: true,
+      position: 1,
+    },
+    vacancy: { title: "Garçom", startTime: "2026-10-31T21:00:00.000Z", endTime: "2026-11-01T02:00:00.000Z" },
+    deadlineAt: "2026-10-31T17:30:00.000Z", // 14:30 em Brasília
+    expiredAt: null,
+    createdAt: "2026-10-31T16:10:00.000Z",
+    optionsCount: 2,
+    decision: null,
+    offer: null,
+    ...over,
+  });
+
+  const comChave = (over: Partial<VacancyReservesView> & Record<string, unknown> = {}) =>
+    ({
+      ...VIEW,
+      chosen: [
+        {
+          ...reserva("c-bia", "Bia Lima", 1),
+          designatedBy: "SYSTEM",
+          approval: { status: "PROPOSED", basis: null, byName: null, at: null, requestId: "q1", requestStatus: "OPEN", deadlineAt: "2026-10-31T17:30:00.000Z", version: 2 },
+        },
+        { ...reserva("c-cai", "Cai Rocha", 2), designatedBy: "CONTRACTOR", approval: { status: "APPROVED", basis: "COMPANY_LIST", byName: "Carla Mendes", at: "2026-10-31T15:00:00.000Z", requestId: null, requestStatus: null, deadlineAt: null, version: null } },
+      ],
+      approvalRequests: [pedido()],
+      policy: { autoApproveNext: false, version: 0, setBy: null, editable: true, lockedReason: null },
+      ...over,
+    }) as unknown as VacancyReservesView;
+
+  it("pedido pendente: selo âmbar com o prazo, sem o botão Abrir o caso, com Aprovar em nome da empresa", async () => {
+    api.getVacancyReserves.mockResolvedValue(comChave());
+    renderSection();
+    expect(await screen.findByText("Pedido de OK aberto")).toBeInTheDocument();
+    expect(screen.getByText("Aguardando o OK da empresa até 14:30")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Abrir o caso" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Aprovar em nome da empresa" }));
+    expect(await screen.findByRole("dialog", { name: "Aprovar em nome da empresa" })).toHaveTextContent("pedido q1");
+  });
+
+  it("pedido vencido: diz que o caso está aberto na fila e dá o link Abrir o caso", async () => {
+    api.getVacancyReserves.mockResolvedValue(
+      comChave({ approvalRequests: [pedido({ status: "EXPIRED", expiredAt: "2026-10-31T17:30:00.000Z" })] }),
+    );
+    renderSection();
+    expect(
+      await screen.findByText("O prazo da empresa venceu às 14:30. Caso aberto na fila do suporte."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Abrir o caso" })).toHaveAttribute("href", "/fila-do-suporte");
+    expect(screen.getByRole("button", { name: "Aprovar em nome da empresa" })).toBeInTheDocument();
+  });
+
+  it("pedido já decidido não ganha o bloco", async () => {
+    api.getVacancyReserves.mockResolvedValue(
+      comChave({ approvalRequests: [pedido({ status: "APPROVED" })] }),
+    );
+    renderSection();
+    await screen.findByText("Bia Lima");
+    expect(screen.queryByText("Pedido de OK aberto")).not.toBeInTheDocument();
+  });
+
+  it("selo da linha: sugestão sem OK, e o selo de quem foi aprovado", async () => {
+    api.getVacancyReserves.mockResolvedValue(comChave());
+    renderSection();
+    expect(await screen.findByText("Sugestão do sistema, sem OK")).toBeInTheDocument();
+    expect(screen.queryByText("Escolhido pelo sistema")).not.toBeInTheDocument();
+    expect(screen.getByText("Escolhido pela empresa")).toBeInTheDocument();
+  });
+
+  it("aprovada pelo suporte ou pela regra automática: o selo diz quem", async () => {
+    api.getVacancyReserves.mockResolvedValue(
+      comChave({
+        chosen: [
+          { ...reserva("c-bia", "Bia Lima", 1), designatedBy: "SYSTEM", approval: { status: "APPROVED", basis: "COMPANY_APPROVED", byName: "Carla Mendes", at: "2026-10-31T15:00:00.000Z", requestId: null, requestStatus: null, deadlineAt: null, version: null } },
+          { ...reserva("c-cai", "Cai Rocha", 2), designatedBy: "SYSTEM", approval: { status: "APPROVED", basis: "AUTO_RULE", byName: null, at: null, requestId: null, requestStatus: null, deadlineAt: null, version: null } },
+        ],
+        approvalRequests: [],
+      }),
+    );
+    renderSection();
+    expect(await screen.findByText("Aprovado pela empresa")).toBeInTheDocument();
+    expect(screen.getByText("Regra automática da empresa")).toBeInTheDocument();
+    expect(screen.queryByText("Sugestão do sistema, sem OK")).not.toBeInTheDocument();
+  });
+
+  it("chamada aberta esperando o OK (sem oferta): mostra o pedido e deixa cancelar a chamada", async () => {
+    api.getVacancyReserves.mockResolvedValue(
+      comChave({
+        openCall: {
+          callId: "k1",
+          status: "OPEN",
+          reason: "PRINCIPAL_WITHDREW",
+          closeReason: null,
+          createdAt: "2026-10-31T16:10:00.000Z",
+          offeredTo: null,
+          awaitingApproval: { requestId: "q1", reserveId: "r-c-bia", deadlineAt: "2026-10-31T17:30:00.000Z" },
+        },
+      } as never),
+    );
+    api.adminCancelReserveCall.mockResolvedValue(undefined);
+    renderSection();
+    await screen.findByText("Pedido de OK aberto");
+    fireEvent.click(screen.getByRole("button", { name: /Cancelar a chamada/ }));
+    await waitFor(() => expect(api.adminCancelReserveCall).toHaveBeenCalledWith("v1", "k1"));
+  });
+
+  it("histórico: mostra o rótulo da aprovação de cada linha que a API manda", async () => {
+    api.getVacancyReserves.mockResolvedValue(
+      comChave({
+        history: {
+          calls: [],
+          principalChanges: [],
+          reserveChanges: [
+            {
+              reserveId: "r-c-bia", candidacyId: "c-bia", name: "Bia Lima", position: 1, status: "HELD", callId: null,
+              designatedBy: "SYSTEM", designatedByLabel: null, designatedAt: "2026-10-31T15:00:00.000Z",
+              releaseReason: null, releasedBy: null, releasedByLabel: null, releasedAt: null, reinstatedAt: null,
+              approvalStatus: "PROPOSED", approvalBasis: null, approvalLabel: "Sugestão do sistema, sem OK",
+            },
+          ],
+        },
+      }),
+    );
+    renderSection();
+    expect(await screen.findByText("Bia Lima: Sugestão do sistema, sem OK")).toBeInTheDocument();
+  });
+
+  it("gêmeo campo ausente (chave da API desligada): selo 'Escolhido pelo sistema' e nenhum bloco novo", async () => {
+    api.getVacancyReserves.mockResolvedValue({
+      ...VIEW,
+      chosen: [{ ...reserva("c-bia", "Bia Lima", 1), designatedBy: "SYSTEM" }],
+    });
+    renderSection();
+    expect(await screen.findByText("Escolhido pelo sistema")).toBeInTheDocument();
+    expect(screen.queryByText("Pedido de OK aberto")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sugestão do sistema, sem OK")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aprovar em nome da empresa" })).not.toBeInTheDocument();
   });
 });

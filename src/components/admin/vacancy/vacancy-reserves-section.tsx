@@ -1,12 +1,15 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Link from "next/link";
 import {
   BellRing,
+  Clock,
   History,
   ListOrdered,
   Loader2,
   RotateCcw,
+  ShieldCheck,
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -24,11 +27,13 @@ import type {
   VacancyCandidacyItem,
   VacancyReserveCallHistory,
   VacancyReserveChange,
+  VacancyReserveItem,
   VacancyReservePerson,
   VacancyReservesView,
 } from "@/modules/admin/infrastructure/admin-api";
 import { formatInstantDateTime, formatVacancyTime } from "@/lib/date.utils";
 import { approvalLabel } from "./approval-basis";
+import { ApproveOnBehalfDialog } from "@/app/(auth)/fila-do-suporte/_components/approve-on-behalf-dialog";
 
 const MOTIVO: Record<string, string> = {
   PRESTART_NO_RESPONSE: "Não confirmou presença",
@@ -81,6 +86,40 @@ const ESCOLHIDA_POR: Record<string, string> = {
   ADMIN: "Escolhido pelo suporte",
   SYSTEM: "Escolhido pelo sistema",
 };
+
+/** F2: a linha é só uma sugestão do sistema, ainda sem o OK da empresa. */
+const SUGESTAO_SEM_OK = "Sugestão do sistema, sem OK";
+
+/** F2: base da aprovação → selo curto da linha (só quando a API manda `approval`). */
+const SELO_APROVACAO: Record<string, string> = {
+  COMPANY_APPROVED: "Aprovado pela empresa",
+  AUTO_RULE: "Regra automática da empresa",
+  SUPPORT: "Aprovado pelo suporte em nome da empresa",
+};
+
+/**
+ * Selo da linha na lista. Sem os campos da F2 (chave da API desligada) vale o de sempre
+ * (`ESCOLHIDA_POR`). Com eles: sugestão sem OK, ou quem aprovou (o texto da trilha da API, se
+ * houver; senão o da base).
+ */
+function seloDaLinha(
+  r: VacancyReserveItem,
+  comChave: boolean,
+  trilha: Map<string, string>,
+): string {
+  if (r.status === "OFFERED") return "Chamado agora";
+  const padrao = ESCOLHIDA_POR[r.designatedBy] ?? "Escolhido pela empresa";
+  if (r.approval) {
+    if (r.approval.status === "PROPOSED") return SUGESTAO_SEM_OK;
+    return (
+      (r.approval.basis ? SELO_APROVACAO[r.approval.basis] : undefined) ??
+      trilha.get(r.reserveId) ??
+      padrao
+    );
+  }
+  if (comChave && r.designatedBy === "SYSTEM") return SUGESTAO_SEM_OK;
+  return padrao;
+}
 
 const RESPOSTA_OFERTA: Record<string, string> = {
   OFFERED: "chamado agora",
@@ -224,7 +263,7 @@ const RESERVAS_TERMINARAM: Record<string, (prazo: string) => string> = {
   POLICY_CHANGED: () => "a regra dos suplentes mudou (28/10)",
 };
 
-type LinhaDaLista = { id: string; em: string; texto: string };
+type LinhaDaLista = { id: string; em: string; texto: string; detalhe?: string };
 
 /**
  * Trocas na lista de reservas (UX 2026-10-28 §6.6), agrupadas pelo instante: as
@@ -314,10 +353,15 @@ function linhasDaLista(
         partes.push(
           `tirou ${g.tiradas.map(nomeCompleto).join(" e ")} da lista de suplentes`,
         );
+      // F2: o rótulo da aprovação de cada linha (só com a chave da API ligada).
+      const aprovacoes = ordenadas
+        .filter((c) => c.approvalLabel)
+        .map((c) => `${nomeCompleto(c)}: ${c.approvalLabel}`);
       linhas.push({
         id: `lista-${em}`,
         em,
         texto: `${QUEM[autor.quem] ?? autor.quem} ${partes.join("; ")}${autor.email ? ` (${autor.email})` : ""}`,
+        ...(aprovacoes.length > 0 ? { detalhe: aprovacoes.join(" · ") } : {}),
       });
     }
     const fimDaLista = g.sozinhas.find(
@@ -394,6 +438,8 @@ export function VacancyReservesSection({
   // punia freelancer que já tinha confirmado).
   const [motivo, setMotivo] = useState<AdminReserveCallReason | null>(null);
   const [nota, setNota] = useState("");
+  // F2: o pedido de OK que o suporte está aprovando em nome da empresa (diálogo aberto).
+  const [aprovando, setAprovando] = useState<string | null>(null);
   const chave = useRef(`admin-reserve-${vacancyId}-${Date.now()}`);
 
   if (isError || !view) return null;
@@ -426,6 +472,16 @@ export function VacancyReservesSection({
     return null;
 
   const nome = montarNomes(view, candidacies);
+  // F2: tudo atrás dos campos novos da API; ausentes, a tela é a de sempre.
+  const comChave = view.approvalRequests !== undefined;
+  const pedidosVivos = (view.approvalRequests ?? []).filter(
+    (p) => p.status === "OPEN" || p.status === "EXPIRED",
+  );
+  const trilhaPorLinha = new Map(
+    (historico.reserveChanges ?? [])
+      .filter((c) => c.approvalLabel)
+      .map((c) => [c.reserveId, c.approvalLabel as string]),
+  );
   const nomeEscolhido = primeiroNome(view.principal?.name);
   const naEspera = reservas.filter((r) => r.status === "HELD");
   const proxima = naEspera[0];
@@ -612,6 +668,66 @@ export function VacancyReservesSection({
       )}
 
       {view.enabled &&
+        pedidosVivos.map((p) => {
+          const venceu = p.status === "EXPIRED";
+          const esperaChamada =
+            chamadaAberta?.awaitingApproval?.requestId === p.requestId;
+          return (
+            <div
+              key={p.requestId}
+              role="group"
+              aria-label="Pedido de OK aberto"
+              className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-900"
+            >
+              <p className="font-semibold">Pedido de OK aberto</p>
+              <p className="mt-0.5 opacity-80">
+                {`${p.title}. Sugerido: ${p.suggested.name}.`}
+              </p>
+              <p className="mt-1 flex items-center gap-1.5 font-semibold">
+                <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                {venceu
+                  ? `O prazo da empresa venceu às ${formatVacancyTime(p.expiredAt ?? p.deadlineAt)}. Caso aberto na fila do suporte.`
+                  : `Aguardando o OK da empresa até ${formatVacancyTime(p.deadlineAt)}`}
+              </p>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                {venceu && (
+                  <Link
+                    href="/fila-do-suporte"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-amber-300 bg-white px-2 py-1 text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-100"
+                  >
+                    Abrir o caso
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setAprovando(p.requestId)}
+                  disabled={ocupado}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-[#1d1d1b] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-[#333] disabled:opacity-60"
+                >
+                  <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                  Aprovar em nome da empresa
+                </button>
+                {esperaChamada && chamadaAberta && (
+                  <button
+                    type="button"
+                    onClick={() => cancelarChamada(chamadaAberta.callId)}
+                    disabled={ocupado}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-amber-300 bg-white px-2 py-1 text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-100 disabled:opacity-60"
+                  >
+                    {cancelar.isPending && (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    )}
+                    {view.principal
+                      ? `Cancelar a chamada (manter ${nomeEscolhido})`
+                      : "Cancelar a chamada"}
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+
+      {view.enabled &&
         (reservas.length === 0 ? (
           <p className="text-xs text-[#737373]">
             {jaTeveSuplentes
@@ -642,10 +758,7 @@ export function VacancyReservesSection({
                   )}
                 </div>
                 <span className="shrink-0 text-[11px] text-[#737373]">
-                  {r.status === "OFFERED"
-                    ? "Chamado agora"
-                    : (ESCOLHIDA_POR[r.designatedBy] ??
-                      "Escolhido pela empresa")}
+                  {seloDaLinha(r, comChave, trilhaPorLinha)}
                 </span>
               </li>
             ))}
@@ -901,6 +1014,9 @@ export function VacancyReservesSection({
                     </span>
                     {` · ${item.linha.texto}`}
                   </p>
+                  {item.linha.detalhe && (
+                    <p className="text-[#737373]">{item.linha.detalhe}</p>
+                  )}
                 </li>
               ) : item.tipo === "chamada" ? (
                 <LinhaChamada
@@ -933,6 +1049,13 @@ export function VacancyReservesSection({
             )}
           </ul>
         </div>
+      )}
+      {aprovando && (
+        <ApproveOnBehalfDialog
+          vacancyId={vacancyId}
+          requestId={aprovando}
+          onClose={() => setAprovando(null)}
+        />
       )}
     </section>
   );
