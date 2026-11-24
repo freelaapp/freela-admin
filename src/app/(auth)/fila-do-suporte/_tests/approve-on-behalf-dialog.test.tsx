@@ -205,6 +205,61 @@ describe("ApproveOnBehalfDialog (F2, E6)", () => {
     expect(vi.mocked(approveReserveRequest).mock.calls[0][2]).toMatchObject({ candidacyId: "c-davi" });
   });
 
+  it("pedido SUGGESTION: não promete convite, nem no bloco nem no toast", async () => {
+    vi.mocked(listReserveApprovals).mockResolvedValue({
+      ...VIEW,
+      requests: [{ ...REQUEST, trigger: "SUGGESTION", subject: null, title: "Suplente sugerido" }],
+    } as never);
+    vi.mocked(approveReserveRequest).mockResolvedValue({ ...REQUEST, trigger: "SUGGESTION" } as never);
+    renderDialog();
+    expect(
+      await screen.findByText("Bruno fica aprovado como suplente. Se alguém sair, a chamada sai na hora."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/recebe o convite/)).not.toBeInTheDocument();
+    await fill();
+    fireEvent.click(screen.getByRole("button", { name: "Aprovar Bruno" }));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("Aprovado em nome de Carla Mendes. Bruno fica aprovado como suplente."),
+    );
+  });
+
+  it("resposta com `next`: o toast diz que o aprovado não pôde receber o convite", async () => {
+    vi.mocked(approveReserveRequest).mockResolvedValue({ ...REQUEST, next: { requestId: "q2" } } as never);
+    renderDialog();
+    await fill();
+    fireEvent.click(screen.getByRole("button", { name: "Aprovar Bruno" }));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Aprovado em nome de Carla Mendes. Bruno não pôde receber o convite agora e o sistema pediu o OK do próximo.",
+      ),
+    );
+  });
+
+  it("422 APPROVAL_OPTION_INVALID com a lista fechada: o aviso aparece e a lista abre", async () => {
+    vi.mocked(reserveApprovalOptions).mockResolvedValue({
+      requestId: "q1",
+      version: 2,
+      items: [
+        { candidacyId: "c-bruno", reserveId: "r1", name: "Bruno Alves", firstName: "Bruno", suggested: true, source: "RESERVE", averageRating: 4.8, completedServices: 32, distanceInKm: 2.1, workedHereCount: 2, profileImage: null },
+        { candidacyId: "c-davi", reserveId: null, name: "Davi Melo", firstName: "Davi", suggested: false, source: "QUEUE", averageRating: 4.5, completedServices: 9, distanceInKm: 3.4, workedHereCount: 0, profileImage: null },
+      ],
+    } as never);
+    vi.mocked(approveReserveRequest).mockRejectedValue(
+      apiError(422, "APPROVAL_OPTION_INVALID", "x", { fields: { candidacyId: "Essa pessoa não está mais nas opções." } }),
+    );
+    renderDialog();
+    await fill();
+    const toggle = screen.getByRole("button", { name: "Escolher outra opção" });
+    fireEvent.click(toggle);
+    fireEvent.click(await screen.findByRole("radio", { name: /Davi Melo/ }));
+    fireEvent.click(toggle); // fecha a lista com a escolha guardada
+    expect(screen.queryByRole("radiogroup", { name: "Outras opções" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Aprovar Davi" }));
+    expect(await screen.findByText("Essa pessoa não está mais nas opções.")).toBeInTheDocument();
+    expect(await screen.findByRole("radiogroup", { name: "Outras opções" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aprovar Bruno" })).toBeInTheDocument();
+  });
+
   it("409: a empresa respondeu antes; mostra quem aprovou e não deixa aprovar de novo", async () => {
     vi.mocked(approveReserveRequest).mockRejectedValue(
       apiError(409, "APPROVAL_CHANGED_MEANWHILE", "mudou", {

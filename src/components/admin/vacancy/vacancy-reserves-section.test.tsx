@@ -1256,6 +1256,40 @@ describe("VacancyReservesSection: OK da empresa para o suplente (F2, E6)", () =>
     expect(screen.queryByText("Sugestão do sistema, sem OK")).not.toBeInTheDocument();
   });
 
+  it("selo da linha: o texto da API (histórico) vence o mapa local; suporte sem trilha diz só 'Suporte'", async () => {
+    const hist = (reserveId: string, candidacyId: string, name: string, basis: string, label: string) => ({
+      reserveId, candidacyId, name, position: 1, status: "HELD", callId: null,
+      designatedBy: "CONTRACTOR", designatedByLabel: null, designatedAt: "2026-10-31T15:00:00.000Z",
+      releaseReason: null, releasedBy: null, releasedByLabel: null, releasedAt: null, reinstatedAt: null,
+      approvalStatus: "APPROVED", approvalBasis: basis, approvalLabel: label,
+    });
+    const aprovada = (basis: string) => ({ status: "APPROVED", basis, byName: null, at: null, requestId: null, requestStatus: null, deadlineAt: null, version: null });
+    api.getVacancyReserves.mockResolvedValue(
+      comChave({
+        chosen: [
+          { ...reserva("c-bia", "Bia Lima", 1), designatedBy: "CONTRACTOR", approval: aprovada("COMPANY_LIST") },
+          { ...reserva("c-cai", "Cai Rocha", 2), designatedBy: "ADMIN", approval: aprovada("SUPPORT") },
+          { ...reserva("c-dan", "Dan Souza", 3), designatedBy: "ADMIN", approval: aprovada("SUPPORT") },
+        ],
+        approvalRequests: [],
+        history: {
+          calls: [],
+          principalChanges: [],
+          reserveChanges: [
+            hist("r-c-bia", "c-bia", "Bia Lima", "COMPANY_LIST", "Lista da empresa (carla@loja.com, 31/10 12h00)"),
+            hist("r-c-cai", "c-cai", "Cai Rocha", "SUPPORT", "Suporte"),
+          ],
+        },
+      }),
+    );
+    renderSection();
+    const lista = await screen.findAllByText("Lista da empresa (carla@loja.com, 31/10 12h00)");
+    // o selo é o da linha (a trilha longa quebra em vez de estourar: sem shrink-0)
+    expect(lista.some((el) => el.className.includes("break-words") && !el.className.includes("shrink-0"))).toBe(true);
+    expect(screen.getAllByText("Suporte").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Aprovado pelo suporte em nome da empresa")).not.toBeInTheDocument();
+  });
+
   it("chamada aberta esperando o OK (sem oferta): mostra o pedido e deixa cancelar a chamada", async () => {
     api.getVacancyReserves.mockResolvedValue(
       comChave({

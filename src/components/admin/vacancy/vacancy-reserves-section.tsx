@@ -94,7 +94,9 @@ const SUGESTAO_SEM_OK = "Sugestão do sistema, sem OK";
 const SELO_APROVACAO: Record<string, string> = {
   COMPANY_APPROVED: "Aprovado pela empresa",
   AUTO_RULE: "Regra automática da empresa",
-  SUPPORT: "Aprovado pelo suporte em nome da empresa",
+  // Sem trilha da API, "Suporte" (o texto da F1): a linha pode ter sido posta sem a autorização
+  // da empresa, então não dizemos "em nome da empresa" aqui.
+  SUPPORT: "Suporte",
 };
 
 /**
@@ -111,9 +113,10 @@ function seloDaLinha(
   const padrao = ESCOLHIDA_POR[r.designatedBy] ?? "Escolhido pela empresa";
   if (r.approval) {
     if (r.approval.status === "PROPOSED") return SUGESTAO_SEM_OK;
+    // O texto da API (`approvalLabel`, §10.3) tem prioridade; o mapa local é só o reserva.
     return (
-      (r.approval.basis ? SELO_APROVACAO[r.approval.basis] : undefined) ??
       trilha.get(r.reserveId) ??
+      (r.approval.basis ? SELO_APROVACAO[r.approval.basis] : undefined) ??
       padrao
     );
   }
@@ -757,7 +760,7 @@ export function VacancyReservesSection({
                     </p>
                   )}
                 </div>
-                <span className="shrink-0 text-[11px] text-[#737373]">
+                <span className="min-w-0 max-w-[55%] break-words text-right text-[11px] text-[#737373]">
                   {seloDaLinha(r, comChave, trilhaPorLinha)}
                 </span>
               </li>

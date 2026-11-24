@@ -155,7 +155,7 @@ export function ApproveOnBehalfDialog({
     setErrors({});
     setFormError(null);
     try {
-      await approve.mutateAsync({
+      const result = await approve.mutateAsync({
         requestId: request.requestId,
         body: {
           version: request.version,
@@ -167,7 +167,14 @@ export function ApproveOnBehalfDialog({
           note: note.trim(),
         },
       });
-      toast.success(`Aprovado em nome de ${authorizerName}. ${personFirst} recebeu o convite.`);
+      // O texto segue o que a API fez: convite só quando havia chamada esperando o OK; se o
+      // aprovado ficou ocupado a API pediu o OK do próximo (`next`); sugestão avulsa só aprova.
+      const aftermath = result?.next
+        ? `${personFirst} não pôde receber o convite agora e o sistema pediu o OK do próximo.`
+        : request.trigger === "SUGGESTION"
+          ? `${personFirst} fica aprovado como suplente.`
+          : `${personFirst} recebeu o convite.`;
+      toast.success(`Aprovado em nome de ${authorizerName}. ${aftermath}`);
       onClose();
     } catch (err) {
       const e = apiErrorOf(err);
@@ -179,6 +186,11 @@ export function ApproveOnBehalfDialog({
         const byField = fieldErrorsOf(e.extra.fields);
         if (Object.values(byField).some(Boolean)) {
           setErrors(byField);
+          if (byField.option) {
+            // A escolha ficou inválida: descarta, e abre a lista para ver as opções de agora.
+            setChosenId(null);
+            setPicking(true);
+          }
           return;
         }
         if (e.message) {
@@ -332,7 +344,11 @@ export function ApproveOnBehalfDialog({
               <div className="rounded-md bg-[#f7f7f7] p-3 text-xs text-[#1d1d1b]">
                 <p className="font-semibold">Ao aprovar:</p>
                 <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                  <li>{`${personFirst} recebe o convite agora e tem até ${hourLabel(new Date(now.getTime() + OFFER_MINUTES * 60_000))} para aceitar.`}</li>
+                  <li>
+                    {request.trigger === "SUGGESTION"
+                      ? `${personFirst} fica aprovado como suplente. Se alguém sair, a chamada sai na hora.`
+                      : `${personFirst} recebe o convite agora e tem até ${hourLabel(new Date(now.getTime() + OFFER_MINUTES * 60_000))} para aceitar.`}
+                  </li>
                   <li>{registered}</li>
                   <li>A empresa recebe um aviso.</li>
                 </ul>
