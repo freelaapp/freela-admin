@@ -10,6 +10,9 @@ import { OrientationProviderSection } from "@/components/admin/orientation/orien
 import { PixKeyReplaceSection } from "@/components/admin/provider/pix-key-replace-section";
 import { CompletenessCard } from "./_components/completeness-card";
 import { ProviderRotationSection } from "./_components/rotation-section";
+import { SubjectRecordsActions } from "@/components/admin/records/subject-records-actions";
+import { FichaLink } from "@/components/admin/records/ficha-link";
+import { ProviderReputationNote } from "./_components/reputation-note";
 import { StatusCountsStrip } from "./_components/status-counts-strip";
 import { BanReasonFields } from "./_components/ban-reason-fields";
 import { accessFormError } from "@/modules/admin/application/freelancer-access-presentation";
@@ -671,6 +674,8 @@ export default function FreelancersPage() {
                 <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                   <Award className="w-4 h-4 text-[#737373]" />
                   Score: <span className={selectedItem.trabalhos === 0 && !selectedItem.avaliacao ? "text-[#a3a3a3]" : selectedItem.score >= 80 ? "text-green-500" : selectedItem.score >= 60 ? "text-[#eca826]" : "text-red-500"}>{selectedItem.trabalhos === 0 && !selectedItem.avaliacao ? "—" : selectedItem.score}</span>
+                  {/* F4 (A2): com REPUTATION_FAULT_ONLY_ENABLED, a frase da nota (só com `faultOnly`). */}
+                  <ProviderReputationNote providerGlobalId={selectedItem.raw.providerGlobalId} />
                 </div>
                 <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                   <User className="w-4 h-4 text-[#737373]" />
@@ -750,6 +755,16 @@ export default function FreelancersPage() {
               </div>
 
               <ProviderRotationSection providerGlobalId={selectedItem.raw.providerGlobalId} />
+
+              {/* Risco trabalhista F4 (A1, A5, A6): convites e respostas, exportar registros e
+                  retenção por processo. Sem a chave dos registros, os convites dizem que o registro
+                  ainda não está ligado e o resto não aparece. */}
+              {selectedItem.raw.providerGlobalId && (
+                <SubjectRecordsActions
+                  subject={{ kind: "provider", providerGlobalId: selectedItem.raw.providerGlobalId }}
+                  subjectName={selectedItem.nome}
+                />
+              )}
 
               {/* Chave Pix pelo suporte: quem não consegue cadastrar pelo app ou
                   teve o repasse recusado por chave inexistente. */}
@@ -983,8 +998,12 @@ export default function FreelancersPage() {
                   <div key={job.vacancyId} className="p-3 rounded-lg border border-[#e5e5e5] bg-[#f7f7f7] space-y-1.5">
                     <div className="flex items-center justify-between">
                       <p className="text-sm font-medium text-[#1d1d1b]">{job.title}</p>
-                      <span className={`text-xs font-medium ${job.status === "COMPLETED" ? "text-green-600" : "text-red-500"}`}>
-                        {job.status === "COMPLETED" ? "Concluído" : "Cancelado"}
+                      <span className="flex items-center gap-2">
+                        {/* F4 (A4): "Ficha" só com RECORDS. */}
+                        <FichaLink vacancyId={job.vacancyId} />
+                        <span className={`text-xs font-medium ${job.status === "COMPLETED" ? "text-green-600" : "text-red-500"}`}>
+                          {job.status === "COMPLETED" ? "Concluído" : "Cancelado"}
+                        </span>
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-xs text-[#737373]">
