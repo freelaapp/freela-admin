@@ -1,6 +1,6 @@
 import type { RotationOutItem, RotationView } from "./rotation-api";
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
-import type { VacancyReservesView } from "./admin-api";
+import type { SupportAuthorizationBody, VacancyReservesView } from "./admin-api";
 
 /**
  * Rodada de seleção da vaga (fluxo de vagas v2, fatia E, piloto; designer, lote 2 §5.6). Só
@@ -283,12 +283,25 @@ export interface AdminChooseResult {
 }
 
 /**
+ * "Escolher titular e suplentes" pelo suporte, no lugar da empresa. F2.1 (ruling de completude de
+ * 25/11): com a chave da F2 a API pede quem da empresa autorizou (422
+ * `SUPPORT_AUTHORIZATION_REQUIRED`), e o reenvio leva o mesmo corpo com `authorization`. Sem ela,
+ * o corpo é o de sempre (sem o campo).
+ */
+export interface AdminChooseBody {
+  principalCandidacyId: string;
+  reserveCandidacyIds: string[];
+  /** F2.1: só no reenvio depois do 422 `SUPPORT_AUTHORIZATION_REQUIRED`. */
+  authorization?: SupportAuthorizationBody;
+}
+
+/**
  * "Escolher titular e suplentes": os suplentes são gravados antes do aceite do titular. Em erro
  * nada é aprovado (a lista de suplentes volta a ser a de antes).
  */
 export async function chooseVacancyTeam(
   vacancyId: string,
-  body: { principalCandidacyId: string; reserveCandidacyIds: string[] },
+  body: AdminChooseBody,
 ): Promise<AdminChooseResult> {
   const res = await adminApi.post(`/vacancies/${vacancyId}/choose`, body);
   return res.data.data;

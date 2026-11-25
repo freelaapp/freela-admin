@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -15,8 +15,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { RotationBadgeLine } from "./rotation-badge";
+import { SupportAuthorizationDialog } from "@/app/(auth)/fila-do-suporte/_components/support-authorization-dialog";
+import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import type { RotationView } from "@/modules/admin/infrastructure/rotation-api";
-import type { AdminChooseResult } from "@/modules/admin/infrastructure/selection-round-api";
+import type {
+  AdminChooseBody,
+  AdminChooseResult,
+} from "@/modules/admin/infrastructure/selection-round-api";
 import {
   chooseBillingLine,
   chooseConfirmLabel,
@@ -25,6 +30,19 @@ import {
   isTransientError,
   type PayWay,
 } from "@/modules/admin/application/selection-round-presentation";
+
+/**
+ * F2.1 (ruling de completude de 25/11): com a chave da F2 ligada, a API responde 422 com este
+ * código quando o suporte escolhe titular e suplentes no lugar da empresa sem dizer quem dela
+ * autorizou. O diálogo de quem autorizou toma o lugar desta confirmação e reenvia o mesmo pedido.
+ */
+const AUTORIZACAO_EXIGIDA = "SUPPORT_AUTHORIZATION_REQUIRED";
+
+/** O pedido que voltou com o 422, como foi enviado (o reenvio é o mesmo, com `authorization`). */
+interface Autorizando {
+  principal: ChosenPerson;
+  reserves: ChosenPerson[];
+}
 
 /** Quem foi marcado. `rotation` (F3) mostra o selo do limite de turnos e a liberação usada. */
 export interface ChosenPerson {
@@ -74,8 +92,11 @@ export function ChooseConfirmDialog({
   othersCount: number;
   /** A rodada está perguntando ou com as opções na empresa. */
   roundInProgress: boolean;
-  /** A aprovação (a mutação mora no pai: a trava vale mesmo se este diálogo for remontado). */
-  submit: (body: { principalCandidacyId: string; reserveCandidacyIds: string[] }) => Promise<AdminChooseResult>;
+  /**
+   * A aprovação (a mutação mora no pai: a trava vale mesmo se este diálogo for remontado). F2.1: o
+   * reenvio depois do 422 SUPPORT_AUTHORIZATION_REQUIRED leva `authorization`.
+   */
+  submit: (body: AdminChooseBody) => Promise<AdminChooseResult>;
   busy: boolean;
   /** A vaga já foi preenchida (talvez por esta aprovação, com a resposta perdida). */
   filled?: string | null;
@@ -87,35 +108,55 @@ export function ChooseConfirmDialog({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(false);
+  // F2.1: o pedido que a API devolveu pedindo quem da empresa autorizou (diálogo aberto).
+  const [autorizando, setAutorizando] = useState<Autorizando | null>(null);
   // Trava síncrona: dois cliques no mesmo tick passam antes de `busy` virar true.
   const inFlight = useRef(false);
   const first = principal.name.split(" ")[0] ?? principal.name;
   const missing = Math.max(0, maxReserves - reserves.length);
+
+  // A vaga foi preenchida enquanto o diálogo de quem autorizou estava aberto: volta à confirmação,
+  // que mostra o aviso e não deixa aprovar.
+  useEffect(() => {
+    if (filled) setAutorizando(null);
+  }, [filled]);
 
   const close = () => {
     if (busy) return;
     onClose();
   };
 
+  const aprovado = (pedido: Autorizando, result: AdminChooseResult) => {
+    toast.success(
+      chooseSuccessText({
+        principalName: pedido.principal.name,
+        reserveNames: pedido.reserves.map((r) => r.name),
+        billing: result.billing,
+        autoFill,
+      }),
+    );
+    onDone();
+  };
+
   const confirm = async () => {
     if (busy || inFlight.current || filled) return;
     inFlight.current = true;
     setError(null);
+    const pedido: Autorizando = { principal, reserves };
     try {
       const result = await submit({
         principalCandidacyId: principal.id,
         reserveCandidacyIds: reserves.map((r) => r.id),
       });
-      toast.success(
-        chooseSuccessText({
-          principalName: principal.name,
-          reserveNames: reserves.map((r) => r.name),
-          billing: result.billing,
-          autoFill,
-        }),
-      );
-      onDone();
+      aprovado(pedido, result);
     } catch (err) {
+      const api = apiErrorOf(err);
+      if (api.status === 422 && api.code === AUTORIZACAO_EXIGIDA) {
+        // F2.1: nada foi aprovado; o diálogo de quem autorizou reenvia o mesmo titular e suplentes.
+        setRetry(false);
+        setAutorizando(pedido);
+        return;
+      }
       const message = chooseErrorMessage(err);
       setError(message);
       onFail?.(message);
@@ -124,6 +165,33 @@ export function ChooseConfirmDialog({
       inFlight.current = false;
     }
   };
+
+  if (autorizando && !filled) {
+    const pedido = autorizando;
+    return (
+      <SupportAuthorizationDialog
+        vacancyId={vacancyId}
+        title={`Aprovar ${pedido.principal.name} em nome da empresa?`}
+        facts={[
+          pedido.reserves.length > 0
+            ? `Titular: ${pedido.principal.name}. Suplentes: ${pedido.reserves.map((r, i) => `${i + 1} ${r.name}`).join(" · ")}.`
+            : `Titular: ${pedido.principal.name}. Sem suplentes escolhidos.`,
+          chooseBillingLine(way, company, valueLabel, pedido.principal.name),
+        ]}
+        done="escolha feita"
+        confirmLabel={chooseConfirmLabel(way)}
+        onConfirm={async (authorization) => {
+          const result = await submit({
+            principalCandidacyId: pedido.principal.id,
+            reserveCandidacyIds: pedido.reserves.map((r) => r.id),
+            authorization,
+          });
+          aprovado(pedido, result);
+        }}
+        onClose={() => setAutorizando(null)}
+      />
+    );
+  }
 
   return (
     <Dialog open onOpenChange={(next) => !next && close()} className="max-w-lg">

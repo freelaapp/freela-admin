@@ -6,6 +6,7 @@ import {
   getVacancySelectionRound,
   hurryVacancySelection,
   releaseVacancyCandidateList,
+  type AdminChooseBody,
   type HurryMinutes,
 } from "../infrastructure/selection-round-api";
 import { isSelectionDisabled } from "./selection-round-presentation";
@@ -56,8 +57,8 @@ export function useHurrySelection(vacancyId: string) {
 export function useChooseTeam(vacancyId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { principalCandidacyId: string; reserveCandidacyIds: string[] }) =>
-      chooseVacancyTeam(vacancyId, input),
+    // F2.1: o reenvio depois do 422 SUPPORT_AUTHORIZATION_REQUIRED leva `authorization` no corpo.
+    mutationFn: (input: AdminChooseBody) => chooseVacancyTeam(vacancyId, input),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ["admin", "selection-round", vacancyId] });
       qc.invalidateQueries({ queryKey: ["admin", "vacancy-candidacies", vacancyId] });
