@@ -19,6 +19,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import type { RecordsSubject } from "@/modules/admin/infrastructure/hiring-record-api";
 import { useExportSubjectFile, useLegalHolds } from "@/modules/admin/application/use-hiring-record";
+import { useContractorOptions } from "@/modules/admin/application/use-contractor-options";
 import { legalHoldKindLabel } from "@/modules/admin/application/ficha-presentation";
 import {
   exportErrorText,
@@ -37,7 +38,10 @@ interface Props {
   /** Período inicial (AAAA-MM-DD). */
   initialFrom?: string;
   initialTo?: string;
-  /** Opções do "Só com {empresa}" (no freelancer) ou "Só com {freelancer}" (na empresa). */
+  /**
+   * Opções do "Só com {empresa}" (no freelancer) ou "Só com {freelancer}" (na empresa). Sem elas, no
+   * freelancer, o diálogo lista as empresas de Empresas; na empresa, o filtro não aparece.
+   */
   filterOptions?: Array<{ id: string; name: string }>;
   initialFilterId?: string | null;
 }
@@ -56,7 +60,7 @@ export function ExportRecordsDialog({
   target = "records",
   initialFrom = "",
   initialTo = "",
-  filterOptions = [],
+  filterOptions,
   initialFilterId = null,
 }: Props) {
   const ids = { from: useId(), to: useId(), filter: useId(), reason: useId(), hold: useId() };
@@ -73,6 +77,8 @@ export function ExportRecordsDialog({
   const holds = useLegalHolds(holdSubjectType, holdSubjectId, open);
   const openHolds = (holds.data ?? []).filter((h) => !h.closedAt);
   const exporter = useExportSubjectFile(subject, target);
+  const companies = useContractorOptions(open && subject.kind === "provider" && !filterOptions);
+  const options = filterOptions ?? (subject.kind === "provider" ? (companies.data ?? []) : []);
 
   const filterLabel = subject.kind === "provider" ? "Só com a empresa" : "Só com o freelancer";
   const title = target === "records" ? `Exportar registros · ${subjectName}` : `Baixar CSV dos convites · ${subjectName}`;
@@ -139,12 +145,12 @@ export function ExportRecordsDialog({
             </div>
           </fieldset>
 
-          {filterOptions.length > 0 && (
+          {options.length > 0 && (
             <div className="space-y-1">
               <Label htmlFor={ids.filter}>{filterLabel} (opcional)</Label>
               <NativeSelect id={ids.filter} value={filterId} onChange={(e) => setFilterId(e.target.value)}>
                 <option value="">Todas</option>
-                {filterOptions.map((o) => (
+                {options.map((o) => (
                   <option key={o.id} value={o.id}>
                     {o.name}
                   </option>

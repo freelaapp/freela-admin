@@ -37,6 +37,18 @@ export function filenameFromDisposition(header: unknown, fallback: string): stri
   return name || fallback;
 }
 
+/** O texto de um Blob. `Blob.text()` não existe em todo ambiente (o jsdom 20 dos testes não tem). */
+function blobText(blob: Blob): Promise<string> {
+  const withText = blob as Blob & { text?: () => Promise<string> };
+  if (typeof withText.text === "function") return withText.text();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(blob);
+  });
+}
+
 /**
  * O corpo de erro de uma rota pedida com `responseType: "blob"` chega como Blob: `apiErrorOf` não o
  * lê (o `code` sairia nulo, e o 422 "Arquivo grande demais" nunca apareceria). Troca o Blob pelo
@@ -47,7 +59,7 @@ export async function rethrowBlobError(err: unknown): Promise<never> {
   const data = response?.data;
   if (response && typeof Blob !== "undefined" && data instanceof Blob) {
     try {
-      const text = await data.text();
+      const text = await blobText(data);
       response.data = JSON.parse(text);
     } catch {
       /* não é JSON: o erro segue com o Blob */

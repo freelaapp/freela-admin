@@ -17,6 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ExportRecordsDialog } from "@/components/admin/records/export-records-dialog";
 import { useInvitations } from "@/modules/admin/application/use-invitations";
 import { useRecordsAccess } from "@/modules/admin/application/use-records-access";
+import { useContractorOptions } from "@/modules/admin/application/use-contractor-options";
 import {
   INVITATIONS_DISABLED_TEXT,
   INVITATIONS_EMPTY_TEXT,
@@ -67,8 +68,11 @@ export function InvitationsDialog({ open, onOpenChange, subject, subjectName }: 
   const invitations = useInvitations(open ? subject : null, query);
   const result = invitations.data;
   const list = result && !result.disabled ? result.list : null;
-  const filterBy = subject.kind === "provider" ? "contractor" : "provider";
-  const options = useMemo(() => filterOptionsOf(list?.items ?? [], filterBy), [list?.items, filterBy]);
+  // No freelancer, o filtro "Empresa" lista as empresas de Empresas (as opções não podem sair só da
+  // página já filtrada, senão viram uma só). Na empresa, os freelancers que aparecem nas linhas.
+  const companies = useContractorOptions(open && subject.kind === "provider");
+  const derived = useMemo(() => filterOptionsOf(list?.items ?? [], "provider"), [list?.items]);
+  const options = subject.kind === "provider" ? (companies.data ?? []) : derived;
   const totalPages = list ? Math.max(1, Math.ceil(list.total / (list.pageSize || PAGE_SIZE))) : 1;
   const title = `Convites e respostas · ${subjectName}`;
 
