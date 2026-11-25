@@ -1,4 +1,5 @@
 import type { AdminArrivalSignal } from "./arrival-signal.types";
+import type { TermsAcceptanceAdminView } from "./contractor-terms-api";
 import { isAxiosError } from "axios";
 
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
@@ -261,6 +262,11 @@ export interface ContractorItem {
   billingModeSince?: string | null;
   /** Bloqueio derivado das faturas vencidas (só com o bloqueio por atraso ligado). */
   billingStanding?: { blocked: boolean; overdueDays: number; blockEnabled: boolean } | null;
+  /**
+   * Risco trabalhista F4 (6.2, A8): o aceite da versão em vigor dos termos. Só com
+   * `CONTRACTOR_TERMS_ACCEPTANCE_ENABLED` e uma versão publicada; ausente = a tela de hoje.
+   */
+  termsAcceptance?: TermsAcceptanceAdminView;
 }
 
 // ─── Origem do cadastro (API 29/09/2026) ────────────────────────────────────

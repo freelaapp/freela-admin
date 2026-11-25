@@ -56,6 +56,14 @@ import { ExcluirUsuarioPanel } from "@/components/admin/excluir-usuario-dialog";
 import { PreferencesDialog } from "./_components/preferences-dialog";
 import { BillingModeSummary, PaperworkSummary } from "./_components/paperwork-summary";
 import { BillingBadge } from "./_components/billing-badge";
+import { WhenQueryClient } from "@/components/shared/when-query-client";
+import { SubjectRecordsActions } from "@/components/admin/records/subject-records-actions";
+import { ContractorTermsSummaryLine } from "./_components/terms-summary";
+import {
+  TERMS_PENDING_FILTER_LABEL,
+  isTermsPending,
+  termsAcceptanceLine,
+} from "@/modules/admin/application/contractor-terms-presentation";
 
 type ModalType =
   | "view"
@@ -118,6 +126,9 @@ export default function EmpresasPage() {
   const { data: contractors, isLoading, isError } = useAdminContractors();
   /** Sigla do estado, ou "" para todos. */
   const [ufFiltro, setUfFiltro] = useState("");
+  // Risco trabalhista F4 (A8): "Não aceitou os termos novos". Filtro local sobre o `termsAcceptance` de
+  // cada item (o mesmo critério do `termsPending=true` da API), para a chamada da lista não mudar.
+  const [termsPendingOnly, setTermsPendingOnly] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalType, setModalType] = useState<ModalType>(null);
   const [selectedItem, setSelectedItem] = useState<Row | null>(null);
@@ -155,7 +166,11 @@ export default function EmpresasPage() {
     }, new Map()),
   ).sort((a, b) => a[0].localeCompare(b[0]));
 
-  const rows = ufFiltro ? todasAsEmpresas.filter((r) => r.uf === ufFiltro) : todasAsEmpresas;
+  // Só com a chave dos termos a API manda `termsAcceptance`; sem ele o filtro nem aparece.
+  const hasTermsData = todasAsEmpresas.some((r) => r.raw.termsAcceptance !== undefined);
+  const byUf = ufFiltro ? todasAsEmpresas.filter((r) => r.uf === ufFiltro) : todasAsEmpresas;
+  const rows =
+    hasTermsData && termsPendingOnly ? byUf.filter((r) => isTermsPending(r.raw.termsAcceptance)) : byUf;
 
   const openModal = (type: ModalType, item: Row) => {
     setModalType(type);
@@ -492,6 +507,13 @@ export default function EmpresasPage() {
               <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                 Status: <StatusBadge status={selectedItem.status} />
               </div>
+              {/* F4 (A8): o aceite da versão em vigor dos termos (só com a chave dos termos). */}
+              {termsAcceptanceLine(selectedItem.raw.termsAcceptance) && (
+                <div className="flex items-center gap-2 text-sm text-[#1d1d1b]" data-testid="terms-acceptance">
+                  <FileText className="w-4 h-4 text-[#737373]" aria-hidden="true" />
+                  {termsAcceptanceLine(selectedItem.raw.termsAcceptance)}
+                </div>
+              )}
               {selectedItem.raw.userId && (
                 <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                   <Wallet className="w-4 h-4 text-[#737373]" aria-hidden="true" />
@@ -548,6 +570,15 @@ export default function EmpresasPage() {
                   valor={<span className="font-mono text-xs">{selectedItem.raw.id}</span>}
                 />
               </div>
+
+              {/* F4 (A1, A5, A6): convites e respostas nas vagas da empresa, exportar registros e
+                  retenção por processo. `contractorId` = o id da empresa de Empresas. */}
+              <WhenQueryClient>
+                <SubjectRecordsActions
+                  subject={{ kind: "contractor", contractorId: selectedItem.raw.id }}
+                  subjectName={selectedItem.nome}
+                />
+              </WhenQueryClient>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={closeModal} className="border-[#e5e5e5] text-[#737373] hover:bg-[#f7f7f7]">Fechar</Button>
@@ -819,6 +850,9 @@ export default function EmpresasPage() {
           </Button>
         }
       />
+      <WhenQueryClient>
+        <ContractorTermsSummaryLine />
+      </WhenQueryClient>
       <DataTable
         columns={columns}
         data={rows}
@@ -842,6 +876,16 @@ export default function EmpresasPage() {
                 </option>
               ))}
             </select>
+            {hasTermsData && (
+              <label className="flex items-center gap-1.5 text-xs font-medium text-[#1d1d1b]">
+                <input
+                  type="checkbox"
+                  checked={termsPendingOnly}
+                  onChange={(e) => setTermsPendingOnly(e.target.checked)}
+                />
+                {TERMS_PENDING_FILTER_LABEL}
+              </label>
+            )}
           </div>
         }
       />
