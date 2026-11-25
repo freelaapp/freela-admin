@@ -118,7 +118,8 @@ describe("ExportRecordsDialog (A5)", () => {
         error: { code: "RECORDS_EXPORT_TOO_LARGE", message: "x", details: { vacancies: 612, max: 500 } },
       }),
     );
-    renderIt({ initialFrom: "2020-01-01", initialTo: "2026-11-24" });
+    // Período longo, mas dentro dos 6 anos: o teto de vagas é da API, não da validação local.
+    renderIt({ initialFrom: "2021-01-01", initialTo: "2026-11-24" });
     fill("Por que você precisa deste arquivo?", "Pedido do advogado");
     fireEvent.click(screen.getByRole("button", { name: "Baixar arquivo" }));
     expect(
