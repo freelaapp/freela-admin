@@ -35,6 +35,7 @@ import {
   type CampaignRecipient,
   type RecipientStatus,
 } from "@/modules/admin/infrastructure/referrals-api";
+import { downloadBlob } from "@/lib/download-blob";
 import { CampaignStatusBadge } from "./campaign-status-badge";
 import { CampaignResultsPanel } from "./campaign-results-panel";
 import { MarketingStatusBadge } from "./marketing-status-badge";
@@ -82,16 +83,6 @@ function rowEmail(row: CampaignRecipient) {
 function whoWhen(who: { name: string | null } | null | undefined, when: string | null | undefined) {
   if (!when) return null;
   return `${who?.name ?? "—"} em ${formatInstantDateTime(when)}`;
-}
-
-/** Baixa um Blob como arquivo — sem depender do `download` de `<a>` externo. */
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
 }
 
 function StatusCell({ row }: { row: CampaignRecipient }) {

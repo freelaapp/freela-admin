@@ -36,7 +36,16 @@ export const ADMIN_PERMISSIONS = [
   "ORIENTATION",
 ] as const;
 
-export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number];
+/**
+ * Risco trabalhista, F4 (A3): "Registros de prova" (ficha da contratação, CSV, retenções). Só existe
+ * com `HIRING_RECORDS_ENABLED` na API, que só o manda no catálogo (`GET /v1/admins/panel-users/permissions`)
+ * e na sessão (`/me`) com a chave. Fica FORA de `ADMIN_PERMISSIONS` de propósito: essa lista é o
+ * fallback da tela de admins quando o catálogo não carrega, e a tela não pode oferecer `RECORDS` com a
+ * chave desligada. Nasce só para o super-admin (que tem tudo, sempre).
+ */
+export const RECORDS_PERMISSION = "RECORDS" as const;
+
+export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number] | typeof RECORDS_PERMISSION;
 
 /** Rótulos em PT (fallback local do catálogo servido pela API). */
 export const ADMIN_PERMISSION_LABELS: Record<AdminPermission, string> = {
@@ -58,8 +67,23 @@ export const ADMIN_PERMISSION_LABELS: Record<AdminPermission, string> = {
   VIP_ADMIN: "Freela VIP",
   VIP_BACKGROUND: "Freela VIP — Antecedentes",
   VIP_READONLY: "Freela VIP — Leitura",
-  ORIENTATION: "Onboarding (aula obrigatória)",
+  // F4 (Q27): vocabulário neutro, sem condição. A API manda o mesmo rótulo com a orientação ligada.
+  ORIENTATION: "Orientação de uso",
+  RECORDS: "Registros de prova",
 };
+
+/**
+ * Rótulo de uma permissão: o do catálogo da API quando veio, senão o fallback local, senão a própria
+ * chave. Código desconhecido (área nova da API) nunca quebra a tela.
+ */
+export function adminPermissionLabel(
+  key: string,
+  catalog?: ReadonlyArray<{ key: string; label: string }> | null,
+): string {
+  const fromApi = catalog?.find((p) => p.key === key)?.label;
+  if (fromApi) return fromApi;
+  return (ADMIN_PERMISSION_LABELS as Record<string, string>)[key] ?? key;
+}
 
 export type AdminRole = "ADMIN" | "SUPER_ADMIN" | "RECRUITER";
 
