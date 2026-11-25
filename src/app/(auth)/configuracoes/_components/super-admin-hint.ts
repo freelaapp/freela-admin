@@ -4,3 +4,6 @@
  * segue aberto, por isso o card continua visível em modo leitura).
  */
 export const SUPER_ADMIN_ONLY_HINT = "Só super administradores podem mudar.";
+
+/** Rodízio (F3): liberar turnos a mais e marcar "conta separada" só o super-admin faz. */
+export const SUPER_ADMIN_RELEASE_HINT = "Só super administradores podem liberar.";
