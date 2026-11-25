@@ -53,7 +53,8 @@ export function useOpenReserveCall(vacancyId: string | null) {
         { reason: input.reason, ...(input.note ? { note: input.note } : {}) },
         input.idempotencyKey,
       ),
-    onSuccess: refresh,
+    // F2: o 422 RESERVE_APPROVAL_NEEDED já abriu o pedido de OK na API; relê para ele aparecer.
+    onSettled: refresh,
   });
 }
 

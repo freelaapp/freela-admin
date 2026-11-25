@@ -1332,6 +1332,43 @@ describe("VacancyReservesSection: OK da empresa para o suplente (F2, E6)", () =>
     expect(await screen.findByText("Bia Lima: Sugestão do sistema, sem OK")).toBeInTheDocument();
   });
 
+  it("Chamar suplente com sugestão sem OK: 422 RESERVE_APPROVAL_NEEDED com o pedido (contrato da API final) avisa e relê a vaga", async () => {
+    api.getVacancyReserves.mockResolvedValue(VIEW);
+    api.adminOpenReserveCall.mockRejectedValue(
+      Object.assign(new Error("422"), {
+        isAxiosError: true,
+        response: {
+          status: 422,
+          data: {
+            error: {
+              code: "RESERVE_APPROVAL_NEEDED",
+              message: "O Freela sugeriu Bia, que ainda não tem o seu OK. Aprove antes de chamar.",
+              details: {
+                requestId: "q9",
+                reserveId: "r-c-bia",
+                candidacyId: "c-bia",
+                firstName: "Bia",
+                vacancyId: "v2",
+                version: 1,
+              },
+            },
+          },
+        },
+      }),
+    );
+    renderSection();
+    fireEvent.click(await screen.findByRole("button", { name: /Chamar suplente/ }));
+    fireEvent.click(screen.getByLabelText("Não confirmou presença"));
+    fireEvent.click(screen.getByRole("button", { name: "Chamar Bia" }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'O Freela sugeriu Bia, que ainda não tem o seu OK. Aprove antes de chamar. Abrimos o pedido de OK: use "Aprovar em nome da empresa" abaixo.',
+      ),
+    );
+    // O pedido nasceu na API: a vaga é lida de novo para ele aparecer.
+    await waitFor(() => expect(api.getVacancyReserves).toHaveBeenCalledTimes(2));
+  });
+
   it("gêmeo campo ausente (chave da API desligada): selo 'Escolhido pelo sistema' e nenhum bloco novo", async () => {
     api.getVacancyReserves.mockResolvedValue({
       ...VIEW,

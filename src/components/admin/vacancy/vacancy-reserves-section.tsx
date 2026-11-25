@@ -15,6 +15,7 @@ import {
 import { toast } from "sonner";
 
 import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-cancel-vacancy";
+import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import {
   useCancelReserveCall,
   useOpenReserveCall,
@@ -601,6 +602,19 @@ export function VacancyReservesSection({
     } catch (e) {
       // Titular que já confirmou: a API recusa "Não confirmou presença" com a mensagem pronta.
       setMotivo(null);
+      const api = apiErrorOf(e);
+      const details = api.extra.details as { requestId?: unknown } | undefined;
+      if (
+        api.status === 422 &&
+        api.code === "RESERVE_APPROVAL_NEEDED" &&
+        typeof details?.requestId === "string"
+      ) {
+        // F2: a API abriu o pedido de OK; o suporte aprova pelo bloco "Pedido de OK aberto".
+        toast.error(
+          `${api.message ?? "O suplente sugerido ainda não tem o OK da empresa."} Abrimos o pedido de OK: use "Aprovar em nome da empresa" abaixo.`,
+        );
+        return;
+      }
       toast.error(
         getAxiosErrorMessage(e, "Não foi possível chamar o suplente."),
       );

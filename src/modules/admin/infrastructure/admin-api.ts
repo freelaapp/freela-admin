@@ -948,6 +948,11 @@ export interface VacancyReserveApproval {
   requestStatus: string | null;
   deadlineAt: string | null;
   version: number | null;
+  /**
+   * Vagas iguais (revisão final da F2): a vaga dona do pedido, só quando é OUTRA vaga do grupo.
+   * Ausente = o pedido é desta vaga. As rotas do OK aceitam o pedido pela vaga em que a tela está.
+   */
+  vacancyId?: string;
 }
 
 export interface VacancyReserveItem extends VacancyReservePerson {
