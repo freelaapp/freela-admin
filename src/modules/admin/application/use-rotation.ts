@@ -72,6 +72,7 @@ function useInvalidateRotation() {
       qc.invalidateQueries({ queryKey: ["admin", "vacancy-candidacies"] }),
       qc.invalidateQueries({ queryKey: ["admin", "vacancy-reserves"] }),
       qc.invalidateQueries({ queryKey: ["admin", "selection-round"] }),
+      qc.invalidateQueries({ queryKey: ["admin", "vacancy-compatible-freelancers"] }),
     ]);
 }
 

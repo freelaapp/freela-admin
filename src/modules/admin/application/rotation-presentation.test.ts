@@ -12,6 +12,8 @@ import {
   pairStatusLabel,
   releaseEffectLine,
   releaseMaxDay,
+  releaseTargetOf422,
+  releaseTargetOfRow,
   rotationBadge,
   rotationLimitOf,
   rotationOutLine,
@@ -266,5 +268,70 @@ describe("erros da API", () => {
     expect(out.details.release?.suggestedValidUntil).toBe("2026-11-29");
     expect(rotationLimitOf(http(422, { error: { code: "OUTRO" } }))).toBeNull();
     expect(rotationLimitOf(http(500, {}))).toBeNull();
+  });
+});
+
+describe("alvo do diálogo de liberação", () => {
+  const group = {
+    key: "k",
+    kind: "CNPJ_ROOT",
+    label: "Bar do Zé",
+    cnpjRoot: "11.222.333",
+    stores: [
+      { contractorId: "c1", name: "Pinheiros" },
+      { contractorId: "c2", name: "Moema" },
+    ],
+  };
+
+  it("da linha da lista: a pessoa, a loja do grupo e a situação de hoje", () => {
+    const t = releaseTargetOfRow({
+      providerName: "Maria Souza",
+      providerGlobalId: "p1",
+      rotation: {
+        mode: "ENFORCE",
+        level: "BLOCKED",
+        decision: "BLOCK",
+        window: "SHORT",
+        short: { used: 3, withThis: 4, limit: 3, days: 7 },
+        long: { used: 3, withThis: 4, limit: 15, days: 30 },
+        employerGroup: group,
+        release: null,
+        availableFrom: null,
+      },
+    });
+    expect(t).toMatchObject({
+      providerGlobalId: "p1",
+      contractorId: "c1",
+      employerLabel: "Bar do Zé",
+      storeNames: ["Pinheiros", "Moema"],
+      todayLine: "Hoje: 3 de 3 em 7 dias (no limite)",
+    });
+  });
+
+  it("sem id global ou sem grupo, não há alvo (o link some)", () => {
+    expect(releaseTargetOfRow({ providerName: "x", providerGlobalId: null, rotation: undefined })).toBeNull();
+  });
+
+  it("do 422: usa a pessoa, a loja e o dia sugerido que a API mandou", () => {
+    const out = releaseTargetOf422(
+      {
+        window: "SHORT",
+        used: 3,
+        withThis: 4,
+        limit: 3,
+        days: 7,
+        availableFrom: "2026-12-09",
+        release: { providerGlobalId: "p9", contractorId: "c9", vacancyId: "v1", suggestedValidUntil: "2026-11-29" },
+      },
+      "Maria Souza",
+      group,
+    )!;
+    expect(out.target.providerGlobalId).toBe("p9");
+    expect(out.target.contractorId).toBe("c9");
+    expect(out.initialValidUntil).toBe("2026-11-29");
+    expect(out.target.todayLine).toBe("Hoje: 3 de 3 em 7 dias (no limite)");
+    expect(
+      releaseTargetOf422({ window: "SHORT", used: 3, withThis: 4, limit: 3, days: 7, availableFrom: null, release: null }, "x"),
+    ).toBeNull();
   });
 });

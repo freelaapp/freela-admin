@@ -11,6 +11,9 @@ import {
   useSendCompatibleInvites,
 } from "@/modules/admin/application/use-vacancy-outreach";
 import type { CompatibleInviteResult } from "@/modules/admin/infrastructure/vacancy-outreach-api";
+import { releaseTargetOfRow } from "@/modules/admin/application/rotation-presentation";
+import { RotationBadgeLine, isRotationBlocked } from "./rotation-badge";
+import { RotationReleaseHost, type RotationReleaseRequest } from "./rotation-release-host";
 
 /**
  * "Convidar compatíveis" — chama no WhatsApp, 1:1, os 10 freelancers que mais
@@ -33,7 +36,9 @@ export function CompatibleInviteSection({ vacancyId }: { vacancyId: string }) {
   const enviar = useSendCompatibleInvites(vacancyId);
 
   const candidatos = query.data?.candidates ?? [];
-  const selecionados = candidatos.filter((c) => !desmarcados.has(c.userId));
+  // Rodízio (F3): quem está no limite fica desligado e NUNCA entra no envio (o servidor também pula).
+  const [liberar, setLiberar] = useState<RotationReleaseRequest | null>(null);
+  const selecionados = candidatos.filter((c) => !desmarcados.has(c.userId) && !isRotationBlocked(c.rotation));
   const texto = textoEditado ?? query.data?.template ?? "";
   const podeEnviar = selecionados.length > 0 && texto.trim().length > 0 && !enviar.isPending;
 
@@ -120,15 +125,16 @@ export function CompatibleInviteSection({ vacancyId }: { vacancyId: string }) {
           ) : (
             <ul className="divide-y divide-[#f0f0f0] rounded-md border border-[#f0f0f0]">
               {candidatos.map((c) => {
-                const marcado = !desmarcados.has(c.userId);
+                const noLimite = isRotationBlocked(c.rotation);
+                const marcado = !desmarcados.has(c.userId) && !noLimite;
                 return (
-                  <li key={c.userId}>
+                  <li key={c.userId} className={noLimite ? "opacity-70" : undefined}>
                     <label className="flex cursor-pointer items-start gap-2.5 p-2.5 hover:bg-[#fafafa]">
                       <input
                         type="checkbox"
                         checked={marcado}
                         onChange={() => alternar(c.userId)}
-                        disabled={enviar.isPending}
+                        disabled={enviar.isPending || noLimite}
                         className="mt-0.5 h-4 w-4 shrink-0 accent-[#16A34A]"
                         aria-label={`Convidar ${c.name ?? "freelancer sem nome"}`}
                       />
@@ -160,6 +166,21 @@ export function CompatibleInviteSection({ vacancyId }: { vacancyId: string }) {
                         </p>
                       </div>
                     </label>
+                    {c.rotation && (
+                      <div className="px-2.5 pb-2.5">
+                        <RotationBadgeLine
+                          rotation={c.rotation}
+                          onRelease={() => {
+                            const target = releaseTargetOfRow({
+                              providerName: c.name,
+                              providerGlobalId: c.providerGlobalId,
+                              rotation: c.rotation,
+                            });
+                            if (target) setLiberar({ target });
+                          }}
+                        />
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -221,6 +242,7 @@ export function CompatibleInviteSection({ vacancyId }: { vacancyId: string }) {
           )}
         </>
       )}
+      <RotationReleaseHost request={liberar} onClose={() => setLiberar(null)} />
     </section>
   );
 }
@@ -233,6 +255,11 @@ function avisarResultado(r: CompatibleInviteResult) {
   }
   if (r.skipped > 0) {
     partes.push(`${r.skipped} fora da lista (já se candidatou ou foi convidado)`);
+  }
+  const porLimite = r.skippedByRotation ?? [];
+  if (porLimite.length > 0) {
+    const nomes = porLimite.map((p) => p.name ?? "sem nome").join(", ");
+    partes.push(`${porLimite.length} não ${porLimite.length === 1 ? "foi convidado" : "foram convidados"} (limite de turnos com esta empresa): ${nomes}`);
   }
   if (r.failed.length > 0) {
     const nomes = r.failed.map((f) => f.name ?? "sem nome").join(", ");

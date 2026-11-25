@@ -9,6 +9,15 @@ import { VacancyReservesSection } from "@/components/admin/vacancy/vacancy-reser
 import { VacancySelectionRoundSection } from "@/components/admin/vacancy/vacancy-selection-round-section";
 import { VacancyLotLine } from "@/components/admin/vacancy/vacancy-lot-line";
 import { CompatibleInviteSection } from "@/components/admin/vacancy/compatible-invite-section";
+import {
+  RotationReleaseHost,
+  type RotationReleaseRequest,
+} from "@/components/admin/vacancy/rotation-release-host";
+import {
+  releaseTargetOf422,
+  releaseTargetOfRow,
+  rotationLimitOf,
+} from "@/modules/admin/application/rotation-presentation";
 import { VacancyFeedbacksSection } from "@/components/admin/vacancy/vacancy-feedbacks-section";
 import { VacancyPriceHistorySection } from "@/components/admin/vacancy/vacancy-price-history-section";
 import { DataTable } from "@/components/shared/data-table";
@@ -218,6 +227,8 @@ export default function JobsPage() {
   const confirmCandidacy = useConfirmCandidacy(modalDetalhesId);
   const reinstateCandidacy = useReinstateCandidacy(modalDetalhesId);
   const acceptCandidacy = useAcceptCandidacy(modalDetalhesId);
+  // Rodízio (F3): "Liberar com motivo" e "Liberar e colocar" (o 422 do "Colocar na vaga").
+  const [rotationRelease, setRotationRelease] = useState<RotationReleaseRequest | null>(null);
   const restoreCandidacy = useRestoreCandidacy(modalDetalhesId);
   const confirmPrestart = useConfirmPrestartByPhone(modalDetalhesId);
   // "Escolher titular e suplentes" (Vagas Empresa): a marcação é dividida entre a barra e a lista.
@@ -259,6 +270,22 @@ export default function JobsPage() {
       await acceptCandidacy.mutateAsync(candidacyId);
       toast.success(`${nome} foi colocado(a) na vaga. O contratante foi avisado.`);
     } catch (err) {
+      // Limite de turnos (F3): o 422 traz `details.release`; abre o diálogo de liberação, que cria a
+      // liberação e refaz o aceite ("Liberar e colocar").
+      const limit = rotationLimitOf(err);
+      const group = candidacies?.find((c) => c.id === candidacyId)?.rotation?.employerGroup;
+      const request = limit ? releaseTargetOf422(limit.details, nome, group) : null;
+      if (request) {
+        toast.error(limit?.message ?? "Chegou ao limite de turnos com esta empresa.");
+        setRotationRelease({
+          ...request,
+          place: async () => {
+            await acceptCandidacy.mutateAsync(candidacyId);
+            toast.success(`${nome} foi colocado(a) na vaga. O contratante foi avisado.`);
+          },
+        });
+        return;
+      }
       toast.error(getAxiosErrorMessage(err, "Não foi possível colocar na vaga."));
     }
   }
@@ -1138,6 +1165,14 @@ export default function JobsPage() {
                 reinstating={reinstateCandidacy.isPending}
                 onAccept={handleAcceptCandidacy}
                 accepting={acceptCandidacy.isPending}
+                onRotationRelease={(candidacy) => {
+                  const target = releaseTargetOfRow({
+                    providerName: candidacy.providerName,
+                    providerGlobalId: candidacy.provider?.providerGlobalId,
+                    rotation: candidacy.rotation,
+                  });
+                  if (target) setRotationRelease({ target });
+                }}
                 onRestore={handleRestoreCandidacy}
                 restoring={restoreCandidacy.isPending}
                 onPrestartConfirm={handleConfirmPrestart}
@@ -1776,6 +1811,7 @@ export default function JobsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <RotationReleaseHost request={rotationRelease} onClose={() => setRotationRelease(null)} />
     </div>
   );
 }

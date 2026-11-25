@@ -4,6 +4,7 @@ import { isAxiosError } from "axios";
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 import type { OrientationStatus } from "./orientation-api";
 import type { ReserveApprovalRequest } from "./reserve-approvals-api";
+import type { RotationView } from "./rotation-api";
 import type { VacancyNfseInvoice } from "./vacancy-documents-api";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
@@ -780,6 +781,8 @@ export interface VacancyCandidacyProvider {
   reputationScore: number | null;
   /** Baixa prioridade (avaliação abaixo de 3⭐): vai para o fim da lista da empresa. */
   lowPriority: boolean;
+  /** Id global da pessoa (rodízio: a liberação usa). */
+  providerGlobalId?: string | null;
   /** Km em linha reta até a vaga; `null` quando seria aproximado (aí vale o bairro). */
   distanceInKm: number | null;
   distanceApprox: boolean;
@@ -840,6 +843,11 @@ export interface VacancyCandidacyItem {
    * quando o recurso está desligado. A lista já vem ordenada por essa nota.
    */
   matchScore?: number | null;
+  /**
+   * Rodízio (F3, risco trabalhista): o limite de turnos com a empresa desta vaga. Só nas vagas de
+   * Empresas e só com `ROTATION_MODE` em `SHADOW`/`ENFORCE`; ausente = a linha fica como era.
+   */
+  rotation?: RotationView;
 }
 
 export interface AdminConfirmCandidacyResult {
@@ -930,6 +938,8 @@ export interface VacancyReservePerson {
   averageRating?: number | null;
   city?: string | null;
   matchScore?: number | null;
+  /** Rodízio (F3): o limite de turnos com a empresa da vaga (Admin: `SHADOW` e `ENFORCE`). */
+  rotation?: RotationView;
 }
 
 /**

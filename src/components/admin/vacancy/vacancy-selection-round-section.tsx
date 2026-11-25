@@ -16,9 +16,15 @@ import {
   stageLine,
   viaLabel,
 } from "@/modules/admin/application/selection-round-presentation";
+import {
+  releasedLine,
+  rotationColumnLabel,
+  rotationOutLine,
+} from "@/modules/admin/application/rotation-presentation";
 import { formatInstantDateTime } from "@/lib/date.utils";
 import { Button } from "@/components/ui/button";
 import { ReleaseListDialog } from "./release-list-dialog";
+import { RotationBadgeLine } from "./rotation-badge";
 
 /**
  * "Rodada de seleção" no modal da vaga (fluxo v2, fatia E, piloto; designer, lote 2 §5.6). Só
@@ -146,7 +152,20 @@ export function VacancySelectionRoundSection({ vacancyId }: { vacancyId: string 
                       className="mb-2 block rounded-md border border-[#f0f0f0] p-2 align-top sm:mb-0 sm:table-row sm:rounded-none sm:border-0 sm:border-t sm:p-0"
                     >
                       <td className={`${CELL} font-semibold text-[#1d1d1b]`} data-label="Posição">{person.position}</td>
-                      <td className={`${CELL} text-[#1d1d1b]`} data-label="Pessoa">{person.name}</td>
+                      <td className={`${CELL} text-[#1d1d1b]`} data-label="Pessoa">
+                        {person.name}
+                        {person.rotation && (
+                          <span
+                            data-testid="rotation-column"
+                            className={`block text-[11px] ${
+                              person.rotation.level === "OK" ? "text-[#737373]" : "text-amber-800"
+                            }`}
+                          >
+                            {rotationColumnLabel(person.rotation)}
+                          </span>
+                        )}
+                        <RotationBadgeLine rotation={person.rotation} />
+                      </td>
                       {showScore && (
                         <td className={`${CELL} text-[#1d1d1b]`} data-label="Nota">{scoreLabel(person.rankScore)}</td>
                       )}
@@ -169,6 +188,32 @@ export function VacancySelectionRoundSection({ vacancyId }: { vacancyId: string 
             </div>
           )}
         </>
+      )}
+
+      {data.rotationOut && data.rotationOut.length > 0 && (
+        <div data-testid="rotation-out" className="space-y-1 rounded-md bg-[#f7f7f7] p-3 text-xs">
+          <p className="font-medium text-[#1d1d1b]">
+            {data.people.some((p) => p.rotation?.mode === "SHADOW") ? "Teriam ficado de fora" : "Ficaram de fora"} (
+            {data.rotationOut.length})
+          </p>
+          <ul className="space-y-1 text-[#1d1d1b]">
+            {data.rotationOut.map((out, index) => (
+              <li key={`${out.name}-${index}`}>
+                <p>{rotationOutLine(out)}</p>
+                {out.release && (
+                  <p className="text-[#737373]">
+                    {releasedLine({
+                      extraShifts: 0,
+                      validUntil: out.release.validUntil,
+                      byName: out.release.byName,
+                      reason: out.release.reason,
+                    })}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );

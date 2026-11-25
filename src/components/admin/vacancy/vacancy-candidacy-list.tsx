@@ -23,6 +23,7 @@ import { formatInstantDate, formatVacancyTime } from "@/lib/date.utils";
 import { candidateDistance, sortByDistance } from "@/modules/admin/application/candidate-presentation";
 import { PrestartCheckStatus } from "./prestart-check-status";
 import { CandidateProfileDialog, type CandidateVacancySummary } from "./candidate-profile-dialog";
+import { RotationBadgeLine, isRotationBlocked } from "./rotation-badge";
 import { CandidateAvatar, CandidateFacts } from "./candidate-summary";
 import { MatchBadge } from "./match-badge";
 
@@ -105,6 +106,11 @@ export interface VacancyCandidacyListProps {
    * Ausente ⇒ o perfil abre só com os dados do freelancer.
    */
   vacancy?: CandidateVacancySummary;
+  /**
+   * Rodízio (F3): "Liberar com motivo" na linha de quem chegou ao limite (só super-admin e só no
+   * `ENFORCE`; a API manda `rotation` na linha). Ausente ⇒ o link não aparece.
+   */
+  onRotationRelease?: (candidacy: VacancyCandidacyItem) => void;
 }
 
 /** Quem o "Recolocar" atende — aprovado e desalocado. */
@@ -125,6 +131,7 @@ export function VacancyCandidacyList({
   reinstating = false,
   onAccept,
   accepting = false,
+  onRotationRelease,
   onRestore,
   restoring = false,
   vacancyOpen = false,
@@ -239,6 +246,7 @@ export function VacancyCandidacyList({
                   statusLabel={statusLabel}
                   mode={chooseMode}
                   onOpenProfile={() => setProfileId(c.id)}
+                  onRotationRelease={onRotationRelease ? () => onRotationRelease(c) : undefined}
                 />
               );
             }
@@ -287,6 +295,10 @@ export function VacancyCandidacyList({
                         <MatchBadge score={c.matchScore} />
                       </div>
                     )}
+                    <RotationBadgeLine
+                      rotation={c.rotation}
+                      onRelease={onRotationRelease ? () => onRotationRelease(c) : undefined}
+                    />
                   </div>
                 </div>
                 {c.provider && (
@@ -483,9 +495,13 @@ export function VacancyCandidacyList({
                 {onAccept && c.status === "PENDING" && (
                   <button
                     onClick={() => onAccept(c.id, c.providerName ?? "Freelancer")}
-                    disabled={accepting}
+                    disabled={accepting || isRotationBlocked(c.rotation)}
                     className="mt-2 mr-3 inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
-                    title="Aceita este candidato no lugar do contratante"
+                    title={
+                      isRotationBlocked(c.rotation)
+                        ? "No limite de turnos com esta empresa: só passa com liberação de um super-admin"
+                        : "Aceita este candidato no lugar do contratante"
+                    }
                   >
                     {accepting ? (
                       <Loader2 className="h-3 w-3 animate-spin" />
@@ -540,11 +556,13 @@ function ChooseCard({
   statusLabel,
   mode,
   onOpenProfile,
+  onRotationRelease,
 }: {
   candidacy: VacancyCandidacyItem;
   statusLabel: string;
   mode: CandidacyChooseMode;
   onOpenProfile: () => void;
+  onRotationRelease?: () => void;
 }) {
   const name = c.providerName ?? "Sem nome";
   if (c.status !== "PENDING") {
@@ -565,7 +583,8 @@ function ChooseCard({
   const full = slot === null && free === null;
   const onlyPrincipal =
     slot === null && free !== null && free !== "principal" && !mode.reserveEligibleIds.has(c.id);
-  const blocked = full || onlyPrincipal;
+  const rotationBlocked = isRotationBlocked(c.rotation);
+  const blocked = full || onlyPrincipal || (rotationBlocked && slot === null);
   return (
     <div className="space-y-1">
     <button
@@ -574,7 +593,7 @@ function ChooseCard({
       aria-checked={slot !== null}
       aria-disabled={blocked || mode.busy ? true : undefined}
       aria-label={slot !== null ? `${name}, ${SLOT_ARIA[slot]}` : name}
-      onClick={() => !mode.busy && mode.onToggle(c.id)}
+      onClick={() => !mode.busy && !(rotationBlocked && slot === null) && mode.onToggle(c.id)}
       className={`flex min-h-14 w-full items-start gap-3 rounded-md border p-2.5 text-left transition-colors ${
         slot !== null
           ? "border-[#eca826] bg-amber-50"
@@ -626,6 +645,7 @@ function ChooseCard({
         )}
       </span>
     </button>
+    <RotationBadgeLine rotation={c.rotation} onRelease={onRotationRelease} />
     {/* Fora do cartão: ele é um botão de marcar, e botão dentro de botão não vale. */}
     {c.provider && (
       <button

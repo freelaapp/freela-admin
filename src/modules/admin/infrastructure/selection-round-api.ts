@@ -1,3 +1,4 @@
+import type { RotationOutItem, RotationView } from "./rotation-api";
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 import type { VacancyReservesView } from "./admin-api";
 
@@ -116,6 +117,8 @@ export interface AdminSelectionPerson {
   answerDeadlineAt: string;
   answeredAt: string | null;
   answeredVia: "WHATSAPP" | "PAGE" | "SITE" | null;
+  /** Rodízio (F3): o limite de turnos desta pessoa com a empresa. Ausente = chave desligada. */
+  rotation?: RotationView;
 }
 
 export type CompanyViewMode = "FULL" | "HIDDEN" | "OPTIONS_FIRST" | "OPTIONS_ONLY";
@@ -216,6 +219,11 @@ export interface AdminSelectionRoundView {
   companyView?: AdminCompanyView | null;
   /** Ausente (API de antes) ou `null`: o "Selecionar agora" não aparece. */
   hurry?: AdminSelectionHurry | null;
+  /**
+   * Rodízio (F3): quem a rodada deixou de fora por causa do limite de turnos (no modo "só
+   * contando", quem teria ficado). Ausente (chave desligada) = o bloco não aparece.
+   */
+  rotationOut?: RotationOutItem[];
 }
 
 export interface AdminHurryResult extends AdminSelectionRoundView {

@@ -1,3 +1,4 @@
+import type { RotationView } from "./rotation-api";
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 
 import {
@@ -93,6 +94,11 @@ export interface CompatibleFreelancer {
   matchScore: number | null;
   averageRating: number | null;
   totalCompletedServices: number;
+  /**
+   * Rodízio (F3, T27): o limite de turnos com a empresa da vaga. Só com a chave da API ligada;
+   * ausente = a linha fica como era. No `ENFORCE`, `decision = BLOCK` desliga a linha.
+   */
+  rotation?: RotationView;
 }
 
 export interface CompatibleInvitePreview {
@@ -108,6 +114,8 @@ export interface CompatibleInviteResult {
   sent: Array<{ userId: string; name: string | null }>;
   failed: Array<{ userId: string; name: string | null; reason: string }>;
   skipped: number;
+  /** Rodízio (F3, só `ENFORCE`): quem o servidor pulou por estar no limite de turnos. */
+  skippedByRotation?: Array<{ providerGlobalId: string; name: string | null }>;
 }
 
 export async function getCompatibleFreelancers(

@@ -34,6 +34,7 @@ import type {
 } from "@/modules/admin/infrastructure/admin-api";
 import { formatInstantDateTime, formatVacancyTime } from "@/lib/date.utils";
 import { approvalLabel } from "./approval-basis";
+import { RotationBadgeLine, isRotationBlocked } from "./rotation-badge";
 import { ApproveOnBehalfDialog } from "@/app/(auth)/fila-do-suporte/_components/approve-on-behalf-dialog";
 
 const MOTIVO: Record<string, string> = {
@@ -773,6 +774,7 @@ export function VacancyReservesSection({
                       {linhaPessoa(r)}
                     </p>
                   )}
+                  <RotationBadgeLine rotation={r.rotation} />
                 </div>
                 <span className="min-w-0 max-w-[55%] break-words text-right text-[11px] text-[#737373]">
                   {seloDaLinha(r, comChave, trilhaPorLinha)}
@@ -872,7 +874,8 @@ export function VacancyReservesSection({
             {opcoes.map((o) => {
               const posicao = selecao.indexOf(o.candidacyId) + 1;
               const marcada = posicao > 0;
-              const apagada = cheia && !marcada;
+              const noLimite = !marcada && isRotationBlocked(o.rotation);
+              const apagada = (cheia && !marcada) || noLimite;
               return (
                 <li key={o.candidacyId}>
                   <button
@@ -902,6 +905,7 @@ export function VacancyReservesSection({
                       )}
                     </span>
                   </button>
+                  <RotationBadgeLine rotation={o.rotation} />
                 </li>
               );
             })}

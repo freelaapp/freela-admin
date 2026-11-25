@@ -358,3 +358,62 @@ export function freelancerLimitLine(items: Pick<ReportItem, "status">[]): string
   const empresas = (n: number) => `${n} ${n === 1 ? "empresa" : "empresas"}`;
   return `Limite de turnos: no limite com ${empresas(atLimit)} · perto com ${empresas(near)}`;
 }
+
+/** O alvo do diálogo "Liberar com motivo" a partir da linha da lista (`provider.providerGlobalId` + `rotation`). */
+export function releaseTargetOfRow(row: {
+  providerName?: string | null;
+  providerGlobalId?: string | null;
+  rotation?: RotationView | null;
+}): {
+  providerGlobalId: string;
+  contractorId: string;
+  providerName: string;
+  employerLabel: string;
+  storeNames: string[];
+  todayLine: string;
+} | null {
+  const r = row.rotation;
+  const group = r?.employerGroup;
+  const contractorId = group?.stores[0]?.contractorId;
+  if (!r || !group || !contractorId || !row.providerGlobalId) return null;
+  const c = windowCount(r);
+  return {
+    providerGlobalId: row.providerGlobalId,
+    contractorId,
+    providerName: row.providerName ?? "Freelancer",
+    employerLabel: employerTitle(group),
+    storeNames: group.stores.map((s) => s.name),
+    todayLine: `Hoje: ${c.used} de ${c.limit} em ${c.days} dias${r.decision === "BLOCK" ? " (no limite)" : ""}`,
+  };
+}
+
+/** O alvo do diálogo a partir do 422 do "Colocar na vaga" (`details.release` manda a pessoa, a loja e a data). */
+export function releaseTargetOf422(
+  details: RotationLimitDetails,
+  providerName: string,
+  group?: EmployerGroup | null,
+): {
+  target: {
+    providerGlobalId: string;
+    contractorId: string;
+    providerName: string;
+    employerLabel: string;
+    storeNames: string[];
+    todayLine: string;
+  };
+  initialValidUntil: string;
+} | null {
+  const release = details.release;
+  if (!release) return null;
+  return {
+    target: {
+      providerGlobalId: release.providerGlobalId,
+      contractorId: release.contractorId,
+      providerName,
+      employerLabel: group ? employerTitle(group) : "esta empresa",
+      storeNames: group?.stores.map((s) => s.name) ?? [],
+      todayLine: `Hoje: ${details.used} de ${details.limit} em ${details.days} dias (no limite)`,
+    },
+    initialValidUntil: release.suggestedValidUntil,
+  };
+}
