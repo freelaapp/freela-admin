@@ -37,6 +37,11 @@ function useRefreshReserves(vacancyId: string | null) {
     queryClient.invalidateQueries({
       queryKey: ["admin", "vacancy-candidacies", vacancyId],
     });
+    // F2: o "Chamar" pode abrir um pedido de OK (422 RESERVE_APPROVAL_NEEDED);
+    // sem isto o diálogo "Aprovar em nome da empresa" abriria com a lista velha (staleTime global de 5 min).
+    queryClient.invalidateQueries({
+      queryKey: ["admin", "reserve-approvals", vacancyId],
+    });
   };
 }
 
