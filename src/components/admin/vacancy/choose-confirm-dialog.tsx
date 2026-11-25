@@ -14,6 +14,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { RotationBadgeLine } from "./rotation-badge";
+import type { RotationView } from "@/modules/admin/infrastructure/rotation-api";
 import type { AdminChooseResult } from "@/modules/admin/infrastructure/selection-round-api";
 import {
   chooseBillingLine,
@@ -23,6 +25,13 @@ import {
   isTransientError,
   type PayWay,
 } from "@/modules/admin/application/selection-round-presentation";
+
+/** Quem foi marcado. `rotation` (F3) mostra o selo do limite de turnos e a liberação usada. */
+export interface ChosenPerson {
+  id: string;
+  name: string;
+  rotation?: RotationView | null;
+}
 
 /**
  * Confirmação do "Escolher titular e suplentes" (UX de 05/11 noite §4.3): mostra os 3 nomes e o que
@@ -56,9 +65,9 @@ export function ChooseConfirmDialog({
   /** O valor da vaga, já formatado (o mesmo do resumo do modal). */
   valueLabel: string;
   way: PayWay;
-  principal: { id: string; name: string };
+  principal: ChosenPerson;
   /** Os suplentes marcados, na ordem de chamada (sem lugares vazios). */
-  reserves: { id: string; name: string }[];
+  reserves: ChosenPerson[];
   maxReserves: number;
   autoFill: boolean;
   /** Os outros candidatos pendentes, que passam a "Não selecionado". */
@@ -135,12 +144,22 @@ export function ChooseConfirmDialog({
           <dl className="space-y-1">
             <div className="flex flex-wrap gap-x-2">
               <dt className="text-[#737373]">Titular (vai trabalhar)</dt>
-              <dd className="font-semibold">{principal.name}</dd>
+              <dd className="font-semibold">
+                {principal.name}
+                <div className="font-normal">
+                  <RotationBadgeLine rotation={principal.rotation} />
+                </div>
+              </dd>
             </div>
             {Array.from({ length: maxReserves }, (_, i) => (
               <div key={i} className="flex flex-wrap gap-x-2">
                 <dt className="text-[#737373]">Suplente {i + 1}</dt>
-                <dd className="font-semibold">{reserves[i]?.name ?? "—"}</dd>
+                <dd className="font-semibold">
+                  {reserves[i]?.name ?? "—"}
+                  <div className="font-normal">
+                    <RotationBadgeLine rotation={reserves[i]?.rotation} />
+                  </div>
+                </dd>
               </div>
             ))}
           </dl>

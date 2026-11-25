@@ -307,10 +307,15 @@ function ConfirmFromFlow({
   filled?: string;
 }) {
   const nameOf = (id: string) => candidacies.find((c) => c.id === id)?.providerName ?? "Sem nome";
+  const personOf = (id: string) => ({
+    id,
+    name: nameOf(id),
+    rotation: candidacies.find((c) => c.id === id)?.rotation,
+  });
   const principalId = choose.selection.principal;
   if (!principalId) return null;
   // Exatamente o que vai no POST: só os lugares de suplente que existem.
-  const reserves = choiceReserveIds(choose.selection).slice(0, choose.maxReserves).map((id) => ({ id, name: nameOf(id) }));
+  const reserves = choiceReserveIds(choose.selection).slice(0, choose.maxReserves).map(personOf);
   return (
     <ChooseConfirmDialog
       vacancyId={vacancyId}
@@ -318,7 +323,7 @@ function ConfirmFromFlow({
       company={company}
       valueLabel={valueLabel}
       way={payWayOf(billingMode)}
-      principal={{ id: principalId, name: nameOf(principalId) }}
+      principal={personOf(principalId)}
       reserves={reserves}
       maxReserves={choose.maxReserves}
       autoFill={choose.autoFill}
