@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SUPER_ADMIN_RELEASE_HINT } from "@/app/(auth)/configuracoes/_components/super-admin-hint";
-import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
+import { apiErrorOf, type ApiError } from "@/modules/admin/infrastructure/api-error";
 import {
   RELEASE_REASON_MAX,
   RELEASE_REASON_MIN,
@@ -36,6 +36,7 @@ export function ReasonDialog({
   isSuperAdmin,
   submit,
   onClose,
+  errorMessageFor,
 }: {
   title: string;
   description?: string;
@@ -45,6 +46,8 @@ export function ReasonDialog({
   isSuperAdmin: boolean;
   submit: (reason: string) => Promise<void>;
   onClose: () => void;
+  /** Texto próprio para um erro da API (ex.: 409); `null`/ausente cai no padrão. */
+  errorMessageFor?: (error: ApiError) => string | null;
 }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -61,7 +64,9 @@ export function ReasonDialog({
       onClose();
     } catch (err) {
       const e = apiErrorOf(err);
-      if (e.status === 403) setError(SUPER_ADMIN_RELEASE_HINT);
+      const own = errorMessageFor?.(e) ?? null;
+      if (own) setError(own);
+      else if (e.status === 403) setError(SUPER_ADMIN_RELEASE_HINT);
       else setError(e.message ?? "Não foi possível salvar. O que você digitou continua aqui. Tente de novo.");
     } finally {
       setBusy(false);

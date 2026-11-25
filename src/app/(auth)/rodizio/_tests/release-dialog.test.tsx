@@ -15,6 +15,7 @@ vi.mock("@/modules/admin/infrastructure/rotation-api", () => ({
 import { toast } from "sonner";
 import { createRotationRelease, revokeRotationRelease } from "@/modules/admin/infrastructure/rotation-api";
 import { brasiliaToday, releaseMaxDay } from "@/modules/admin/application/rotation-presentation";
+import { rowReleaseRequest } from "@/components/admin/vacancy/rotation-release-host";
 import { ReleaseDialog, RevokeReleaseDialog } from "../_components/release-dialog";
 
 const TARGET = {
@@ -179,7 +180,76 @@ describe("ReleaseDialog (A3)", () => {
   });
 });
 
+describe("Liberar e colocar: o aviso do 'Colocar na vaga' vem antes (I2)", () => {
+  const fill = () =>
+    fireEvent.change(screen.getByLabelText("Motivo (obrigatório)"), { target: { value: REASON } });
+
+  it("'não' no aviso: nada é criado nem colocado", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const onReleased = vi.fn();
+    renderIt(
+      <ReleaseDialog target={TARGET} summary={SUMMARY} placeLabel="Colocar" onReleased={onReleased} confirmPlace="Colocar Maria nesta vaga?" onClose={vi.fn()} />,
+    );
+    fill();
+    fireEvent.click(screen.getByRole("button", { name: "Liberar e colocar Maria" }));
+    expect(confirm).toHaveBeenCalledWith("Colocar Maria nesta vaga?");
+    expect(createRotationRelease).not.toHaveBeenCalled();
+    expect(onReleased).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
+  it("'sim': libera e coloca", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.mocked(createRotationRelease).mockResolvedValue({ id: "r1" } as never);
+    const onReleased = vi.fn();
+    renderIt(
+      <ReleaseDialog target={TARGET} summary={SUMMARY} placeLabel="Colocar" onReleased={onReleased} confirmPlace="Colocar Maria nesta vaga?" onClose={vi.fn()} />,
+    );
+    fill();
+    fireEvent.click(screen.getByRole("button", { name: "Liberar e colocar Maria" }));
+    await waitFor(() => expect(onReleased).toHaveBeenCalledTimes(1));
+    expect(createRotationRelease).toHaveBeenCalledTimes(1);
+    confirm.mockRestore();
+  });
+
+  it("'só liberar' (sem onReleased) não pergunta nada", async () => {
+    const confirm = vi.spyOn(window, "confirm");
+    vi.mocked(createRotationRelease).mockResolvedValue({ id: "r1" } as never);
+    renderIt(<ReleaseDialog target={TARGET} summary={SUMMARY} confirmPlace="x" onClose={vi.fn()} />);
+    fill();
+    fireEvent.click(screen.getByRole("button", { name: "Liberar Maria" }));
+    await waitFor(() => expect(createRotationRelease).toHaveBeenCalled());
+    expect(confirm).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+});
+
+describe("rowReleaseRequest (I2)", () => {
+  const base = { target: TARGET, pending: true, choosing: false, confirmPlace: "aviso", place: vi.fn() };
+  it("pendente fora do modo Escolher: liberar e colocar, com o aviso", () => {
+    const r = rowReleaseRequest(base);
+    expect(r.place).toBe(base.place);
+    expect(r.confirmPlace).toBe("aviso");
+  });
+  it("modo Escolher titular e suplentes: SÓ liberar (não coloca quem se quer como suplente)", () => {
+    const r = rowReleaseRequest({ ...base, choosing: true });
+    expect(r.place).toBeUndefined();
+    expect(r.confirmPlace).toBeUndefined();
+  });
+  it("não pendente: só liberar", () => {
+    expect(rowReleaseRequest({ ...base, pending: false }).place).toBeUndefined();
+  });
+});
+
 describe("RevokeReleaseDialog (A3)", () => {
+  it("403: mostra a dica de super-admin", async () => {
+    vi.mocked(revokeRotationRelease).mockRejectedValue(apiError(403, "FORBIDDEN"));
+    renderIt(<RevokeReleaseDialog release={{ id: "r1", validUntil: "2026-12-10" }} providerName="Maria Souza" onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Motivo (obrigatório)"), { target: { value: "Combinado desfeito pela empresa" } });
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer liberação" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Só super administradores podem liberar.");
+  });
+
   it("desfaz com motivo de 10 letras e avisa", async () => {
     vi.mocked(revokeRotationRelease).mockResolvedValue({ id: "r1" } as never);
     const onClose = vi.fn();
