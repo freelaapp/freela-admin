@@ -139,11 +139,11 @@ describe("menu do painel: Onboarding (aula obrigatória)", () => {
         <div />
       </AdminLayout>,
     );
-    const link = screen.getAllByRole("link", { name: /Onboarding/ })[0];
+    const link = screen.getAllByRole("link", { name: /Orientação de uso/ })[0];
     expect(link).toHaveAttribute("href", "/onboarding");
     const labels = menuLinks();
     // D5, fatia C2 (18/11): "Ocorrências" entrou entre Suspensões e Onboarding.
-    expect(labels.indexOf("Onboarding")).toBe(labels.indexOf("Ocorrências") + 1);
+    expect(labels.indexOf("Orientação de uso")).toBe(labels.indexOf("Ocorrências") + 1);
   });
 
   it("some sem a permissão ORIENTATION", () => {
@@ -153,6 +153,6 @@ describe("menu do painel: Onboarding (aula obrigatória)", () => {
         <div />
       </AdminLayout>,
     );
-    expect(screen.queryByRole("link", { name: /Onboarding/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Orientação de uso/ })).not.toBeInTheDocument();
   });
 });

@@ -52,7 +52,7 @@ export function AudiencePicker({ ufs, cities, onChange, disabled }: Props) {
       <p className="text-xs text-[#737373]">
         {ufs.length === 0 && cities.length === 0
           ? "Todas as cidades."
-          : "Só quem mora nos estados e cidades abaixo vê esta turma."}
+          : "Só quem mora nos estados e cidades abaixo vê este encontro."}
       </p>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Estados">
         {BRAZIL_UFS.map((uf) => {

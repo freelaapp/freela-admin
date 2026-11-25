@@ -49,15 +49,15 @@ export function SessionPicker({ excludeSessionId, pending, onPick, onCancel }: P
 
   return (
     <div className="space-y-2 text-sm text-[#1d1d1b]">
-      <p className="font-semibold">Escolha a turma</p>
+      <p className="font-semibold">Escolha o encontro</p>
       {sessionsQ.isLoading && (
         <p className="flex items-center gap-2 text-[#737373]">
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Carregando turmas…
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Carregando encontros…
         </p>
       )}
-      {sessionsQ.isError && <p className="text-red-600">Não deu para carregar as turmas.</p>}
+      {sessionsQ.isError && <p className="text-red-600">Não deu para carregar os encontros.</p>}
       {!sessionsQ.isLoading && !sessionsQ.isError && options.length === 0 && (
-        <p className="text-[#737373]">Nenhuma turma com vaga e inscrição aberta nos próximos 28 dias.</p>
+        <p className="text-[#737373]">Nenhum encontro com lugar e inscrição aberta nos próximos 28 dias.</p>
       )}
       <ul className="space-y-2">
         {options.map((s) => (

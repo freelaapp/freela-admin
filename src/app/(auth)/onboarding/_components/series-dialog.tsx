@@ -51,13 +51,13 @@ export function SeriesDialog({ settings, now, onClose }: Props) {
     <Dialog open onOpenChange={(open) => !open && onClose()} className="max-w-2xl">
       <DialogContent role="dialog" aria-modal="true" className="max-h-[55vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Turmas em série</DialogTitle>
-          <DialogDescription>Cria várias turmas de uma vez. Os horários são de Brasília.</DialogDescription>
+          <DialogTitle>Encontros em série</DialogTitle>
+          <DialogDescription>Cria vários encontros de uma vez. Os horários são de Brasília.</DialogDescription>
         </DialogHeader>
         {settings ? (
           <SeriesBody settings={settings} now={now} onClose={onClose} />
         ) : (
-          <p className="text-sm text-[#737373]">Carregando os padrões das turmas…</p>
+          <p className="text-sm text-[#737373]">Carregando os padrões dos encontros…</p>
         )}
       </DialogContent>
     </Dialog>
@@ -159,12 +159,12 @@ function SeriesBody({
       onSuccess: (r) => {
         toast.success(
           r.alreadyCreated
-            ? "Estas turmas já tinham sido criadas."
-            : `${count} ${count === 1 ? "turma criada" : "turmas criadas"}.`,
+            ? "Estes encontros já tinham sido criados."
+            : `${count} ${count === 1 ? "encontro criado" : "encontros criados"}.`,
         );
         onClose();
       },
-      onError: (err) => toast.error(orientationErrorMessage(err, "Não foi possível criar as turmas.")),
+      onError: (err) => toast.error(orientationErrorMessage(err, "Não foi possível criar os encontros.")),
       onSettled: () => {
         sending.current = false;
       },
@@ -178,7 +178,7 @@ function SeriesBody({
     return (
       <div className="space-y-4">
         <p className="text-sm text-[#1d1d1b]">
-          Estas são as datas. Desmarque as que não devem ter aula.
+          Estas são as datas. Desmarque as que não devem ter encontro.
         </p>
         <ul className="divide-y divide-[#e5e5e5] rounded-lg border border-[#e5e5e5]">
           {preview.sessions.map((s) => {
@@ -205,7 +205,7 @@ function SeriesBody({
           </Button>
           <Button className="min-h-11" onClick={create} disabled={createMutation.isPending || count === 0}>
             {createMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {`Criar ${count} ${count === 1 ? "turma" : "turmas"}`}
+            {`Criar ${count} ${count === 1 ? "encontro" : "encontros"}`}
           </Button>
         </DialogFooter>
       </div>

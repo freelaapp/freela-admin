@@ -24,8 +24,8 @@ export function OrientationQueueCard() {
   const f = data.freelancers;
   const next = data.nextSession;
   const meta = next
-    ? `Próxima turma: ${formatSessionShort(next.startsAt)} (${next.bookedCount}/${next.capacity})`
-    : "Nenhuma turma aberta";
+    ? `Próximo encontro: ${formatSessionShort(next.startsAt)} (${next.bookedCount}/${next.capacity})`
+    : "Nenhum encontro aberto";
 
   return (
     <div className="mb-6 max-w-sm">
@@ -35,15 +35,15 @@ export function OrientationQueueCard() {
         icon={ClipboardCheck}
         meta={meta}
         details={{
-          calc: `${formatCount(data.queue)} = ${formatCount(f.pending)} pendentes − ${formatCount(data.booked)} com aula marcada. Pendentes = ${formatCount(f.active)} ativos − ${formatCount(f.approved)} aprovados − ${formatCount(f.rejected)} reprovados (inclui ${formatCount(f.withoutGlobal)} sem identidade global).`,
-          source: `Freelancers ativos do Empresa, situação da aula e inscrições marcadas; contado às ${clockBrasilia(data.generatedAt)}.`,
+          calc: `${formatCount(data.queue)} = ${formatCount(f.pending)} pendentes − ${formatCount(data.booked)} com encontro marcado. Pendentes = ${formatCount(f.active)} ativos − ${formatCount(f.approved)} liberados − ${formatCount(f.rejected)} não liberados (inclui ${formatCount(f.withoutGlobal)} sem identidade global).`,
+          source: `Freelancers ativos do Empresa, situação da orientação e inscrições marcadas; contado às ${clockBrasilia(data.generatedAt)}.`,
         }}
       />
       <Link
         href="/onboarding"
         className="mt-2 inline-block text-sm font-medium text-[#1d1d1b] underline hover:text-[#eca826]"
       >
-        Ver turmas
+        Ver encontros
       </Link>
     </div>
   );

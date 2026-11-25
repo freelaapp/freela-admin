@@ -125,7 +125,7 @@ export function ConvocationDialog({ target, filter, requestKey, onClose, onSent 
         className="max-h-[55vh] overflow-y-auto"
       >
         <DialogHeader>
-          <DialogTitle id="convocar-titulo">Convocar para a aula</DialogTitle>
+          <DialogTitle id="convocar-titulo">Convocar para a orientação</DialogTitle>
           <DialogDescription>
             Convocar grava a lista; o envio sai aos poucos, dentro do teto diário.
           </DialogDescription>
@@ -147,18 +147,18 @@ export function ConvocationDialog({ target, filter, requestKey, onClose, onSent 
               </ul>
               {blocked && (
                 <p role="alert" className="rounded-lg border border-[#dc2626] bg-[#fef2f2] p-3 font-medium">
-                  Crie turmas para {place} antes de convocar.
+                  Crie encontros para {place} antes de convocar.
                 </p>
               )}
               {!blocked && preview.plan.overbooked && (
                 <p role="status" className="rounded-lg border border-[#eca826] bg-[#fff8e6] p-3">
-                  Mais de 3 convocados por lugar: nem todos vão conseguir vaga na aula. Considere convocar menos gente
-                  ou criar mais turmas.
+                  Mais de 3 convocados por lugar: nem todos vão conseguir lugar no encontro. Considere convocar menos gente
+                  ou criar mais encontros.
                 </p>
               )}
               {off && (
                 <p role="status" className="rounded-lg border border-[#eca826] bg-[#fff8e6] p-3">
-                  As mensagens da aula ainda estão desligadas. A prévia vale, mas nada é enviado.
+                  As mensagens da orientação ainda estão desligadas. A prévia vale, mas nada é enviado.
                 </p>
               )}
               {!off && !preview.channels.whatsapp && (

@@ -155,7 +155,7 @@ describe("Freelancers — situação da conta (D5, fatia B)", () => {
     expect(lastStatus()).toBe("banned");
     fireEvent.click(within(strip).getByRole("button", { name: /Suspensas agora/ }));
     expect(lastStatus()).toBe("suspended");
-    fireEvent.click(within(strip).getByRole("button", { name: /Sem aula/ }));
+    fireEvent.click(within(strip).getByRole("button", { name: /Sem orientação/ }));
     expect(state.calls[state.calls.length - 1]).toMatchObject({ status: "active", orientation: "PENDING" });
     expect(within(strip).getByRole("link", { name: /Usuários → Excluídos/ })).toHaveAttribute("href", "/usuarios");
     // O "?" diz a regra de "inativas" e de "excluídas" (D2 e D3 com o Denner).

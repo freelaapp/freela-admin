@@ -61,13 +61,13 @@ export function SessionFormDialog({ mode, settings, now, onClose }: Props) {
     <Dialog open onOpenChange={(open) => !open && onClose()} className="max-w-2xl">
       <DialogContent role="dialog" aria-modal="true" className="max-h-[55vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{mode.kind === "create" ? "Nova turma" : "Editar turma"}</DialogTitle>
+          <DialogTitle>{mode.kind === "create" ? "Novo encontro" : "Editar encontro"}</DialogTitle>
           <DialogDescription>Os horários são de Brasília.</DialogDescription>
         </DialogHeader>
         {settings ? (
           <SessionFormBody mode={mode} settings={settings} now={now} onClose={onClose} />
         ) : (
-          <p className="text-sm text-[#737373]">Carregando os padrões das turmas…</p>
+          <p className="text-sm text-[#737373]">Carregando os padrões dos encontros…</p>
         )}
       </DialogContent>
     </Dialog>
@@ -133,10 +133,10 @@ function SessionFormBody({
               setMoved({ booked: saved.bookedCount, sessionId: saved.id });
               return;
             }
-            toast.success("Turma atualizada.");
+            toast.success("Encontro atualizado.");
             onClose();
           },
-          onError: (err) => toast.error(orientationErrorMessage(err, "Não foi possível salvar a turma.")),
+          onError: (err) => toast.error(orientationErrorMessage(err, "Não foi possível salvar o encontro.")),
         },
       );
       return;
@@ -152,10 +152,10 @@ function SessionFormBody({
     }
     create.mutate(built.payload, {
       onSuccess: () => {
-        toast.success("Turma criada.");
+        toast.success("Encontro criado.");
         onClose();
       },
-      onError: (err) => toast.error(orientationErrorMessage(err, "Não foi possível criar a turma.")),
+      onError: (err) => toast.error(orientationErrorMessage(err, "Não foi possível criar o encontro.")),
     });
   };
 
@@ -164,13 +164,13 @@ function SessionFormBody({
       <div className="space-y-4">
         <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
           {moved.booked > 0
-            ? `O horário mudou. Avise os ${moved.booked} inscritos pelo WhatsApp: a lista está na página da turma.`
+            ? `O horário mudou. Avise os ${moved.booked} inscritos pelo WhatsApp: a lista está na página do encontro.`
             : "O horário mudou. Ninguém estava inscrito."}
         </p>
         <DialogFooter>
           {moved.booked > 0 && (
             <Button asChild variant="outline">
-              <Link href={`/onboarding/turmas/${moved.sessionId}`}>Abrir a turma</Link>
+              <Link href={`/onboarding/turmas/${moved.sessionId}`}>Abrir o encontro</Link>
             </Button>
           )}
           <Button onClick={onClose}>Fechar</Button>
@@ -228,7 +228,7 @@ function SessionFormBody({
         </Button>
         <Button type="submit" className="min-h-11" disabled={pending}>
           {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          {base ? "Salvar" : "Criar turma"}
+          {base ? "Salvar" : "Criar encontro"}
         </Button>
       </DialogFooter>
     </form>

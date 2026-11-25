@@ -133,7 +133,7 @@ describe("buildUpdateSessionPayload", () => {
     const f = { ...sessionToForm(original), capacity: "5" };
     expect(buildUpdateSessionPayload(f, original, limits)).toEqual({
       ok: false,
-      error: "Já há 7 inscritos nesta turma.",
+      error: "Já há 7 inscritos neste encontro.",
     });
   });
 

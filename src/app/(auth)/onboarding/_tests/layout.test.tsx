@@ -30,8 +30,8 @@ describe("layout do Onboarding", () => {
 
   it.each([
     ["/onboarding/fila", "Fila"],
-    ["/onboarding/turmas/abc", "Turmas"],
-    ["/onboarding", "Turmas"],
+    ["/onboarding/turmas/abc", "Encontros ao vivo"],
+    ["/onboarding", "Encontros ao vivo"],
     ["/onboarding/configuracoes", "Configurações"],
   ])("em %s só a aba %s fica ativa", (p, tab) => {
     path.value = p;
@@ -60,7 +60,7 @@ describe("layout do Onboarding", () => {
 
   it("liberado: mostra as abas e os filhos", () => {
     render(<OnboardingLayout><p>filho</p></OnboardingLayout>);
-    expect(screen.getByRole("link", { name: "Turmas" })).toHaveAttribute("href", "/onboarding");
+    expect(screen.getByRole("link", { name: "Encontros ao vivo" })).toHaveAttribute("href", "/onboarding");
     expect(screen.getByRole("link", { name: "Fila" })).toHaveAttribute("href", "/onboarding/fila");
     expect(screen.getByRole("link", { name: "Configurações" })).toHaveAttribute(
       "href",
@@ -73,7 +73,7 @@ describe("layout do Onboarding", () => {
     guard.value = { isChecking: false, allowed: false };
     render(<OnboardingLayout><p>filho</p></OnboardingLayout>);
     expect(screen.queryByText("filho")).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Turmas" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Encontros ao vivo" })).not.toBeInTheDocument();
   });
 
   it("conferindo: spinner, sem filhos", () => {

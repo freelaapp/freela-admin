@@ -94,7 +94,7 @@ describe("Fila", () => {
     renderPage();
     expect(await screen.findByText("1.200")).toBeInTheDocument();
     expect(screen.getByText("Pendentes")).toBeInTheDocument();
-    expect(screen.getByText(/3\.000 ativos − 1\.500 aprovados − 100 reprovados − 200 com aula marcada/)).toBeInTheDocument();
+    expect(screen.getByText(/3\.000 ativos − 1\.500 liberados − 100 não liberados − 200 com encontro marcado/)).toBeInTheDocument();
     expect(screen.getByText(/800 ÷ 20 por semana = 40 semanas/)).toBeInTheDocument();
     expect(screen.getAllByText("Ver a conta").length).toBe(5);
   });
@@ -212,7 +212,7 @@ describe("Fila", () => {
     renderPage();
     await screen.findAllByText("Pessoa 1");
     const opts = within(screen.getByLabelText(/Situação/)).getAllByRole("option").map((o) => o.textContent);
-    expect(opts).toEqual(["Pendente", "Aula marcada", "Aprovado", "Reprovado"]);
+    expect(opts).toEqual(["Pendente", "Encontro marcado", "Liberado", "Não liberado"]);
   });
 
   it("sem providerGlobalId: checkbox desabilitado com o motivo visível", async () => {

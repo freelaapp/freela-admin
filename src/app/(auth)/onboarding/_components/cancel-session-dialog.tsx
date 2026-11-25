@@ -43,12 +43,12 @@ export function CancelSessionDialog({ session, onClose }: Props) {
         onSuccess: (r) => {
           toast.success(
             r.cancelledEnrollments > 0
-              ? `Turma cancelada. Avise os ${r.cancelledEnrollments} inscritos pelo WhatsApp.`
-              : "Turma cancelada.",
+              ? `Encontro cancelado. Avise os ${r.cancelledEnrollments} inscritos pelo WhatsApp.`
+              : "Encontro cancelado.",
           );
           onClose();
         },
-        onError: (err) => toast.error(orientationErrorMessage(err, "Não foi possível cancelar a turma.")),
+        onError: (err) => toast.error(orientationErrorMessage(err, "Não foi possível cancelar o encontro.")),
       },
     );
   };
@@ -57,14 +57,14 @@ export function CancelSessionDialog({ session, onClose }: Props) {
     <Dialog open onOpenChange={(open) => !open && !cancel.isPending && onClose()}>
       <DialogContent role="dialog" aria-modal="true" className="max-h-[55vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Cancelar turma</DialogTitle>
+          <DialogTitle>Cancelar encontro</DialogTitle>
           <DialogDescription>
             {formatSessionDay(session.startsAt)}, {formatSessionTimeRange(session.startsAt, session.endsAt)}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-sm text-[#1d1d1b]">
           <p>
-            Ninguém recebe aviso automático por enquanto. A lista de inscritos continua na página da turma, com o
+            Ninguém recebe aviso automático por enquanto. A lista de inscritos continua na página do encontro, com o
             botão do WhatsApp.
           </p>
           {booked.length > 0 && (
@@ -98,7 +98,7 @@ export function CancelSessionDialog({ session, onClose }: Props) {
           </Button>
           <Button variant="destructive" className="min-h-11" onClick={confirm} disabled={cancel.isPending}>
             {cancel.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {`Cancelar turma (${session.bookedCount} ${session.bookedCount === 1 ? "inscrito" : "inscritos"})`}
+            {`Cancelar encontro (${session.bookedCount} ${session.bookedCount === 1 ? "inscrito" : "inscritos"})`}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -125,8 +125,8 @@ describe("Turmas do Onboarding", () => {
     for (const label of ["Aberta", "Lotada", "Encerrada", "Cancelada"]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
-    expect(screen.getByText("Poucos inscritos para a aula.")).toBeInTheDocument();
-    expect(screen.getByText("Falta o link do Meet e a aula é em menos de 24 horas.")).toBeInTheDocument();
+    expect(screen.getByText("Poucos inscritos para o encontro.")).toBeInTheDocument();
+    expect(screen.getByText("Falta o link do Meet e o encontro é em menos de 24 horas.")).toBeInTheDocument();
     expect(api.listOrientationSessions).toHaveBeenCalledWith({
       from: "2026-11-09T03:00:00.000Z",
       to: "2026-11-16T03:00:00.000Z",
@@ -161,7 +161,7 @@ describe("Turmas do Onboarding", () => {
     async function openPreview() {
       renderPage();
       await screen.findAllByText("7/10");
-      fireEvent.click(screen.getByRole("button", { name: "Turmas em série" }));
+      fireEvent.click(screen.getByRole("button", { name: "Encontros em série" }));
       fireEvent.change(await screen.findByLabelText("Link do Meet"), {
         target: { value: "https://meet.google.com/abc-defg-hij" },
       });
@@ -183,11 +183,11 @@ describe("Turmas do Onboarding", () => {
       const boxes = screen.getAllByRole("checkbox");
       fireEvent.click(boxes[4]);
       fireEvent.click(boxes[9]);
-      const create = screen.getByRole("button", { name: "Criar 8 turmas" });
+      const create = screen.getByRole("button", { name: "Criar 8 encontros" });
       fireEvent.click(create);
       fireEvent.click(create);
 
-      await waitFor(() => expect(toast.success).toHaveBeenCalledWith("8 turmas criadas."));
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith("8 encontros criados."));
       const calls = api.createOrientationSeries.mock.calls.map((c) => c[0]);
       const real = calls.filter((c) => !c.dryRun);
       expect(real).toHaveLength(1);
@@ -208,9 +208,9 @@ describe("Turmas do Onboarding", () => {
       });
       vi.useRealTimers();
       await openPreview();
-      fireEvent.click(screen.getByRole("button", { name: "Criar 10 turmas" }));
+      fireEvent.click(screen.getByRole("button", { name: "Criar 10 encontros" }));
       await waitFor(() => expect(toast.error).toHaveBeenCalled());
-      fireEvent.click(screen.getByRole("button", { name: "Criar 10 turmas" }));
+      fireEvent.click(screen.getByRole("button", { name: "Criar 10 encontros" }));
       await waitFor(() => expect(toast.success).toHaveBeenCalled());
       const ids = api.createOrientationSeries.mock.calls.map((c) => c[0].seriesId);
       expect(new Set(ids).size).toBe(1);
@@ -224,8 +224,8 @@ describe("Turmas do Onboarding", () => {
       );
       vi.useRealTimers();
       await openPreview();
-      fireEvent.click(screen.getByRole("button", { name: "Criar 10 turmas" }));
-      await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Estas turmas já tinham sido criadas."));
+      fireEvent.click(screen.getByRole("button", { name: "Criar 10 encontros" }));
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Estes encontros já tinham sido criados."));
     });
 
     it("mudar o plano gera outro seriesId", async () => {
@@ -249,7 +249,7 @@ describe("Turmas do Onboarding", () => {
     renderPage();
     await screen.findAllByText("7/10");
     fireEvent.click(screen.getByRole("button", { name: "Cancelar série" }));
-    const confirm = await screen.findByRole("button", { name: "Cancelar 6 turmas futuras (14 inscritos)" });
+    const confirm = await screen.findByRole("button", { name: "Cancelar 6 encontros futuros (14 inscritos)" });
     expect(api.cancelOrientationSeries).toHaveBeenCalledWith("ser-1", { dryRun: true });
     fireEvent.click(confirm);
     await waitFor(() => expect(api.cancelOrientationSeries).toHaveBeenLastCalledWith("ser-1", { dryRun: false }));
@@ -259,12 +259,12 @@ describe("Turmas do Onboarding", () => {
     api.cancelOrientationSession.mockResolvedValue({ cancelledEnrollments: 7 });
     renderPage();
     await screen.findAllByText("7/10");
-    fireEvent.click(screen.getAllByRole("button", { name: "Cancelar turma" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Cancelar encontro" })[0]);
     expect(
-      await screen.findByText(/Ninguém recebe aviso automático por enquanto\. A lista de inscritos continua na página da turma, com o botão do WhatsApp\./),
+      await screen.findByText(/Ninguém recebe aviso automático por enquanto\. A lista de inscritos continua na página do encontro, com o botão do WhatsApp\./),
     ).toBeInTheDocument();
     expect(await screen.findByText(/Julia/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar turma (7 inscritos)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar encontro (7 inscritos)" }));
     await waitFor(() => expect(api.cancelOrientationSession).toHaveBeenCalledWith("s1", undefined));
   });
 
@@ -277,7 +277,7 @@ describe("Turmas do Onboarding", () => {
     fireEvent.change(within(dialog).getByLabelText("Horário"), { target: { value: "10:00" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
     expect(
-      await screen.findByText("O horário mudou. Avise os 7 inscritos pelo WhatsApp: a lista está na página da turma."),
+      await screen.findByText("O horário mudou. Avise os 7 inscritos pelo WhatsApp: a lista está na página do encontro."),
     ).toBeInTheDocument();
     expect(api.updateOrientationSession).toHaveBeenCalledWith("s1", { startsAt: "2026-11-12T13:00:00.000Z" });
   });
@@ -285,9 +285,9 @@ describe("Turmas do Onboarding", () => {
   it("nova turma sem link mostra o erro e não chama a API", async () => {
     renderPage();
     await screen.findAllByText("7/10");
-    fireEvent.click(screen.getByRole("button", { name: "Nova turma" }));
+    fireEvent.click(screen.getByRole("button", { name: "Novo encontro" }));
     await act(async () => {});
-    fireEvent.click(await screen.findByRole("button", { name: "Criar turma" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Criar encontro" }));
     expect(toast.error).toHaveBeenCalledWith("Cole o link do Meet (https://…).");
     expect(api.createOrientationSession).not.toHaveBeenCalled();
   });

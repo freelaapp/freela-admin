@@ -26,12 +26,12 @@ describe("modeCards", () => {
   });
   it("mostra o texto e a conta de cada modo", () => {
     const [off, nw, all] = modeCards(summary(), "ALL");
-    expect(off.effect).toBe("Todos veem vagas, menos os reprovados.");
-    expect(off.calc).toBe("1.000 ativos − 5 reprovados");
-    expect(nw.effect).toBe("Quem virar freelancer a partir de 11/11/2026 precisa da aula.");
-    expect(nw.calc).toBe("1.000 ativos − 5 reprovados − 7 cadastros novos sem aprovação");
-    expect(all.effect).toBe("Só os aprovados veem vagas.");
-    expect(all.calc).toBe("40 aprovados de 1.000 ativos");
+    expect(off.effect).toBe("Todos veem vagas, menos os não liberados.");
+    expect(off.calc).toBe("1.000 ativos − 5 não liberados");
+    expect(nw.effect).toBe("Quem virar freelancer a partir de 11/11/2026 precisa da orientação.");
+    expect(nw.calc).toBe("1.000 ativos − 5 não liberados − 7 cadastros novos sem aprovação");
+    expect(all.effect).toBe("Só os liberados veem vagas.");
+    expect(all.calc).toBe("40 liberados de 1.000 ativos");
     expect(all.isCurrent).toBe(true);
   });
 });
@@ -45,7 +45,7 @@ describe("modeChangeDialog", () => {
     expect(d.losing).toBe(955);
     expect(d.lines).toContain("A data de corte será hoje, 11/11/2026, e não muda depois.");
     expect(d.lines).toContain(
-      "Antes de ligar, confira: o app mínimo já é 1.0.50 e há aprovados nas cidades com vaga aberta.",
+      "Antes de ligar, confira: o app mínimo já é 1.0.50 e há liberados nas cidades com vaga aberta.",
     );
   });
   it("OFF → NEW_ONLY: sem digitação; a data de corte some se já foi carimbada", () => {
@@ -54,7 +54,7 @@ describe("modeChangeDialog", () => {
     expect(d.requiresTyping).toBeNull();
     expect(d.losing).toBe(7);
     expect(d.lines).toContain("A data de corte será hoje, 11/11/2026, e não muda depois.");
-    expect(d.lines).toContain("A partir de agora, todo cadastro novo só vê vagas depois da aula.");
+    expect(d.lines).toContain("A partir de agora, todo cadastro novo só vê vagas depois da orientação.");
     const s = modeChangeDialog("OFF", "NEW_ONLY", summary({ cutoffStamped: true }), hoje);
     if ("blocked" in s) throw new Error("bloqueou");
     expect(s.lines.some((l) => l.includes("data de corte será hoje"))).toBe(false);

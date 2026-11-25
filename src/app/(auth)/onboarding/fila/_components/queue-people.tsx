@@ -6,9 +6,9 @@ import type { QueueRow, QueueStatus } from "@/modules/admin/infrastructure/orien
 
 const STATUS_TEXT: Record<QueueStatus, string> = {
   PENDING: "Pendente",
-  BOOKED: "Aula marcada",
-  APPROVED: "Aprovado",
-  REJECTED: "Reprovado",
+  BOOKED: "Encontro marcado",
+  APPROVED: "Liberado",
+  REJECTED: "Não liberado",
 };
 
 function dayBr(key: string | null): string {

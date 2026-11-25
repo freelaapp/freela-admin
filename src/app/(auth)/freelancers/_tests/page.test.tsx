@@ -87,13 +87,13 @@ describe("Freelancers — modal no celular", () => {
       </QueryClientProvider>,
     );
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent?.trim());
-    const i = headers.findIndex((h) => h?.startsWith("Onboarding"));
+    const i = headers.findIndex((h) => h?.startsWith("Orientação"));
     expect(i).toBeGreaterThan(-1);
     expect(headers[i - 1]).toMatch(/^Cadastro/);
     expect(headers[i + 1]).toMatch(/^Status/);
     const rows = screen.getAllByRole("row");
     const cells = (r: HTMLElement) => within(r).getAllByRole("cell")[i].textContent;
-    expect(cells(rows.find((r) => r.textContent?.includes("Ana Souza"))!)).toBe("Aprovado");
+    expect(cells(rows.find((r) => r.textContent?.includes("Ana Souza"))!)).toBe("Liberado");
     expect(cells(rows.find((r) => r.textContent?.includes("Bia Lima"))!)).toBe("—");
   });
 
@@ -103,12 +103,12 @@ describe("Freelancers — modal no celular", () => {
         <FreelancersPage />
       </QueryClientProvider>,
     );
-    const select = screen.getByDisplayValue("Onboarding");
+    const select = screen.getByDisplayValue("Orientação");
     expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "Onboarding",
+      "Orientação",
       "Pendente",
-      "Aprovado",
-      "Reprovado",
+      "Liberado",
+      "Não liberado",
     ]);
     fireEvent.change(select, { target: { value: "APPROVED" } });
     expect(useAdminProvidersMock).toHaveBeenLastCalledWith(expect.objectContaining({ orientation: "APPROVED" }));

@@ -118,7 +118,7 @@ describe("Convocar da Fila", () => {
     const d = await openFiltered();
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
     expect(d).not.toHaveAttribute("aria-label");
-    expect(d).toHaveAccessibleName("Convocar para a aula");
+    expect(d).toHaveAccessibleName("Convocar para a orientação");
   });
 
   it("grupo filtrado: explica lista, convocáveis e limite", async () => {
@@ -175,7 +175,7 @@ describe("Convocar da Fila", () => {
     api.previewConvocation.mockResolvedValue(preview({ freeSeats14d: 0 }, { blocked: "NO_SEATS", perSeat: null }));
     renderPage();
     const d = await openFiltered();
-    expect(await within(d).findByText("Crie turmas para Campinas/SP antes de convocar.")).toBeInTheDocument();
+    expect(await within(d).findByText("Crie encontros para Campinas/SP antes de convocar.")).toBeInTheDocument();
     expect(sendBtn(d)).toBeDisabled();
   });
 
@@ -194,7 +194,7 @@ describe("Convocar da Fila", () => {
     renderPage();
     const d = await openFiltered();
     expect(
-      await within(d).findByText("As mensagens da aula ainda estão desligadas. A prévia vale, mas nada é enviado."),
+      await within(d).findByText("As mensagens da orientação ainda estão desligadas. A prévia vale, mas nada é enviado."),
     ).toBeInTheDocument();
     expect(sendBtn(d)).toBeDisabled();
   });

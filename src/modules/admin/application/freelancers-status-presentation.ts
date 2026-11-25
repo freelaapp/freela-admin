@@ -85,7 +85,7 @@ export function countsLegend(c: ProvidersStatusCounts): string {
   return (
     `Cada conta entra uma vez: Ativas (${n(c.active)}) + Banidas (${n(c.banned)}) + ` +
     `Exclusão pedida (${n(c.deletionRequested)})${profile} = ${n(c.total)} freelancers de Empresas ` +
-    "nesta lista. Suspensas e Sem aula contam só entre as ativas e podem se repetir na mesma pessoa. " +
+    "nesta lista. Suspensas e Sem orientação contam só entre as ativas e podem se repetir na mesma pessoa. " +
     "Excluídas são contas anonimizadas, fora desta lista; as apagadas de vez não dá para contar. " +
     `Atualizado às ${hourLabel(c.computedAt)} (a contagem fica guardada por até 5 minutos).`
   );
@@ -122,8 +122,8 @@ export const RULES_HELP: Array<{ title: string; text: string }> = [
     text: "Entre as ativas: suspensão valendo agora (sem poder se candidatar), pela tela Suspensões.",
   },
   {
-    title: "Sem aula",
-    text: "Entre as ativas: aula obrigatória pendente (ou sem cadastro global).",
+    title: "Sem orientação",
+    text: "Entre as ativas: orientação de uso pendente (ou sem cadastro global).",
   },
   {
     title: "Excluídas",

@@ -57,21 +57,21 @@ export function CancelSeriesDialog({ seriesId, onClose }: Props) {
       <DialogContent role="dialog" aria-modal="true" className="max-h-[55vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Cancelar série</DialogTitle>
-          <DialogDescription>Cancela as turmas que ainda não aconteceram.</DialogDescription>
+          <DialogDescription>Cancela os encontros que ainda não aconteceram.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-sm text-[#1d1d1b]">
           {count.isError ? (
             <p role="alert" className="text-red-700">
-              {orientationErrorMessage(count.error, "Não consegui contar as turmas da série.")}
+              {orientationErrorMessage(count.error, "Não consegui contar os encontros da série.")}
             </p>
           ) : !counts ? (
             <p role="status" className="flex items-center gap-2 text-[#737373]">
-              <Loader2 className="h-4 w-4 animate-spin" /> Contando as turmas…
+              <Loader2 className="h-4 w-4 animate-spin" /> Contando os encontros…
             </p>
           ) : (
             <p>
-              Ninguém recebe aviso automático por enquanto. Quem estava inscrito fica sem turma: avise pelo
-              WhatsApp, a lista está na página de cada turma.
+              Ninguém recebe aviso automático por enquanto. Quem estava inscrito fica sem encontro: avise pelo
+              WhatsApp, a lista está na página de cada encontro.
             </p>
           )}
         </div>
@@ -87,7 +87,7 @@ export function CancelSeriesDialog({ seriesId, onClose }: Props) {
           >
             {run.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {counts
-              ? `Cancelar ${plural(counts.sessions, "turma futura", "turmas futuras")} (${plural(counts.cancelledEnrollments, "inscrito", "inscritos")})`
+              ? `Cancelar ${plural(counts.sessions, "encontro futuro", "encontros futuros")} (${plural(counts.cancelledEnrollments, "inscrito", "inscritos")})`
               : "Cancelar série"}
           </Button>
         </DialogFooter>

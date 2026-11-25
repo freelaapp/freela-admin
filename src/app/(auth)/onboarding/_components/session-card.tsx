@@ -45,7 +45,7 @@ export function SessionCard({ session: s, onEdit, onCancel, onCancelSeries }: Pr
       await navigator.clipboard.writeText(s.meetUrl);
       toast.success("Link do Meet copiado.");
     } catch {
-      toast.error("Não consegui copiar o link. Abra a turma e copie por lá.");
+      toast.error("Não consegui copiar o link. Abra o encontro e copie por lá.");
     }
   };
 
@@ -66,7 +66,7 @@ export function SessionCard({ session: s, onEdit, onCancel, onCancelSeries }: Pr
           </dd>
         </div>
         <div>
-          <dt className="inline text-[#737373]">Dá a aula: </dt>
+          <dt className="inline text-[#737373]">Conduz: </dt>
           <dd className="inline">{s.hostName ?? "—"}</dd>
         </div>
         <div>
@@ -104,7 +104,7 @@ export function SessionCard({ session: s, onEdit, onCancel, onCancelSeries }: Pr
         )}
         {open && (
           <Button variant="outline" size="sm" className="min-h-11 md:min-h-9" onClick={() => onCancel(s)}>
-            Cancelar turma
+            Cancelar encontro
           </Button>
         )}
         {open && s.seriesId && (

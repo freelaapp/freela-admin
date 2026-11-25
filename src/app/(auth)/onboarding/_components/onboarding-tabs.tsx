@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 const TABS = [
-  { label: "Turmas", href: "/onboarding" },
+  { label: "Encontros ao vivo", href: "/onboarding" },
   { label: "Fila", href: "/onboarding/fila" },
   { label: "Configurações", href: "/onboarding/configuracoes" },
 ];
@@ -18,7 +18,7 @@ export function OnboardingTabs() {
       ? pathname === "/onboarding" || pathname.startsWith("/onboarding/turmas")
       : pathname.startsWith(href);
   return (
-    <nav aria-label="Seções do Onboarding" className="mb-4 flex gap-1 overflow-x-auto border-b border-[#e5e5e5]">
+    <nav aria-label="Seções da Orientação de uso" className="mb-4 flex gap-1 overflow-x-auto border-b border-[#e5e5e5]">
       {TABS.map((tab) => (
         <Link
           key={tab.href}

@@ -98,8 +98,8 @@ export function buildCreateSessionPayload(
   limits: FormLimits,
   now: Date,
 ): BuildResult<CreateOrientationSessionInput> {
-  if (!DATE_RE.test(form.date)) return err("Escolha o dia da aula.");
-  if (!TIME_RE.test(form.time)) return err("Escolha o horário da aula.");
+  if (!DATE_RE.test(form.date)) return err("Escolha o dia do encontro.");
+  if (!TIME_RE.test(form.time)) return err("Escolha o horário do encontro.");
   const startsAt = brasiliaDateTimeToIso(form.date, form.time);
   if (new Date(startsAt).getTime() <= now.getTime()) {
     return err("Esse horário já passou. Escolha uma data e hora futuras.");
@@ -132,8 +132,8 @@ export function buildUpdateSessionPayload(
   const payload: UpdateOrientationSessionInput = {};
 
   if (form.date !== base.date || form.time !== base.time) {
-    if (!DATE_RE.test(form.date)) return err("Escolha o dia da aula.");
-    if (!TIME_RE.test(form.time)) return err("Escolha o horário da aula.");
+    if (!DATE_RE.test(form.date)) return err("Escolha o dia do encontro.");
+    if (!TIME_RE.test(form.time)) return err("Escolha o horário do encontro.");
     payload.startsAt = brasiliaDateTimeToIso(form.date, form.time);
   }
   if (form.durationMin.trim() !== base.durationMin) {
@@ -145,7 +145,7 @@ export function buildUpdateSessionPayload(
     const c = parseCapacity(form.capacity, limits);
     if (typeof c === "string") return err(c);
     if (c !== undefined) {
-      if (c < original.bookedCount) return err(`Já há ${original.bookedCount} inscritos nesta turma.`);
+      if (c < original.bookedCount) return err(`Já há ${original.bookedCount} inscritos neste encontro.`);
       payload.capacity = c;
     }
   }
@@ -171,7 +171,7 @@ export function buildSeriesPayload(
   opts: { dryRun: boolean; skipDates: string[]; seriesId: string },
 ): BuildResult<OrientationSeriesInput> {
   if (form.weekdays.length === 0) return err("Marque pelo menos um dia da semana.");
-  if (!TIME_RE.test(form.time)) return err("Escolha o horário da aula.");
+  if (!TIME_RE.test(form.time)) return err("Escolha o horário do encontro.");
   if (!DATE_RE.test(form.fromDate)) return err("Escolha a data inicial.");
   if (!DATE_RE.test(form.toDate)) return err("Escolha a data final.");
   if (form.toDate < form.fromDate) return err("A data final vem antes da inicial.");

@@ -76,7 +76,7 @@ const navItems: NavItem[] = [
   // D5, fatia C2: as faltas sem aviso para o suporte confirmar ou trocar (mesma chave).
   { label: "Ocorrências", icon: Gavel, path: "/ocorrencias", permission: "FREELANCERS" },
   // Aula obrigatória dos freelancers (turmas, chamada, configurações).
-  { label: "Onboarding", icon: ClipboardCheck, path: "/onboarding", permission: "ORIENTATION" },
+  { label: "Orientação de uso", icon: ClipboardCheck, path: "/onboarding", permission: "ORIENTATION" },
   { label: "Empresas", icon: Building2, path: "/empresas", permission: "COMPANIES" },
   // Nasce só para SUPER_ADMIN: a chave SUBSCRIPTIONS não existe em nenhum admin
   // até ser concedida em /usuarios-painel. É o default certo — conceder cortesia

@@ -26,7 +26,7 @@ export function HostSelect({ value, onChange }: HostSelectProps) {
   const shown = value || (hosts.data?.some((h) => h.id === me) ? (me as string) : "");
   return (
     <div className="space-y-1">
-      <Label htmlFor="session-host">Quem dá a aula</Label>
+      <Label htmlFor="session-host">Quem conduz o encontro</Label>
       <NativeSelect id="session-host" value={shown} onChange={(e) => onChange(e.target.value)}>
         {shown === "" && <option value="">Eu</option>}
         {(hosts.data ?? []).map((h) => (

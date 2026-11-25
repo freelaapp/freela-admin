@@ -79,7 +79,7 @@ describe("Configurações do Onboarding — trava não ligada", () => {
       expect(buttons).toHaveLength(2);
       buttons.forEach((b) => expect(b).toBeDisabled());
       expect(screen.getAllByText("Disponível quando a trava de vagas for ligada no servidor.")).toHaveLength(2);
-      expect(await screen.findByText("Ninguém é barrado: o resultado da aula só fica registrado.")).toBeInTheDocument();
+      expect(await screen.findByText("Ninguém é barrado: o resultado da orientação só fica registrado.")).toBeInTheDocument();
     },
   );
 
@@ -103,8 +103,8 @@ describe("Configurações do Onboarding", () => {
   it("admin comum vê os 3 cartões sem botão de mudar e com a dica", async () => {
     auth.isSuperAdmin = false;
     renderPage();
-    expect(await screen.findByText("Todos veem vagas, menos os reprovados.")).toBeInTheDocument();
-    expect(screen.getByText("Só os aprovados veem vagas.")).toBeInTheDocument();
+    expect(await screen.findByText("Todos veem vagas, menos os não liberados.")).toBeInTheDocument();
+    expect(screen.getByText("Só os liberados veem vagas.")).toBeInTheDocument();
     expect(screen.getByText(/Quem virar freelancer a partir de/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Usar este modo/ })).not.toBeInTheDocument();
     expect(screen.getAllByText("Só super administradores podem mudar.").length).toBeGreaterThan(0);
@@ -114,7 +114,7 @@ describe("Configurações do Onboarding", () => {
 
   it("ALL: só habilita depois de digitar TODOS e manda só o gateMode", async () => {
     renderPage();
-    await screen.findByText("Só os aprovados veem vagas.");
+    await screen.findByText("Só os liberados veem vagas.");
     fireEvent.click(screen.getAllByRole("button", { name: /Usar este modo/ })[1]);
     const confirm = await screen.findByRole("button", { name: "Esconder vagas de 955 pessoas" });
     expect(confirm).toBeDisabled();
@@ -192,7 +192,7 @@ describe("Configurações do Onboarding", () => {
 
   it("salvar manda só o que esta pessoa editou, sem desfazer a mudança de outro admin", async () => {
     renderPage();
-    const duration = await screen.findByLabelText("Duração da aula (min)");
+    const duration = await screen.findByLabelText("Duração do encontro (min)");
     fireEvent.change(duration, { target: { value: "90" } });
     api.getOrientationSettings.mockResolvedValue({ ...settings, maxChanges: 4, updatedAt: "2026-11-11T16:00:00Z", updatedByAdminName: "Bia" });
     fireEvent.click(await screen.findByRole("switch", { name: /vagas fixas/ }));

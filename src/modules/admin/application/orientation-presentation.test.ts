@@ -71,27 +71,27 @@ describe("whatsappUrlFromPhone", () => {
 
 describe("rótulos", () => {
   it("status da aula", () => {
-    expect(orientationStatusLabel("APPROVED")).toBe("Aprovado");
-    expect(orientationStatusLabel("REJECTED")).toBe("Reprovado");
+    expect(orientationStatusLabel("APPROVED")).toBe("Liberado");
+    expect(orientationStatusLabel("REJECTED")).toBe("Não liberado");
     expect(orientationStatusLabel("PENDING")).toBe("Pendente");
     expect(orientationStatusLabel(null)).toBe("Pendente");
   });
   it("status da inscrição", () => {
     expect(enrollmentStatusLabel("BOOKED")).toBe("Inscrito");
-    expect(enrollmentStatusLabel("NO_SHOW")).toBe("Faltou");
-    expect(enrollmentStatusLabel("MOVED")).toBe("Trocou de turma");
+    expect(enrollmentStatusLabel("NO_SHOW")).toBe("Não participou");
+    expect(enrollmentStatusLabel("MOVED")).toBe("Trocou de encontro");
     expect(enrollmentStatusLabel("CANCELLED")).toBe("Cancelou");
-    expect(enrollmentStatusLabel("CANCELLED", "SESSION_CANCELLED")).toBe("Turma cancelada");
+    expect(enrollmentStatusLabel("CANCELLED", "SESSION_CANCELLED")).toBe("Encontro cancelado");
   });
   it("como foi aprovado", () => {
-    expect(approvedViaLabel("CLASS")).toBe("Fez a aula");
-    expect(approvedViaLabel("MANUAL")).toBe("Aprovado sem aula");
+    expect(approvedViaLabel("CLASS")).toBe("Participou do encontro ao vivo");
+    expect(approvedViaLabel("MANUAL")).toBe("Liberado pelo suporte");
     expect(approvedViaLabel("HISTORY")).toBe("Já tinha histórico de serviços");
     expect(approvedViaLabel(null)).toBe("—");
   });
   it("evento do histórico", () => {
     const base = { id: "1", actorType: "ADMIN" as const, actorId: "a", detail: null, createdAt: "2026-11-16T12:00:00.000Z" };
-    expect(orientationEventLabel({ ...base, action: "booked" })).toBe("Marcou a aula");
+    expect(orientationEventLabel({ ...base, action: "booked" })).toBe("Marcou o encontro");
     expect(orientationEventLabel({ ...base, action: "algo_novo" })).toBe("algo_novo");
   });
   it("alerta da turma", () => {
@@ -113,7 +113,7 @@ describe("orientationErrorMessage", () => {
   });
   it("traduz código da tabela", () => {
     expect(orientationErrorMessage(axios409("SESSION_FULL", "Lotou agora…"), "x")).toBe(
-      "Esta turma lotou. Escolha outra.",
+      "Este encontro lotou. Escolha outro.",
     );
   });
   it("código 'API' mostra a message da API", () => {
@@ -138,7 +138,7 @@ describe("erros da Fila", () => {
   it("textos do admin para os códigos da convocação", () => {
     expect(orientationErrorMessage(axios409("MESSAGES_DISABLED", "x"), "f")).toContain("desligados");
     expect(orientationErrorMessage(axios409("CONVOCATION_EMPTY", "x", 422), "f")).toContain("Ninguém");
-    expect(orientationErrorMessage(axios409("NO_SEATS_FOR_AUDIENCE", "x", 422), "f")).toContain("turmas");
+    expect(orientationErrorMessage(axios409("NO_SEATS_FOR_AUDIENCE", "x", 422), "f")).toContain("encontros");
     expect(orientationErrorMessage(axios409("CONVOCATION_COUNT_MISMATCH", "x"), "f")).toContain("número");
   });
   it("429 da exportação vira aviso amigável", () => {

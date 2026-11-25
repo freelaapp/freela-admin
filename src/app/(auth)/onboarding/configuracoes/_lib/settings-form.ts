@@ -31,11 +31,11 @@ export interface SettingField {
 
 /** Faixas = as do DTO da API (`update-orientation-settings.dto.ts`). */
 export const SETTING_FIELDS: SettingField[] = [
-  { key: "defaultCapacity", label: "Lugares por turma (padrão)", min: 1, max: 100 },
-  { key: "maxCapacity", label: "Teto de lugares por turma", min: 1, max: 100 },
+  { key: "defaultCapacity", label: "Lugares por encontro (padrão)", min: 1, max: 100 },
+  { key: "maxCapacity", label: "Teto de lugares por encontro", min: 1, max: 100 },
   {
     key: "defaultDurationMin",
-    label: "Duração da aula (min)",
+    label: "Duração do encontro (min)",
     min: 5,
     max: 480,
     hint: "Conta Gmail pessoal corta a chamada em grupo aos 60 minutos.",
@@ -72,7 +72,7 @@ export function buildSettingsPatch(
     next[f.key] = n;
   }
   if (next.defaultCapacity > next.maxCapacity) {
-    return { ok: false, error: "Lugares por turma (padrão) não pode passar do teto de lugares." };
+    return { ok: false, error: "Lugares por encontro (padrão) não pode passar do teto de lugares." };
   }
   const payload: OrientationSettingsPatch = {};
   for (const f of SETTING_FIELDS) {

@@ -26,7 +26,7 @@ export function queueCounterLines(
     {
       label: "Pendentes",
       value: formatCount(p.value),
-      explanation: `Freelancers ativos sem aula marcada e ainda não aprovados nem reprovados: ${formatCount(p.active)} ativos − ${formatCount(p.approved)} aprovados − ${formatCount(p.rejected)} reprovados − ${formatCount(p.booked)} com aula marcada. Fonte: cadastro de freelancers + aulas.`,
+      explanation: `Freelancers ativos sem encontro marcado e ainda não liberados: ${formatCount(p.active)} ativos − ${formatCount(p.approved)} liberados − ${formatCount(p.rejected)} não liberados − ${formatCount(p.booked)} com encontro marcado. Fonte: cadastro de freelancers + encontros.`,
     },
     {
       label: "Pendentes ativos",
@@ -38,7 +38,7 @@ export function queueCounterLines(
     {
       label: "Lugares livres",
       value: formatCount(c.freeSeats4w.value),
-      explanation: `Soma de (capacidade − inscritos) das ${formatCount(c.freeSeats4w.sessions)} turmas abertas que começam nas próximas 4 semanas e ainda aceitam inscrição. Fonte: turmas do Onboarding.`,
+      explanation: `Soma de (capacidade − inscritos) dos ${formatCount(c.freeSeats4w.sessions)} encontros abertos que começam nas próximas 4 semanas e ainda aceitam inscrição. Fonte: encontros da Orientação de uso.`,
     },
     {
       label: "Semanas para atender",
@@ -46,14 +46,14 @@ export function queueCounterLines(
       explanation: !since
         ? "Depende dos pendentes ativos, que ainda não têm registro de acessos para medir."
         : weeks.value === null
-          ? "Não há lugar livre nas próximas 4 semanas, então não dá para calcular. Crie turmas."
+          ? "Não há lugar livre nas próximas 4 semanas, então não dá para calcular. Crie encontros."
           : `${formatCount(c.pendingActive30.value)} ÷ ${formatCount(weeks.perWeek)} por semana = ${formatCount(weeks.value)} semanas (arredondado para cima). ${formatCount(weeks.perWeek)} = ${formatCount(c.freeSeats4w.value)} lugares livres nas próximas 4 semanas ÷ 4.`,
     },
     {
-      label: "Aprovados",
+      label: "Liberados",
       value: formatCount(c.approved.value),
       explanation:
-        "Freelancers ativos que já fizeram a aula, foram aprovados sem aula ou já tinham histórico. Fonte: cadastro de freelancers + aulas.",
+        "Freelancers ativos que já fizeram a orientação, foram liberados pelo suporte ou já tinham histórico. Fonte: cadastro de freelancers + encontros.",
     },
   ];
 }
@@ -109,7 +109,7 @@ export function convocationSummary(
   if (p.freeSeats14d > 0) {
     lines.push(`Lugares livres para elas nas próximas 2 semanas: ${formatCount(p.freeSeats14d)}.`);
   } else {
-    lines.push("Não há lugar livre para elas nas próximas 2 semanas. Crie turmas antes de convocar.");
+    lines.push("Não há lugar livre para elas nas próximas 2 semanas. Crie encontros antes de convocar.");
   }
   const queue =
     p.pendingInQueue > 0
@@ -134,9 +134,9 @@ export function convocationSummary(
 
 const STATUS_TEXT: Record<QueueStatus, string> = {
   PENDING: "Pendente",
-  BOOKED: "Aula marcada",
-  APPROVED: "Aprovado",
-  REJECTED: "Reprovado",
+  BOOKED: "Encontro marcado",
+  APPROVED: "Liberado",
+  REJECTED: "Não liberado",
 };
 
 function dateBr(iso: string | null): string {

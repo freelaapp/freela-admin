@@ -37,13 +37,13 @@ export default function TurmasOnboardingPage() {
   return (
     <div className="mx-auto max-w-5xl py-4">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold text-[#1d1d1b]">Turmas</h1>
+        <h1 className="text-xl font-bold text-[#1d1d1b]">Encontros ao vivo</h1>
         <div className="flex flex-wrap gap-2">
           <Button className="min-h-11 md:min-h-9" onClick={() => setForm({ kind: "create" })}>
-            Nova turma
+            Novo encontro
           </Button>
           <Button variant="outline" className="min-h-11 md:min-h-9" onClick={() => setSeries(true)}>
-            Turmas em série
+            Encontros em série
           </Button>
         </div>
       </div>
@@ -75,13 +75,13 @@ export default function TurmasOnboardingPage() {
         </div>
       ) : !sessions.data ? (
         <p className="py-8 text-sm text-[#737373]">
-          Não consegui carregar as turmas.{" "}
+          Não consegui carregar os encontros.{" "}
           <button type="button" className="underline" onClick={() => void sessions.refetch()}>
             Tentar de novo
           </button>
         </p>
       ) : groups.length === 0 ? (
-        <p className="py-8 text-sm text-[#737373]">Nenhuma turma nesta semana.</p>
+        <p className="py-8 text-sm text-[#737373]">Nenhum encontro nesta semana.</p>
       ) : (
         <div className="space-y-6">
           {groups.map((g) => (

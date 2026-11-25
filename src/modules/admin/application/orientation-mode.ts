@@ -37,8 +37,8 @@ function people(n: number): string {
   return `${formatCount(n)} ${n === 1 ? "pessoa" : "pessoas"}`;
 }
 
-const OFF_EFFECT = "Todos veem vagas, menos os reprovados.";
-const OFF_EFFECT_NOT_WIRED = "Ninguém é barrado: o resultado da aula só fica registrado.";
+const OFF_EFFECT = "Todos veem vagas, menos os não liberados.";
+const OFF_EFFECT_NOT_WIRED = "Ninguém é barrado: o resultado da orientação só fica registrado.";
 
 export function modeCards(summary: OrientationSummary, current: OrientationGateMode, gateWired = true): ModeCard[] {
   const { active, approved, rejected, pendingSinceCutoff } = summary.freelancers;
@@ -51,25 +51,25 @@ export function modeCards(summary: OrientationSummary, current: OrientationGateM
       effect: gateWired ? OFF_EFFECT : OFF_EFFECT_NOT_WIRED,
       seeing: active - blocked.OFF,
       blocked: blocked.OFF,
-      calc: `${a} ativos − ${formatCount(rejected)} reprovados`,
+      calc: `${a} ativos − ${formatCount(rejected)} não liberados`,
       isCurrent: current === "OFF",
     },
     {
       mode: "NEW_ONLY",
       title: MODE_TITLES.NEW_ONLY,
-      effect: `Quem virar freelancer a partir de ${formatInstantDate(summary.cutoff)} precisa da aula.`,
+      effect: `Quem virar freelancer a partir de ${formatInstantDate(summary.cutoff)} precisa da orientação.`,
       seeing: active - blocked.NEW_ONLY,
       blocked: blocked.NEW_ONLY,
-      calc: `${a} ativos − ${formatCount(rejected)} reprovados − ${formatCount(pendingSinceCutoff)} cadastros novos sem aprovação`,
+      calc: `${a} ativos − ${formatCount(rejected)} não liberados − ${formatCount(pendingSinceCutoff)} cadastros novos sem aprovação`,
       isCurrent: current === "NEW_ONLY",
     },
     {
       mode: "ALL",
       title: MODE_TITLES.ALL,
-      effect: "Só os aprovados veem vagas.",
+      effect: "Só os liberados veem vagas.",
       seeing: approved,
       blocked: blocked.ALL,
-      calc: `${formatCount(approved)} aprovados de ${a} ativos`,
+      calc: `${formatCount(approved)} liberados de ${a} ativos`,
       isCurrent: current === "ALL",
     },
   ];
@@ -84,8 +84,8 @@ export function modeCardsWithoutNumbers(
   const when = cutoff ? formatInstantDate(cutoff) : "a data de corte";
   return [
     { mode: "OFF", title: MODE_TITLES.OFF, effect: gateWired ? OFF_EFFECT : OFF_EFFECT_NOT_WIRED, seeing: null, blocked: null, calc: "", isCurrent: current === "OFF" },
-    { mode: "NEW_ONLY", title: MODE_TITLES.NEW_ONLY, effect: `Quem virar freelancer a partir de ${when} precisa da aula.`, seeing: null, blocked: null, calc: "", isCurrent: current === "NEW_ONLY" },
-    { mode: "ALL", title: MODE_TITLES.ALL, effect: "Só os aprovados veem vagas.", seeing: null, blocked: null, calc: "", isCurrent: current === "ALL" },
+    { mode: "NEW_ONLY", title: MODE_TITLES.NEW_ONLY, effect: `Quem virar freelancer a partir de ${when} precisa da orientação.`, seeing: null, blocked: null, calc: "", isCurrent: current === "NEW_ONLY" },
+    { mode: "ALL", title: MODE_TITLES.ALL, effect: "Só os liberados veem vagas.", seeing: null, blocked: null, calc: "", isCurrent: current === "ALL" },
   ];
 }
 
@@ -97,7 +97,7 @@ export function summarySource(summary: OrientationSummary): string {
     hourCycle: "h23",
     timeZone: "America/Sao_Paulo",
   });
-  return `Freelancers ativos do Empresa (perfil e conta ativos) e situação da aula; contado às ${time}.`;
+  return `Freelancers ativos do Empresa (perfil e conta ativos) e situação da orientação; contado às ${time}.`;
 }
 
 /**
@@ -144,10 +144,10 @@ export function modeChangeDialog(
     lines.push(`A data de corte continua ${formatInstantDate(summary.cutoff)}.`);
   }
   if (from === "OFF" && to === "NEW_ONLY") {
-    lines.push("A partir de agora, todo cadastro novo só vê vagas depois da aula.");
+    lines.push("A partir de agora, todo cadastro novo só vê vagas depois da orientação.");
   }
   if (to === "ALL") {
-    lines.push("Antes de ligar, confira: o app mínimo já é 1.0.50 e há aprovados nas cidades com vaga aberta.");
+    lines.push("Antes de ligar, confira: o app mínimo já é 1.0.50 e há liberados nas cidades com vaga aberta.");
   }
   const target = MODE_TITLES[to].toLowerCase();
   return {

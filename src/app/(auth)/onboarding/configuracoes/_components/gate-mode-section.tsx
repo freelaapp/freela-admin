@@ -129,7 +129,7 @@ export function GateModeSection({ settings }: { settings: OrientationSettingsVie
   return (
     <section className="mb-6" aria-labelledby="gate-title">
       <h2 id="gate-title" className="text-base font-semibold text-[#1d1d1b]">
-        Quem precisa fazer a aula para ver vagas
+        Quem precisa da orientação para ver vagas
       </h2>
       {summary.isLoading && <Loader2 className="mt-4 h-5 w-5 animate-spin text-neutral-400" />}
       <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-3">

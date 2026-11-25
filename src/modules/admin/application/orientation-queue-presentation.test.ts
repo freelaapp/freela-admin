@@ -53,7 +53,7 @@ describe("queueCounterLines", () => {
       label: "Pendentes",
       value: "210.461",
       explanation:
-        "Freelancers ativos sem aula marcada e ainda não aprovados nem reprovados: 210.873 ativos − 412 aprovados − 0 reprovados − 0 com aula marcada. Fonte: cadastro de freelancers + aulas.",
+        "Freelancers ativos sem encontro marcado e ainda não liberados: 210.873 ativos − 412 liberados − 0 não liberados − 0 com encontro marcado. Fonte: cadastro de freelancers + encontros.",
     });
   });
   it("pendentes ativos citam a medida", () => {

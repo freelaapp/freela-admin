@@ -88,7 +88,7 @@ export function StatusCountsStrip({
           onClick={() => onPickStatus("suspended")}
         />
         <Count
-          label="Sem aula"
+          label="Sem orientação"
           value={counts.noOrientation}
           active={statusFilter === "active" && orientationFilter === "PENDING"}
           onClick={onPickNoOrientation}

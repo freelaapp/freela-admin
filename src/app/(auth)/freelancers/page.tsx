@@ -537,7 +537,7 @@ export default function FreelancersPage() {
     },
     {
       // Situação na aula obrigatória; API antiga sem o campo → "—".
-      header: "Onboarding",
+      header: "Orientação",
       accessor: (row: Row) => <OrientationStatusBadge status={row.raw.orientationStatus} />,
       className: "hidden lg:table-cell",
     },
@@ -1158,10 +1158,10 @@ export default function FreelancersPage() {
               onChange={setOrientationFilter}
               options={[
                 { value: "PENDING", label: "Pendente" },
-                { value: "APPROVED", label: "Aprovado" },
-                { value: "REJECTED", label: "Reprovado" },
+                { value: "APPROVED", label: "Liberado" },
+                { value: "REJECTED", label: "Não liberado" },
               ]}
-              placeholder="Onboarding"
+              placeholder="Orientação"
             />
             {(estadoFilter || cidadeFilter || cargoFilter || statusFilter || prioridadeFilter || orientationFilter) && (
               <button

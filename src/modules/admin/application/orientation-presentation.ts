@@ -91,47 +91,49 @@ export function formatCount(n: number): string {
 }
 
 export function orientationStatusLabel(s: OrientationStatus | null): string {
-  if (s === "APPROVED") return "Aprovado";
-  if (s === "REJECTED") return "Reprovado";
+  if (s === "APPROVED") return "Liberado";
+  if (s === "REJECTED") return "Não liberado";
   return "Pendente";
 }
 
 const ENROLLMENT_LABELS: Record<OrientationEnrollmentStatus, string> = {
   BOOKED: "Inscrito",
-  APPROVED: "Aprovado",
-  REJECTED: "Reprovado",
-  NO_SHOW: "Faltou",
+  APPROVED: "Participou",
+  REJECTED: "Não liberado",
+  NO_SHOW: "Não participou",
   CANCELLED: "Cancelou",
-  MOVED: "Trocou de turma",
+  MOVED: "Trocou de encontro",
 };
 
 export function enrollmentStatusLabel(
   status: OrientationEnrollmentStatus | string,
   cancelledReason?: OrientationCancelReason | null,
 ): string {
-  if (status === "CANCELLED" && cancelledReason === "SESSION_CANCELLED") return "Turma cancelada";
+  if (status === "CANCELLED" && cancelledReason === "SESSION_CANCELLED") return "Encontro cancelado";
   return ENROLLMENT_LABELS[status as OrientationEnrollmentStatus] ?? status;
 }
 
 export function approvedViaLabel(v: string | null | undefined): string {
-  if (v === "CLASS") return "Fez a aula";
-  if (v === "MANUAL") return "Aprovado sem aula";
+  if (v === "CLASS") return "Participou do encontro ao vivo";
+  if (v === "MANUAL") return "Liberado pelo suporte";
+  // F4 (5, Q28): valor novo do enum, só com a orientação de uso ligada.
+  if (v === "VIDEO") return "Viu o vídeo";
   if (v === "HISTORY") return "Já tinha histórico de serviços";
   return v || NO_DATE;
 }
 
 const EVENT_LABELS: Record<string, string> = {
-  booked: "Marcou a aula",
-  moved: "Trocou de turma",
-  cancelled: "Cancelou a aula",
+  booked: "Marcou o encontro",
+  moved: "Trocou de encontro",
+  cancelled: "Cancelou o encontro",
   result_set: "Resultado da chamada",
   result_reverted: "Chamada reaberta",
   status_changed: "Situação alterada",
   changes_reset: "Trocas zeradas",
   no_show_reset: "Faltas zeradas",
-  session_created: "Turma criada",
-  session_updated: "Turma alterada",
-  session_cancelled: "Turma cancelada",
+  session_created: "Encontro criado",
+  session_updated: "Encontro alterado",
+  session_cancelled: "Encontro cancelado",
   gate_mode_changed: "Modo da trava alterado",
 };
 
@@ -142,11 +144,11 @@ export function orientationEventLabel(e: OrientationEventRow): string {
 export function sessionAlertText(a: OrientationSessionAlert): string {
   switch (a) {
     case "LOW_BOOKINGS":
-      return "Poucos inscritos para a aula.";
+      return "Poucos inscritos para o encontro.";
     case "NO_LINK_24H":
-      return "Falta o link do Meet e a aula é em menos de 24 horas.";
+      return "Falta o link do Meet e o encontro é em menos de 24 horas.";
     case "ATTENDANCE_OPEN":
-      return "A aula já passou e a chamada ainda não foi encerrada.";
+      return "O encontro já passou e a chamada ainda não foi encerrada.";
   }
 }
 
@@ -160,17 +162,17 @@ export function whatsappUrlFromPhone(phone: string | null): string | null {
 }
 
 const ERROR_TEXTS: Record<string, string> = {
-  SESSION_FULL: "Esta turma lotou. Escolha outra.",
-  ALREADY_BOOKED: 'Esta pessoa já tem uma aula marcada. Use "Trocar turma".',
-  ALREADY_APPROVED: "Esta pessoa já está aprovada.",
-  ORIENTATION_REJECTED: 'Esta pessoa está reprovada. Use "Permitir nova aula" antes.',
-  BOOKING_CLOSED: "As inscrições desta turma já fecharam. Escolha outra.",
-  NO_BOOKED_ENROLLMENT: "Esta pessoa não tem aula marcada.",
-  HOST_NOT_ALLOWED: "Quem dá a aula precisa ser um admin ativo com acesso ao Onboarding.",
+  SESSION_FULL: "Este encontro lotou. Escolha outro.",
+  ALREADY_BOOKED: 'Esta pessoa já tem um encontro marcado. Use "Trocar encontro".',
+  ALREADY_APPROVED: "Esta pessoa já está liberada.",
+  ORIENTATION_REJECTED: 'Esta pessoa não está liberada. Use "Permitir novo encontro" antes.',
+  BOOKING_CLOSED: "As inscrições deste encontro já fecharam. Escolha outro.",
+  NO_BOOKED_ENROLLMENT: "Esta pessoa não tem encontro marcado.",
+  HOST_NOT_ALLOWED: "Quem conduz o encontro precisa ser um admin ativo com acesso à Orientação de uso.",
   ATTENDANCE_INCOMPLETE: "Marque todos os inscritos antes de encerrar.",
   ATTENDANCE_CHANGED:
-    "A lista da turma mudou enquanto você marcava. Atualizamos a lista: confira e encerre de novo.",
-  SESSION_NOT_STARTED: "A chamada só pode ser encerrada depois que a aula começar.",
+    "A lista do encontro mudou enquanto você marcava. Atualizamos a lista: confira e encerre de novo.",
+  SESSION_NOT_STARTED: "A chamada só pode ser encerrada depois que o encontro começar.",
   SESSION_NOT_FINISHED: "Esta chamada não está encerrada.",
   REOPEN_WINDOW_CLOSED: "O prazo para reabrir acabou. Corrija o resultado de cada pessoa.",
   WRONG_ORIENTATION_STATUS: "A situação desta pessoa mudou. Atualize a tela.",
@@ -180,10 +182,10 @@ const ERROR_TEXTS: Record<string, string> = {
   SUPER_ADMIN_REQUIRED: "Só super administradores podem fazer isso.",
   FORBIDDEN: "Você não tem permissão para isso.",
   MESSAGES_DISABLED:
-    "Os envios da aula estão desligados no servidor. Peça para ligar antes de convocar (a prévia continua funcionando).",
+    "Os envios da orientação estão desligados no servidor. Peça para ligar antes de convocar (a prévia continua funcionando).",
   CONVOCATION_EMPTY: "Ninguém para convocar com esses filtros. Mude os filtros e confira a prévia.",
   NO_SEATS_FOR_AUDIENCE:
-    "Não há lugar livre nas turmas dessas cidades. Crie turmas para elas antes de convocar.",
+    "Não há lugar livre nos encontros dessas cidades. Crie encontros para elas antes de convocar.",
   CONVOCATION_COUNT_MISMATCH:
     "O número digitado não bate com o da prévia. A lista mudou: confira a prévia de novo e digite o número novo.",
   GATE_NOT_WIRED:

@@ -41,7 +41,7 @@ describe("OrientationQueueCard", () => {
     render(<OrientationQueueCard />);
     expect(screen.getByText("Fila de onboarding")).toBeInTheDocument();
     expect(screen.getByText("935")).toBeInTheDocument();
-    expect(screen.getByText("Próxima turma: seg 16/11, 9h (8/10)")).toBeInTheDocument();
+    expect(screen.getByText("Próximo encontro: seg 16/11, 9h (8/10)")).toBeInTheDocument();
     expect(useOrientationSummary).toHaveBeenCalledWith(true);
   });
 
@@ -49,12 +49,12 @@ describe("OrientationQueueCard", () => {
     render(<OrientationQueueCard />);
     expect(
       screen.getByText(
-        "Conta: 935 = 955 pendentes − 20 com aula marcada. Pendentes = 1.000 ativos − 40 aprovados − 5 reprovados (inclui 10 sem identidade global).",
+        "Conta: 935 = 955 pendentes − 20 com encontro marcado. Pendentes = 1.000 ativos − 40 liberados − 5 não liberados (inclui 10 sem identidade global).",
       ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Fonte: Freelancers ativos do Empresa, situação da aula e inscrições marcadas; contado às 12:30.",
+        "Fonte: Freelancers ativos do Empresa, situação da orientação e inscrições marcadas; contado às 12:30.",
       ),
     ).toBeInTheDocument();
   });
@@ -62,12 +62,12 @@ describe("OrientationQueueCard", () => {
   it("sem turma aberta", () => {
     summary.data = { ...base, nextSession: null };
     render(<OrientationQueueCard />);
-    expect(screen.getByText("Nenhuma turma aberta")).toBeInTheDocument();
+    expect(screen.getByText("Nenhum encontro aberto")).toBeInTheDocument();
   });
 
   it("link para as turmas", () => {
     render(<OrientationQueueCard />);
-    expect(screen.getByRole("link", { name: "Ver turmas" })).toHaveAttribute("href", "/onboarding");
+    expect(screen.getByRole("link", { name: "Ver encontros" })).toHaveAttribute("href", "/onboarding");
   });
 
   it("sem ORIENTATION: nada aparece e não busca", () => {
