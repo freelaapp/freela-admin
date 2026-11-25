@@ -197,11 +197,11 @@ export interface HiringRecord {
 
 export type HiringRecordResult = { disabled: true } | { disabled: false; record: HiringRecord };
 
-function parseEach<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, raw: unknown[], what: string): T[] {
-  const out: T[] = [];
+function parseEach<S extends z.ZodTypeAny>(schema: S, raw: unknown[], what: string): z.output<S>[] {
+  const out: z.output<S>[] = [];
   for (const it of raw) {
     const parsed = schema.safeParse(it);
-    if (parsed.success) out.push(parsed.data);
+    if (parsed.success) out.push(parsed.data as z.output<S>);
     else console.warn(`[hiring-record] ${what} inválido descartado`, parsed.error.issues);
   }
   return out;
