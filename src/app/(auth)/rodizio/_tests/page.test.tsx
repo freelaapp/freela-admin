@@ -207,6 +207,19 @@ describe("filtro por freelancer (A6: Ver no rodízio)", () => {
   });
 });
 
+describe("?window=SHORT (Ver no rodízio de quem está barrado na janela curta)", () => {
+  it("abre já na janela de 7 dias", async () => {
+    window.history.pushState({}, "", "/rodizio?providerGlobalId=pg-9&window=SHORT");
+    vi.mocked(getRotationSummary).mockResolvedValue(summary("ENFORCE"));
+    vi.mocked(getRotationReport).mockResolvedValue(REPORT as never);
+    renderPage();
+    await waitFor(() =>
+      expect(getRotationReport).toHaveBeenLastCalledWith(expect.objectContaining({ window: "SHORT", providerGlobalId: "pg-9" })),
+    );
+    window.history.pushState({}, "", "/");
+  });
+});
+
 describe("aba Empregadores (A2, T23/T28)", () => {
   const EMPLOYERS = {
     groups: [{ employerGroup: GROUP, stores: [] }],
