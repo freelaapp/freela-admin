@@ -781,8 +781,6 @@ export interface VacancyCandidacyProvider {
   reputationScore: number | null;
   /** Baixa prioridade (avaliação abaixo de 3⭐): vai para o fim da lista da empresa. */
   lowPriority: boolean;
-  /** Id global da pessoa (rodízio: a liberação usa). */
-  providerGlobalId?: string | null;
   /** Km em linha reta até a vaga; `null` quando seria aproximado (aí vale o bairro). */
   distanceInKm: number | null;
   distanceApprox: boolean;

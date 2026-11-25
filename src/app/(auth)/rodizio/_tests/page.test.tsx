@@ -189,6 +189,24 @@ describe("página Rodízio (A2)", () => {
   });
 });
 
+describe("filtro por freelancer (A6: Ver no rodízio)", () => {
+  it("?providerGlobalId= filtra o relatório e deixa Ver todos", async () => {
+    window.history.pushState({}, "", "/rodizio?providerGlobalId=pg-9");
+    vi.mocked(getRotationSummary).mockResolvedValue(summary("ENFORCE"));
+    vi.mocked(getRotationReport).mockResolvedValue(REPORT as never);
+    renderPage();
+    expect(await screen.findByText("Mostrando só um freelancer.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(getRotationReport).toHaveBeenLastCalledWith(expect.objectContaining({ providerGlobalId: "pg-9" })),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ver todos" }));
+    await waitFor(() =>
+      expect(vi.mocked(getRotationReport).mock.calls.at(-1)?.[0]).not.toHaveProperty("providerGlobalId"),
+    );
+    window.history.pushState({}, "", "/");
+  });
+});
+
 describe("aba Empregadores (A2, T23/T28)", () => {
   const EMPLOYERS = {
     groups: [{ employerGroup: GROUP, stores: [] }],

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -52,7 +52,13 @@ type Tab = "pairs" | "employers";
 export default function RodizioPage() {
   const { isChecking, allowed } = useAreaGuard("JOBS");
   const [tab, setTab] = useState<Tab>("pairs");
-  const [window, setWindow] = useState<RotationWindowKind>("LONG");
+  const [windowKind, setWindowKind] = useState<RotationWindowKind>("LONG");
+  // "Ver no rodízio" (ficha do freelancer) chega com ?providerGlobalId=...: o relatório só dessa pessoa.
+  const [onlyProvider, setOnlyProvider] = useState("");
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("providerGlobalId");
+    if (id) setOnlyProvider(id);
+  }, []);
   const [status, setStatus] = useState<RotationStatusFilter | "">("");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
@@ -63,7 +69,14 @@ export default function RodizioPage() {
   const summary = useRotationSummary(allowed);
   const mode = summary.data?.mode ?? "OFF";
   const on = allowed && mode !== "OFF";
-  const filters: ReportFilters = { window, status, q, page, pageSize: PAGE_SIZE };
+  const filters: ReportFilters = {
+    window: windowKind,
+    status,
+    q,
+    page,
+    pageSize: PAGE_SIZE,
+    ...(onlyProvider ? { providerGlobalId: onlyProvider } : {}),
+  };
   const report = useRotationReport(filters, on && tab === "pairs");
 
   if (isChecking || !allowed) {
@@ -80,7 +93,12 @@ export default function RodizioPage() {
   async function handleCsv() {
     setDownloading(true);
     try {
-      const blob = await downloadRotationReportCsv({ window, status, q });
+      const blob = await downloadRotationReportCsv({
+        window: windowKind,
+        status,
+        q,
+        ...(onlyProvider ? { providerGlobalId: onlyProvider } : {}),
+      });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -145,7 +163,7 @@ export default function RodizioPage() {
   const items = data?.items ?? [];
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
   const sum = data?.summary ?? null;
-  const reportWindow = data?.window ?? window;
+  const reportWindow = data?.window ?? windowKind;
   const warnAt = sum ? (reportWindow === "LONG" ? sum.warnAt.long : sum.warnAt.short) : null;
   const limit = params ? (reportWindow === "LONG" ? params.longLimit : params.shortLimit) : null;
   const banner = modeBanner(mode);
@@ -191,13 +209,13 @@ export default function RodizioPage() {
                 <button
                   key={w}
                   type="button"
-                  aria-pressed={window === w}
+                  aria-pressed={windowKind === w}
                   onClick={() => {
-                    setWindow(w);
+                    setWindowKind(w);
                     setPage(1);
                   }}
                   className={`min-h-11 rounded-md px-3 text-sm sm:min-h-0 sm:py-1.5 ${
-                    window === w ? "bg-[#eca826] font-semibold text-[#1d1d1b]" : "bg-white text-[#737373] ring-1 ring-[#e5e5e5]"
+                    windowKind === w ? "bg-[#eca826] font-semibold text-[#1d1d1b]" : "bg-white text-[#737373] ring-1 ring-[#e5e5e5]"
                   }`}
                 >
                   {days(w) ? `Janela de ${days(w)} dias` : w === "LONG" ? "Janela longa" : "Janela curta"}
@@ -234,6 +252,15 @@ export default function RodizioPage() {
               Baixar CSV
             </Button>
           </div>
+
+          {onlyProvider && (
+            <p className="flex flex-wrap items-center gap-2 text-xs text-[#737373]">
+              Mostrando só um freelancer.
+              <Button size="sm" variant="outline" className="min-h-11 sm:min-h-0" onClick={() => setOnlyProvider("")}>
+                Ver todos
+              </Button>
+            </p>
+          )}
 
           {report.isLoading ? (
             <div className="space-y-3" aria-label="Carregando">
@@ -338,7 +365,7 @@ export default function RodizioPage() {
             employerLabel: employerTitle(releasing.employerGroup),
             storeNames: releasing.employerGroup.stores.map((s) => s.name),
             todayLine: (() => {
-              const c = window === "SHORT" ? releasing.short : releasing.long;
+              const c = windowKind === "SHORT" ? releasing.short : releasing.long;
               const atLimit = releasing.status === "LIMIT" || releasing.status === "OVER";
               return `Hoje: ${c.peak} de ${c.limit} em ${c.days} dias${atLimit ? " (no limite)" : ""}`;
             })(),

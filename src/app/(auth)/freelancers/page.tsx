@@ -9,6 +9,7 @@ import type { OrientationStatus } from "@/modules/admin/infrastructure/orientati
 import { OrientationProviderSection } from "@/components/admin/orientation/orientation-provider-section";
 import { PixKeyReplaceSection } from "@/components/admin/provider/pix-key-replace-section";
 import { CompletenessCard } from "./_components/completeness-card";
+import { ProviderRotationSection } from "./_components/rotation-section";
 import { StatusCountsStrip } from "./_components/status-counts-strip";
 import { BanReasonFields } from "./_components/ban-reason-fields";
 import { accessFormError } from "@/modules/admin/application/freelancer-access-presentation";
@@ -747,6 +748,8 @@ export default function FreelancersPage() {
                   />
                 )}
               </div>
+
+              <ProviderRotationSection providerGlobalId={selectedItem.raw.providerGlobalId} />
 
               {/* Chave Pix pelo suporte: quem não consegue cadastrar pelo app ou
                   teve o repasse recusado por chave inexistente. */}
