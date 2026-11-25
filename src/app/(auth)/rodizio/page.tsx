@@ -56,8 +56,10 @@ export default function RodizioPage() {
   // "Ver no rodízio" (ficha do freelancer) chega com ?providerGlobalId=...: o relatório só dessa pessoa.
   const [onlyProvider, setOnlyProvider] = useState("");
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("providerGlobalId");
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("providerGlobalId");
     if (id) setOnlyProvider(id);
+    if (params.get("window") === "SHORT") setWindowKind("SHORT");
   }, []);
   const [status, setStatus] = useState<RotationStatusFilter | "">("");
   const [q, setQ] = useState("");

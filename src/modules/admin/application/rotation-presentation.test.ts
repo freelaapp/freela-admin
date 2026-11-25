@@ -7,6 +7,8 @@ import {
   formatDayMonth,
   formatDayWeek,
   freelancerLimitLine,
+  mergeWindowItems,
+  worstWindowOf,
   isRotationDisabled,
   pairCountsLine,
   pairStatusLabel,
@@ -333,5 +335,26 @@ describe("alvo do diálogo de liberação", () => {
     expect(
       releaseTargetOf422({ window: "SHORT", used: 3, withThis: 4, limit: 3, days: 7, availableFrom: null, release: null }, "x"),
     ).toBeNull();
+  });
+});
+
+describe("duas janelas na ficha do freelancer (I1)", () => {
+  const g = (key: string) => ({ providerGlobalId: "p", employerGroup: { key } });
+  it("junta por empresa, ficando com a pior situação", () => {
+    const merged = mergeWindowItems(
+      [{ ...g("a"), status: "WARN" }, { ...g("b"), status: null }],
+      [{ ...g("a"), status: "LIMIT" }, { ...g("c"), status: "WARN" }],
+    );
+    expect(merged.map((i) => [i.employerGroup?.key, i.status]).sort()).toEqual([
+      ["a", "LIMIT"],
+      ["b", null],
+      ["c", "WARN"],
+    ]);
+  });
+  it("abre a janela com mais gente no limite; empate fica na longa", () => {
+    expect(worstWindowOf([{ status: null }], [{ status: "LIMIT" }])).toBe("SHORT");
+    expect(worstWindowOf([{ status: "LIMIT" }], [{ status: "LIMIT" }])).toBe("LONG");
+    expect(worstWindowOf([{ status: "LIMIT" }], [{ status: "WARN" }])).toBe("LONG");
+    expect(worstWindowOf([{ status: "WARN" }], [{ status: "WARN" }, { status: "WARN" }])).toBe("SHORT");
   });
 });

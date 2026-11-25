@@ -8,6 +8,7 @@ import type {
   RotationReportStatus,
   RotationSummary,
   RotationView,
+  RotationWindowKind,
   WindowCount,
 } from "../infrastructure/rotation-api";
 
@@ -357,6 +358,42 @@ export function freelancerLimitLine(items: Pick<ReportItem, "status">[]): string
   if (atLimit === 0 && near === 0) return null;
   const empresas = (n: number) => `${n} ${n === 1 ? "empresa" : "empresas"}`;
   return `Limite de turnos: no limite com ${empresas(atLimit)} · perto com ${empresas(near)}`;
+}
+
+type LimitItem = Pick<ReportItem, "status"> & { providerGlobalId?: string; employerGroup?: { key: string } };
+
+const STATUS_RANK: Record<string, number> = { OVER: 3, LIMIT: 2, WARN: 1 };
+
+/**
+ * Junta o relatório da janela longa e o da curta (a API calcula o `status` só pela janela pedida):
+ * cada par (pessoa + empresa) fica com a pior situação das duas. Sem a chave do par, os itens
+ * de cada janela são tratados como pares distintos.
+ */
+export function mergeWindowItems(long: LimitItem[], short: LimitItem[]): LimitItem[] {
+  const keyOf = (i: LimitItem, n: number, w: string) =>
+    i.employerGroup ? `${i.providerGlobalId ?? ""}|${i.employerGroup.key}` : `${w}${n}`;
+  const out = new Map<string, LimitItem>();
+  const add = (items: LimitItem[], w: string) =>
+    items.forEach((item, n) => {
+      const key = keyOf(item, n, w);
+      const prev = out.get(key);
+      if (!prev || (STATUS_RANK[item.status ?? ""] ?? 0) > (STATUS_RANK[prev.status ?? ""] ?? 0)) out.set(key, item);
+    });
+  add(long, "L");
+  add(short, "S");
+  return [...out.values()];
+}
+
+/** A janela do relatório a abrir ("Ver no rodízio"): a que tem mais gente no limite, depois mais gente perto; empate fica na longa. */
+export function worstWindowOf(long: Pick<ReportItem, "status">[], short: Pick<ReportItem, "status">[]): RotationWindowKind {
+  const count = (items: Pick<ReportItem, "status">[]) => ({
+    atLimit: items.filter((i) => i.status === "LIMIT" || i.status === "OVER").length,
+    near: items.filter((i) => i.status === "WARN").length,
+  });
+  const l = count(long);
+  const s = count(short);
+  if (s.atLimit !== l.atLimit) return s.atLimit > l.atLimit ? "SHORT" : "LONG";
+  return s.near > l.near ? "SHORT" : "LONG";
 }
 
 /** O alvo do diálogo "Liberar com motivo" a partir da linha da lista (`provider.providerGlobalId` + `rotation`). */
