@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SUPER_ADMIN_RELEASE_HINT } from "@/app/(auth)/configuracoes/_components/super-admin-hint";
+import { ReasonDialog } from "./reason-dialog";
 import { useAuth } from "@/modules/auth/application/use-auth";
 import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import type { RotationRelease, RotationSummary } from "@/modules/admin/infrastructure/rotation-api";
@@ -62,6 +63,7 @@ export function ReleaseDialog({
   initialValidUntil,
   placeLabel,
   onReleased,
+  confirmPlace,
   onClose,
 }: {
   target: ReleaseTarget;
@@ -71,6 +73,8 @@ export function ReleaseDialog({
   placeLabel?: string;
   /** Depois de criar. Se lançar, o diálogo avisa que a liberação ficou criada. */
   onReleased?: (release: RotationRelease) => Promise<void> | void;
+  /** O aviso do "Colocar na vaga" (outros candidatos dispensados, contratante cobrado): perguntado antes de criar a liberação; "não" não faz nada. */
+  confirmPlace?: string;
   onClose: () => void;
 }) {
   const { isSuperAdmin } = useAuth();
@@ -113,6 +117,7 @@ export function ReleaseDialog({
     if (busy || inFlight.current) return;
     if (created) return void place(created);
     if (!valid || !isSuperAdmin) return;
+    if (onReleased && confirmPlace && !window.confirm(confirmPlace)) return;
     inFlight.current = true;
     setFormError(null);
     setServerErrors({});
@@ -287,7 +292,7 @@ export function ReleaseDialog({
   );
 }
 
-/** "Desfazer liberação": pede o motivo (10 letras ou mais). */
+/** "Desfazer liberação": pede o motivo (10 letras ou mais), pelo mesmo diálogo de motivo da marca de conta separada. */
 export function RevokeReleaseDialog({
   release,
   providerName,
@@ -299,73 +304,18 @@ export function RevokeReleaseDialog({
 }) {
   const { isSuperAdmin } = useAuth();
   const revoke = useRevokeRotationRelease();
-  const [reason, setReason] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const local = validateReleaseInput({ extraShifts: 1, validUntil: brasiliaToday(), reason });
-  const valid = !local.reason;
-
-  const submit = async () => {
-    if (!valid || revoke.isPending) return;
-    setError(null);
-    try {
-      await revoke.mutateAsync({ id: release.id, reason: reason.trim() });
-      toast.success("Liberação desfeita. Turnos já confirmados não mudam.");
-      onClose();
-    } catch (err) {
-      const e = apiErrorOf(err);
-      if (e.status === 409) setError("Esta liberação já tinha sido desfeita. Atualizamos a tela.");
-      else if (e.status === 403) setError(SUPER_ADMIN_RELEASE_HINT);
-      else setError(e.message ?? "Não foi possível desfazer. O que você digitou continua aqui.");
-    }
-  };
-
   return (
-    <Dialog open onOpenChange={(open) => !revoke.isPending && !open && onClose()}>
-      <DialogContent role="dialog" aria-modal="true" aria-labelledby="revoke-release-title">
-        <DialogHeader>
-          <DialogTitle>
-            <span id="revoke-release-title">Desfazer a liberação de {providerName}?</span>
-          </DialogTitle>
-          <DialogDescription>Valia até {formatDayMonth(release.validUntil)}.</DialogDescription>
-        </DialogHeader>
-        <div data-testid="revoke-dialog-body" className="max-h-[55vh] space-y-2 overflow-y-auto pr-1">
-          {!isSuperAdmin ? (
-            <p className="text-xs text-[#737373]">{SUPER_ADMIN_RELEASE_HINT}</p>
-          ) : (
-            <>
-              <Label htmlFor="revoke-reason">Motivo (obrigatório)</Label>
-              <textarea
-                id="revoke-reason"
-                rows={3}
-                maxLength={RELEASE_REASON_MAX}
-                value={reason}
-                aria-describedby="revoke-reason-hint"
-                onChange={(e) => setReason(e.target.value)}
-                className={TEXTAREA_CLASS}
-              />
-              <p id="revoke-reason-hint" className="text-xs text-red-600">
-                {reason.trim() ? local.reason : null}
-              </p>
-            </>
-          )}
-        </div>
-        {error && (
-          <p role="alert" className="mt-3 text-xs text-red-600">
-            {error}
-          </p>
-        )}
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={revoke.isPending}>
-            Voltar
-          </Button>
-          {isSuperAdmin && (
-            <Button onClick={() => void submit()} disabled={!valid || revoke.isPending}>
-              {revoke.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Desfazer liberação
-            </Button>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ReasonDialog
+      title={`Desfazer a liberação de ${providerName}?`}
+      description={`Valia até ${formatDayMonth(release.validUntil)}.`}
+      confirmLabel="Desfazer liberação"
+      isSuperAdmin={isSuperAdmin}
+      submit={async (reason) => {
+        await revoke.mutateAsync({ id: release.id, reason });
+        toast.success("Liberação desfeita. Turnos já confirmados não mudam.");
+      }}
+      errorMessageFor={(e) => (e.status === 409 ? "Esta liberação já tinha sido desfeita. Atualizamos a tela." : null)}
+      onClose={onClose}
+    />
   );
 }

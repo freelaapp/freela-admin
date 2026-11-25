@@ -11,6 +11,7 @@ import { VacancyLotLine } from "@/components/admin/vacancy/vacancy-lot-line";
 import { CompatibleInviteSection } from "@/components/admin/vacancy/compatible-invite-section";
 import {
   RotationReleaseHost,
+  rowReleaseRequest,
   type RotationReleaseRequest,
 } from "@/components/admin/vacancy/rotation-release-host";
 import {
@@ -106,6 +107,11 @@ const PIX_KEY_TYPE_LABELS: Record<string, string> = {
   EVP: "Chave aleatória",
   RANDOM: "Chave aleatória",
 };
+
+/** O aviso do "Colocar na vaga" (também perguntado no "Liberar e colocar"). */
+function acceptConfirmText(nome: string): string {
+  return `Colocar ${nome} nesta vaga?\n\nÉ o mesmo que o contratante aceitar: quando a vaga completa, os outros candidatos são dispensados, e o contratante é avisado para pagar.`;
+}
 
 function mapVacancyStatus(status: string) {
   switch (status) {
@@ -259,11 +265,7 @@ export default function JobsPage() {
    * candidatos e com o pagamento antes de o operador confirmar.
    */
   async function handleAcceptCandidacy(candidacyId: string, nome: string) {
-    if (
-      !window.confirm(
-        `Colocar ${nome} nesta vaga?\n\nÉ o mesmo que o contratante aceitar: quando a vaga completa, os outros candidatos são dispensados, e o contratante é avisado para pagar.`,
-      )
-    ) {
+    if (!window.confirm(acceptConfirmText(nome))) {
       return;
     }
     try {
@@ -1175,18 +1177,19 @@ export default function JobsPage() {
                   // A liberação precisa cobrir o DIA DA VAGA (vale até `validUntil`, inclusive): o
                   // diálogo abre com ele. Candidato pendente: "Liberar e colocar" refaz o aceite.
                   const nome = candidacy.providerName ?? "Freelancer";
-                  setRotationRelease({
-                    target,
-                    initialValidUntil: vacancyDayISO(modalDetalhes?.raw.date) ?? undefined,
-                    ...(candidacy.status === "PENDING"
-                      ? {
-                          place: async () => {
-                            await acceptCandidacy.mutateAsync(candidacy.id);
-                            toast.success(`${nome} foi colocado(a) na vaga. O contratante foi avisado.`);
-                          },
-                        }
-                      : {}),
-                  });
+                  setRotationRelease(
+                    rowReleaseRequest({
+                      target,
+                      initialValidUntil: vacancyDayISO(modalDetalhes?.raw.date) ?? undefined,
+                      pending: candidacy.status === "PENDING",
+                      choosing: chooseFlow.active,
+                      confirmPlace: acceptConfirmText(nome),
+                      place: async () => {
+                        await acceptCandidacy.mutateAsync(candidacy.id);
+                        toast.success(`${nome} foi colocado(a) na vaga. O contratante foi avisado.`);
+                      },
+                    }),
+                  );
                 }}
                 onRestore={handleRestoreCandidacy}
                 restoring={restoreCandidacy.isPending}

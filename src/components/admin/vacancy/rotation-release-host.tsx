@@ -13,6 +13,29 @@ export interface RotationReleaseRequest {
   initialValidUntil?: string;
   /** Com ele, o botão vira "Liberar e colocar {nome}" e, depois de criar, refaz o aceite. */
   place?: (release: RotationRelease) => Promise<void> | void;
+  /** O mesmo aviso do "Colocar na vaga", perguntado antes de liberar e colocar. */
+  confirmPlace?: string;
+}
+
+/**
+ * O pedido de "Liberar com motivo" feito na linha de um candidato. Só um candidato PENDENTE FORA do
+ * modo "Escolher titular e suplentes" vira "Liberar e colocar" (com o aviso do "Colocar na vaga");
+ * no modo Escolher a liberação é só liberar (quem se quer como suplente não entra como titular).
+ */
+export function rowReleaseRequest(input: {
+  target: ReleaseTarget;
+  initialValidUntil?: string;
+  pending: boolean;
+  choosing: boolean;
+  confirmPlace: string;
+  place: () => Promise<void> | void;
+}): RotationReleaseRequest {
+  const { target, initialValidUntil, pending, choosing, confirmPlace, place } = input;
+  return {
+    target,
+    initialValidUntil,
+    ...(pending && !choosing ? { place, confirmPlace } : {}),
+  };
 }
 
 /**
@@ -36,6 +59,7 @@ export function RotationReleaseHost({
       initialValidUntil={request.initialValidUntil}
       placeLabel={request.place ? "Colocar" : undefined}
       onReleased={request.place}
+      confirmPlace={request.confirmPlace}
       onClose={onClose}
     />
   );
