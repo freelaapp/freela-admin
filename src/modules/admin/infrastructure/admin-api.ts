@@ -1842,6 +1842,12 @@ export interface UserDeletionPreview {
   historyTotal: number;
   /** Motivos (em português) que impedem excluir agora. */
   blockers: string[];
+  /**
+   * Risco trabalhista F4 (6.3, A7): o que fica guardado depois da exclusão. Só com
+   * `HIRING_RECORDS_ENABLED`. `retainedUntil` (AAAA-MM-DD) = a data de guarda mais longa da pessoa;
+   * `null` sem registro. `held` = há retenção por processo aberta. Ausente = o texto de hoje.
+   */
+  records?: { vacancies: number; retainedUntil: string | null; held: boolean };
 }
 
 export async function getUserDeletionPreview(userId: string): Promise<UserDeletionPreview> {
