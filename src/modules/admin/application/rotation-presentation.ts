@@ -1,5 +1,6 @@
 import { apiErrorOf } from "../infrastructure/api-error";
 import type {
+  AnyRotationView,
   EmployerGroup,
   ReportItem,
   RotationLimitDetails,
@@ -111,9 +112,33 @@ export function releaseServerErrors(error: unknown): {
   return { extraShifts: text("extraShifts"), validUntil: text("validUntil"), reason: text("reason") };
 }
 
-/** A janela que o veredito cita: a que barra/avisa, ou a longa. */
-export function windowCount(view: Pick<RotationView, "window" | "short" | "long">): WindowCount {
-  return view.window === "SHORT" ? view.short : view.long;
+const COUNT_KEYS = ["used", "withThis", "limit", "days"] as const;
+
+function isWindowCount(value: unknown): value is WindowCount {
+  if (!value || typeof value !== "object") return false;
+  const o = value as Record<string, unknown>;
+  return COUNT_KEYS.every((k) => typeof o[k] === "number" && Number.isFinite(o[k]));
+}
+
+/**
+ * A janela que o veredito cita: a que barra/avisa, ou a longa. À prova de forma: lê a
+ * `RotationView` (`short`/`long`) e a forma mínima da prévia do "Convidar compatíveis" (os quatro
+ * números soltos). Outra forma (por exemplo, a da empresa, sem `used`) dá `null` e quem chama não
+ * mostra nada: o front nunca completa número que a API não mandou.
+ */
+export function windowCount(view: AnyRotationView | null | undefined): WindowCount | null {
+  if (!view || typeof view !== "object") return null;
+  const v = view as Partial<RotationView> & Partial<WindowCount>;
+  const nested = v.window === "SHORT" ? v.short : v.long;
+  if (isWindowCount(nested)) return nested;
+  if (isWindowCount(v)) return { used: v.used, withThis: v.withThis, limit: v.limit, days: v.days };
+  return null;
+}
+
+/** O grupo da empresa do `rotation`, quando a forma o traz (a da prévia dos compatíveis não traz). */
+export function employerGroupOf(rotation: AnyRotationView | null | undefined): EmployerGroup | null {
+  if (!rotation || typeof rotation !== "object" || !("employerGroup" in rotation)) return null;
+  return rotation.employerGroup ?? null;
 }
 
 export type RotationBadgeTone = "shadow" | "warn" | "blocked" | "released";
@@ -143,10 +168,16 @@ export function releasedLine(release: NonNullable<RotationView["release"]>): str
  * O selo da pessoa na lista do Admin (`ux-f3-f4` §1.7). `null` = nada a mostrar (a linha fica como
  * era). `SHADOW` só mostra o que barraria, em cinza e sem travar; `ENFORCE` mostra perto, no limite
  * (linha desligada) e a liberação usada.
+ * À prova de forma: sem o `mode` das formas do Admin (a forma da empresa não o traz) ou sem os
+ * números da janela, devolve `null` em vez de quebrar a página.
  */
-export function rotationBadge(rotation: RotationView | null | undefined): RotationBadge | null {
-  if (!rotation) return null;
+export function rotationBadge(rotation: AnyRotationView | null | undefined): RotationBadge | null {
+  if (!rotation || typeof rotation !== "object") return null;
+  if (rotation.mode !== "SHADOW" && rotation.mode !== "ENFORCE") return null;
   const c = windowCount(rotation);
+  if (!c) return null;
+  const level = "level" in rotation ? rotation.level : undefined;
+  const release = "release" in rotation ? rotation.release : null;
   if (rotation.mode === "SHADOW") {
     if (rotation.decision !== "BLOCK") return null;
     return {
@@ -164,15 +195,15 @@ export function rotationBadge(rotation: RotationView | null | undefined): Rotati
       canRelease: true,
     };
   }
-  if (rotation.released && rotation.release) {
+  if (rotation.released && release) {
     return {
       tone: "released",
-      text: `Liberado até ${formatDayMonth(rotation.release.validUntil)}. ${releasedLine(rotation.release)}`,
+      text: `Liberado até ${formatDayMonth(release.validUntil)}. ${releasedLine(release)}`,
       disabled: false,
       canRelease: false,
     };
   }
-  if (rotation.decision === "WARN" || rotation.level === "WARN") {
+  if (rotation.decision === "WARN" || level === "WARN") {
     return {
       tone: "warn",
       text: `Perto do limite: com esta vaga, ${c.withThis} de ${c.limit} em ${c.days} dias`,
@@ -320,10 +351,10 @@ export function rotationOutLine(item: RotationOutItem): string {
   return item.availableFrom ? `${base} · volta a partir de ${formatDayMonth(item.availableFrom)}` : base;
 }
 
-/** "Rodízio: 5 de 6 em 30 dias" (coluna da rodada). */
-export function rotationColumnLabel(rotation: RotationView): string {
+/** "Rodízio: 5 de 6 em 30 dias" (coluna da rodada). `null` sem os números da janela. */
+export function rotationColumnLabel(rotation: AnyRotationView): string | null {
   const c = windowCount(rotation);
-  return `Rodízio: ${c.withThis} de ${c.limit} em ${c.days} dias`;
+  return c ? `Rodízio: ${c.withThis} de ${c.limit} em ${c.days} dias` : null;
 }
 
 /** O corpo `details` do 422 `ROTATION_LIMIT_REACHED` do "Colocar na vaga" (ou `null`). */
@@ -400,7 +431,7 @@ export function worstWindowOf(long: Pick<ReportItem, "status">[], short: Pick<Re
 export function releaseTargetOfRow(row: {
   providerName?: string | null;
   providerGlobalId?: string | null;
-  rotation?: RotationView | null;
+  rotation?: AnyRotationView | null;
 }): {
   providerGlobalId: string;
   contractorId: string;
@@ -410,10 +441,11 @@ export function releaseTargetOfRow(row: {
   todayLine: string;
 } | null {
   const r = row.rotation;
-  const group = r?.employerGroup;
-  const contractorId = group?.stores[0]?.contractorId;
+  const group = employerGroupOf(r);
+  const contractorId = group?.stores?.[0]?.contractorId;
   if (!r || !group || !contractorId || !row.providerGlobalId) return null;
   const c = windowCount(r);
+  if (!c) return null;
   return {
     providerGlobalId: row.providerGlobalId,
     contractorId,

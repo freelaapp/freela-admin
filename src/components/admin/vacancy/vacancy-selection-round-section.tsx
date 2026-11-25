@@ -154,7 +154,7 @@ export function VacancySelectionRoundSection({ vacancyId }: { vacancyId: string 
                       <td className={`${CELL} font-semibold text-[#1d1d1b]`} data-label="Posição">{person.position}</td>
                       <td className={`${CELL} text-[#1d1d1b]`} data-label="Pessoa">
                         {person.name}
-                        {person.rotation && (
+                        {person.rotation && rotationColumnLabel(person.rotation) && (
                           <span
                             data-testid="rotation-column"
                             className={`block text-[11px] ${

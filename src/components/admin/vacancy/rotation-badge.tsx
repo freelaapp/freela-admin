@@ -2,8 +2,9 @@
 
 import { AlertTriangle, BadgeCheck, Ban, Hourglass } from "lucide-react";
 
-import type { RotationView } from "@/modules/admin/infrastructure/rotation-api";
+import type { AnyRotationView } from "@/modules/admin/infrastructure/rotation-api";
 import {
+  employerGroupOf,
   rotationBadge,
   sumsStoresLine,
   type RotationBadgeTone,
@@ -17,7 +18,7 @@ const TONE: Record<RotationBadgeTone, { cls: string; Icon: typeof Ban }> = {
 };
 
 /** Se a pessoa está desligada na lista (só `ENFORCE` e `decision = BLOCK`). */
-export function isRotationBlocked(rotation: RotationView | null | undefined): boolean {
+export function isRotationBlocked(rotation: AnyRotationView | null | undefined): boolean {
   return rotationBadge(rotation)?.disabled ?? false;
 }
 
@@ -31,13 +32,14 @@ export function RotationBadgeLine({
   rotation,
   onRelease,
 }: {
-  rotation: RotationView | null | undefined;
+  rotation: AnyRotationView | null | undefined;
+  /** Só quando há alvo para o diálogo (pessoa + empresa): sem ele, o link não aparece. */
   onRelease?: () => void;
 }) {
   const badge = rotationBadge(rotation);
   if (!badge) return null;
   const { cls, Icon } = TONE[badge.tone];
-  const sums = sumsStoresLine(rotation?.employerGroup);
+  const sums = sumsStoresLine(employerGroupOf(rotation));
   return (
     <div data-testid="rotation-badge" className={`mt-1.5 rounded-md border px-2 py-1.5 text-[11px] leading-snug ${cls}`}>
       <p className="flex items-start gap-1.5">

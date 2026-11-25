@@ -81,6 +81,26 @@ export interface RotationView {
   availableFrom: string | null;
 }
 
+/**
+ * O `rotation` da prévia do "Convidar compatíveis" como a API manda hoje: a forma mínima da porta
+ * `ROTATION_INVITE_FILTER` (T27), com os números da janela que pesa SOLTOS, sem `level`,
+ * `short`/`long`, `employerGroup` nem `release`. A tela aceita esta forma e a `RotationView`.
+ */
+export interface RotationInviteView {
+  mode: "SHADOW" | "ENFORCE";
+  decision: RotationDecisionKind;
+  released: boolean;
+  window: RotationWindowKind | null;
+  used: number;
+  withThis: number;
+  limit: number;
+  days: number;
+  availableFrom: string | null;
+}
+
+/** Qualquer `rotation` que uma lista do Admin pode receber. */
+export type AnyRotationView = RotationView | RotationInviteView;
+
 /** Quem a rodada deixou de fora por causa do limite (`rotationOut` da rodada do Admin). */
 export interface RotationOutItem {
   name: string;
