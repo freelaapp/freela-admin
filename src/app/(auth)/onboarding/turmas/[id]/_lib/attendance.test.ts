@@ -79,7 +79,7 @@ describe("finishBlockers", () => {
   it("falta marcar e aula não começou", () => {
     const b = finishBlockers({}, booked, STARTS, before);
     expect(b).toContain("Faltam 3 pessoas");
-    expect(b).toContain("A aula ainda não começou (9h)");
+    expect(b).toContain("O encontro ainda não começou (9h)");
   });
 
   it("singular", () => {
@@ -96,7 +96,7 @@ describe("finishBlockers", () => {
       e2: { result: "REJECTED", notes: "   " },
       e3: { result: "NO_SHOW", notes: "" },
     };
-    expect(finishBlockers(m, booked, STARTS, after)).toEqual(["Reprovado sem anotação: Bruno"]);
+    expect(finishBlockers(m, booked, STARTS, after)).toEqual(['"Não liberar" sem anotação: Bruno']);
   });
 
   it("tudo certo = sem bloqueio", () => {
@@ -126,7 +126,7 @@ describe("toFinishPayload e finishSummary", () => {
 
   it("resumo no singular", () => {
     expect(finishSummary(STARTS, m)).toBe(
-      "Encerrar chamada de segunda, 16/11, 9h: 1 aprovado, 1 não aprovado, 1 faltou.",
+      "Encerrar chamada de segunda, 16/11, 9h: 1 participou, 1 não participou, 1 não liberado.",
     );
   });
 
@@ -136,7 +136,7 @@ describe("toFinishPayload e finishSummary", () => {
     for (let i = 0; i < 2; i++) big[`r${i}`] = { result: "REJECTED", notes: "x" };
     for (let i = 0; i < 5; i++) big[`f${i}`] = { result: "NO_SHOW", notes: "" };
     expect(finishSummary(STARTS, big)).toBe(
-      "Encerrar chamada de segunda, 16/11, 9h: 18 aprovados, 2 não aprovados, 5 faltaram.",
+      "Encerrar chamada de segunda, 16/11, 9h: 18 participaram, 5 não participaram, 2 não liberados.",
     );
   });
 });

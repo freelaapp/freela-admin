@@ -49,12 +49,32 @@ export interface OrientationSettings {
   dailyMessageCap: number;
 }
 
+/**
+ * Risco trabalhista F4 (5, T35; A10–A12): o bloco `usageGuide` de `GET /v1/admins/orientation/settings`.
+ * Só com `ORIENTATION_USAGE_GUIDE_ENABLED` e uma versão das regras em vigor ("orientação efetiva");
+ * ausente = a tela de hoje.
+ */
+export interface OrientationUsageGuideSettings {
+  enabled: true;
+  version: { id: string; code: string; legalReviewPending: boolean };
+  video: {
+    url: string;
+    durationSec: number;
+    sizeMb: number | null;
+    captionsUrl: string | null;
+    transcript: string | null;
+  };
+  /** Os resultados que a chamada aceita (com a chave: só "APPROVED" e "NO_SHOW"). */
+  attendanceResults: AttendanceResult[];
+}
+
 export interface OrientationSettingsView extends OrientationSettings {
   updatedAt?: string | null;
   updatedByAdminId?: string | null;
   updatedByAdminName?: string | null;
   /** Ausente = trava de vagas não ligada no servidor. */
   gateWired?: boolean;
+  usageGuide?: OrientationUsageGuideSettings;
 }
 
 /** Só campos do DTO: a API recusa (400) `newSignupsSince` e `updated*`. */
@@ -235,17 +255,46 @@ export interface OrientationProviderProfile {
   totalCompletedServices: number;
 }
 
+/** `VIDEO` · `LIVE` (encontro ao vivo) · `SUPPORT` (liberado pelo suporte) · `HISTORY` · null. Valor novo não quebra. */
+export type OrientationDoneVia = "VIDEO" | "LIVE" | "SUPPORT" | "HISTORY" | (string & {}) | null;
+
+/**
+ * Risco trabalhista F4 (5, T35; A11): o bloco `guide` de `GET /v1/admins/orientation/providers/:id`.
+ * Só com `ORIENTATION_USAGE_GUIDE_ENABLED` (mesmo sem versão em vigor); ausente = a tela de hoje.
+ */
+export interface OrientationProviderGuide {
+  doneVia: OrientationDoneVia;
+  rulesAcceptance: {
+    versionCode: string;
+    via: string | null;
+    released: boolean;
+    channel: string | null;
+    acceptedAt: string;
+    currentVersion: boolean;
+  } | null;
+  videoProgress: {
+    versionId: string;
+    positionSec: number;
+    completedAt: string | null;
+    mode: "VIDEO" | "TEXT" | null;
+  } | null;
+  legacyRejected: { releasedAt: string; rejectedAt: string | null; notes: string | null } | null;
+  lowPriority: { active: boolean; since: string | null };
+}
+
 export interface OrientationProviderDetail {
   providerGlobalId: string;
   profile: OrientationProviderProfile | null;
   status: OrientationStatus;
   statusAt: string | null;
+  /** `CLASS` · `MANUAL` · `HISTORY` · `VIDEO` (este só com a orientação de uso). `string`: valor novo não quebra. */
   approvedVia: string | null;
   noShows: number;
   changes: number;
   current: OrientationEnrollmentRow | null;
   enrollments: OrientationEnrollmentRow[];
   events: OrientationEventRow[];
+  guide?: OrientationProviderGuide;
 }
 
 // ----- configurações e painel -----
@@ -414,6 +463,8 @@ export interface OrientationQueueFilter {
   noShows?: "NONE" | "ANY";
   convoked?: "NEVER" | "EVER";
   notifyRequested?: boolean;
+  /** F4 (A12): "Viu o vídeo". A API só aplica com a orientação de uso ligada (e com `status=APPROVED`). */
+  doneVia?: "VIDEO";
 }
 
 export interface QueueRow {

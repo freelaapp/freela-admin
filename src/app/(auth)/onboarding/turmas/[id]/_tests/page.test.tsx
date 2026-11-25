@@ -129,7 +129,7 @@ describe("Chamada da turma", () => {
     expect(names).toEqual(["Ana", "Bruno", "Carla"]);
     expect(screen.getAllByText("Faltas anteriores:")).toHaveLength(3);
     expect(screen.getAllByText("Não tocou em Entrar")).toHaveLength(3);
-    expect(screen.getByRole("button", { name: "Aprovar quem tocou em Entrar (0)" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Marcar Participou para quem tocou em Entrar (0)" })).toBeDisabled();
     expect(screen.queryByText(/aprovar todos/i)).not.toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /WhatsApp/ })[0]).toHaveAttribute("href", "https://wa.me/5511999990000");
   });
@@ -138,11 +138,11 @@ describe("Chamada da turma", () => {
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ e1: { result: "APPROVED", notes: "" } }));
     renderPage();
     await screen.findByText("Ana");
-    expect(within(rowOf("Ana")).getByRole("button", { name: "Aprovado" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(rowOf("Ana")).getByRole("button", { name: "Participou" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("1/3 marcados")).toBeInTheDocument();
 
-    mark("Bruno", "Faltou");
-    mark("Carla", "Faltou");
+    mark("Bruno", "Não participou");
+    mark("Carla", "Não participou");
     expect(JSON.parse(sessionStorage.getItem(DRAFT_KEY) as string).e2.result).toBe("NO_SHOW");
     fireEvent.click(screen.getByRole("button", { name: "Encerrar chamada" }));
     fireEvent.click(await screen.findByRole("button", { name: "Encerrar agora" }));
@@ -155,20 +155,20 @@ describe("Chamada da turma", () => {
     await screen.findByText("Ana");
     rowOf("Ana").focus();
     fireEvent.keyDown(rowOf("Ana"), { key: "a" });
-    expect(within(rowOf("Ana")).getByRole("button", { name: "Aprovado" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(rowOf("Ana")).getByRole("button", { name: "Participou" })).toHaveAttribute("aria-pressed", "true");
     await waitFor(() => expect(rowOf("Bruno")).toHaveFocus());
 
     fireEvent.keyDown(rowOf("Bruno"), { key: "r" });
-    expect(within(rowOf("Bruno")).getByRole("button", { name: "Reprovado" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(rowOf("Bruno")).getByRole("button", { name: "Não liberar" })).toHaveAttribute("aria-pressed", "true");
     const note = within(rowOf("Bruno")).getByRole("textbox");
     await waitFor(() => expect(note).toHaveFocus());
 
     fireEvent.keyDown(note, { key: "f" });
-    expect(within(rowOf("Bruno")).getByRole("button", { name: "Reprovado" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(rowOf("Bruno")).getByRole("button", { name: "Não liberar" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.keyDown(rowOf("Carla"), { key: "f", ctrlKey: true });
-    expect(within(rowOf("Carla")).getByRole("button", { name: "Faltou" })).toHaveAttribute("aria-pressed", "false");
+    expect(within(rowOf("Carla")).getByRole("button", { name: "Não participou" })).toHaveAttribute("aria-pressed", "false");
     fireEvent.keyDown(rowOf("Carla"), { key: "F" });
-    expect(within(rowOf("Carla")).getByRole("button", { name: "Faltou" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(rowOf("Carla")).getByRole("button", { name: "Não participou" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("Reprovado consulta a API e avisa de vaga aceita com link", async () => {
@@ -189,7 +189,7 @@ describe("Chamada da turma", () => {
     });
     renderPage();
     await screen.findByText("Bruno");
-    mark("Bruno", "Reprovado");
+    mark("Bruno", "Não liberar");
     await waitFor(() =>
       expect(api.previewAttendance).toHaveBeenCalledWith("s1", [{ enrollmentId: "e2", result: "REJECTED" }]),
     );
@@ -216,7 +216,7 @@ describe("Chamada da turma", () => {
     });
     renderPage();
     await screen.findByText("Bruno");
-    mark("Bruno", "Reprovado");
+    mark("Bruno", "Não liberar");
     await screen.findByText(/Esta pessoa tem 1 vaga aceita/);
     expect(screen.queryByRole("link", { name: "ver" })).not.toBeInTheDocument();
   });
@@ -235,11 +235,11 @@ describe("Chamada da turma", () => {
     const btn = screen.getByRole("button", { name: "Encerrar chamada" });
     expect(btn).toBeDisabled();
     expect(screen.getByText(/Faltam 3 pessoas/)).toBeInTheDocument();
-    mark("Ana", "Aprovado");
-    mark("Bruno", "Reprovado");
-    mark("Carla", "Faltou");
+    mark("Ana", "Participou");
+    mark("Bruno", "Não liberar");
+    mark("Carla", "Não participou");
     expect(btn).toBeDisabled();
-    expect(screen.getByText(/Reprovado sem anotação: Bruno/)).toBeInTheDocument();
+    expect(screen.getByText(/"Não liberar" sem anotação: Bruno/)).toBeInTheDocument();
     fireEvent.change(within(rowOf("Bruno")).getByRole("textbox"), { target: { value: " saiu cedo " } });
     expect(btn).toBeEnabled();
     await waitFor(() => expect(api.previewAttendance).toHaveBeenCalled());
@@ -259,9 +259,9 @@ describe("Chamada da turma", () => {
       .mockResolvedValueOnce({ warnings: [{ enrollmentId: "e2", futureAcceptedVacancies: [vac("vac-2", "Madero")] }] });
     renderPage();
     await screen.findByText("Ana");
-    mark("Ana", "Reprovado");
+    mark("Ana", "Não liberar");
     await waitFor(() => expect(api.previewAttendance).toHaveBeenCalledTimes(1));
-    mark("Bruno", "Reprovado");
+    mark("Bruno", "Não liberar");
     await waitFor(() => expect(api.previewAttendance).toHaveBeenCalledTimes(2));
     await act(async () => {
       resolveFirst({ warnings: [{ enrollmentId: "e1", futureAcceptedVacancies: [vac("vac-1", "Coco Bambu")] }] });
@@ -279,20 +279,20 @@ describe("Chamada da turma", () => {
     });
     renderPage();
     await screen.findByText("Ana");
-    mark("Ana", "Aprovado");
-    mark("Bruno", "Reprovado");
+    mark("Ana", "Participou");
+    mark("Bruno", "Não liberar");
     fireEvent.change(within(rowOf("Bruno")).getByRole("textbox"), { target: { value: " saiu cedo " } });
-    mark("Carla", "Faltou");
+    mark("Carla", "Não participou");
     fireEvent.click(screen.getByRole("button", { name: "Encerrar chamada" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog.className).toContain("max-h-[55vh]");
     expect(dialog.className).toContain("overflow-y-auto");
     expect(
-      within(dialog).getByText("Encerrar chamada de segunda, 16/11, 9h: 1 aprovado, 1 não aprovado, 1 faltou."),
+      within(dialog).getByText("Encerrar chamada de segunda, 16/11, 9h: 1 participou, 1 não participou, 1 não liberado."),
     ).toBeInTheDocument();
     expect(
       within(dialog).getByText(
-        "Os resultados ficam registrados na hora. Dá para reabrir a chamada por 10 minutos. Por enquanto ninguém perde vagas.",
+        "Os resultados ficam registrados na hora. Dá para reabrir a chamada por 10 minutos.",
       ),
     ).toBeInTheDocument();
     expect(dialog.textContent).not.toMatch(/mensagens saem/);
@@ -305,7 +305,7 @@ describe("Chamada da turma", () => {
       ]),
     );
     expect(
-      await screen.findByText("1 pessoa já estava aprovada ou reprovada por outro caminho; a situação dela não mudou."),
+      await screen.findByText("1 pessoa já tinha a situação definida por outro caminho; a situação dela não mudou."),
     ).toBeInTheDocument();
   });
 
@@ -313,9 +313,9 @@ describe("Chamada da turma", () => {
     api.finishAttendance.mockRejectedValue(apiError("ATTENDANCE_CHANGED"));
     renderPage();
     await screen.findByText("Ana");
-    mark("Ana", "Aprovado");
-    mark("Bruno", "Faltou");
-    mark("Carla", "Faltou");
+    mark("Ana", "Participou");
+    mark("Bruno", "Não participou");
+    mark("Carla", "Não participou");
     api.getOrientationSession.mockResolvedValue(
       detail({ enrollees: [enrollee("e1", "Ana"), enrollee("e2", "Bruno", { status: "CANCELLED" }), enrollee("e3", "Carla")] }),
     );
@@ -323,12 +323,12 @@ describe("Chamada da turma", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Encerrar agora" }));
     expect(
       await screen.findByText(
-        "A lista da turma mudou enquanto você marcava. Atualizamos a lista: confira e encerre de novo.",
+        "A lista do encontro mudou enquanto você marcava. Atualizamos a lista: confira e encerre de novo.",
       ),
     ).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("Bruno")).not.toBeInTheDocument());
-    expect(within(rowOf("Ana")).getByRole("button", { name: "Aprovado" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(rowOf("Carla")).getByRole("button", { name: "Faltou" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(rowOf("Ana")).getByRole("button", { name: "Participou" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(rowOf("Carla")).getByRole("button", { name: "Não participou" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("2/2 marcados")).toBeInTheDocument();
     expect(Object.keys(JSON.parse(sessionStorage.getItem(DRAFT_KEY) as string))).toEqual(["e1", "e3"]);
   });
@@ -351,7 +351,7 @@ describe("Chamada da turma", () => {
       renderPage();
       fireEvent.click(await screen.findByRole("button", { name: "Reabrir chamada (até 9h42)" }));
       await waitFor(() => expect(api.reopenAttendance).toHaveBeenCalledWith("s1"));
-      expect(screen.queryByRole("button", { name: /Corrigir resultado/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Corrigir presença/ })).not.toBeInTheDocument();
     });
 
     it("sem prazo, corrige aprovado e permite nova aula do reprovado pedindo motivo", async () => {
@@ -360,20 +360,20 @@ describe("Chamada da turma", () => {
       api.allowNewClass.mockResolvedValue({ ok: true });
       renderPage();
       expect(screen.queryByRole("button", { name: /Reabrir chamada/ })).not.toBeInTheDocument();
-      fireEvent.click(await screen.findByRole("button", { name: /Corrigir resultado/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /Corrigir presença/ }));
       const dialog = await screen.findByRole("dialog");
       expect(dialog.className).toContain("max-h-[55vh]");
-      const confirm = within(dialog).getAllByRole("button", { name: "Corrigir resultado" }).pop() as HTMLElement;
+      const confirm = within(dialog).getAllByRole("button", { name: "Corrigir presença" }).pop() as HTMLElement;
       expect(confirm).toBeDisabled();
       fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "marquei errado" } });
       fireEvent.click(confirm);
       await waitFor(() => expect(api.correctOrientationResult).toHaveBeenCalledWith("pg-e1", "marquei errado"));
 
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-      fireEvent.click(screen.getByRole("button", { name: /Permitir nova aula/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Permitir novo encontro/ }));
       const d2 = await screen.findByRole("dialog");
       fireEvent.change(within(d2).getByRole("textbox"), { target: { value: "pediu outra chance" } });
-      fireEvent.click(within(d2).getAllByRole("button", { name: "Permitir nova aula" }).pop() as HTMLElement);
+      fireEvent.click(within(d2).getAllByRole("button", { name: "Permitir novo encontro" }).pop() as HTMLElement);
       await waitFor(() => expect(api.allowNewClass).toHaveBeenCalledWith("pg-e2", "pediu outra chance"));
     });
   });
@@ -391,7 +391,7 @@ describe("Chamada da turma", () => {
       }),
     );
     renderPage();
-    expect(await screen.findByText(/Turma cancelada em dom 15\/11, 12h: Sem professor/)).toBeInTheDocument();
+    expect(await screen.findByText(/Encontro cancelado em dom 15\/11, 12h: Sem professor/)).toBeInTheDocument();
     expect(screen.getByText("Ana")).toBeInTheDocument();
     expect(screen.queryByText("Bruno")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /WhatsApp/ })).toHaveAttribute("href", "https://wa.me/5511999990000");

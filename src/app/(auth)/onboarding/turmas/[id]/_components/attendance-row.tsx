@@ -19,11 +19,38 @@ export interface FutureVacancy {
   contractorName: string | null;
 }
 
-export const RESULT_BUTTONS: { result: AttendanceResult; label: string; active: string }[] = [
-  { result: "APPROVED", label: "Aprovado", active: "border-emerald-600 bg-emerald-600 text-white" },
-  { result: "REJECTED", label: "Reprovado", active: "border-red-600 bg-red-600 text-white" },
-  { result: "NO_SHOW", label: "Faltou", active: "border-amber-600 bg-amber-600 text-white" },
+/**
+ * Os botões da chamada (risco trabalhista F4, A10; Q27, vocabulário neutro sem condição). Com a
+ * orientação de uso ligada, a API manda só "APPROVED" e "NO_SHOW" (`usageGuide.attendanceResults`) e
+ * "Não liberar" some; sem ela, os 3 de hoje com os rótulos novos.
+ */
+export const RESULT_BUTTONS: { result: AttendanceResult; label: string; key: string; active: string }[] = [
+  { result: "APPROVED", label: "Participou", key: "P", active: "border-emerald-600 bg-emerald-600 text-white" },
+  { result: "NO_SHOW", label: "Não participou", key: "N", active: "border-amber-600 bg-amber-600 text-white" },
+  { result: "REJECTED", label: "Não liberar", key: "L", active: "border-red-600 bg-red-600 text-white" },
 ];
+
+const ALL_RESULTS: AttendanceResult[] = ["APPROVED", "NO_SHOW", "REJECTED"];
+
+/** "Teclas: P, participou; N, não participou." (com "L, não liberar" no modo de hoje). */
+export function keysHint(results: readonly AttendanceResult[]): string {
+  const parts = RESULT_BUTTONS.filter((b) => results.includes(b.result)).map(
+    (b) => `${b.key}, ${b.label.toLowerCase()}`,
+  );
+  return `Teclas: ${parts.join("; ")}.`;
+}
+
+/** A ajuda fixa no topo da chamada, só com a orientação de uso (`ux-f3-f4.md` §7.9). */
+export function AttendanceHelp() {
+  return (
+    <p className="mb-3 rounded-lg bg-[#f7f7f7] px-3 py-2 text-sm text-[#525252]" data-testid="attendance-help">
+      Aqui só se registra presença. Problema de conduta vai para Suspensões, com motivo.{" "}
+      <Link href="/suspensoes" className="font-medium text-[#1d1d1b] underline">
+        Suspensões
+      </Link>
+    </p>
+  );
+}
 
 /** "Tocou em Entrar às 9h03" / "Não tocou em Entrar" (sempre o segundo até a etapa 5). */
 export function joinText(iso: string | null): string {
@@ -89,6 +116,8 @@ interface Props {
   onKey: (e: KeyboardEvent<HTMLElement>, enrollmentId: string) => void;
   registerRow: (enrollmentId: string, el: HTMLElement | null) => void;
   registerNotes: (enrollmentId: string, el: HTMLTextAreaElement | null) => void;
+  /** Os resultados que a chamada aceita (`usageGuide.attendanceResults`); ausente = os 3 de hoje. */
+  results?: AttendanceResult[];
 }
 
 function AttendanceRowImpl({
@@ -102,7 +131,9 @@ function AttendanceRowImpl({
   onKey,
   registerRow,
   registerNotes,
+  results = ALL_RESULTS,
 }: Props) {
+  const buttons = RESULT_BUTTONS.filter((b) => results.includes(b.result));
   const name = e.name ?? "Sem nome";
   const wa = whatsappUrlFromPhone(e.phone);
   const place = [e.city, e.uf].filter(Boolean).join("/");
@@ -113,7 +144,7 @@ function AttendanceRowImpl({
     <li
       ref={(el) => registerRow(e.enrollmentId, el)}
       tabIndex={0}
-      aria-label={`${name}. Teclas A aprova, R reprova, F marca falta.`}
+      aria-label={`${name}. ${keysHint(results)}`}
       onKeyDown={(ev) => onKey(ev, e.enrollmentId)}
       className="rounded-xl border border-[#e5e5e5] bg-white p-4 focus:outline-none focus:ring-2 focus:ring-[#eca826]"
     >
@@ -163,13 +194,17 @@ function AttendanceRowImpl({
           <dd className="inline">{e.previousNoShows}</dd>
         </div>
         <div className="md:col-span-2">
-          <dt className="sr-only">Entrada na aula</dt>
+          <dt className="sr-only">Entrada no encontro</dt>
           <dd>{joinText(e.firstJoinClickAt)}</dd>
         </div>
       </dl>
 
-      <div role="group" aria-label={`Resultado de ${name}`} className="mt-3 grid grid-cols-3 gap-2">
-        {RESULT_BUTTONS.map((b) => {
+      <div
+        role="group"
+        aria-label={`Resultado de ${name}`}
+        className={`mt-3 grid gap-2 ${buttons.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}
+      >
+        {buttons.map((b) => {
           const pressed = mark?.result === b.result;
           return (
             <button
@@ -191,7 +226,7 @@ function AttendanceRowImpl({
       {mark && (
         <div className="mt-3 space-y-1">
           <label htmlFor={`note-${e.enrollmentId}`} className="text-sm font-medium text-[#1d1d1b]">
-            {noteRequired ? "Anotação (obrigatória para reprovar)" : "Anotação (opcional)"}
+            {noteRequired ? "Anotação (obrigatória para não liberar)" : "Anotação (opcional)"}
           </label>
           <textarea
             id={`note-${e.enrollmentId}`}
@@ -204,7 +239,7 @@ function AttendanceRowImpl({
             onChange={(ev) => onNotes(e.enrollmentId, ev.target.value)}
             className="w-full rounded-lg border border-[#e5e5e5] bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#eca826]/30"
           />
-          {missingNote && <p className="text-sm text-red-700">Escreva por que a pessoa não foi aprovada.</p>}
+          {missingNote && <p className="text-sm text-red-700">Escreva por que a pessoa não foi liberada.</p>}
         </div>
       )}
 

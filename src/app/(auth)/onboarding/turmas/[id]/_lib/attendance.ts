@@ -21,7 +21,7 @@ export function bookedEnrollees(d: OrientationSessionDetail): OrientationEnrolle
     .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "", "pt-BR"));
 }
 
-/** Quem tocou em Entrar e ainda não tem marca vira Aprovado. */
+/** Quem tocou em Entrar e ainda não tem marca vira "Participou". */
 export function approveJoined(m: Marks, booked: OrientationEnrollee[]): Marks {
   const next = { ...m };
   for (const e of booked) {
@@ -30,7 +30,7 @@ export function approveJoined(m: Marks, booked: OrientationEnrollee[]): Marks {
   return next;
 }
 
-/** Quem não tem marca vira Faltou. */
+/** Quem não tem marca vira "Não participou". */
 export function markRestNoShow(m: Marks, booked: OrientationEnrollee[]): Marks {
   const next = { ...m };
   for (const e of booked) {
@@ -66,10 +66,10 @@ export function finishBlockers(
     return mark?.result === "REJECTED" && mark.notes.trim() === "";
   });
   if (noNote.length > 0) {
-    blockers.push(`Reprovado sem anotação: ${noNote.map((e) => e.name ?? "Sem nome").join(", ")}`);
+    blockers.push(`"Não liberar" sem anotação: ${noNote.map((e) => e.name ?? "Sem nome").join(", ")}`);
   }
   if (now.getTime() < new Date(startsAt).getTime()) {
-    blockers.push(`A aula ainda não começou (${formatSessionClock(startsAt)})`);
+    blockers.push(`O encontro ainda não começou (${formatSessionClock(startsAt)})`);
   }
   return blockers;
 }
@@ -81,18 +81,26 @@ export function toFinishPayload(m: Marks): AttendanceMarkInput[] {
   });
 }
 
-/** "Encerrar chamada de segunda, 16/11, 9h: 18 aprovados, 2 não aprovados, 5 faltaram." */
-export function finishSummary(startsAt: string, m: Marks): string {
+/**
+ * "Encerrar chamada de segunda, 16/11, 9h: 18 participaram, 5 não participaram, 2 não liberados."
+ * Risco trabalhista F4 (A9/A10; Q27): vocabulário neutro sem condição. Com a orientação de uso
+ * (`withReject: false`, só "Participou" e "Não participou"), a parte dos não liberados sai.
+ */
+export function finishSummary(
+  startsAt: string,
+  m: Marks,
+  opts: { withReject?: boolean } = {},
+): string {
   const count = (r: AttendanceResult) => Object.values(m).filter((x) => x.result === r).length;
   const a = count("APPROVED");
   const r = count("REJECTED");
   const f = count("NO_SHOW");
-  return (
-    `Encerrar chamada de ${formatSessionDay(startsAt)}, ${formatSessionClock(startsAt)}: ` +
-    `${a} ${plural(a, "aprovado", "aprovados")}, ` +
-    `${r} ${plural(r, "não aprovado", "não aprovados")}, ` +
-    `${f} ${plural(f, "faltou", "faltaram")}.`
-  );
+  const parts = [
+    `${a} ${plural(a, "participou", "participaram")}`,
+    `${f} ${plural(f, "não participou", "não participaram")}`,
+  ];
+  if (opts.withReject !== false) parts.push(`${r} ${plural(r, "não liberado", "não liberados")}`);
+  return `Encerrar chamada de ${formatSessionDay(startsAt)}, ${formatSessionClock(startsAt)}: ${parts.join(", ")}.`;
 }
 
 // ----- rascunho no aparelho (sessionStorage) -----

@@ -28,7 +28,7 @@ import type {
   AttendanceResult,
   OrientationEnrollee,
 } from "@/modules/admin/infrastructure/orientation-api";
-import { AttendanceRow, type FutureVacancy } from "./_components/attendance-row";
+import { AttendanceHelp, AttendanceRow, type FutureVacancy } from "./_components/attendance-row";
 import { useAuth } from "@/modules/auth/application/use-auth";
 import { CorrectionDialog, type CorrectionKind } from "./_components/correction-dialog";
 import { FinishDialog } from "./_components/finish-dialog";
@@ -46,7 +46,17 @@ import {
   type Marks,
 } from "./_lib/attendance";
 
-const KEY_RESULT: Record<string, AttendanceResult> = { a: "APPROVED", r: "REJECTED", f: "NO_SHOW" };
+// F4 (A10): P e N (Participou, Não participou), com L para "Não liberar" no modo de hoje. As teclas
+// antigas (A, R e F) continuam valendo, para quem já tem o hábito.
+const KEY_RESULT: Record<string, AttendanceResult> = {
+  p: "APPROVED",
+  a: "APPROVED",
+  n: "NO_SHOW",
+  f: "NO_SHOW",
+  l: "REJECTED",
+  r: "REJECTED",
+};
+const ALL_RESULTS: AttendanceResult[] = ["APPROVED", "NO_SHOW", "REJECTED"];
 const DEFAULT_REOPEN_MINUTES = 10;
 
 function storage(): Storage | null {
@@ -69,8 +79,8 @@ function useNow(everyMs = 30_000): Date {
 
 function unchangedText(n: number): string {
   return n === 1
-    ? "1 pessoa já estava aprovada ou reprovada por outro caminho; a situação dela não mudou."
-    : `${n} pessoas já estavam aprovadas ou reprovadas por outro caminho; a situação delas não mudou.`;
+    ? "1 pessoa já tinha a situação definida por outro caminho; a situação dela não mudou."
+    : `${n} pessoas já tinham a situação definida por outro caminho; a situação delas não mudou.`;
 }
 
 export default function ChamadaPage() {
@@ -86,6 +96,12 @@ export default function ChamadaPage() {
 
   const detail = session.data;
   const open = detail?.status === "OPEN";
+  // F4 (A10, Q26): com a orientação de uso, só "Participou" e "Não participou" (a API manda a lista).
+  const usageGuide = settings.data?.usageGuide ?? null;
+  const allowedResults = useMemo<AttendanceResult[]>(
+    () => (usageGuide?.attendanceResults?.length ? usageGuide.attendanceResults : ALL_RESULTS),
+    [usageGuide],
+  );
   const booked = useMemo(() => (detail ? bookedEnrollees(detail) : []), [detail]);
 
   const [marks, setMarks] = useState<Marks>(() => {
@@ -176,7 +192,7 @@ export default function ChamadaPage() {
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
       const result = KEY_RESULT[ev.key.toLowerCase()];
-      if (!result) return;
+      if (!result || !allowedResults.includes(result)) return;
       ev.preventDefault();
       setResult(eid, result);
       if (result === "REJECTED") {
@@ -186,7 +202,7 @@ export default function ChamadaPage() {
       const next = booked[booked.findIndex((b) => b.enrollmentId === eid) + 1];
       if (next) setFocusReq({ id: next.enrollmentId, target: "row" });
     },
-    [booked, setResult],
+    [booked, setResult, allowedResults],
   );
 
   // ----- encerrar -----
@@ -212,7 +228,7 @@ export default function ChamadaPage() {
         if (apiErrorOf(err).code === "ATTENDANCE_CHANGED") {
           // A lista é relida sozinha (onSettled); as marcas de quem saiu somem e as outras ficam.
           setFinishing(false);
-          setChangedNotice(orientationErrorMessage(err, "A lista da turma mudou."));
+          setChangedNotice(orientationErrorMessage(err, "A lista do encontro mudou."));
           return;
         }
         toast.error(orientationErrorMessage(err, "Não foi possível encerrar a chamada."));
@@ -242,7 +258,7 @@ export default function ChamadaPage() {
   // ----- telas de espera -----
   if (session.isLoading) {
     return (
-      <div role="status" aria-label="Carregando a turma" className="flex justify-center py-16">
+      <div role="status" aria-label="Carregando o encontro" className="flex justify-center py-16">
         <Loader2 className="h-6 w-6 animate-spin text-[#eca826]" />
       </div>
     );
@@ -251,7 +267,7 @@ export default function ChamadaPage() {
     return (
       <div className="mx-auto max-w-3xl py-8 text-center">
         <p className="text-sm text-[#1d1d1b]">
-          {orientationErrorMessage(session.error, "Não foi possível carregar a turma.")}
+          {orientationErrorMessage(session.error, "Não foi possível carregar o encontro.")}
         </p>
         <Button variant="outline" className="mt-3 min-h-11" onClick={() => void session.refetch()}>
           Tentar de novo
@@ -289,7 +305,7 @@ export default function ChamadaPage() {
         className="mb-3 inline-flex min-h-11 items-center gap-1.5 text-sm text-[#525252] md:min-h-9"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden />
-        Voltar para as turmas
+        Voltar para os encontros
       </Link>
 
       <header className="rounded-xl border border-[#e5e5e5] bg-white p-4">
@@ -301,7 +317,7 @@ export default function ChamadaPage() {
         </div>
         <dl className="mt-2 grid grid-cols-1 gap-y-1 text-sm text-[#525252] md:grid-cols-3 md:gap-x-6">
           <div>
-            <dt className="inline text-[#737373]">Dá a aula: </dt>
+            <dt className="inline text-[#737373]">Conduz: </dt>
             <dd className="inline">{detail.hostName ?? "—"}</dd>
           </div>
           <div>
@@ -339,7 +355,7 @@ export default function ChamadaPage() {
       {cancelled && (
         <section className="mt-4">
           <p role="status" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-900">
-            Turma cancelada
+            Encontro cancelado
             {detail.cancelledAt ? ` em ${formatSessionShort(detail.cancelledAt)}` : ""}
             {detail.cancelReason ? `: ${detail.cancelReason}` : "."}
           </p>
@@ -421,17 +437,17 @@ export default function ChamadaPage() {
                         className="min-h-11"
                         onClick={() => setCorrecting({ kind: "correct-result", enrollee: e })}
                       >
-                        Corrigir resultado
+                        Corrigir presença
                         <span className="sr-only"> de {e.name ?? "Sem nome"}</span>
                       </Button>
                     )}
-                    {!canReopen && e.status === "REJECTED" && (
+                    {!canReopen && !usageGuide && e.status === "REJECTED" && (
                       <Button
                         variant="outline"
                         className="min-h-11"
                         onClick={() => setCorrecting({ kind: "allow-new-class", enrollee: e })}
                       >
-                        Permitir nova aula
+                        Permitir novo encontro
                         <span className="sr-only"> para {e.name ?? "Sem nome"}</span>
                       </Button>
                     )}
@@ -451,7 +467,7 @@ export default function ChamadaPage() {
               disabled={joinedPending === 0}
               onClick={() => setMarks((m) => approveJoined(m, booked))}
             >
-              {`Aprovar quem tocou em Entrar (${joinedPending})`}
+              {`Marcar Participou para quem tocou em Entrar (${joinedPending})`}
             </Button>
             <Button
               variant="outline"
@@ -459,12 +475,13 @@ export default function ChamadaPage() {
               disabled={unmarked === 0}
               onClick={() => setMarks((m) => markRestNoShow(m, booked))}
             >
-              {`Marcar o resto como Faltou (${unmarked})`}
+              {`Marcar o resto como Não participou (${unmarked})`}
             </Button>
           </div>
+          {usageGuide && <AttendanceHelp />}
           {booked.length === 0 ? (
             <p className="rounded-xl border border-[#e5e5e5] bg-white p-4 text-sm text-[#525252]">
-              Ninguém inscrito nesta turma.
+              Ninguém inscrito neste encontro.
             </p>
           ) : (
             <ul className="space-y-3">
@@ -481,6 +498,7 @@ export default function ChamadaPage() {
                   onKey={onKey}
                   registerRow={registerRow}
                   registerNotes={registerNotes}
+                  results={allowedResults}
                 />
               ))}
             </ul>
@@ -508,7 +526,7 @@ export default function ChamadaPage() {
 
       {open && finishing && (
         <FinishDialog
-          summary={finishSummary(detail.startsAt, marks)}
+          summary={finishSummary(detail.startsAt, marks, { withReject: allowedResults.includes("REJECTED") })}
           reopenMinutes={reopenMinutes}
           gateWired={settings.data?.gateWired === true}
           pending={finish.isPending}
