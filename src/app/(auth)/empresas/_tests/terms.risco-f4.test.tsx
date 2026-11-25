@@ -18,7 +18,11 @@ vi.mock("@/components/admin/excluir-usuario-dialog", () => ({ ExcluirUsuarioPane
 vi.mock("../_components/preferences-dialog", () => ({ PreferencesDialog: () => null }));
 vi.mock("@/components/admin/records/subject-records-actions", () => ({ SubjectRecordsActions: () => null }));
 vi.mock("@/modules/admin/application/use-admin-contractor-settings", () => ({
-  useAdminContractorSettings: () => ({ data: null, isLoading: false, isError: false }),
+  useAdminContractorSettings: () => ({
+    data: { signedContractEnabled: true, rpaEnabled: true, inssRemindersEnabled: true },
+    isLoading: false,
+    isError: false,
+  }),
 }));
 
 const terms = vi.hoisted(() => ({ getContractorTermsSummary: vi.fn() }));

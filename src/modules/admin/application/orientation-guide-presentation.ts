@@ -115,7 +115,8 @@ export function guideSituation(d: OrientationProviderDetail): string | null {
   if (d.status === "PENDING") {
     return waitingRulesAcceptance(d) ? "Participou, falta confirmar as regras" : "Pendente";
   }
-  if (d.status !== "APPROVED") return "Pendente";
+  // Não liberado (registro antigo que o script ainda não converteu): o selo já diz; sem frase a mais.
+  if (d.status !== "APPROVED") return null;
   const rules = g.rulesAcceptance;
   switch (g.doneVia) {
     case "VIDEO": {
