@@ -1263,7 +1263,7 @@ describe("VacancyReservesSection: OK da empresa para o suplente (F2, E6)", () =>
       releaseReason: null, releasedBy: null, releasedByLabel: null, releasedAt: null, reinstatedAt: null,
       approvalStatus: "APPROVED", approvalBasis: basis, approvalLabel: label,
     });
-    const aprovada = (basis: string) => ({ status: "APPROVED", basis, byName: null, at: null, requestId: null, requestStatus: null, deadlineAt: null, version: null });
+    const aprovada = (basis: string) => ({ status: "APPROVED" as const, basis, byName: null, at: null, requestId: null, requestStatus: null, deadlineAt: null, version: null });
     api.getVacancyReserves.mockResolvedValue(
       comChave({
         chosen: [
