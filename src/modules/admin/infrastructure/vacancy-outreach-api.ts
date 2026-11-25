@@ -1,4 +1,4 @@
-import type { RotationView } from "./rotation-api";
+import type { RotationInviteView, RotationView } from "./rotation-api";
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 
 import {
@@ -97,8 +97,10 @@ export interface CompatibleFreelancer {
   /**
    * Rodízio (F3, T27): o limite de turnos com a empresa da vaga. Só com a chave da API ligada;
    * ausente = a linha fica como era. No `ENFORCE`, `decision = BLOCK` desliga a linha.
+   * Hoje a API manda a forma mínima da porta (`RotationInviteView`, sem `short`/`long` nem
+   * `employerGroup`); a `RotationView` da §5.3 também é aceita.
    */
-  rotation?: RotationView;
+  rotation?: RotationInviteView | RotationView;
 }
 
 export interface CompatibleInvitePreview {
