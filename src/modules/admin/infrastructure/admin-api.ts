@@ -4,7 +4,7 @@ import { isAxiosError } from "axios";
 
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 import type { OrientationStatus } from "./orientation-api";
-import type { ReserveApprovalRequest } from "./reserve-approvals-api";
+import type { ApproveOnBehalfBody, ReserveApprovalRequest } from "./reserve-approvals-api";
 import type { RotationView } from "./rotation-api";
 import type { VacancyNfseInvoice } from "./vacancy-documents-api";
 
@@ -1129,14 +1129,27 @@ export async function getVacancyReserves(vacancyId: string): Promise<VacancyRese
 }
 
 /**
+ * F2.1 do risco trabalhista (brecha F2-R7): quem da empresa autorizou o suporte, com os mesmos
+ * campos do "Aprovar em nome da empresa". Só vai no reenvio depois do 422
+ * `SUPPORT_AUTHORIZATION_REQUIRED` (a API só pede com a chave da F2 ligada).
+ */
+export type SupportAuthorizationBody = Omit<ApproveOnBehalfBody, "version" | "candidacyId">;
+
+/**
  * O suporte escolhe as reservas a pedido da empresa (ponte até o app 1.0.45): mesma
- * regra do PUT da empresa; ordem = ordem de chamada; lista vazia tira todas.
+ * regra do PUT da empresa; ordem = ordem de chamada; lista vazia tira todas. F2.1: com a chave da
+ * F2 a API pede `authorization` (422 `SUPPORT_AUTHORIZATION_REQUIRED`); sem ela, o corpo é o de
+ * sempre.
  */
 export async function adminReplaceReserves(
   vacancyId: string,
   candidacyIds: string[],
+  authorization?: SupportAuthorizationBody,
 ): Promise<VacancyReservesView> {
-  const res = await adminApi.put(`/vacancies/${vacancyId}/reserves`, { candidacyIds });
+  const res = await adminApi.put(
+    `/vacancies/${vacancyId}/reserves`,
+    authorization ? { candidacyIds, authorization } : { candidacyIds },
+  );
   return res.data.data;
 }
 
@@ -1160,10 +1173,18 @@ export type AdminReserveCallReason =
   | "PRINCIPAL_UNCONFIRMED"
   | "CONTRACTOR_CHOICE";
 
-/** "Chamar reserva" pelo suporte, no lugar da empresa (mesma regra dela). */
+/**
+ * "Chamar reserva" pelo suporte, no lugar da empresa (mesma regra dela). F2.1: a oferta a um
+ * suplente posto pelo suporte pede `authorization` com a chave da F2 (422
+ * `SUPPORT_AUTHORIZATION_REQUIRED`; a mesma chave de idempotência serve no reenvio).
+ */
 export async function adminOpenReserveCall(
   vacancyId: string,
-  body: { reason: AdminReserveCallReason; note?: string },
+  body: {
+    reason: AdminReserveCallReason;
+    note?: string;
+    authorization?: SupportAuthorizationBody;
+  },
   idempotencyKey: string,
 ): Promise<VacancyReserveCallView> {
   const res = await adminApi.post(`/vacancies/${vacancyId}/reserve-calls`, body, {

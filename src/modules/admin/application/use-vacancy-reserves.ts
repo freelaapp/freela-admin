@@ -8,6 +8,7 @@ import {
   adminReplaceReserves,
   getVacancyReserves,
   type AdminReserveCallReason,
+  type SupportAuthorizationBody,
 } from "../infrastructure/admin-api";
 
 /**
@@ -52,10 +53,16 @@ export function useOpenReserveCall(vacancyId: string | null) {
       reason: AdminReserveCallReason;
       note?: string;
       idempotencyKey: string;
+      /** F2.1: só no reenvio depois do 422 SUPPORT_AUTHORIZATION_REQUIRED. */
+      authorization?: SupportAuthorizationBody;
     }) =>
       adminOpenReserveCall(
         vacancyId as string,
-        { reason: input.reason, ...(input.note ? { note: input.note } : {}) },
+        {
+          reason: input.reason,
+          ...(input.note ? { note: input.note } : {}),
+          ...(input.authorization ? { authorization: input.authorization } : {}),
+        },
         input.idempotencyKey,
       ),
     // F2: o 422 RESERVE_APPROVAL_NEEDED já abriu o pedido de OK na API; relê para ele aparecer.
@@ -63,12 +70,19 @@ export function useOpenReserveCall(vacancyId: string | null) {
   });
 }
 
-/** O suporte escolhe as reservas no lugar da empresa (a pedido dela). */
+/**
+ * O suporte escolhe as reservas no lugar da empresa (a pedido dela). F2.1: depois do 422
+ * SUPPORT_AUTHORIZATION_REQUIRED, a mesma lista vai de novo com quem da empresa autorizou.
+ */
 export function useReplaceReserves(vacancyId: string | null) {
   const refresh = useRefreshReserves(vacancyId);
   return useMutation({
-    mutationFn: (candidacyIds: string[]) =>
-      adminReplaceReserves(vacancyId as string, candidacyIds),
+    mutationFn: (
+      input: string[] | { candidacyIds: string[]; authorization: SupportAuthorizationBody },
+    ) =>
+      Array.isArray(input)
+        ? adminReplaceReserves(vacancyId as string, input)
+        : adminReplaceReserves(vacancyId as string, input.candidacyIds, input.authorization),
     onSuccess: refresh,
   });
 }
