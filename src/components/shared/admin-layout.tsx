@@ -49,6 +49,7 @@ import {
   Layers,
   UserX,
   Gavel,
+  Gauge,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useNewVacancyChime } from "@/modules/admin/application/use-new-vacancy-chime";
@@ -87,6 +88,8 @@ const navItems: NavItem[] = [
   { label: "Confirmação do dia", icon: PhoneCall, path: "/confirmacao-do-dia", permission: "JOBS" },
   // Fluxo v2, fatia C2: as vagas que o sistema não resolveu sozinho (mesma chave de Vagas).
   { label: "Fila do suporte", icon: LifeBuoy, path: "/fila-do-suporte", permission: "JOBS" },
+  // Rodízio (F3 do risco trabalhista): limite de turnos do mesmo freelancer com a mesma empresa (mesma chave de Vagas).
+  { label: "Rodízio", icon: Gauge, path: "/rodizio", permission: "JOBS" },
   // Vagas em lote, fatia 1: os lotes dos próximos dias, só leitura (mesma chave de Vagas).
   { label: "Lotes", icon: Layers, path: "/lotes", permission: "JOBS" },
   { label: "Vagas — Casa", icon: Home, path: "/vagas-casa", permission: "CASA_VACANCIES" },
