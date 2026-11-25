@@ -1162,15 +1162,20 @@ export async function adminReplaceReserves(
 
 /**
  * E7: recoloca como suplente quem recusou o chamado, deixou vencer ou saiu da lista (`reserveId` =
- * a linha da saída). Mesmas conferências da designação; entra no fim da lista.
+ * a linha da saída). Mesmas conferências da designação; entra no fim da lista. F2.1 (ruling de
+ * completude de 25/11): com a chave da F2 a API pede quem da empresa autorizou (422
+ * `SUPPORT_AUTHORIZATION_REQUIRED`), e o reenvio leva o corpo `{ authorization }`; sem ela, o POST
+ * sai sem corpo, como sempre.
  */
 export async function adminReinstateReserve(
   vacancyId: string,
   reserveId: string,
+  authorization?: SupportAuthorizationBody,
 ): Promise<VacancyReservesView> {
-  const res = await adminApi.post(
-    `/vacancies/${vacancyId}/reserves/${reserveId}/reinstate`,
-  );
+  const url = `/vacancies/${vacancyId}/reserves/${reserveId}/reinstate`;
+  const res = authorization
+    ? await adminApi.post(url, { authorization })
+    : await adminApi.post(url);
   return res.data.data;
 }
 

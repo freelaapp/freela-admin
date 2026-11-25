@@ -40,8 +40,9 @@ import { SupportAuthorizationDialog } from "@/app/(auth)/fila-do-suporte/_compon
 
 /**
  * F2.1 (brecha F2-R7): com a chave da F2 ligada, a API responde 422 com este código quando o
- * suporte escolhe suplentes no lugar da empresa ou chama um suplente posto pelo suporte sem dizer
- * quem da empresa autorizou. A tela abre o diálogo e reenvia o mesmo pedido com os campos.
+ * suporte escolhe suplentes no lugar da empresa, chama um suplente posto pelo suporte ou recoloca
+ * alguém como suplente (ruling de completude de 25/11) sem dizer quem da empresa autorizou. A tela
+ * abre o diálogo e reenvia o mesmo pedido com os campos.
  */
 const AUTORIZACAO_EXIGIDA = "SUPPORT_AUTHORIZATION_REQUIRED";
 
@@ -54,6 +55,16 @@ type Autorizando =
       posicao: number;
       motivo: AdminReserveCallReason;
       nota: string;
+    }
+  | {
+      tipo: "recolocar";
+      /** A linha da saída, como foi pedida (o reenvio é o mesmo). */
+      reserveId: string;
+      candidacyId: string;
+      nome: string;
+      /** O que valia quando o suporte confirmou o "Recolocar" (o texto do diálogo e do aviso). */
+      semTitular: boolean;
+      comChamada: boolean;
     };
 
 const MOTIVO: Record<string, string> = {
@@ -587,6 +598,23 @@ export function VacancyReservesSection({
     }
   }
 
+  function recolocado(
+    depois: VacancyReservesView,
+    pedido: { candidacyId: string; nome: string; semTitular: boolean; comChamada: boolean },
+  ) {
+    const posicao = (depois.chosen ?? depois.reserves).find(
+      (r) => r.candidacyId === pedido.candidacyId,
+    )?.position;
+    const voltou = posicao
+      ? `${pedido.nome} voltou como suplente ${posicao}.`
+      : `${pedido.nome} voltou para a lista de suplentes.`;
+    toast.success(
+      pedido.semTitular && !pedido.comChamada
+        ? `${voltou} Toque em "Chamar suplente" para oferecer a vaga.`
+        : voltou,
+    );
+  }
+
   async function recolocarComoSuplente(saida: VacancyReserveChange) {
     const nomeSaida = primeiroNome(saida.name);
     // O aviso "você é suplente" (W29/W26) só sai com titular aceito e a vaga paga; sem titular,
@@ -598,20 +626,24 @@ export function VacancyReservesSection({
         ? `Recolocar ${nomeSaida} como suplente? Entra no fim da lista. A vaga está sem titular: ${nomeSaida} só fica sabendo quando for chamada, então toque em "Chamar suplente" em seguida. Fica registrado que foi o suporte.`
         : `Recolocar ${nomeSaida} como suplente? Entra no fim da lista e recebe o aviso de suplente quando a vaga estiver paga (em até uns 10 minutos). Fica registrado que foi o suporte.`;
     if (!window.confirm(texto)) return;
+    const pedido = {
+      reserveId: saida.reserveId,
+      candidacyId: saida.candidacyId,
+      nome: nomeSaida,
+      semTitular,
+      comChamada: Boolean(chamadaAberta),
+    };
     try {
       const depois = await recolocar.mutateAsync(saida.reserveId);
-      const posicao = (depois.chosen ?? depois.reserves).find(
-        (r) => r.candidacyId === saida.candidacyId,
-      )?.position;
-      const voltou = posicao
-        ? `${nomeSaida} voltou como suplente ${posicao}.`
-        : `${nomeSaida} voltou para a lista de suplentes.`;
-      toast.success(
-        semTitular && !chamadaAberta
-          ? `${voltou} Toque em "Chamar suplente" para oferecer a vaga.`
-          : voltou,
-      );
+      recolocado(depois, pedido);
     } catch (e) {
+      const api = apiErrorOf(e);
+      if (api.status === 422 && api.code === AUTORIZACAO_EXIGIDA) {
+        // F2.1 (ruling de completude): a API pede quem da empresa autorizou. Nada foi gravado: o
+        // diálogo reenvia a mesma linha da saída.
+        setAutorizando({ tipo: "recolocar", ...pedido });
+        return;
+      }
       toast.error(
         getAxiosErrorMessage(e, "Não foi possível recolocar como suplente."),
       );
@@ -1148,6 +1180,30 @@ export function VacancyReservesSection({
           onConfirm={async (authorization) => {
             await trocar.mutateAsync({ candidacyIds: autorizando.ids, authorization });
             reservasGuardadas(autorizando.ids);
+          }}
+          onClose={() => setAutorizando(null)}
+        />
+      )}
+      {autorizando?.tipo === "recolocar" && (
+        <SupportAuthorizationDialog
+          vacancyId={vacancyId}
+          title={`Recolocar ${autorizando.nome} como suplente em nome da empresa?`}
+          facts={[
+            `${autorizando.nome} entra no fim da lista de suplentes.`,
+            autorizando.comChamada
+              ? `Há uma chamada em andamento: ${autorizando.nome} só recebe a oferta se ninguém antes aceitar.`
+              : autorizando.semTitular
+                ? `A vaga está sem titular: ${autorizando.nome} só fica sabendo quando for chamada. Toque em "Chamar suplente" em seguida.`
+                : `${autorizando.nome} recebe o aviso de suplente quando a vaga estiver paga.`,
+          ]}
+          done="recolocação feita"
+          confirmLabel={`Recolocar ${autorizando.nome}`}
+          onConfirm={async (authorization) => {
+            const depois = await recolocar.mutateAsync({
+              reserveId: autorizando.reserveId,
+              authorization,
+            });
+            recolocado(depois, autorizando);
           }}
           onClose={() => setAutorizando(null)}
         />

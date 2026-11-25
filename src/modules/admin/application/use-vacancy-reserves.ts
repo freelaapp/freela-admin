@@ -87,12 +87,20 @@ export function useReplaceReserves(vacancyId: string | null) {
   });
 }
 
-/** E7: recoloca como suplente quem recusou, deixou vencer ou saiu (pela linha da saída). */
+/**
+ * E7: recoloca como suplente quem recusou, deixou vencer ou saiu (pela linha da saída). F2.1
+ * (ruling de completude de 25/11): depois do 422 SUPPORT_AUTHORIZATION_REQUIRED, a mesma linha vai
+ * de novo com quem da empresa autorizou.
+ */
 export function useReinstateReserve(vacancyId: string | null) {
   const refresh = useRefreshReserves(vacancyId);
   return useMutation({
-    mutationFn: (reserveId: string) =>
-      adminReinstateReserve(vacancyId as string, reserveId),
+    mutationFn: (
+      input: string | { reserveId: string; authorization: SupportAuthorizationBody },
+    ) =>
+      typeof input === "string"
+        ? adminReinstateReserve(vacancyId as string, input)
+        : adminReinstateReserve(vacancyId as string, input.reserveId, input.authorization),
     onSuccess: refresh,
   });
 }
