@@ -1171,7 +1171,22 @@ export default function JobsPage() {
                     providerGlobalId: candidacy.provider?.providerGlobalId,
                     rotation: candidacy.rotation,
                   });
-                  if (target) setRotationRelease({ target });
+                  if (!target) return;
+                  // A liberação precisa cobrir o DIA DA VAGA (vale até `validUntil`, inclusive): o
+                  // diálogo abre com ele. Candidato pendente: "Liberar e colocar" refaz o aceite.
+                  const nome = candidacy.providerName ?? "Freelancer";
+                  setRotationRelease({
+                    target,
+                    initialValidUntil: vacancyDayISO(modalDetalhes?.raw.date) ?? undefined,
+                    ...(candidacy.status === "PENDING"
+                      ? {
+                          place: async () => {
+                            await acceptCandidacy.mutateAsync(candidacy.id);
+                            toast.success(`${nome} foi colocado(a) na vaga. O contratante foi avisado.`);
+                          },
+                        }
+                      : {}),
+                  });
                 }}
                 onRestore={handleRestoreCandidacy}
                 restoring={restoreCandidacy.isPending}
@@ -1529,6 +1544,7 @@ export default function JobsPage() {
                   <CompatibleInviteSection
                     key={`convite-${modalDetalhes.raw.id}`}
                     vacancyId={modalDetalhes.raw.id}
+                    vacancyDay={vacancyDayISO(modalDetalhes.raw.date)}
                   />
                 )}
 

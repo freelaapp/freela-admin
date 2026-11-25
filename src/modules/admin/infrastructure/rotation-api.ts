@@ -181,7 +181,8 @@ export interface EmployersStore {
 export interface RotationSplit {
   id: string;
   contractorId: string;
-  name: string;
+  /** A API manda `null` quando a loja saiu do diretório. */
+  name: string | null;
   reason: string;
   createdBy: { id: string; name: string | null };
   createdAt: string;
@@ -214,7 +215,7 @@ export interface RotationEmployers {
     cnpjRoot: string;
     keys: Array<{ key: string; stores: Array<{ contractorId: string; name: string }> }>;
   }>;
-  ineffectiveSplits: Array<{ splitId: string; contractorId: string; name: string; reason: string }>;
+  ineffectiveSplits: Array<{ splitId: string; contractorId: string; name: string | null; reason: string }>;
   sameCpfPairs: Array<{ stores: Array<{ contractorId: string; name: string }> }>;
   splits: RotationSplit[];
 }

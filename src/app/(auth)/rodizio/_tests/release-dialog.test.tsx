@@ -99,6 +99,13 @@ describe("ReleaseDialog (A3)", () => {
     expect(input).toHaveAttribute("max", releaseMaxDay());
   });
 
+  it("abre com o dia sugerido (o dia da vaga) e manda esse dia", async () => {
+    vi.mocked(createRotationRelease).mockResolvedValue({ id: "r1" } as never);
+    const day = brasiliaToday();
+    renderIt(<ReleaseDialog target={TARGET} summary={SUMMARY} initialValidUntil={day} onClose={vi.fn()} />);
+    expect(screen.getByLabelText("Vale até")).toHaveValue(day);
+  });
+
   it("libera com o corpo do contrato e avisa", async () => {
     vi.mocked(createRotationRelease).mockResolvedValue({ id: "r1" } as never);
     const onClose = vi.fn();

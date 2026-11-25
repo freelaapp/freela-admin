@@ -27,7 +27,14 @@ import { RotationReleaseHost, type RotationReleaseRequest } from "./rotation-rel
  * aqui o suporte só confere, desmarca quem não quiser e revisa o texto. Depois
  * do envio a lista se refaz sozinha — os convidados saem e entram os próximos.
  */
-export function CompatibleInviteSection({ vacancyId }: { vacancyId: string }) {
+export function CompatibleInviteSection({
+  vacancyId,
+  vacancyDay,
+}: {
+  vacancyId: string;
+  /** O dia da vaga (AAAA-MM-DD): a liberação do rodízio abre valendo até ele. */
+  vacancyDay?: string | null;
+}) {
   const [aberto, setAberto] = useState(false);
   const [desmarcados, setDesmarcados] = useState<Set<string>>(new Set());
   const [textoEditado, setTextoEditado] = useState<string | null>(null);
@@ -176,7 +183,7 @@ export function CompatibleInviteSection({ vacancyId }: { vacancyId: string }) {
                               providerGlobalId: c.providerGlobalId,
                               rotation: c.rotation,
                             });
-                            if (target) setLiberar({ target });
+                            if (target) setLiberar({ target, initialValidUntil: vacancyDay ?? undefined });
                           }}
                         />
                       </div>

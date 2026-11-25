@@ -21,6 +21,7 @@ vi.mock("@/modules/admin/infrastructure/rotation-api", async (importOriginal) =>
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
 import { toast } from "sonner";
+import { brasiliaToday } from "@/modules/admin/application/rotation-presentation";
 
 const GROUP = { key: "k", kind: "SINGLE", label: "Bar do Zé", cnpjRoot: null, stores: [{ contractorId: "c1", name: "Bar do Zé" }] };
 const blocked: RotationView = {
@@ -56,6 +57,15 @@ function renderSection() {
   return render(
     <QueryClientProvider client={client}>
       <CompatibleInviteSection vacancyId="vac-1" />
+    </QueryClientProvider>,
+  );
+}
+
+function renderSectionWithDay(vacancyDay: string) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <CompatibleInviteSection vacancyId="vac-1" vacancyDay={vacancyDay} />
     </QueryClientProvider>,
   );
 }
@@ -117,5 +127,20 @@ describe("CompatibleInviteSection: rodízio (F3, T27/A4)", () => {
     await openList([freela("a", "Ana Lima", blocked)]);
     fireEvent.click(screen.getByRole("button", { name: "Liberar com motivo" }));
     expect(await screen.findByText("Liberar Ana em Bar do Zé?")).toBeInTheDocument();
+  });
+
+  it("a liberação abre valendo até o dia da vaga (senão não cobriria a vaga)", async () => {
+    const day = brasiliaToday();
+    api.getCompatibleFreelancers.mockResolvedValue({
+      vacancyId: "vac-1",
+      template: "Oi, {nome}!",
+      alreadyInvited: 0,
+      candidates: [freela("a", "Ana Lima", blocked)],
+    });
+    renderSectionWithDay(day);
+    fireEvent.click(screen.getByRole("button", { name: /ver os 10 mais compatíveis/i }));
+    await screen.findByText("Ana Lima");
+    fireEvent.click(screen.getByRole("button", { name: "Liberar com motivo" }));
+    expect(await screen.findByLabelText("Vale até")).toHaveValue(day);
   });
 });
