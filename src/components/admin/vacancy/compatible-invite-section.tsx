@@ -134,6 +134,15 @@ export function CompatibleInviteSection({
               {candidatos.map((c) => {
                 const noLimite = isRotationBlocked(c.rotation);
                 const marcado = !desmarcados.has(c.userId) && !noLimite;
+                // O diálogo precisa da pessoa e da empresa; a forma mínima da prévia não traz a
+                // empresa (`employerGroup`), então sem alvo o "Liberar com motivo" nem aparece.
+                const alvoLiberar = c.rotation
+                  ? releaseTargetOfRow({
+                      providerName: c.name,
+                      providerGlobalId: c.providerGlobalId,
+                      rotation: c.rotation,
+                    })
+                  : null;
                 return (
                   <li key={c.userId} className={noLimite ? "opacity-70" : undefined}>
                     <label className="flex cursor-pointer items-start gap-2.5 p-2.5 hover:bg-[#fafafa]">
@@ -177,14 +186,11 @@ export function CompatibleInviteSection({
                       <div className="px-2.5 pb-2.5">
                         <RotationBadgeLine
                           rotation={c.rotation}
-                          onRelease={() => {
-                            const target = releaseTargetOfRow({
-                              providerName: c.name,
-                              providerGlobalId: c.providerGlobalId,
-                              rotation: c.rotation,
-                            });
-                            if (target) setLiberar({ target, initialValidUntil: vacancyDay ?? undefined });
-                          }}
+                          onRelease={
+                            alvoLiberar
+                              ? () => setLiberar({ target: alvoLiberar, initialValidUntil: vacancyDay ?? undefined })
+                              : undefined
+                          }
                         />
                       </div>
                     )}
