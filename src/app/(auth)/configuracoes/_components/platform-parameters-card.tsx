@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { History, Loader2, Scale } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -33,12 +34,18 @@ import {
   validateParameterInput,
 } from "@/modules/admin/application/platform-parameters-presentation";
 import { useAuth } from "@/modules/auth/application/use-auth";
+import { useRotationSummary } from "@/modules/admin/application/use-rotation";
+import { situationLine } from "@/modules/admin/application/rotation-presentation";
 import { SUPER_ADMIN_ONLY_HINT } from "./super-admin-hint";
 
 const CAP_KEY = "ranking.worked_here_cap_pct";
 /** F2: os cinco prazos da empresa para aprovar o suplente formam um grupo só. */
 const APPROVAL_PREFIX = "reserve_approval.";
 const APPROVAL_GROUP_LABEL = "PRAZO PARA A EMPRESA APROVAR";
+/** F3: os cinco números do rodízio (limite de turnos com a mesma empresa). Só vêm com a chave ligada. */
+const ROTATION_PREFIX = "rotation.";
+const ROTATION_GROUP_LABEL = "LIMITE DE TURNOS COM A MESMA EMPRESA (RODÍZIO)";
+const ROTATION_SEAL = "Valor inicial, pendente do Dr. José";
 
 /** O título pequeno de cada parâmetro: o do grupo só no primeiro dele (sem repetir cinco vezes). */
 function groupTag(param: PlatformParameter, index: number, params: PlatformParameter[]): string | null {
@@ -46,7 +53,29 @@ function groupTag(param: PlatformParameter, index: number, params: PlatformParam
   if (param.key.startsWith(APPROVAL_PREFIX)) {
     return params.findIndex((p) => p.key.startsWith(APPROVAL_PREFIX)) === index ? APPROVAL_GROUP_LABEL : null;
   }
+  if (param.key.startsWith(ROTATION_PREFIX)) {
+    return params.findIndex((p) => p.key.startsWith(ROTATION_PREFIX)) === index ? ROTATION_GROUP_LABEL : null;
+  }
   return "Regra";
+}
+
+/**
+ * Cabeçalho do grupo do rodízio: a situação da chave (só leitura), a frase-resumo que a API manda
+ * (o front não calcula o aviso) e o atalho para a página. Só é montado quando a API devolveu as
+ * chaves `rotation.*`; com `OFF` elas nem vêm e este bloco não existe.
+ */
+function RotationGroupHeader() {
+  const summary = useRotationSummary();
+  const data = summary.data;
+  return (
+    <div data-testid="rotation-group-header" className="mt-1 space-y-1 text-xs text-[#737373]">
+      {data && <p>{situationLine(data.mode)}</p>}
+      {data?.sentence && <p className="text-[#1d1d1b]">{data.sentence}</p>}
+      <Link href="/rodizio" className="inline-block font-medium text-[#1d1d1b] underline underline-offset-2">
+        Ver relatório do rodízio
+      </Link>
+    </div>
+  );
 }
 
 const TEXTAREA_CLASS =
@@ -100,7 +129,9 @@ function EditDialog({
         expectedVersion: param.version,
       });
       toast.success(
-        `${param.label} salvo: ${formatParameterValue(next, param.unit)}. Vale para as próximas vagas.`,
+        `${param.label} salvo: ${formatParameterValue(next, param.unit)}. Vale para as próximas ${
+          param.key.startsWith(ROTATION_PREFIX) ? "escolhas" : "vagas"
+        }.`,
       );
       onClose();
     } catch (error) {
@@ -176,7 +207,9 @@ function EditDialog({
             </p>
           </div>
           <p className="text-xs text-[#737373]">
-            Vale para as próximas vagas abertas. As vagas já abertas continuam com {today}.
+            {param.key.startsWith(ROTATION_PREFIX)
+              ? "Vale para as próximas escolhas. Turnos já confirmados não mudam."
+              : `Vale para as próximas vagas abertas. As vagas já abertas continuam com ${today}.`}
           </p>
         </div>
         {formError && (
@@ -294,6 +327,14 @@ export function PlatformParametersCard() {
                       {stateLabel(param)}
                     </span>
                   </div>
+                  {groupTag(param, index, params) === ROTATION_GROUP_LABEL && <RotationGroupHeader />}
+                  {param.key.startsWith(ROTATION_PREFIX) && (
+                    <p className="mt-1">
+                      <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                        {ROTATION_SEAL}
+                      </span>
+                    </p>
+                  )}
                   {param.help && <p className="mt-1 text-xs text-[#737373]">{param.help}</p>}
                   <p className="mt-1 text-xs text-[#737373]">
                     Padrão: {formatParameterValue(param.defaultValue, param.unit)} · Faixa: {param.min} a {param.max}
