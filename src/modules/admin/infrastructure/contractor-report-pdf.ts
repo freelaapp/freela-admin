@@ -104,6 +104,12 @@ export function generateContractorReportPdf(
   const records = hired.map((f: ContractorReportRow) => {
     const rp = asObj<ContractorReportRepasse>(f.repasse);
     const pay = asObj<{ status: string; value: number }>(f.contractor_payment);
+    // Chave Pix do tipo CPF, quando há. Risco trabalhista, F4 (ruling do dono de 25/11): com
+    // HIRING_RECORDS_ENABLED, a linha da conta excluída chega com a Pix mascarada ("123******01"),
+    // e o CPF dela vem em `freelancer_cpf`. Pix mascarada nunca vira CPF; sem `*` (chave
+    // desligada, ou conta ativa), a coluna é a de sempre.
+    const pixCpf = rp && /cpf/i.test(rp.pixKeyType || "") ? rp.pixKey : null;
+    const pixMascarada = pixCpf != null && String(pixCpf).includes("*");
     const hasDecomposition =
       f.taxa_servico_in_cents != null &&
       f.seguro_in_cents != null &&
@@ -114,7 +120,7 @@ export function generateContractorReportPdf(
       nome: f.freelancer_name || "—",
       cpf:
         fmtCpf(f.freelancer_cpf_casa) ||
-        (rp && /cpf/i.test(rp.pixKeyType || "") ? fmtCpf(rp.pixKey) : null) ||
+        (pixMascarada ? fmtCpf(f.freelancer_cpf) : fmtCpf(pixCpf)) ||
         "—",
       vaga: f.title || f.candidacy_role || f.vacancy_service || "—",
       data: fmtDate(f.date),

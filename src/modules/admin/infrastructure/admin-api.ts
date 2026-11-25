@@ -391,6 +391,13 @@ export interface ContractorReportRow {
   freelancer_email: string | null;
   freelancer_phone: string | null;
   freelancer_cpf_casa: string | null;
+  /**
+   * CPF do freelancer, canônico (`provider_globals.cpf`), senão o do Freela em Casa. Risco
+   * trabalhista, F4 (ruling do dono de 25/11): na linha da conta excluída com
+   * `HIRING_RECORDS_ENABLED`, a API manda aqui o CPF e mascara só a `repasse.pixKey`. O PDF só lê
+   * este campo quando o Pix do tipo CPF chega mascarado. API anterior ao campo: ausente.
+   */
+  freelancer_cpf?: string | null;
   candidacy_role: string | null;
   repasse: ContractorReportRepasse | string | null;
 }
