@@ -28,6 +28,7 @@ import {
 } from "@/modules/admin/application/occurrences-presentation";
 import { dayLabel } from "@/modules/admin/application/suspensions-presentation";
 import type { OccurrenceDecisionRecord } from "@/modules/admin/infrastructure/occurrences-api";
+import { RecordOnlyBadge } from "@/components/admin/occurrences/record-only-badge";
 import { DecideForm } from "./_components/decide-form";
 import { RevokeDecisionDialog } from "./_components/revoke-dialog";
 
@@ -125,7 +126,14 @@ export default function OcorrenciaPage() {
         <section className={BLOCK} aria-label="O que o sistema registrou">
           <h2 className={BLOCK_TITLE}>O que o sistema registrou</h2>
           <p className={TEXT}>{systemRecordedText(item)}</p>
-          <p className={`${MUTED} mt-1`}>{pointsLine(item)}</p>
+          {/* F4 (A2): ocorrência só de registro (com a chave), o selo no lugar da conta dos pontos. */}
+          {item.recordOnly === true ? (
+            <p className="mt-1">
+              <RecordOnlyBadge recordOnly />
+            </p>
+          ) : (
+            <p className={`${MUTED} mt-1`}>{pointsLine(item)}</p>
+          )}
         </section>
 
         <section className={BLOCK} aria-label="O que já foi aplicado">

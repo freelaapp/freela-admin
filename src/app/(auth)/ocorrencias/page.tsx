@@ -27,6 +27,7 @@ import {
   vacancyLine,
 } from "@/modules/admin/application/occurrences-presentation";
 import { dayLabel } from "@/modules/admin/application/suspensions-presentation";
+import { RecordOnlyBadge } from "@/components/admin/occurrences/record-only-badge";
 import type { OccurrenceTab } from "@/modules/admin/infrastructure/occurrences-api";
 
 const TH = "px-3 py-2 text-left text-xs font-semibold text-[#737373]";
@@ -147,6 +148,7 @@ export default function OcorrenciasPage() {
                 <p className="text-[#1d1d1b]">{vacancyLine(item)}</p>
                 {placeLine(item) && <p className="text-xs text-[#737373]">{placeLine(item)}</p>}
                 <p className="mt-1 text-xs text-[#737373]">{appliedLabel(item)}</p>
+                <RecordOnlyBadge recordOnly={item.recordOnly} />
                 <p className="text-xs text-[#737373]">{contestLabel(item)}</p>
                 {decidedColumn && <p className="text-xs text-[#737373]">{decisionShort(item)}</p>}
                 <Link
@@ -185,7 +187,10 @@ export default function OcorrenciasPage() {
                       {placeLine(item) && <p className="text-xs text-[#737373]">{placeLine(item)}</p>}
                     </td>
                     <td className={TD}>{dayLabel(item.createdAt)}</td>
-                    <td className={TD}>{appliedLabel(item)}</td>
+                    <td className={TD}>
+                      {appliedLabel(item)}
+                      <RecordOnlyBadge recordOnly={item.recordOnly} />
+                    </td>
                     <td className={TD}>
                       {item.needsContestAnswer ? (
                         <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">

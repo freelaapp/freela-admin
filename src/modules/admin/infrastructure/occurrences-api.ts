@@ -33,6 +33,13 @@ export interface OccurrenceItem {
   pointsLost: number;
   reputationBefore: number;
   reputationAfter: number;
+  /**
+   * Risco trabalhista F4 (ajuste 4, A2): só com `REPUTATION_FAULT_ONLY_ENABLED`. `recordOnly` = a
+   * ocorrência fica só de registro, sem pontos ("Só registro, sem pontos"); `effectivePoints` = os
+   * pontos que valem hoje (o `pointsLost` gravado continua). Ausentes = a tela de hoje.
+   */
+  recordOnly?: boolean;
+  effectivePoints?: number;
   person: {
     providerGlobalId: string;
     name: string | null;
