@@ -16,8 +16,8 @@ import { isFeatureDisabled, type DownloadedFile } from "./invitations-api";
  * - `POST /v1/bars-restaurants/admin/providers/:providerGlobalId/records/export` e
  *   `POST /v1/bars-restaurants/admin/contractors/:contractorId/records/export` — exportação por
  *   freelancer e por empresa, com motivo (10 letras ou mais) ou retenção aberta NO CORPO.
- *   ⚠️ As três rotas de CSV são da T17 (E4), que ainda não estava no ramo da API quando esta tela foi
- *   escrita (25/11): formato conferido só contra o §5.2 do plano. CONFERIR COM A E4.
+ *   As três rotas de CSV são da T17 (E4, `2c016d48`), conferidas no código real em 25/11 (rotas, corpo
+ *   com `forbidNonWhitelisted`, os 422 e o nome do arquivo).
  * - `GET  /v1/admins/legal-holds?subjectType=&subjectId=` (`RECORDS`), `POST /v1/admins/legal-holds` e
  *   `POST /v1/admins/legal-holds/:id/close` (só super-admin: 403 `SUPER_ADMIN_REQUIRED`).
  *
@@ -197,6 +197,17 @@ export interface HiringRecord {
 
 export type HiringRecordResult = { disabled: true } | { disabled: false; record: HiringRecord };
 
+/**
+ * O nome que a API dá ao CSV (`recordFileName` da T17: `ficha-{vaga|freelancer|empresa}-{8 do id}-{dia}.csv`).
+ * Usado quando o `Content-Disposition` não chega ao navegador: a API não o lista em
+ * `Access-Control-Expose-Headers`, e o Admin roda em outra origem.
+ */
+export function recordFileFallback(kind: "vaga" | "freelancer" | "empresa", id: string, now: Date = new Date()): string {
+  const short = id.replace(/[^A-Za-z0-9]/g, "").slice(0, 8) || "id";
+  const day = new Date(now.getTime() - 3 * 3_600_000).toISOString().slice(0, 10).replace(/-/g, "");
+  return `ficha-${kind}-${short}-${day}.csv`;
+}
+
 function parseEach<S extends z.ZodTypeAny>(schema: S, raw: unknown[], what: string): z.output<S>[] {
   const out: z.output<S>[] = [];
   for (const it of raw) {
@@ -264,7 +275,7 @@ export async function printHiringRecord(vacancyId: string): Promise<PrintedRecor
   return printedSchema.parse(res.data?.data);
 }
 
-/** CSV da ficha (escopo da vaga: a API não pede motivo). CONFERIR COM A E4 (T17). */
+/** CSV da ficha (escopo da vaga: a API não pede motivo). T17. */
 export async function downloadHiringRecordCsv(vacancyId: string): Promise<DownloadedFile> {
   try {
     const res = await brAdminApi.get(`/vacancies/${encodeURIComponent(vacancyId)}/record/export.csv`, {
@@ -272,7 +283,7 @@ export async function downloadHiringRecordCsv(vacancyId: string): Promise<Downlo
     });
     return {
       blob: res.data as Blob,
-      filename: filenameFromDisposition(res.headers?.["content-disposition"], `ficha-${vacancyId}.csv`),
+      filename: filenameFromDisposition(res.headers?.["content-disposition"], recordFileFallback("vaga", vacancyId)),
     };
   } catch (err) {
     return rethrowBlobError(err);
@@ -297,8 +308,8 @@ export interface RecordsExportBody {
 /**
  * Exportação por freelancer ou por empresa (`RECORDS`). Corpo com as chaves que cada rota aceita
  * (`forbidNonWhitelisted`), igual ao da exportação de convites. 422: `RECORDS_EXPORT_REASON_REQUIRED`
- * (`fields.reason`), `RECORDS_EXPORT_TOO_LARGE` (`details: { vacancies, max }`), `RECORDS_PERIOD_INVALID`.
- * CONFERIR COM A E4 (T17).
+ * (`fields.reason`), `RECORDS_EXPORT_TOO_LARGE` (`details: { vacancies, max }`), `RECORDS_PERIOD_INVALID` (também
+ * sem `from`/`to`). T17.
  */
 export async function exportRecords(
   subject: RecordsSubject,
@@ -327,8 +338,8 @@ export async function exportRecords(
     const res = await brAdminApi.post(path, payload, { responseType: "blob" });
     const fallback =
       subject.kind === "provider"
-        ? `registros-freelancer-${body.from}-a-${body.to}.csv`
-        : `registros-empresa-${body.from}-a-${body.to}.csv`;
+        ? recordFileFallback("freelancer", subject.providerGlobalId)
+        : recordFileFallback("empresa", subject.contractorId);
     return {
       blob: res.data as Blob,
       filename: filenameFromDisposition(res.headers?.["content-disposition"], fallback),
