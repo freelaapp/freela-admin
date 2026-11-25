@@ -185,7 +185,7 @@ export function ExportRecordsDialog({
                 aria-invalid={!!errors.reason}
                 className="w-full rounded-lg border border-[#e5e5e5] bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#eca826]/30"
               />
-              <p className="text-xs text-[#737373]">10 letras ou mais. Ex.: "Pedido do advogado no processo 0001234".</p>
+              <p className="text-xs text-[#737373]">{'10 letras ou mais. Ex.: "Pedido do advogado no processo 0001234".'}</p>
               {errors.reason && <p className="text-xs text-red-600">{errors.reason}</p>}
             </div>
           )}
