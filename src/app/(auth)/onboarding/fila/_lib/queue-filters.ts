@@ -45,6 +45,8 @@ export function queueFilterFromParams(sp: URLSearchParams): OrientationQueueFilt
   if (noShows === "NONE" || noShows === "ANY") f.noShows = noShows;
   if (convoked === "NEVER" || convoked === "EVER") f.convoked = convoked;
   if (yesNo(sp, "pediuAviso") !== undefined) f.notifyRequested = yesNo(sp, "pediuAviso");
+  // F4 (A12): "Viu o vídeo" (a API só aplica com a orientação de uso ligada).
+  if (sp.get("viuVideo") === "sim") f.doneVia = "VIDEO";
   return f;
 }
 
@@ -63,5 +65,6 @@ export function queueFilterToParams(f: OrientationQueueFilter): URLSearchParams 
   if (f.noShows) sp.set("faltas", f.noShows);
   if (f.convoked) sp.set("convocado", f.convoked);
   if (f.notifyRequested !== undefined) sp.set("pediuAviso", f.notifyRequested ? "sim" : "nao");
+  if (f.doneVia === "VIDEO") sp.set("viuVideo", "sim");
   return sp;
 }

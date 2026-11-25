@@ -18,6 +18,7 @@ import {
   useOrientationQueue,
   useOrientationQueueCounters,
   useOrientationQueuePeople,
+  useOrientationSettings,
 } from "@/modules/admin/application/use-orientation";
 import type { OrientationQueueFilter } from "@/modules/admin/infrastructure/orientation-api";
 import { ConvocationDialog, type ConvocationTarget } from "./_components/convocation-dialog";
@@ -48,6 +49,8 @@ function FilaScreen() {
   const [convoke, setConvoke] = useState<{ target: ConvocationTarget; filter: OrientationQueueFilter; requestKey: string } | null>(null);
 
   const counters = useOrientationQueueCounters();
+  // F4 (A12): o filtro "Viu o vídeo" só com a orientação de uso (o `usageGuide` das configurações).
+  const settings = useOrientationSettings();
   const groups = useOrientationQueue(filter);
   const people = useOrientationQueuePeople(filter, page);
   const exporter = useExportOrientationQueue();
@@ -120,7 +123,7 @@ function FilaScreen() {
 
       <QueueCounters data={counters.data} isLoading={counters.isLoading} onRetry={() => void counters.refetch()} />
 
-      <QueueFiltersBar filter={filter} onChange={applyFilter} />
+      <QueueFiltersBar filter={filter} onChange={applyFilter} usageGuide={!!settings.data?.usageGuide} />
 
       {groups.data && (
         <QueueGroups

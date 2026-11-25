@@ -52,12 +52,15 @@ export function DefaultsForm({ settings }: { settings: OrientationSettingsView }
   };
 
   const set = (key: NumericSettingKey, value: string) => setForm((f) => ({ ...f, [key]: value }));
+  // F4 (A12): com a orientação de uso, "Faltas até travar" some (faltar não trava; D19). O valor fica no
+  // formulário sem mudar, então o PUT não o leva.
+  const fields = settings.usageGuide ? SETTING_FIELDS.filter((f) => f.key !== "maxNoShows") : SETTING_FIELDS;
 
   return (
     <form onSubmit={submit} className="rounded-xl border border-[#e5e5e5] bg-white p-5">
-      <h2 className="text-base font-semibold text-[#1d1d1b]">Padrões das turmas</h2>
+      <h2 className="text-base font-semibold text-[#1d1d1b]">Padrões dos encontros</h2>
       <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-        {SETTING_FIELDS.map((f) => (
+        {fields.map((f) => (
           <div key={f.key} className="space-y-1">
             <Label htmlFor={`setting-${f.key}`}>{f.label}</Label>
             <Input

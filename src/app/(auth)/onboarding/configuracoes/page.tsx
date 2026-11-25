@@ -5,6 +5,7 @@ import { formatInstantDateTime } from "@/lib/date.utils";
 import { useOrientationSettings } from "@/modules/admin/application/use-orientation";
 import { DefaultsForm } from "./_components/defaults-form";
 import { GateModeSection } from "./_components/gate-mode-section";
+import { UsageGuideSection } from "./_components/usage-guide-section";
 
 export default function ConfiguracoesOnboardingPage() {
   const settings = useOrientationSettings();
@@ -37,6 +38,8 @@ export default function ConfiguracoesOnboardingPage() {
     <div className="mx-auto max-w-5xl py-4">
       <p className="mb-4 text-xs text-[#737373]">{changedBy}</p>
       <GateModeSection settings={s} />
+      {/* F4 (A12): só com a orientação de uso ligada (o bloco `usageGuide` da API). */}
+      {s.usageGuide && <UsageGuideSection guide={s.usageGuide} />}
       <DefaultsForm settings={s} />
     </div>
   );

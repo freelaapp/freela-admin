@@ -10,6 +10,8 @@ import { DEFAULT_ACTIVE_DAYS } from "../_lib/queue-filters";
 interface Props {
   filter: OrientationQueueFilter;
   onChange: (next: OrientationQueueFilter) => void;
+  /** F4 (A12): com a orientação de uso ligada, o filtro "Viu o vídeo". */
+  usageGuide?: boolean;
 }
 
 const FIELD = "flex flex-col gap-1 text-xs font-medium text-[#525252]";
@@ -17,9 +19,9 @@ const CONTROL = "min-h-11 md:min-h-9";
 
 const STATUS_OPTIONS: Array<{ value: QueueStatus; label: string }> = [
   { value: "PENDING", label: "Pendente" },
-  { value: "BOOKED", label: "Aula marcada" },
-  { value: "APPROVED", label: "Aprovado" },
-  { value: "REJECTED", label: "Reprovado" },
+  { value: "BOOKED", label: "Encontro marcado" },
+  { value: "APPROVED", label: "Liberado" },
+  { value: "REJECTED", label: "Não liberado" },
 ];
 const ACTIVE_OPTIONS = [
   { value: "7", label: "7 dias" },
@@ -96,7 +98,7 @@ function UfInput({ value, onCommit }: { value: string; onCommit: (v: string) => 
   );
 }
 
-export function QueueFiltersBar({ filter, onChange }: Props) {
+export function QueueFiltersBar({ filter, onChange, usageGuide = false }: Props) {
   const set = (patch: Partial<OrientationQueueFilter>) => {
     const next = { ...filter, ...patch };
     for (const k of Object.keys(next) as Array<keyof OrientationQueueFilter>) {
@@ -187,6 +189,26 @@ export function QueueFiltersBar({ filter, onChange }: Props) {
             <option value="nao">Nunca trabalhou</option>
           </NativeSelect>
         </label>
+        {usageGuide && (
+          <label className={FIELD}>
+            Viu o vídeo
+            <NativeSelect
+              className={CONTROL}
+              value={filter.doneVia === "VIDEO" ? "VIDEO" : ""}
+              // A API só conta "viu o vídeo" entre os liberados: o filtro leva a situação junto.
+              onChange={(e) =>
+                set(
+                  e.target.value === "VIDEO"
+                    ? { doneVia: "VIDEO", status: "APPROVED" }
+                    : { doneVia: undefined },
+                )
+              }
+            >
+              <option value="">Tanto faz</option>
+              <option value="VIDEO">Viu o vídeo</option>
+            </NativeSelect>
+          </label>
+        )}
         <label className={FIELD}>
           Faltas
           <NativeSelect
