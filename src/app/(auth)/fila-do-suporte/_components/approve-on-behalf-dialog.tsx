@@ -4,8 +4,6 @@ import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { ChoicePills } from "@/components/ui/choice-pills";
-import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogClose,
@@ -20,38 +18,26 @@ import {
   useReserveApprovalOptions,
   useReserveApprovals,
 } from "@/modules/admin/application/use-reserve-approvals";
+import { hourLabel } from "@/modules/admin/application/support-queue-presentation";
+import type { ReserveApprovalOption } from "@/modules/admin/infrastructure/reserve-approvals-api";
 import {
-  CONTACT_CHANNEL_OPTIONS,
-  hourLabel,
-} from "@/modules/admin/application/support-queue-presentation";
-import type {
-  ReserveApprovalChannel,
-  ReserveApprovalOption,
-} from "@/modules/admin/infrastructure/reserve-approvals-api";
+  CompanyAuthorizationFields,
+  EMPTY_AUTHORIZATION,
+  authorizationBodyOf,
+  authorizerNameOf,
+  fieldErrorsOf,
+  firstName,
+  isAuthorizationReady,
+  registeredLine,
+  type AuthorizationDraft,
+  type AuthorizationFieldKey,
+} from "./company-authorization-fields";
 
-const OTHER = "__other__";
 const OFFER_MINUTES = 15;
-const SP_TZ = "America/Sao_Paulo";
 
-type FieldKey = "authorizer" | "channel" | "authorizedAt" | "note" | "option";
-
-const firstName = (name: string | null | undefined) =>
-  (name ?? "").trim().split(/\s+/)[0] || "";
+type FieldKey = AuthorizationFieldKey | "option";
 
 const ptNumber = (n: number) => String(n).replace(".", ",");
-
-/** "14:35" de hoje, em Brasília, como instante ISO. Vazio ou inválido: `null` (a API usa agora). */
-function conversationInstant(time: string, now: Date): string | null {
-  if (!/^\d{2}:\d{2}$/.test(time)) return null;
-  const day = new Intl.DateTimeFormat("en-CA", {
-    timeZone: SP_TZ,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-  const at = new Date(`${day}T${time}:00-03:00`);
-  return Number.isNaN(at.getTime()) ? null : at.toISOString();
-}
 
 function optionLine(o: ReserveApprovalOption): string {
   const parts = [o.name];
@@ -59,20 +45,6 @@ function optionLine(o: ReserveApprovalOption): string {
     parts.push(`★${ptNumber(o.averageRating)}`);
   if (typeof o.distanceInKm === "number") parts.push(`${ptNumber(o.distanceInKm)} km`);
   return parts.join(" · ");
-}
-
-/** Os erros 422 que a API devolve em `fields`, para o campo certo do diálogo. */
-function fieldErrorsOf(fields: unknown): Partial<Record<FieldKey, string>> {
-  if (!fields || typeof fields !== "object") return {};
-  const f = fields as Record<string, unknown>;
-  const text = (k: string) => (typeof f[k] === "string" && f[k] ? (f[k] as string) : undefined);
-  return {
-    authorizer: text("authorizedBy") ?? text("authorizedByUserId") ?? text("authorizedByName"),
-    channel: text("channel"),
-    authorizedAt: text("authorizedAt"),
-    note: text("note"),
-    option: text("candidacyId"),
-  };
 }
 
 /** 409: a empresa (ou outra pessoa do suporte) respondeu antes. */
@@ -108,11 +80,7 @@ export function ApproveOnBehalfDialog({
 }) {
   const view = useReserveApprovals(vacancyId);
   const approve = useApproveReserveRequest(vacancyId);
-  const [authorizer, setAuthorizer] = useState<string>("");
-  const [otherName, setOtherName] = useState("");
-  const [channel, setChannel] = useState<ReserveApprovalChannel | "">("");
-  const [time, setTime] = useState("");
-  const [note, setNote] = useState("");
+  const [draft, setDraft] = useState<AuthorizationDraft>(EMPTY_AUTHORIZATION);
   const [picking, setPicking] = useState(false);
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [errors, setErrors] = useState<Partial<Record<FieldKey, string>>>({});
@@ -132,26 +100,14 @@ export function ApproveOnBehalfDialog({
     chosenId && chosenOption
       ? chosenOption.firstName || firstName(chosenOption.name)
       : (request?.suggested.firstName ?? "");
-  const authorizerName =
-    authorizer === OTHER
-      ? otherName.trim()
-      : (authorizers.find((a) => a.userId === authorizer)?.name ?? "");
+  const authorizerName = authorizerNameOf(draft, authorizers);
 
   const now = new Date();
-  const noteOk = note.trim().length >= 5;
-  const authorizerOk = authorizer === OTHER ? otherName.trim().length >= 2 : !!authorizer;
-  const canSubmit =
-    live && authorizerOk && !!channel && noteOk && !approve.isPending && !conflict;
-
-  const channelWord = channel === "WHATSAPP" ? "WhatsApp" : "ligação";
-  const talkedAt = time ? time.replace(/^0/, "").replace(":", "h").replace(/h00$/, "h") : hourLabel(now);
-  const registered =
-    authorizerName && channel
-      ? `Fica registrado: aprovado por você em nome de ${firstName(authorizerName)}, por ${channelWord} ${talkedAt}.`
-      : "Fica registrado: aprovado por você em nome de quem autorizou.";
+  const canSubmit = live && isAuthorizationReady(draft) && !approve.isPending && !conflict;
+  const registered = registeredLine(draft, authorizers, now, "aprovado");
 
   async function submit() {
-    if (!request || !canSubmit || !channel) return;
+    if (!request || !canSubmit || !draft.channel) return;
     setErrors({});
     setFormError(null);
     try {
@@ -160,11 +116,7 @@ export function ApproveOnBehalfDialog({
         body: {
           version: request.version,
           candidacyId: chosenId && chosenId !== request.suggested.candidacyId ? chosenId : null,
-          authorizedByUserId: authorizer === OTHER ? null : authorizer,
-          authorizedByName: authorizer === OTHER ? otherName.trim() : null,
-          channel,
-          authorizedAt: conversationInstant(time, now),
-          note: note.trim(),
+          ...authorizationBodyOf(draft, now),
         },
       });
       // O texto segue o que a API fez: convite só quando havia chamada esperando o OK; se o
@@ -206,11 +158,6 @@ export function ApproveOnBehalfDialog({
     }
   }
 
-  const authorizerOptions = [
-    ...authorizers.map((a) => ({ value: a.userId, label: a.name })),
-    { value: OTHER, label: "Outra pessoa" },
-  ];
-
   return (
     <Dialog open onOpenChange={(open) => !approve.isPending && !open && onClose()}>
       <DialogContent role="dialog" aria-label="Aprovar em nome da empresa">
@@ -241,76 +188,13 @@ export function ApproveOnBehalfDialog({
                 {request.title}. Sugerido: {request.suggested.name}.
               </p>
 
-              <div>
-                <p className="mb-1.5 text-xs font-semibold text-[#1d1d1b]">Quem da empresa autorizou? *</p>
-                <ChoicePills
-                  aria-label="Quem da empresa autorizou?"
-                  options={authorizerOptions}
-                  value={authorizer}
-                  onChange={(v) => {
-                    setAuthorizer(v);
-                    setErrors((s) => ({ ...s, authorizer: undefined }));
-                  }}
-                />
-                {authorizer === OTHER && (
-                  <Input
-                    className="mt-2"
-                    aria-label="Nome de quem autorizou"
-                    placeholder="Nome de quem autorizou"
-                    maxLength={120}
-                    value={otherName}
-                    onChange={(e) => setOtherName(e.target.value)}
-                  />
-                )}
-                {errors.authorizer && <p className="mt-1 text-xs text-red-600">{errors.authorizer}</p>}
-              </div>
-
-              <div>
-                <p className="mb-1.5 text-xs font-semibold text-[#1d1d1b]">Como? *</p>
-                <ChoicePills
-                  aria-label="Como?"
-                  options={CONTACT_CHANNEL_OPTIONS}
-                  value={channel as ReserveApprovalChannel}
-                  onChange={setChannel}
-                />
-                {errors.channel && <p className="mt-1 text-xs text-red-600">{errors.channel}</p>}
-              </div>
-
-              <div>
-                <label htmlFor="approve-time" className="mb-1.5 block text-xs font-semibold text-[#1d1d1b]">
-                  Horário da conversa
-                </label>
-                <Input
-                  id="approve-time"
-                  type="time"
-                  className="w-32"
-                  value={time}
-                  onChange={(e) => {
-                    setTime(e.target.value);
-                    setErrors((s) => ({ ...s, authorizedAt: undefined }));
-                  }}
-                />
-                <p className="mt-1 text-xs text-[#737373]">Em branco vale agora.</p>
-                {errors.authorizedAt && <p className="mt-1 text-xs text-red-600">{errors.authorizedAt}</p>}
-              </div>
-
-              <div>
-                <label htmlFor="approve-note" className="mb-1.5 block text-xs font-semibold text-[#1d1d1b]">
-                  O que a pessoa disse *
-                </label>
-                <textarea
-                  id="approve-note"
-                  rows={3}
-                  maxLength={500}
-                  value={note}
-                  onChange={(e) => {
-                    setNote(e.target.value);
-                    setErrors((s) => ({ ...s, note: undefined }));
-                  }}
-                  className="w-full rounded-md border border-[#e5e5e5] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#eca826]/30"
-                />
-                {errors.note && <p className="mt-1 text-xs text-red-600">{errors.note}</p>}
-              </div>
+              <CompanyAuthorizationFields
+                authorizers={authorizers}
+                draft={draft}
+                onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
+                errors={errors}
+                onClearError={(key) => setErrors((s) => ({ ...s, [key]: undefined }))}
+              />
 
               {picking && (
                 <div role="radiogroup" aria-label="Outras opções" className="space-y-1.5">

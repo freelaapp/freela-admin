@@ -36,6 +36,25 @@ import { formatInstantDateTime, formatVacancyTime } from "@/lib/date.utils";
 import { approvalLabel } from "./approval-basis";
 import { RotationBadgeLine, isRotationBlocked } from "./rotation-badge";
 import { ApproveOnBehalfDialog } from "@/app/(auth)/fila-do-suporte/_components/approve-on-behalf-dialog";
+import { SupportAuthorizationDialog } from "@/app/(auth)/fila-do-suporte/_components/support-authorization-dialog";
+
+/**
+ * F2.1 (brecha F2-R7): com a chave da F2 ligada, a API responde 422 com este código quando o
+ * suporte escolhe suplentes no lugar da empresa ou chama um suplente posto pelo suporte sem dizer
+ * quem da empresa autorizou. A tela abre o diálogo e reenvia o mesmo pedido com os campos.
+ */
+const AUTORIZACAO_EXIGIDA = "SUPPORT_AUTHORIZATION_REQUIRED";
+
+/** O pedido que espera quem da empresa autorizou (diálogo aberto). */
+type Autorizando =
+  | { tipo: "lista"; ids: string[]; nomes: string[] }
+  | {
+      tipo: "chamada";
+      nome: string;
+      posicao: number;
+      motivo: AdminReserveCallReason;
+      nota: string;
+    };
 
 const MOTIVO: Record<string, string> = {
   PRESTART_NO_RESPONSE: "Não confirmou presença",
@@ -445,6 +464,8 @@ export function VacancyReservesSection({
   const [nota, setNota] = useState("");
   // F2: o pedido de OK que o suporte está aprovando em nome da empresa (diálogo aberto).
   const [aprovando, setAprovando] = useState<string | null>(null);
+  // F2.1: o pedido (lista ou chamada) que a API devolveu pedindo quem da empresa autorizou.
+  const [autorizando, setAutorizando] = useState<Autorizando | null>(null);
   const chave = useRef(`admin-reserve-${vacancyId}-${Date.now()}`);
 
   if (isError || !view) return null;
@@ -536,18 +557,30 @@ export function VacancyReservesSection({
     );
   }
 
+  const nomeDaOpcao = (id: string) =>
+    primeiroNome(opcoes.find((o) => o.candidacyId === id)?.name);
+
+  function reservasGuardadas(ids: string[]) {
+    toast.success(
+      ids.length > 0
+        ? `Suplentes guardados: ${ids.map((id, i) => `${i + 1} ${nomeDaOpcao(id)}`).join(" · ")}.`
+        : "Suplentes tirados.",
+    );
+    setEscolhendo(false);
+  }
+
   async function guardarReservas() {
+    const ids = selecao;
     try {
-      await trocar.mutateAsync(selecao);
-      const nomeDe = (id: string) =>
-        primeiroNome(opcoes.find((o) => o.candidacyId === id)?.name);
-      toast.success(
-        selecao.length > 0
-          ? `Suplentes guardados: ${selecao.map((id, i) => `${i + 1} ${nomeDe(id)}`).join(" · ")}.`
-          : "Suplentes tirados.",
-      );
-      setEscolhendo(false);
+      await trocar.mutateAsync(ids);
+      reservasGuardadas(ids);
     } catch (e) {
+      const api = apiErrorOf(e);
+      if (api.status === 422 && api.code === AUTORIZACAO_EXIGIDA) {
+        // F2.1: a API pede quem da empresa autorizou; o diálogo reenvia a mesma lista.
+        setAutorizando({ tipo: "lista", ids, nomes: ids.map(nomeDaOpcao) });
+        return;
+      }
       toast.error(
         getAxiosErrorMessage(e, "Não foi possível guardar os suplentes."),
       );
@@ -585,6 +618,14 @@ export function VacancyReservesSection({
     }
   }
 
+  function chamadaFeita(nomeChamado: string, posicao: number) {
+    toast.success(`Chamamos ${nomeChamado} (suplente ${posicao}).`);
+    chave.current = `admin-reserve-${vacancyId}-${Date.now()}`;
+    setFormAberto(false);
+    setNota("");
+    setMotivo(null);
+  }
+
   async function confirmarChamada() {
     if (!proxima || !motivo || faltaNota) return;
     try {
@@ -593,17 +634,27 @@ export function VacancyReservesSection({
         note: nota.trim() || undefined,
         idempotencyKey: chave.current,
       });
-      toast.success(
-        `Chamamos ${primeiroNome(proxima.name)} (suplente ${proxima.position}).`,
-      );
-      chave.current = `admin-reserve-${vacancyId}-${Date.now()}`;
-      setFormAberto(false);
-      setNota("");
-      setMotivo(null);
+      chamadaFeita(primeiroNome(proxima.name), proxima.position);
     } catch (e) {
+      const api = apiErrorOf(e);
+      if (api.status === 422 && api.code === AUTORIZACAO_EXIGIDA) {
+        // F2.1: o suplente foi posto pelo suporte; a API pede quem da empresa autorizou. Nada foi
+        // gravado: o diálogo reenvia o mesmo motivo, a mesma nota e a mesma chave.
+        const detalhe = api.extra.details as { firstName?: unknown } | undefined;
+        setAutorizando({
+          tipo: "chamada",
+          nome:
+            typeof detalhe?.firstName === "string" && detalhe.firstName
+              ? detalhe.firstName
+              : primeiroNome(proxima.name),
+          posicao: proxima.position,
+          motivo,
+          nota: nota.trim(),
+        });
+        return;
+      }
       // Titular que já confirmou: a API recusa "Não confirmou presença" com a mensagem pronta.
       setMotivo(null);
-      const api = apiErrorOf(e);
       const details = api.extra.details as { requestId?: unknown } | undefined;
       if (
         api.status === 422 &&
@@ -1076,6 +1127,51 @@ export function VacancyReservesSection({
           vacancyId={vacancyId}
           requestId={aprovando}
           onClose={() => setAprovando(null)}
+        />
+      )}
+      {autorizando?.tipo === "lista" && (
+        <SupportAuthorizationDialog
+          vacancyId={vacancyId}
+          title="Guardar esta lista em nome da empresa?"
+          facts={[
+            autorizando.ids.length > 0
+              ? `Suplentes: ${autorizando.nomes.map((n, i) => `${i + 1} ${n}`).join(" · ")}. A ordem é a ordem de chamada.`
+              : "Todos os suplentes saem da lista.",
+            "Ninguém é avisado agora: o suplente só recebe mensagem se for chamado.",
+          ]}
+          done="lista guardada"
+          confirmLabel={
+            autorizando.ids.length === 0
+              ? "Tirar todos os suplentes"
+              : `Guardar ${autorizando.ids.length} ${autorizando.ids.length === 1 ? "suplente" : "suplentes"}`
+          }
+          onConfirm={async (authorization) => {
+            await trocar.mutateAsync({ candidacyIds: autorizando.ids, authorization });
+            reservasGuardadas(autorizando.ids);
+          }}
+          onClose={() => setAutorizando(null)}
+        />
+      )}
+      {autorizando?.tipo === "chamada" && (
+        <SupportAuthorizationDialog
+          vacancyId={vacancyId}
+          title={`Chamar ${autorizando.nome} em nome da empresa?`}
+          facts={[
+            `${autorizando.nome} entrou na lista pelo suporte, por isso a chamada precisa de quem da empresa autorizou.`,
+            `${autorizando.nome} tem até 15 minutos para aceitar. Se não aceitar, chamamos o próximo.`,
+          ]}
+          done="chamada feita"
+          confirmLabel={`Chamar ${autorizando.nome}`}
+          onConfirm={async (authorization) => {
+            await chamar.mutateAsync({
+              reason: autorizando.motivo,
+              note: autorizando.nota || undefined,
+              idempotencyKey: chave.current,
+              authorization,
+            });
+            chamadaFeita(autorizando.nome, autorizando.posicao);
+          }}
+          onClose={() => setAutorizando(null)}
         />
       )}
     </section>
