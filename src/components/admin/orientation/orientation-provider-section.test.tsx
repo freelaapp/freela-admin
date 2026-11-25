@@ -104,8 +104,8 @@ describe("OrientationProviderSection", () => {
     auth.granted = ["FREELANCERS"];
     h.useOrientationProvider.mockReturnValue({ data: undefined, isLoading: false, isError: false });
     render(<OrientationProviderSection providerGlobalId="pg-1" listStatus="APPROVED" />);
-    expect(screen.getByText("Aprovado")).toBeInTheDocument();
-    expect(screen.getByText("Você não tem acesso ao Onboarding.")).toBeInTheDocument();
+    expect(screen.getByText("Liberado")).toBeInTheDocument();
+    expect(screen.getByText("Você não tem acesso à Orientação de uso.")).toBeInTheDocument();
     expect(h.useOrientationProvider).toHaveBeenCalledWith("pg-1", false);
   });
 
@@ -113,7 +113,7 @@ describe("OrientationProviderSection", () => {
     h.useOrientationProvider.mockReturnValue({ data: undefined, isLoading: false, isError: false });
     render(<OrientationProviderSection providerGlobalId={null} listStatus={null} />);
     expect(
-      screen.getByText("Este cadastro não tem identidade global (cadastro antigo). Não dá para agendar aula por aqui."),
+      screen.getByText("Este cadastro não tem identidade global (cadastro antigo). Não dá para marcar encontro por aqui."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Agendar por ele" })).not.toBeInTheDocument();
   });
@@ -122,16 +122,16 @@ describe("OrientationProviderSection", () => {
     setup(detail());
     expect(screen.getByRole("button", { name: "Agendar por ele" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copiar link de agendamento" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Aprovar sem aula" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Liberar sem orientação" })).not.toBeInTheDocument();
   });
 
   it("super-admin vê Aprovar sem aula e o motivo é obrigatório", async () => {
     auth.isSuperAdmin = true;
     setup(detail());
-    fireEvent.click(screen.getByRole("button", { name: "Aprovar sem aula" }));
+    fireEvent.click(screen.getByRole("button", { name: "Liberar sem orientação" }));
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "  veio indicado  " } });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Aprovar sem aula" }));
+      fireEvent.click(screen.getByRole("button", { name: "Liberar sem orientação" }));
     });
     expect(h.action).toHaveBeenCalledWith({ kind: "approve-manual", providerGlobalId: "pg-1", reason: "veio indicado" });
     expect(toast.success).toHaveBeenCalled();
@@ -152,36 +152,36 @@ describe("OrientationProviderSection", () => {
 
   it("com aula marcada: mostra o horário; trocar manda reschedule sem a turma atual; desmarcar manda cancel-booking", async () => {
     setup(detail({ current: enrollmentRow() }));
-    expect(screen.getByText(/Aula marcada: segunda, 16\/11 · 9h/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Trocar turma" }));
+    expect(screen.getByText(/Encontro marcado: segunda, 16\/11 · 9h/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Trocar encontro" }));
     expect(screen.queryByRole("button", { name: /segunda, 16\/11/ })).not.toBeInTheDocument();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /terça, 17\/11/ }));
     });
     expect(h.action).toHaveBeenCalledWith({ kind: "reschedule", providerGlobalId: "pg-1", sessionId: "s-2" });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Desmarcar aula" }));
+      fireEvent.click(screen.getByRole("button", { name: "Desmarcar encontro" }));
     });
     expect(h.action).toHaveBeenCalledWith({ kind: "cancel-booking", providerGlobalId: "pg-1" });
   });
 
   it("APPROVED: Corrigir resultado pede motivo", async () => {
     setup(detail({ status: "APPROVED", approvedVia: "CLASS" }), { listStatus: "APPROVED" });
-    expect(screen.getByText(/Fez a aula/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Corrigir resultado" }));
+    expect(screen.getByText(/Participou do encontro ao vivo/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Corrigir presença" }));
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "chamada errada" } });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Corrigir resultado" }));
+      fireEvent.click(screen.getByRole("button", { name: "Corrigir presença" }));
     });
     expect(h.action).toHaveBeenCalledWith({ kind: "correct-result", providerGlobalId: "pg-1", reason: "chamada errada" });
   });
 
   it("REJECTED: Permitir nova aula", async () => {
     setup(detail({ status: "REJECTED" }), { listStatus: "REJECTED" });
-    fireEvent.click(screen.getByRole("button", { name: "Permitir nova aula" }));
+    fireEvent.click(screen.getByRole("button", { name: "Permitir novo encontro" }));
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "reavaliado" } });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Permitir nova aula" }));
+      fireEvent.click(screen.getByRole("button", { name: "Permitir novo encontro" }));
     });
     expect(h.action).toHaveBeenCalledWith({ kind: "allow-new-class", providerGlobalId: "pg-1", reason: "reavaliado" });
   });
@@ -223,7 +223,7 @@ describe("OrientationProviderSection", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /terça, 17\/11/ }));
     });
-    expect(toast.error).toHaveBeenCalledWith("Esta turma lotou. Escolha outra.");
+    expect(toast.error).toHaveBeenCalledWith("Este encontro lotou. Escolha outro.");
   });
 
   describe("copiar link", () => {
@@ -287,10 +287,10 @@ describe("OrientationProviderSection", () => {
     const toggle = screen.getByRole("button", { name: "Ver histórico (5)" });
     fireEvent.click(toggle);
     const hist = screen.getByTestId("orientation-history");
-    expect(within(hist).getByText(/Faltou/)).toBeInTheDocument();
+    expect(within(hist).getByText(/Não participou/)).toBeInTheDocument();
     expect(within(hist).getByText(/não entrou/)).toBeInTheDocument();
-    expect(within(hist).getByText(/Turma cancelada/)).toBeInTheDocument();
-    expect(within(hist).getByText(/Marcou a aula/)).toBeInTheDocument();
+    expect(within(hist).getByText(/Encontro cancelado/)).toBeInTheDocument();
+    expect(within(hist).getByText(/Marcou o encontro/)).toBeInTheDocument();
     expect(within(hist).getByText(/Rebeca/)).toBeInTheDocument();
     expect(within(hist).getByText(/Freelancer/)).toBeInTheDocument();
     expect(within(hist).getByText(/Sistema/)).toBeInTheDocument();

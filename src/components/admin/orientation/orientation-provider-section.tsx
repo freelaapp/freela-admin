@@ -19,8 +19,16 @@ import {
   useBookingLink,
   useOrientationProvider,
   useOrientationProviderAction,
+  useOrientationSettings,
   type OrientationProviderActionInput,
 } from "@/modules/admin/application/use-orientation";
+import {
+  LIBERAR_SEM_ORIENTACAO,
+  LIBERAR_SEM_ORIENTACAO_TEXT,
+  canCorrectAttendance,
+  guideSituation,
+  lowPriorityLine,
+} from "@/modules/admin/application/orientation-guide-presentation";
 import type {
   OrientationEventRow,
   OrientationProviderDetail,
@@ -37,23 +45,23 @@ type ReasonKind = "approve-manual" | "correct-result" | "allow-new-class" | "res
 type Panel = null | { type: "book" } | { type: "reschedule" } | { type: "reason"; kind: ReasonKind };
 
 const REASON_TEXTS: Record<ReasonKind, { title: string; consequence: string; done: string }> = {
+  // Risco trabalhista F4 (A9/A11; Q27): vocabulário neutro, sem condição.
   "approve-manual": {
-    title: "Aprovar sem aula",
-    consequence:
-      "A pessoa passa a contar como aprovada sem ter feito a aula. Ninguém é avisado. Fica registrado quem aprovou e o motivo.",
-    done: "Pessoa aprovada sem aula.",
+    title: LIBERAR_SEM_ORIENTACAO,
+    consequence: LIBERAR_SEM_ORIENTACAO_TEXT,
+    done: "Pessoa liberada sem orientação.",
   },
   "correct-result": {
-    title: "Corrigir resultado",
+    title: "Corrigir presença",
     consequence:
-      "A pessoa deixa de estar aprovada: quando a trava de vagas estiver ligada, ela não vê vagas até fazer a aula de novo. Ninguém é avisado. Fica registrado quem corrigiu e o motivo.",
-    done: "Resultado corrigido.",
+      "A pessoa deixa de estar liberada: quando a trava de vagas estiver ligada, ela não vê vagas até fazer a orientação de novo. Ninguém é avisado. Fica registrado quem corrigiu e o motivo.",
+    done: "Presença corrigida.",
   },
   "allow-new-class": {
-    title: "Permitir nova aula",
+    title: "Permitir novo encontro",
     consequence:
-      "A pessoa deixa de estar reprovada e pode marcar outra aula. Ninguém é avisado; avise pelo WhatsApp se precisar. Fica registrado quem permitiu e o motivo.",
-    done: "Pronto: a pessoa pode marcar outra aula.",
+      "A pessoa volta a poder marcar outro encontro. Ninguém é avisado; avise pelo WhatsApp se precisar. Fica registrado quem permitiu e o motivo.",
+    done: "Pronto: a pessoa pode marcar outro encontro.",
   },
   "reset-no-shows": {
     title: "Zerar faltas",
@@ -87,12 +95,21 @@ function actorOf(e: OrientationEventRow): string {
   return "Admin";
 }
 
-/** Bloco "Onboarding" (aula obrigatória) dentro do detalhe do freelancer. Tudo inline, sem diálogo por cima. */
+/**
+ * Bloco "Orientação de uso" dentro do detalhe do freelancer. Tudo inline, sem diálogo por cima.
+ *
+ * Risco trabalhista F4 (A11): com a orientação de uso (o `usageGuide` das configurações), somem
+ * "Permitir novo encontro" e "Zerar faltas" (não há mais reprovar e faltar não trava). Com o `guide` do
+ * detalhe (chave ligada), aparecem a situação do §7.9, a baixa prioridade com a data em que sai e o
+ * "Corrigir presença" só para quem veio do encontro ao vivo.
+ */
 export function OrientationProviderSection({ providerGlobalId, listStatus }: Props) {
   const { hasPermission, isSuperAdmin } = useAuth();
   const canOrient = hasPermission("ORIENTATION");
   const pgId = providerGlobalId ?? null;
   const detailQ = useOrientationProvider(pgId, canOrient);
+  const settingsQ = useOrientationSettings();
+  const usageGuide = !!settingsQ.data?.usageGuide;
   const action = useOrientationProviderAction();
   const link = useBookingLink();
   const [panel, setPanel] = useState<Panel>(null);
@@ -100,8 +117,8 @@ export function OrientationProviderSection({ providerGlobalId, listStatus }: Pro
   const [fallbackLink, setFallbackLink] = useState<string | null>(null);
 
   const wrap = (children: React.ReactNode) => (
-    <section className="space-y-3 rounded-xl border border-[#e5e5e5] bg-white p-4" aria-label="Onboarding">
-      <h3 className="text-sm font-semibold text-[#1d1d1b]">Onboarding (aula obrigatória)</h3>
+    <section className="space-y-3 rounded-xl border border-[#e5e5e5] bg-white p-4" aria-label="Orientação de uso">
+      <h3 className="text-sm font-semibold text-[#1d1d1b]">Orientação de uso</h3>
       {children}
     </section>
   );
@@ -110,7 +127,7 @@ export function OrientationProviderSection({ providerGlobalId, listStatus }: Pro
     return wrap(
       <div className="flex flex-wrap items-center gap-2 text-sm text-[#525252]">
         <OrientationStatusBadge status={listStatus} />
-        <span>Você não tem acesso ao Onboarding.</span>
+        <span>Você não tem acesso à Orientação de uso.</span>
       </div>,
     );
   }
@@ -118,7 +135,7 @@ export function OrientationProviderSection({ providerGlobalId, listStatus }: Pro
   if (!pgId) {
     return wrap(
       <p className="text-sm text-[#525252]">
-        Este cadastro não tem identidade global (cadastro antigo). Não dá para agendar aula por aqui.
+        Este cadastro não tem identidade global (cadastro antigo). Não dá para marcar encontro por aqui.
       </p>,
     );
   }
@@ -126,7 +143,7 @@ export function OrientationProviderSection({ providerGlobalId, listStatus }: Pro
   if (detailQ.isLoading) return wrap(<p className="text-sm text-[#737373]">Carregando…</p>);
   const d: OrientationProviderDetail | undefined = detailQ.data;
   if (detailQ.isError || !d) {
-    return wrap(<p className="text-sm text-red-600">Não deu para carregar o Onboarding desta pessoa.</p>);
+    return wrap(<p className="text-sm text-red-600">Não deu para carregar a orientação desta pessoa.</p>);
   }
 
   const pending = action.isPending || link.isPending;
@@ -164,6 +181,8 @@ export function OrientationProviderSection({ providerGlobalId, listStatus }: Pro
   };
 
   const reason = panel?.type === "reason" ? REASON_TEXTS[panel.kind] : null;
+  const situation = guideSituation(d);
+  const lowPriority = d.guide ? lowPriorityLine(d.guide) : null;
 
   return wrap(
     <div className="space-y-3 text-sm text-[#1d1d1b]">
@@ -175,10 +194,20 @@ export function OrientationProviderSection({ providerGlobalId, listStatus }: Pro
             {d.status === "APPROVED" ? ` · ${approvedViaLabel(d.approvedVia)}` : ""}
           </span>
         </div>
+        {situation && (
+          <p className="font-medium" data-testid="guide-situation">
+            {situation}
+          </p>
+        )}
+        {lowPriority && (
+          <p className="text-[#525252]" data-testid="guide-low-priority">
+            {lowPriority}
+          </p>
+        )}
         <p className="text-[#525252]">{`Faltas: ${d.noShows} · Trocas nesta rodada: ${d.changes}`}</p>
         {booked && (
           <p className="font-medium">
-            {`Aula marcada: ${formatSessionDay(booked.session.startsAt)} · ${formatSessionClock(booked.session.startsAt)}`}
+            {`Encontro marcado: ${formatSessionDay(booked.session.startsAt)} · ${formatSessionClock(booked.session.startsAt)}`}
           </p>
         )}
       </div>
@@ -186,7 +215,7 @@ export function OrientationProviderSection({ providerGlobalId, listStatus }: Pro
       {panel?.type === "book" && (
         <SessionPicker
           pending={pending}
-          onPick={(sessionId) => void run({ kind: "book", sessionId }, "Aula marcada.")}
+          onPick={(sessionId) => void run({ kind: "book", sessionId }, "Encontro marcado.")}
           onCancel={() => setPanel(null)}
         />
       )}
@@ -194,7 +223,7 @@ export function OrientationProviderSection({ providerGlobalId, listStatus }: Pro
         <SessionPicker
           excludeSessionId={booked?.sessionId}
           pending={pending}
-          onPick={(sessionId) => void run({ kind: "reschedule", sessionId }, "Turma trocada.")}
+          onPick={(sessionId) => void run({ kind: "reschedule", sessionId }, "Encontro trocado.")}
           onCancel={() => setPanel(null)}
         />
       )}
@@ -219,15 +248,15 @@ export function OrientationProviderSection({ providerGlobalId, listStatus }: Pro
           {d.status === "PENDING" && booked && (
             <>
               <Button variant="outline" className="min-h-11" disabled={pending} onClick={() => setPanel({ type: "reschedule" })}>
-                Trocar turma
+                Trocar encontro
               </Button>
               <Button
                 variant="outline"
                 className="min-h-11"
                 disabled={pending}
-                onClick={() => void run({ kind: "cancel-booking" }, "Aula desmarcada. Avise a pessoa pelo WhatsApp.")}
+                onClick={() => void run({ kind: "cancel-booking" }, "Encontro desmarcado. Avise a pessoa pelo WhatsApp.")}
               >
-                Desmarcar aula
+                Desmarcar encontro
               </Button>
             </>
           )}
@@ -243,30 +272,30 @@ export function OrientationProviderSection({ providerGlobalId, listStatus }: Pro
               disabled={pending}
               onClick={() => setPanel({ type: "reason", kind: "approve-manual" })}
             >
-              Aprovar sem aula
+              {LIBERAR_SEM_ORIENTACAO}
             </Button>
           )}
-          {d.status === "APPROVED" && (
+          {canCorrectAttendance(d) && (
             <Button
               variant="outline"
               className="min-h-11"
               disabled={pending}
               onClick={() => setPanel({ type: "reason", kind: "correct-result" })}
             >
-              Corrigir resultado
+              Corrigir presença
             </Button>
           )}
-          {d.status === "REJECTED" && (
+          {d.status === "REJECTED" && !usageGuide && (
             <Button
               variant="outline"
               className="min-h-11"
               disabled={pending}
               onClick={() => setPanel({ type: "reason", kind: "allow-new-class" })}
             >
-              Permitir nova aula
+              Permitir novo encontro
             </Button>
           )}
-          {d.noShows > 0 && (
+          {d.noShows > 0 && !usageGuide && (
             <Button
               variant="outline"
               className="min-h-11"
@@ -313,7 +342,7 @@ export function OrientationProviderSection({ providerGlobalId, listStatus }: Pro
             <div data-testid="orientation-history" className="space-y-3">
               {d.enrollments.length > 0 && (
                 <div>
-                  <p className="font-semibold">Aulas</p>
+                  <p className="font-semibold">Encontros</p>
                   <ul className="space-y-1">
                     {d.enrollments.map((en) => (
                       <li key={en.id} className="text-[#525252]">
