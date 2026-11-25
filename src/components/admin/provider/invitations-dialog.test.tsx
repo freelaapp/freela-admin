@@ -105,7 +105,7 @@ describe("InvitationsDialog (A1)", () => {
     renderIt();
     expect(await screen.findByText('Recusou às 14h20 ("Não posso")')).toBeInTheDocument();
     expect(screen.getByText("22/11 14h05 · Bar do Zé · Garçom")).toBeInTheDocument();
-    expect(screen.getByText("turno sáb 29/11, 18h")).toBeInTheDocument();
+    expect(screen.getByText("turno dom 29/11, 18h")).toBeInTheDocument();
     expect(screen.getByText('Pré-seleção ("Ainda pode ir?") · WhatsApp')).toBeInTheDocument();
   });
 

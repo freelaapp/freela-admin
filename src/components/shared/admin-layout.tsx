@@ -213,7 +213,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   const initials = getInitials(displayName || displayEmail || "AD");
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#f7f7f7]">
+    <div className="flex h-screen overflow-hidden bg-[#f7f7f7] print:block print:h-auto print:overflow-visible print:bg-white">
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
@@ -225,7 +225,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
       {/* Sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 w-64 bg-[#1d1d1b] text-[#d4d4d4] flex flex-col transition-transform duration-200 lg:relative lg:translate-x-0",
+          "fixed inset-y-0 left-0 z-50 w-64 bg-[#1d1d1b] text-[#d4d4d4] flex flex-col transition-transform duration-200 lg:relative lg:translate-x-0 print:hidden",
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         )}
       >
@@ -341,9 +341,9 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main area */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 print:block">
         {/* Top bar */}
-        <header className="h-16 bg-white border-b border-[#e5e5e5] flex items-center px-4 lg:px-6 gap-4 shrink-0">
+        <header className="h-16 bg-white border-b border-[#e5e5e5] flex items-center px-4 lg:px-6 gap-4 shrink-0 print:hidden">
           <button
             className="lg:hidden text-[#1d1d1b]"
             onClick={() => setSidebarOpen(true)}
@@ -403,7 +403,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Content */}
-        <main className="flex-1 overflow-y-auto p-4 lg:p-6">
+        <main className="flex-1 overflow-y-auto p-4 lg:p-6 print:overflow-visible print:p-0">
           <div className="animate-in fade-in duration-200">{children}</div>
         </main>
       </div>

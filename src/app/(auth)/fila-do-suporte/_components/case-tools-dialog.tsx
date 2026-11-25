@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { CompatibleInviteSection } from "@/components/admin/vacancy/compatible-invite-section";
 import { VacancyReservesSection } from "@/components/admin/vacancy/vacancy-reserves-section";
+import { FichaLink } from "@/components/admin/records/ficha-link";
 import { useSupportCase } from "@/modules/admin/application/use-support-cases";
 import type { SupportCaseItem } from "@/modules/admin/infrastructure/support-cases-api";
 
@@ -108,6 +109,8 @@ export function CaseToolsDialog({
                 Abrir a vaga com todos os candidatos
               </Link>
             </Button>
+            {/* F4 (A4): "Ficha" da contratação, só com RECORDS. */}
+            <FichaLink vacancyId={item.vacancyId} className="ml-3" />
           </section>
           <CompatibleInviteSection
             key={`convite-${item.vacancyId}`}

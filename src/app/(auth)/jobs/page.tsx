@@ -67,6 +67,7 @@ import { useAdminVacancies } from "@/modules/admin/application/use-admin-vacanci
 import { useAdminContractors } from "@/modules/admin/application/use-admin-contractors";
 import { useAdminConsultants } from "@/modules/admin/application/use-admin-consultants";
 import { useAuth } from "@/modules/auth/application/use-auth";
+import { FichaLink } from "@/components/admin/records/ficha-link";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
 import {
   useConfirmCandidacy,
@@ -1040,7 +1041,11 @@ export default function JobsPage() {
         >
           <DialogClose onClick={() => setModalDetalhesId(null)} />
           <DialogHeader>
-            <DialogTitle>Detalhes da Vaga</DialogTitle>
+            <div className="flex flex-wrap items-center gap-3 pr-8">
+              <DialogTitle>Detalhes da Vaga</DialogTitle>
+              {/* F4 (A4): Ficha da contratação, ao lado do título, só com RECORDS. */}
+              <FichaLink vacancyId={modalDetalhes?.raw.id} variant="button" />
+            </div>
           </DialogHeader>
           {modalDetalhes && (
             <div
