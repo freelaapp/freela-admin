@@ -16,6 +16,7 @@ import {
 } from "@/modules/admin/application/selection-round-presentation";
 import type { VacancyCandidacyItem } from "@/modules/admin/infrastructure/admin-api";
 import { ChooseConfirmDialog } from "./choose-confirm-dialog";
+import { ReserveAutoSwapNotice } from "./reserve-auto-swap-notice";
 import { HurrySelectionDialog } from "./hurry-selection-dialog";
 import { ReleaseListDialog } from "./release-list-dialog";
 
@@ -156,6 +157,7 @@ export function AccelerateVacancyBar({
             {choose.maxReserves === 1 ? "" : "s"}, na ordem de chamada. Ninguém é avisado até você
             confirmar.
           </p>
+          <ReserveAutoSwapNotice approvalActive={choose.approvalActive} />
           {choose.notice && !choose.reviewOpen && (
             <p role="alert" className="text-xs font-medium text-red-600">
               {choose.notice}
@@ -327,6 +329,7 @@ function ConfirmFromFlow({
       reserves={reserves}
       maxReserves={choose.maxReserves}
       autoFill={choose.autoFill}
+      approvalActive={choose.approvalActive}
       othersCount={Math.max(0, othersCount - 1 - reserves.length)}
       roundInProgress={roundInProgress}
       submit={choose.submit}

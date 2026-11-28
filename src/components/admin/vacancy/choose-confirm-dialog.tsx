@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { RotationBadgeLine } from "./rotation-badge";
+import { ReserveAutoSwapNotice } from "./reserve-auto-swap-notice";
 import { SupportAuthorizationDialog } from "@/app/(auth)/fila-do-suporte/_components/support-authorization-dialog";
 import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import type { RotationView } from "@/modules/admin/infrastructure/rotation-api";
@@ -66,6 +67,7 @@ export function ChooseConfirmDialog({
   reserves,
   maxReserves,
   autoFill,
+  approvalActive = false,
   othersCount,
   roundInProgress,
   submit,
@@ -88,6 +90,8 @@ export function ChooseConfirmDialog({
   reserves: ChosenPerson[];
   maxReserves: number;
   autoFill: boolean;
+  /** F2: o OK da empresa está ativo na API; o aviso da troca automática ganha o complemento. */
+  approvalActive?: boolean;
   /** Os outros candidatos pendentes, que passam a "Não selecionado". */
   othersCount: number;
   /** A rodada está perguntando ou com as opções na empresa. */
@@ -269,6 +273,8 @@ export function ChooseConfirmDialog({
               <li>Fica registrado que foi o suporte.</li>
             </ul>
           </div>
+
+          {reserves.length > 0 && <ReserveAutoSwapNotice approvalActive={approvalActive} />}
 
           <p className="text-xs text-[#737373]">
             Os suplentes dá para trocar depois, na seção Suplentes. Para tirar {first}, só pelo Desvincular da
