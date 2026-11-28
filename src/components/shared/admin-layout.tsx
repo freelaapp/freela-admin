@@ -83,6 +83,7 @@ const navItems: NavItem[] = [
   { label: "Assinaturas", icon: BadgePercent, path: "/assinaturas", permission: "SUBSCRIPTIONS" },
   { label: "Contratantes — Casa", icon: Building, path: "/contratantes-casa" },
   { label: "Vagas Empresa", icon: Briefcase, path: "/jobs", permission: "JOBS" },
+  { label: "Mapa", icon: MapPin, path: "/mapa", permission: "JOBS" },
   // Quem não respondeu ao "Você vai mesmo?" (3 h antes): o suporte liga.
   { label: "Confirmação do dia", icon: PhoneCall, path: "/confirmacao-do-dia", permission: "JOBS" },
   // Fluxo v2, fatia C2: as vagas que o sistema não resolveu sozinho (mesma chave de Vagas).
