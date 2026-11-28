@@ -147,6 +147,8 @@ describe("Financeiro — aba Faturas", () => {
       "Empresas faturadas",
       "Faturas",
       "Notas fiscais",
+      "Saldo Asaas",
+      "Planos de assinatura",
       "Estornos & Cancelamentos",
     ]);
     fireEvent.click(within(sections).getByRole("button", { name: "Faturas" }));
