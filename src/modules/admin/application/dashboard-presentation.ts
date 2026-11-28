@@ -107,6 +107,8 @@ export interface DashboardCardModel {
   meta: string;
   metaColor: string;
   details: { calc: string; source: string };
+  /** Card clicável: o grupo de vagas que a lista atrás dele mostra (ver `/dashboard/vacancies`). */
+  listGroup?: string;
 }
 
 export interface DashboardCardGroup {
@@ -466,6 +468,7 @@ function buildServiceDateCards(
 
   const totalCard: DashboardCardModel = {
     id: "SD-TOTAL",
+    listGroup: "ALL",
     title: isSingleDayPeriod(svc.period) ? "Vagas do dia" : "Vagas do período",
     value: formatInteger(total.current),
     caption: `Pela data do serviço, sem ${formatInteger(fake)} ${pluralize(fake, "falsa", "falsas")} e ${formatInteger(test)} de teste`,
@@ -489,6 +492,7 @@ function buildServiceDateCards(
         : undefined;
     return {
       id: `SD-${g.key}`,
+      listGroup: g.key,
       title: g.label,
       value: formatInteger(g.current),
       caption: [`${curShare} do total`, coveredText].filter(Boolean).join(" · "),
@@ -556,6 +560,14 @@ export const periodSentence = (data: AdminDashboard): string =>
 
 // ─── Totais do topo (T1–T3) ─────────────────────────────────────────────────
 
+/** ISO → "dd/mm/aaaa" no fuso de Brasília. */
+export function shortDateBrasilia(iso: string): string {
+  const d = new Date(new Date(iso).getTime() - 3 * 3_600_000);
+  if (Number.isNaN(d.getTime())) return DASH;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
+}
+
 export function buildTotalCards(data: AdminDashboard): Omit<DashboardCardModel, "metaColor">[] {
   const t = data.totals;
   return [
@@ -579,16 +591,47 @@ export function buildTotalCards(data: AdminDashboard): Omit<DashboardCardModel, 
         source: `Cadastros de contratante de Empresa + Casa; ${EXCLUSION_NOTE}.`,
       },
     },
-    {
-      id: "T3",
-      title: "Faturamento total do app",
-      value: formatCurrencyCents(t.platformRevenueCents),
-      meta: "Desde o início",
-      details: {
-        calc: `${formatCurrencyCents(t.platformRevenueCents)} = soma da receita da plataforma de cada vaga paga: taxa da plataforma + taxa fixa (no Empresa, menos o desconto do plano e mais a vaga avulsa). Não é o valor total movimentado (GMV).`,
-        source: `Pagamentos concluídos (estornado sai da soma) × composição de preço gravada na vaga. Mesma conta do "Faturamento Total" da página Operação; ${EXCLUSION_NOTE}.`,
-      },
-    },
+    ...(t.gmvCents !== undefined
+      ? [
+          {
+            id: "T3",
+            title: "Faturamento total do app",
+            value: formatCurrencyCents(t.gmvCents),
+            meta: t.firstPaymentAt
+              ? `Desde o 1º pagamento, em ${shortDateBrasilia(t.firstPaymentAt)}`
+              : "Desde o início",
+            details: {
+              calc: `${formatCurrencyCents(t.gmvCents)} = soma do que as empresas pagaram (pagamentos concluídos) em ${formatInteger(t.paidVacancies)} vagas pagas, sem data inicial${
+                t.gmvByMethod && t.gmvByMethod.length > 0
+                  ? `. Por forma de pagamento: ${t.gmvByMethod.map((m) => `${m.method} ${formatCurrencyCents(m.cents)}`).join("; ")}`
+                  : ""
+              }. A parte do Freela nesse valor está no card "Receita do app". Antes este card mostrava só essa parte, por isso parecia baixo.`,
+              source: `Pagamentos concluídos (estornado sai da soma; o faturado conta como venda) das vagas de Empresa + Casa; ${EXCLUSION_NOTE}.`,
+            },
+          },
+          {
+            id: "T4",
+            title: "Receita do app (taxa do Freela)",
+            value: formatCurrencyCents(t.platformRevenueCents),
+            meta: "Desde o início",
+            details: {
+              calc: `${formatCurrencyCents(t.platformRevenueCents)} = soma da parte do Freela de cada vaga paga: taxa de serviço + taxa Pix (no Empresa, menos o desconto do plano e mais a vaga avulsa). É o que sobra da venda depois do repasse ao freelancer, não o total movimentado.`,
+              source: `Pagamentos concluídos × composição de preço gravada na vaga. Mesma conta do "Faturamento Total" da página Operação; ${EXCLUSION_NOTE}.`,
+            },
+          },
+        ]
+      : [
+          {
+            id: "T3",
+            title: "Faturamento total do app",
+            value: formatCurrencyCents(t.platformRevenueCents),
+            meta: "Desde o início",
+            details: {
+              calc: `${formatCurrencyCents(t.platformRevenueCents)} = soma da receita da plataforma de cada vaga paga: taxa da plataforma + taxa fixa (no Empresa, menos o desconto do plano e mais a vaga avulsa). Não é o valor total movimentado (GMV).`,
+              source: `Pagamentos concluídos (estornado sai da soma) × composição de preço gravada na vaga. Mesma conta do "Faturamento Total" da página Operação; ${EXCLUSION_NOTE}.`,
+            },
+          },
+        ]),
   ];
 }
 

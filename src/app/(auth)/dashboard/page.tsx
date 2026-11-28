@@ -28,8 +28,10 @@ import { PeriodBar, isoDayBrasilia } from "./_components/period-bar";
 import { VacancyStagesSection } from "./_components/vacancy-stages-section";
 import { TopContractorsTable } from "./_components/top-contractors-table";
 import { VacancyOutcomesSection } from "./_components/vacancy-outcomes-section";
+import { BusinessIndicatorsSection } from "./_components/business-indicators-section";
+import { VacancyListDialog } from "./_components/vacancy-list-dialog";
 
-const TOTAL_ICONS = { T1: UserCheck, T2: Building2, T3: DollarSign } as const;
+const TOTAL_ICONS = { T1: UserCheck, T2: Building2, T3: DollarSign, T4: DollarSign } as const;
 const GROUP_ICONS: Record<DashboardCardGroup["id"], React.ElementType> = {
   signups: Users,
   vacancies: Briefcase,
@@ -48,6 +50,7 @@ export default function DashboardPage() {
   const [period, setPeriod] = useState<AdminMetricsPeriodPreset>("this_month");
   const [from, setFrom] = useState(() => isoDayBrasilia(29));
   const [to, setTo] = useState(() => isoDayBrasilia(0));
+  const [openList, setOpenList] = useState<{ group: string; title: string } | null>(null);
   const { data, isLoading, isError, error, isFetching } = useAdminDashboard({ period, from, to });
   const unavailable = error instanceof DashboardUnavailableError;
 
@@ -95,7 +98,7 @@ export default function DashboardPage() {
           <h2 id="totais" className="sr-only">
             Totais desde o início
           </h2>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
             {buildTotalCards(data).map((card) => (
               <KpiCard
                 key={card.id}
@@ -125,6 +128,11 @@ export default function DashboardPage() {
 
       {data && !unavailable && (
         <>
+          <BusinessIndicatorsSection
+            params={{ period, from, to }}
+            onOpenList={(group, title) => setOpenList({ group, title })}
+          />
+
           <p className="mb-4 text-xs text-[#737373]">
             {periodSentenceParts(data).map((part, index) =>
               part.bold ? <strong key={index}>{part.text}</strong> : part.text,
@@ -153,11 +161,25 @@ export default function DashboardPage() {
                     meta={card.meta}
                     metaColor={card.metaColor}
                     details={card.details}
+                    onOpen={
+                      card.listGroup
+                        ? () => setOpenList({ group: card.listGroup as string, title: card.title })
+                        : undefined
+                    }
                   />
                 ))}
               </div>
             </section>
           ))}
+
+          {openList && (
+            <VacancyListDialog
+              group={openList.group}
+              title={openList.title}
+              params={{ period, from, to }}
+              onClose={() => setOpenList(null)}
+            />
+          )}
 
           <VacancyOutcomesSection data={data} />
 
