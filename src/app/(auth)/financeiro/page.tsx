@@ -31,6 +31,7 @@ import {
   type InvoiceCompanyFilter,
 } from "./_components/billing-companies-view";
 import { AsaasBalanceView } from "./_components/asaas-balance-view";
+import { PlansView } from "./_components/plans-view";
 import { FiscalDocumentsView } from "./_components/fiscal-documents-view";
 import { FreelancerPayoutsView } from "./_components/freelancer-payouts-view";
 import { InvoicesView } from "./_components/invoices-view";
@@ -44,6 +45,7 @@ const tabs = [
   "Faturas",
   "Notas fiscais",
   "Saldo Asaas",
+  "Planos de assinatura",
   "Estornos & Cancelamentos",
 ] as const;
 type Tab = typeof tabs[number];
@@ -51,7 +53,7 @@ type Tab = typeof tabs[number];
 // Tabs que operam sobre o dashboard financeiro novo (com filtro de data). A aba
 // Faturas tem o próprio filtro (data de fechamento): o período da página, que
 // abre em "Este mês", esconderia as vencidas fechadas no mês anterior.
-const FINANCE_TABS: Tab[] = ["Visão Geral", "Transações", "Estornos & Cancelamentos"];
+const FINANCE_TABS: Tab[] = ["Visão Geral", "Transações", "Planos de assinatura", "Estornos & Cancelamentos"];
 
 /**
  * `?aba=faturas` (volta do detalhe da fatura) → a aba Faturas; `?aba=empresas-faturadas`
@@ -64,6 +66,7 @@ const TAB_BY_QUERY: Record<string, Tab> = {
   "pagamentos-aos-freelancers": "Pagamentos aos freelancers",
   "notas-fiscais": "Notas fiscais",
   "saldo-asaas": "Saldo Asaas",
+  planos: "Planos de assinatura",
   // Nome antigo da aba (links e favoritos de antes).
   repasses: "Pagamentos aos freelancers",
 };
@@ -195,6 +198,7 @@ const KIND_LABELS: Record<string, string> = {
   refund_cancel: "Estorno · cancelamento",
   invoiced: INVOICED_LABEL,
   invoice_payment: "Fatura paga",
+  subscription: "Plano de assinatura",
 };
 
 function providerLabel(provider: string | null) {
@@ -1257,6 +1261,8 @@ export default function FinanceiroPage() {
       {tab === "Notas fiscais" && <FiscalDocumentsView />}
 
       {tab === "Saldo Asaas" && <AsaasBalanceView />}
+
+      {tab === "Planos de assinatura" && <PlansView range={range} />}
 
       {tab === "Estornos & Cancelamentos" && (
         <TransactionsView range={range} fixedType="estorno" />

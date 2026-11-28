@@ -2,7 +2,7 @@ import type { QuotaUsage } from "../infrastructure/subscriptions-api";
 
 /**
  * Textos da cota do mês na tela de Assinaturas (catálogo de 26–27/10/2026: só o
- * Grandes Redes tem cota, 30 vagas; acima disso é com o comercial, que libera pelo
+ * Grandes Redes tem cota, 50 vagas; acima disso é com o comercial, que libera pelo
  * "Ajustar a cota do mês"). Grátis e Vip não têm limite: a API manda `limit` e
  * `remaining` nulos, que antes viravam "null de null" no detalhe.
  */

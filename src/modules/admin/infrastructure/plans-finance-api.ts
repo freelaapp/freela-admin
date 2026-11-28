@@ -1,0 +1,59 @@
+import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
+
+const plansFinanceApi = createAuthedClient("/v1/admin/finance/plans");
+
+export interface PlansFinanceUpcoming {
+  subscriptionId: string;
+  storeId: string;
+  storeName: string;
+  planCode: string;
+  monthlyPriceInCents: number;
+  status: string;
+  currentPeriodStart: string;
+  currentPeriodEnd: string;
+  daysLeft: number;
+  expired: boolean;
+  expiringSoon: boolean;
+  cancelAtPeriodEnd: boolean;
+  scheduledPlanCode: string | null;
+  courtesyUntil: string | null;
+  lastPaidAt: string | null;
+}
+
+export interface PlansFinanceOverview {
+  period: { from: string | null; to: string | null };
+  received: {
+    amountInCents: number;
+    count: number;
+    byPlan: { planCode: string; kind: string; count: number; amountInCents: number }[];
+  };
+  contracted: { amountInCents: number; stores: number };
+  expiringSoonCount: number;
+  expiredCount: number;
+  storesByPlan: {
+    planCode: string;
+    planName: string;
+    monthlyPriceInCents: number;
+    stores: number;
+    active: number;
+    pastDue: number;
+    suspended: number;
+    cancelled: number;
+  }[];
+  upcoming: PlansFinanceUpcoming[];
+  truncated: boolean;
+  formulas: { received: string; contracted: string; storesByPlan: string; upcoming: string };
+}
+
+export async function getPlansFinance(params: {
+  from?: string;
+  to?: string;
+}): Promise<PlansFinanceOverview> {
+  const res = await plansFinanceApi.get("", {
+    params: {
+      ...(params.from ? { from: `${params.from}T00:00:00.000-03:00` } : {}),
+      ...(params.to ? { to: `${params.to}T23:59:59.999-03:00` } : {}),
+    },
+  });
+  return res.data.data;
+}
