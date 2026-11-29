@@ -132,6 +132,7 @@ function mapVacancyToRow(v: VacancyItem) {
   return {
     id: v.id,
     empresa: v.contractorCompanyName || v.contractorName || "Sem nome",
+    grandesRedes: v.isGrandesRedes === true,
     cidade: v.address || "N/A",
     cargo: v.serviceType,
     qtd: 1,
@@ -161,6 +162,7 @@ type Row = ReturnType<typeof mapVacancyToRow>;
 
 import { VacancyRoadmap, formatStepAt } from "./_components/vacancy-roadmap";
 import { VacancyPayoutBlock } from "./_components/vacancy-payout-block";
+import { GrandesRedesBadge } from "@/components/shared/grandes-redes-badge";
 
 
 export default function JobsPage() {
@@ -555,8 +557,11 @@ export default function JobsPage() {
     {
       header: "Empresa",
       accessor: (row: Row) => (
-        <span className="md:max-w-[200px] md:line-clamp-2 font-medium text-[#1d1d1b]" title={row.empresa}>
-          {row.empresa}
+        <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="md:max-w-[200px] md:line-clamp-2 font-medium text-[#1d1d1b]" title={row.empresa}>
+            {row.empresa}
+          </span>
+          <GrandesRedesBadge isGrandesRedes={row.grandesRedes} />
         </span>
       ),
       sortable: true,
@@ -794,6 +799,7 @@ export default function JobsPage() {
             id: r.id,
             bucket: r.bucket,
             empresa: r.empresa,
+            grandesRedes: r.grandesRedes,
             cargo: r.cargo,
             cidade: r.cidade,
             candidatos: r.candidatos,
@@ -1037,6 +1043,7 @@ export default function JobsPage() {
               >
                 <p className="min-w-0 font-semibold text-[#1d1d1b]">
                   {modalDetalhes.empresa}
+                  <GrandesRedesBadge isGrandesRedes={modalDetalhes.grandesRedes} className="ml-2 align-middle" />
                   <span className="font-normal text-[#737373]">
                     {" · "}
                     {modalDetalhes.cargo}

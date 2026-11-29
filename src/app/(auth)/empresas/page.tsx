@@ -56,6 +56,7 @@ import { ExcluirUsuarioPanel } from "@/components/admin/excluir-usuario-dialog";
 import { PreferencesDialog } from "./_components/preferences-dialog";
 import { BillingModeSummary, PaperworkSummary } from "./_components/paperwork-summary";
 import { BillingBadge } from "./_components/billing-badge";
+import { GrandesRedesBadge } from "@/components/shared/grandes-redes-badge";
 
 type ModalType =
   | "view"
@@ -339,6 +340,7 @@ export default function EmpresasPage() {
       accessor: (row: Row) => (
         <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
           <span>{row.nome}</span>
+          <GrandesRedesBadge isGrandesRedes={row.raw.isGrandesRedes} />
           <BillingBadge company={row.raw} />
         </span>
       ),
