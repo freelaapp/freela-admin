@@ -36,6 +36,35 @@ export interface VipStoreGroup {
   updatedAt: string;
 }
 
+/** Resultado de descrição + admins ao criar/aplicar (API ≥ 2026-11-28). */
+export interface VipGroupDetails {
+  /** Avisos em português (ex.: não consegui trocar a descrição). Vazio = tudo certo. */
+  warnings: string[];
+  description: string;
+  /** Preenchido só se a descrição não pôde ser aplicada: a equipe cola no grupo. */
+  manualDescription: string | null;
+  admins: string[];
+}
+
+export interface VipEnsureResult {
+  group: VipStoreGroup;
+  /** `null` = grupo já existia (nada foi reaplicado). */
+  details: VipGroupDetails | null;
+}
+
+export interface VipDeleteResult {
+  removedMembers: number;
+  botLeft: boolean;
+  warning: string | null;
+}
+
+export interface VipDescriptionTemplate {
+  template: string;
+  isDefault: boolean;
+  defaultTemplate?: string;
+  variables?: string[];
+}
+
 export interface VipGroupMember {
   id: string;
   groupId: string;
@@ -94,8 +123,31 @@ export async function getVipGroupDetail(contractorUserId: string): Promise<VipSt
   return res.data.data;
 }
 
-export async function ensureVipGroup(contractorUserId: string): Promise<VipStoreGroup> {
-  const res = await api.post(`/${enc(contractorUserId)}/ensure`);
+/** `adminPhones` vazio = a API usa os números padrão da tela de grupos. */
+export async function ensureVipGroup(contractorUserId: string, adminPhones: string[] = []): Promise<VipEnsureResult> {
+  const res = await api.post(`/${enc(contractorUserId)}/ensure`, { adminPhones });
+  return { group: res.data.data, details: res.data.details ?? null };
+}
+
+export async function applyVipGroupDetails(contractorUserId: string, adminPhones: string[] = []): Promise<VipGroupDetails> {
+  const res = await api.post(`/${enc(contractorUserId)}/apply-details`, { adminPhones });
+  return res.data.data;
+}
+
+/** Só super-admin. `confirmName` = nome do grupo digitado pela pessoa. */
+export async function deleteVipGroup(contractorUserId: string, confirmName: string): Promise<VipDeleteResult> {
+  const res = await api.delete(`/${enc(contractorUserId)}`, { data: { confirmName } });
+  return res.data.data;
+}
+
+export async function getVipDescriptionTemplate(): Promise<VipDescriptionTemplate> {
+  const res = await api.get("/description-template");
+  return res.data.data;
+}
+
+/** `template` vazio volta ao modelo padrão. */
+export async function saveVipDescriptionTemplate(template: string): Promise<VipDescriptionTemplate> {
+  const res = await api.put("/description-template", { template });
   return res.data.data;
 }
 

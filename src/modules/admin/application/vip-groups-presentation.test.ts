@@ -3,7 +3,12 @@ import {
   VIP_EMPTY_LIST_WARNING,
   VIP_GROUP_STATUS_LABELS,
   VIP_WHATSAPP_STATE_LABELS,
+  isValidAdminPhone,
+  parseAdminPhonesInput,
   vipAddResultMessage,
+  vipCreateResultMessage,
+  vipDeleteNameMatches,
+  vipDeleteResultMessage,
   vipEmptyListWarning,
   vipEnsureResultMessage,
   vipGroupActionLabel,
@@ -90,5 +95,54 @@ describe("vip-groups-presentation", () => {
       "Tirado da lista. Falta remover no grupo do WhatsApp e marcar “Feito”.",
     );
     expect(vipRemoveResultMessage({ whatsappState: "PENDING" })).toBe("Tirado da lista.");
+  });
+});
+
+describe("vip-groups-presentation — descrição, admins e excluir (Freela VIP v2)", () => {
+  it("campo de admins: separa por vírgula, ponto e vírgula ou linha e fica só com dígitos", () => {
+    expect(parseAdminPhonesInput("(11) 98888-7777, 11977776666;\n5511966665555\n")).toEqual([
+      "11988887777",
+      "11977776666",
+      "5511966665555",
+    ]);
+    expect(parseAdminPhonesInput("  ")).toEqual([]);
+  });
+
+  it("número de admin válido tem DDD + 8 ou 9 dígitos, com ou sem 55", () => {
+    expect(isValidAdminPhone("11988887777")).toBe(true);
+    expect(isValidAdminPhone("1133334444")).toBe(true);
+    expect(isValidAdminPhone("5511988887777")).toBe(true);
+    expect(isValidAdminPhone("123")).toBe(false);
+    expect(isValidAdminPhone("988887777")).toBe(false);
+  });
+
+  it("criar: ok sem avisos, ok com avisos e falha do grupo", () => {
+    const ok = { status: "ACTIVE" as const, lastError: null };
+    expect(vipCreateResultMessage(ok, { warnings: [], description: "", manualDescription: null, admins: [] })).toEqual({
+      ok: true,
+      text: "Grupo VIP criado com descrição e admins.",
+      warnings: [],
+    });
+    const warned = vipCreateResultMessage(ok, { warnings: ["a"], description: "", manualDescription: null, admins: [] });
+    expect(warned).toEqual({ ok: true, text: "Grupo VIP criado, com avisos.", warnings: ["a"] });
+    expect(vipCreateResultMessage({ status: "FAILED", lastError: "sem número" }, null)).toEqual({
+      ok: false,
+      text: "Grupo não criado: sem número",
+      warnings: [],
+    });
+  });
+
+  it("excluir: texto com quantos saíram e o aviso do bot", () => {
+    expect(vipDeleteResultMessage({ removedMembers: 1, botLeft: true, warning: null })).toContain("1 pessoa saiu");
+    expect(vipDeleteResultMessage({ removedMembers: 3, botLeft: true, warning: null })).toContain("3 pessoas saíram");
+    expect(vipDeleteResultMessage({ removedMembers: 0, botLeft: false, warning: "Saia pelo celular." })).toBe(
+      "Grupo VIP excluído. As vagas só VIP voltaram a ser públicas. Saia pelo celular.",
+    );
+  });
+
+  it("confirmação de exclusão: nome igual, sem diferença de caixa ou espaços; vazio nunca confere", () => {
+    expect(vipDeleteNameMatches("  vip   coco BAMBU ", "VIP Coco Bambu")).toBe(true);
+    expect(vipDeleteNameMatches("VIP Coco", "VIP Coco Bambu")).toBe(false);
+    expect(vipDeleteNameMatches("", "")).toBe(false);
   });
 });

@@ -1,4 +1,6 @@
 import type {
+  VipDeleteResult,
+  VipGroupDetails,
   VipGroupStatus,
   VipMemberSource,
   VipMemberWhatsappState,
@@ -99,4 +101,47 @@ export function vipRemoveResultMessage(member: { whatsappState: VipMemberWhatsap
   return member.whatsappState === "REMOVE_PENDING"
     ? "Tirado da lista. Falta remover no grupo do WhatsApp e marcar “Feito”."
     : "Tirado da lista.";
+}
+
+/** Quebra o campo "Números admins" (vírgula, ponto e vírgula ou linha) em telefones só com dígitos. */
+export function parseAdminPhonesInput(raw: string): string[] {
+  return raw
+    .split(/[\n,;]+/)
+    .map((p) => p.replace(/\D/g, ""))
+    .filter(Boolean);
+}
+
+/** Telefone de admin plausível: 10 ou 11 dígitos (com DDD), com ou sem 55 na frente. */
+export function isValidAdminPhone(digits: string): boolean {
+  const national = digits.startsWith("55") && digits.length >= 12 ? digits.slice(2) : digits;
+  return national.length === 10 || national.length === 11;
+}
+
+/** Mensagem final do "Criar grupo": o grupo, a descrição e os admins. */
+export function vipCreateResultMessage(
+  group: { status: VipGroupStatus; lastError: string | null },
+  details: VipGroupDetails | null,
+): { ok: boolean; text: string; warnings: string[] } {
+  const base = vipEnsureResultMessage(group);
+  if (!base.ok) return { ...base, warnings: [] };
+  const warnings = details?.warnings ?? [];
+  return {
+    ok: true,
+    text: warnings.length > 0 ? "Grupo VIP criado, com avisos." : "Grupo VIP criado com descrição e admins.",
+    warnings,
+  };
+}
+
+export function vipDeleteResultMessage(r: VipDeleteResult): string {
+  const base =
+    r.removedMembers > 0
+      ? `Grupo VIP excluído. ${r.removedMembers} ${r.removedMembers === 1 ? "pessoa saiu" : "pessoas saíram"} da lista e as vagas só VIP voltaram a ser públicas.`
+      : "Grupo VIP excluído. As vagas só VIP voltaram a ser públicas.";
+  return r.warning ? `${base} ${r.warning}` : base;
+}
+
+/** O nome digitado confere com o do grupo (sem diferença de maiúsculas ou espaços)? */
+export function vipDeleteNameMatches(typed: string, groupName: string): boolean {
+  const norm = (v: string) => v.replace(/\s+/g, " ").trim().toLowerCase();
+  return norm(typed).length > 0 && norm(typed) === norm(groupName);
 }

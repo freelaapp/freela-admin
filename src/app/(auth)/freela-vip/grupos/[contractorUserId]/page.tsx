@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Loader2, RefreshCw, UserPlus } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Loader2, RefreshCw, Trash2, UserPlus } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useVipRole } from "@/modules/admin/application/use-freela-vip";
+import { useAuth } from "@/modules/auth/application/use-auth";
 import { useVipGroupDetail, useVipGroupMutations } from "@/modules/admin/application/use-vip-groups";
 import { formatDate } from "@/modules/admin/application/freela-vip-presentation";
 import {
@@ -23,6 +24,7 @@ import type { VipGroupMember } from "@/modules/admin/infrastructure/vip-groups-a
 import { VipGuard } from "../../_components/vip-guard";
 import { QueryError } from "../../_components/query-error";
 import { AddVipDialog } from "../../_components/add-vip-dialog";
+import { DeleteVipGroupDialog } from "../../_components/delete-vip-group-dialog";
 
 export default function VipGroupStorePage() {
   return (
@@ -40,8 +42,10 @@ function StoreScreen() {
   const router = useRouter();
   const role = useVipRole();
   const { data, isLoading, isError, refetch } = useVipGroupDetail(contractorUserId);
-  const { ensure, remove, markRemoved, sync } = useVipGroupMutations(contractorUserId);
+  const { ensure, applyDetails, deleteGroup, remove, markRemoved, sync } = useVipGroupMutations(contractorUserId);
+  const { isSuperAdmin } = useAuth();
   const [adding, setAdding] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const back = (
     <Button variant="outline" onClick={() => router.push("/freela-vip/grupos")}>
@@ -120,6 +124,18 @@ function StoreScreen() {
                 {actionLabel}
               </Button>
             )}
+            {status === "ACTIVE" && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={applyDetails.isPending}
+                onClick={() => applyDetails.mutate([])}
+                title="Coloca de novo a descrição pronta no grupo e deixa os números padrão como admins"
+              >
+                {applyDetails.isPending && <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden />}
+                Aplicar descrição e admins
+              </Button>
+            )}
             {status === "ACTIVE" && pendingAdd > 0 && (
               <Button size="sm" variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()}>
                 {sync.isPending ? (
@@ -128,6 +144,12 @@ function StoreScreen() {
                   <RefreshCw className="mr-1 h-4 w-4" aria-hidden />
                 )}
                 Adicionar pendentes ao grupo ({pendingAdd})
+              </Button>
+            )}
+            {isSuperAdmin && data.group && (
+              <Button size="sm" variant="outline" className="text-red-600 hover:text-red-700" onClick={() => setDeleting(true)}>
+                <Trash2 className="mr-1 h-4 w-4" aria-hidden />
+                Excluir grupo VIP
               </Button>
             )}
           </div>
@@ -240,6 +262,21 @@ function StoreScreen() {
 
       {role.canAdmin && (
         <AddVipDialog open={adding} contractorUserId={contractorUserId} onClose={() => setAdding(false)} />
+      )}
+      {deleting && data.group && (
+        <DeleteVipGroupDialog
+          groupName={data.group.groupName}
+          isPending={deleteGroup.isPending}
+          onClose={() => setDeleting(false)}
+          onConfirm={(typed) =>
+            deleteGroup.mutate(typed, {
+              onSuccess: () => {
+                setDeleting(false);
+                router.push("/freela-vip/grupos");
+              },
+            })
+          }
+        />
       )}
     </div>
   );

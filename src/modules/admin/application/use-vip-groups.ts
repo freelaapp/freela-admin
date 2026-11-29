@@ -5,17 +5,22 @@ import { toast } from "sonner";
 import { getAxiosErrorMessage } from "./use-admin-cancel-vacancy";
 import {
   vipAddResultMessage,
-  vipEnsureResultMessage,
+  vipCreateResultMessage,
+  vipDeleteResultMessage,
   vipRemoveResultMessage,
   vipSyncResultMessage,
 } from "./vip-groups-presentation";
 import {
   addVipGroupMember,
+  applyVipGroupDetails,
+  deleteVipGroup,
   ensureVipGroup,
+  getVipDescriptionTemplate,
   getVipGroupDetail,
   getVipGroups,
   markVipMemberRemovedOnWhatsapp,
   removeVipGroupMember,
+  saveVipDescriptionTemplate,
   searchVipGroupProviders,
   syncVipGroup,
 } from "../infrastructure/vip-groups-api";
@@ -24,6 +29,7 @@ export const VIP_GROUP_KEYS = {
   all: ["admin", "vip-groups"] as const,
   list: (search: string) => ["admin", "vip-groups", "list", search] as const,
   detail: (contractorUserId: string) => ["admin", "vip-groups", "detail", contractorUserId] as const,
+  descriptionTemplate: ["admin", "vip-groups", "description-template"] as const,
   providers: (search: string) => ["admin", "vip-groups", "providers", search] as const,
 };
 
@@ -60,7 +66,8 @@ export function useVipProviderSearch(search: string, enabled: boolean) {
 export function useEnsureVipGroupFor() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (contractorUserId: string) => ensureVipGroup(contractorUserId),
+    mutationFn: ({ contractorUserId, adminPhones }: { contractorUserId: string; adminPhones?: string[] }) =>
+      ensureVipGroup(contractorUserId, adminPhones),
     onSuccess: () => qc.invalidateQueries({ queryKey: VIP_GROUP_KEYS.all }),
   });
 }
@@ -71,13 +78,31 @@ export function useVipGroupMutations(contractorUserId: string) {
 
   const ensure = useMutation({
     mutationFn: () => ensureVipGroup(contractorUserId),
-    onSuccess: (group) => {
+    onSuccess: ({ group, details }) => {
       invalidate();
-      const msg = vipEnsureResultMessage(group);
+      const msg = vipCreateResultMessage(group, details);
       if (msg.ok) toast.success(msg.text);
       else toast.error(msg.text);
+      msg.warnings.forEach((w) => toast.warning(w));
     },
     onError: fail("Não foi possível criar o grupo."),
+  });
+  const applyDetails = useMutation({
+    mutationFn: (adminPhones: string[]) => applyVipGroupDetails(contractorUserId, adminPhones),
+    onSuccess: (details) => {
+      invalidate();
+      if (details.warnings.length === 0) toast.success("Descrição e admins aplicados no grupo.");
+      else details.warnings.forEach((w) => toast.warning(w));
+    },
+    onError: fail("Não foi possível aplicar a descrição e os admins."),
+  });
+  const deleteGroup = useMutation({
+    mutationFn: (confirmName: string) => deleteVipGroup(contractorUserId, confirmName),
+    onSuccess: (result) => {
+      invalidate();
+      toast.success(vipDeleteResultMessage(result));
+    },
+    onError: fail("Não foi possível excluir o grupo."),
   });
   const add = useMutation({
     mutationFn: (providerGlobalId: string) => addVipGroupMember(contractorUserId, providerGlobalId),
@@ -112,5 +137,25 @@ export function useVipGroupMutations(contractorUserId: string) {
     onError: fail("Não foi possível adicionar os pendentes."),
   });
 
-  return { ensure, add, remove, markRemoved, sync };
+  return { ensure, applyDetails, deleteGroup, add, remove, markRemoved, sync };
+}
+
+export function useVipDescriptionTemplate() {
+  return useQuery({
+    queryKey: VIP_GROUP_KEYS.descriptionTemplate,
+    queryFn: getVipDescriptionTemplate,
+    staleTime: 60_000,
+  });
+}
+
+export function useSaveVipDescriptionTemplate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (template: string) => saveVipDescriptionTemplate(template),
+    onSuccess: (saved) => {
+      qc.invalidateQueries({ queryKey: VIP_GROUP_KEYS.descriptionTemplate });
+      toast.success(saved.isDefault ? "Voltou ao modelo padrão." : "Modelo da descrição salvo.");
+    },
+    onError: fail("Não foi possível salvar o modelo."),
+  });
 }
