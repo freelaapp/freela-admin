@@ -22,7 +22,7 @@ import { QueryError } from "@/app/(auth)/freela-vip/_components/query-error";
 import { BotFilterSelect } from "./bot-filter-select";
 import { BotStatusBadge } from "./bot-status-badge";
 
-/** Sem Excluir: o grupo VIP é do plano da loja e se gerencia na área Freela VIP. */
+/** O grupo VIP é do plano da loja: gerenciar (lista, descrição, excluir) é na área Freela VIP. */
 function ManageLink({ store, canView }: { store: VipStoreSummary; canView: boolean }) {
   if (!canView) return <span className="text-[12px] text-[#a3a3a3]">Sem acesso à área VIP</span>;
   return (
@@ -77,6 +77,13 @@ export function VipGroupsTab({
 
   return (
     <div className="flex flex-col gap-3">
+      <p className="text-[12.5px] text-[#737373]">
+        Lista, descrição, admins e exclusão do grupo ficam em “Gerenciar”. Como o Freela VIP funciona:{" "}
+        <Link href="/freela-vip" className="font-medium text-[#b7791f] hover:underline">
+          Freela VIP
+        </Link>
+        .
+      </p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <Input
           aria-label="Buscar loja"

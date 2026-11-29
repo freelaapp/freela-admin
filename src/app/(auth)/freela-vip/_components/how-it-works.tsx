@@ -3,14 +3,15 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 
-/** Os 6 passos do Freela VIP em linguagem do dia a dia — quem faz cada um. */
+/** Os 7 passos do Freela VIP em linguagem do dia a dia — quem faz cada um. */
 const STEPS: { title: string; who: string; text: string }[] = [
   { title: "Crie o ciclo da loja", who: "Você", text: "Escolha a loja (plano Grandes Redes), cidades, funções, quantas vagas e se pede antecedentes." },
   { title: "Convide", who: "Você", text: "Na aba Convidar, marque os freelas da base e envie pelo WhatsApp. Ou divulgue o link público do ciclo." },
   { title: "Formulário e nota", who: "Freela e sistema", text: "O freela preenche em menos de 8 minutos. A nota sai sozinha: 70+ vai para entrevista, 50 a 69 fica na lista de espera, abaixo de 50 fica fora." },
   { title: "Entrevista e referências", who: "Você", text: "Converse com o freela, confirme experiências e referências na ficha e siga." },
   { title: "Antecedentes", who: "Freela e equipe", text: "Só se o ciclo pedir: o freela envia as certidões e quem tem a permissão analisa." },
-  { title: "Aprovar como VIP", who: "Você", text: "O VIP entra sozinho nos favoritos e na lista VIP da loja — e no grupo de WhatsApp dela, se a loja já tem grupo." },
+  { title: "Aprovar como VIP", who: "Você", text: "O VIP entra sozinho nos favoritos e na lista VIP da loja — e no grupo de WhatsApp dela, se a loja já tem grupo. Se a entrada na lista falhar, o sistema tenta de novo; o botão “Adicionar pendentes ao grupo” completa o que faltar." },
+  { title: "Grupo de WhatsApp da loja", who: "Você", text: "Em Grupos VIP (ou na aba VIP de Grupos WhatsApp) você cria o grupo da loja: ele já nasce com a descrição pronta e com os números admins. Você também pode refazer a descrição, ou excluir o grupo (só o super-admin); as vagas só VIP voltam a ser públicas." },
 ];
 
 /** `defaultOpen` vale só na montagem — depois é a pessoa que abre/fecha. */

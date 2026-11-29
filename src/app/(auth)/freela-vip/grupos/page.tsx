@@ -97,10 +97,16 @@ function VipGroupsScreen() {
         title="Grupos VIP"
         description="Lista VIP e grupo de WhatsApp VIP de cada loja do plano Grandes Redes."
         action={
-          <Button variant="outline" onClick={() => router.push("/freela-vip")}>
-            <ArrowLeft className="mr-1 h-4 w-4" aria-hidden />
-            Ciclos
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => router.push("/grupos-whatsapp?aba=vip")}>
+              <MessageCircle className="mr-1 h-4 w-4" aria-hidden />
+              Criar grupo em Grupos WhatsApp
+            </Button>
+            <Button variant="outline" onClick={() => router.push("/freela-vip")}>
+              <ArrowLeft className="mr-1 h-4 w-4" aria-hidden />
+              Ciclos
+            </Button>
+          </div>
         }
       />
 
