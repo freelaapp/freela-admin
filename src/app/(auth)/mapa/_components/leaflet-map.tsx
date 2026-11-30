@@ -37,13 +37,27 @@ function loadLeaflet(): Promise<any> {
   return loading;
 }
 
+/**
+ * Tooltip como NÓ DOM com `textContent`. O Leaflet grava `innerHTML` quando recebe string, e
+ * título da vaga, nome da empresa e nome do freelancer vêm do banco (cadastro livre): string
+ * aqui seria XSS armazenado no painel, com o token do admin no localStorage.
+ */
+function textTip(text: string): HTMLElement {
+  const el = document.createElement("span");
+  el.textContent = text;
+  return el;
+}
+
 export function LeafletMap({
   vacancies,
+  nearby,
   selectedId,
   onSelectVacancy,
   onSelectPerson,
 }: {
   vacancies: MapVacancy[];
+  /** Freelancers em volta da vaga selecionada (carregados à parte, sob demanda). */
+  nearby: MapPerson[];
   selectedId: string | null;
   onSelectVacancy: (id: string) => void;
   onSelectPerson: (person: MapPerson, vacancy: MapVacancy) => void;
@@ -85,14 +99,14 @@ export function LeafletMap({
     const bounds: [number, number][] = [];
     const dot = (lat: number, lng: number, color: string, radius: number, tip: string) =>
       L.circleMarker([lat, lng], { radius, color: "#fff", weight: 2, fillColor: color, fillOpacity: 0.95 })
-        .bindTooltip(tip)
+        .bindTooltip(textTip(tip))
         .addTo(layer);
 
     for (const v of vacancies) {
       if (v.latitude === null || v.longitude === null) continue;
       const selected = v.id === selectedId;
       bounds.push([v.latitude, v.longitude]);
-      const people = [...v.titulars, ...v.reserves, ...(selected ? v.nearby : [])];
+      const people = [...v.titulars, ...v.reserves, ...(selected ? nearby : [])];
       for (const p of people) {
         if (p.latitude === null || p.longitude === null) continue;
         if (p.role !== "NEARBY") {
@@ -116,7 +130,7 @@ export function LeafletMap({
       );
     }
     if (!selectedId && bounds.length) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 14 });
-  }, [ready, vacancies, selectedId, onSelectPerson, onSelectVacancy]);
+  }, [ready, vacancies, nearby, selectedId, onSelectPerson, onSelectVacancy]);
 
   useEffect(() => {
     const v = vacancies.find((x) => x.id === selectedId);
@@ -126,5 +140,7 @@ export function LeafletMap({
   }, [selectedId, vacancies]);
 
   if (error) return <div className="flex h-full items-center justify-center p-4 text-sm text-red-600">{error}</div>;
-  return <div ref={el} className="h-full w-full" data-testid="leaflet-map" />;
+  // `isolate`: os z-index do Leaflet (400 a 1000) ficam presos aqui dentro e não passam por cima de
+  // diálogos (`z-[60]`) nem da gaveta do menu no celular.
+  return <div ref={el} className="relative isolate z-0 h-full w-full" data-testid="leaflet-map" />;
 }
