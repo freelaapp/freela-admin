@@ -177,6 +177,17 @@ type Row = ReturnType<typeof mapVacancyToRow>;
 
 import { VacancyRoadmap, formatStepAt } from "./_components/vacancy-roadmap";
 import { VacancyPayoutBlock } from "./_components/vacancy-payout-block";
+import { CancellationSettlementPanel } from "./_components/cancellation-settlement-panel";
+import {
+  CancellationRulePicker,
+  cancellationResultMessage,
+  needsOverrideReason,
+} from "@/components/shared/cancellation-rule-picker";
+import { useCancellationPreview, useSettlementActions } from "@/modules/admin/application/use-cancellation";
+import {
+  parseCancellationSettlement,
+  type CancelChoice,
+} from "@/modules/admin/infrastructure/cancellation-settlement-api";
 
 
 export default function JobsPage() {
@@ -371,7 +382,19 @@ export default function JobsPage() {
 
   const [cancelTarget, setCancelTarget] = useState<Row | null>(null);
   const [cancelReason, setCancelReason] = useState("");
-  const [cancelRefundType, setCancelRefundType] = useState<RefundType>("FULL");
+  // Cancelamento pela regra das 3 horas (só com a chave na API): a prévia manda; sem ela (404), o
+  // diálogo é o de hoje. `null` = a pessoa ainda não escolheu: vale "pela regra" com prévia, "Integral" sem.
+  const [cancelChoice, setCancelChoice] = useState<CancelChoice | null>(null);
+  const [cancelOverrideReason, setCancelOverrideReason] = useState("");
+  const cancelPreview = useCancellationPreview(cancelTarget?.raw.id);
+  const cancelRulePreview = cancelPreview.data ?? null;
+  const cancelEffectiveChoice: CancelChoice = cancelChoice ?? (cancelRulePreview ? "RULE" : "FULL");
+  const cancelRefundType: RefundType = cancelEffectiveChoice === "RULE" ? "FULL" : cancelEffectiveChoice;
+  const resetCancelChoice = () => {
+    setCancelChoice(null);
+    setCancelOverrideReason("");
+  };
+  const settlementActions = useSettlementActions();
   const cancelMutation = useAdminCancelVacancy();
   const finalizeMutation = useFinalizeVacancy();
 
@@ -462,19 +485,28 @@ export default function JobsPage() {
       toast.error("Informe um motivo com pelo menos 5 caracteres.");
       return;
     }
+    const mustExplain = needsOverrideReason(cancelEffectiveChoice, cancelRulePreview);
+    if (mustExplain && cancelOverrideReason.trim().length < 5) {
+      toast.error("Explique por que este valor não segue a regra (pelo menos 5 caracteres).");
+      return;
+    }
     try {
       const result = await cancelMutation.mutateAsync({
         vacancyId: cancelTarget.raw.id,
         reason: cancelReason.trim(),
-        refundType: cancelRefundType,
+        // Sem a prévia (chave desligada), o corpo é o de hoje: só o tipo de estorno.
+        refundType: cancelRulePreview ? cancelEffectiveChoice : cancelRefundType,
+        ...(mustExplain ? { overrideReason: cancelOverrideReason.trim() } : {}),
       });
       // Faturado: nada foi pago por Pix, o aviso diz o efeito na fatura.
       toast.success(
-        cancelResultMessage(result, cancelTarget.raw.paymentMethod === "INVOICE", {
-          requested: cancelRefundType,
-          // Freelancer aceito = pagamento faturado liquidado; sem ele, o aviso é neutro.
-          confirmedFreelancer: cancelTarget.raw.providerId ? true : undefined,
-        }),
+        result.cancellation
+          ? cancellationResultMessage(result.cancellation, cancelTarget.raw.paymentMethod === "INVOICE")
+          : cancelResultMessage(result, cancelTarget.raw.paymentMethod === "INVOICE", {
+              requested: cancelRefundType,
+              // Freelancer aceito = pagamento faturado liquidado; sem ele, o aviso é neutro.
+              confirmedFreelancer: cancelTarget.raw.providerId ? true : undefined,
+            }),
       );
       setCancelTarget(null);
       setCancelReason("");
@@ -1052,6 +1084,43 @@ export default function JobsPage() {
               data-testid="modal-vaga-corpo"
               className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1 -mr-1 text-sm"
             >
+              {(() => {
+                const settlement = parseCancellationSettlement(modalDetalhes.raw.cancellationSettlement);
+                return settlement ? (
+                  <CancellationSettlementPanel
+                    settlement={settlement}
+                    handlers={{
+                      onRetry: async (id, reason) => {
+                        try {
+                          const r = await settlementActions.retry.mutateAsync({ id, reason });
+                          toast.success(`Pagamento repetido: ${r?.outcome ?? "feito"}.`);
+                        } catch (err) {
+                          toast.error(getAxiosErrorMessage(err, "Não foi possível repetir o pagamento."));
+                          throw err;
+                        }
+                      },
+                      onPaidExternally: async (id, reason) => {
+                        try {
+                          await settlementActions.paidExternally.mutateAsync({ id, reason });
+                          toast.success("Marcado como pago por fora.");
+                        } catch (err) {
+                          toast.error(getAxiosErrorMessage(err, "Não foi possível marcar como pago."));
+                          throw err;
+                        }
+                      },
+                      onAdjust: async (id, body) => {
+                        try {
+                          const r = await settlementActions.adjust.mutateAsync({ id, ...body });
+                          toast.success(r?.alreadyDone ? "Este ajuste já tinha sido feito." : "Ajuste gravado.");
+                        } catch (err) {
+                          toast.error(getAxiosErrorMessage(err, "Não foi possível ajustar."));
+                          throw err;
+                        }
+                      },
+                    }}
+                  />
+                ) : null;
+              })()}
               <IssueReportResolution
                 vacancy={modalDetalhes.raw}
                 report={openReportForVacancy(modalDetalhes.raw.id)}
@@ -1059,7 +1128,7 @@ export default function JobsPage() {
                 onRequestCancel={() => {
                   setCancelTarget(modalDetalhes);
                   setCancelReason("");
-                  setCancelRefundType("FULL");
+                  resetCancelChoice();
                 }}
               />
 
@@ -1581,7 +1650,7 @@ export default function JobsPage() {
                 onClick={() => {
                   setCancelTarget(modalDetalhes);
                   setCancelReason("");
-                  setCancelRefundType("FULL");
+                  resetCancelChoice();
                 }}
                 className="border-red-200 text-red-600 hover:bg-red-50"
               >
@@ -1632,12 +1701,28 @@ export default function JobsPage() {
                   {cancelTarget.cargo} • {cancelTarget.data} • {cancelTarget.horario}
                 </p>
               </div>
-              <RefundTypeSelector
-                value={cancelRefundType}
-                onChange={setCancelRefundType}
-                invoiced={cancelTarget.raw.paymentMethod === "INVOICE"}
-                disabled={cancelMutation.isPending}
-              />
+              {cancelPreview.isLoading ? (
+                <p className="text-xs text-[#737373]" data-testid="cancel-preview-loading">
+                  Calculando o cancelamento pela regra do contrato...
+                </p>
+              ) : cancelRulePreview ? (
+                <CancellationRulePicker
+                  preview={cancelRulePreview}
+                  choice={cancelEffectiveChoice}
+                  onChoice={setCancelChoice}
+                  overrideReason={cancelOverrideReason}
+                  onOverrideReason={setCancelOverrideReason}
+                  invoiced={cancelTarget.raw.paymentMethod === "INVOICE"}
+                  disabled={cancelMutation.isPending}
+                />
+              ) : (
+                <RefundTypeSelector
+                  value={cancelRefundType}
+                  onChange={(v) => setCancelChoice(v)}
+                  invoiced={cancelTarget.raw.paymentMethod === "INVOICE"}
+                  disabled={cancelMutation.isPending}
+                />
+              )}
               <div>
                 <label className="block text-sm font-medium text-[#1d1d1b] mb-1">
                   Motivo do cancelamento <span className="text-red-500">*</span>
@@ -1668,7 +1753,13 @@ export default function JobsPage() {
             </Button>
             <Button
               onClick={handleConfirmCancel}
-              disabled={cancelMutation.isPending || cancelReason.trim().length < 5}
+              disabled={
+                cancelMutation.isPending ||
+                cancelPreview.isLoading ||
+                cancelReason.trim().length < 5 ||
+                (needsOverrideReason(cancelEffectiveChoice, cancelRulePreview) &&
+                  cancelOverrideReason.trim().length < 5)
+              }
               className="bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
             >
               {cancelMutation.isPending ? (

@@ -587,6 +587,8 @@ export type { AdminArrivalSignal } from "./arrival-signal.types";
 
 export interface VacancyItem {
   id: string;
+  /** Acerto do cancelamento (só nas canceladas, com a chave na API). Validar com `parseCancellationSettlement`. */
+  cancellationSettlement?: unknown;
   contractorId: string;
   title: string;
   description: string | null;
@@ -1383,16 +1385,34 @@ export interface AdminCancelVacancyResult {
   refundAmount: number;
   refundType: RefundType;
   cancelledCandidacies: number;
+  /**
+   * Só com CONTRACTOR_SHORT_NOTICE_CANCEL_ENABLED na API e vaga paga: o acerto do cancelamento.
+   * Ausente com a chave desligada.
+   */
+  cancellation?: {
+    settlementId: string;
+    tier: "FREE" | "SHORT_NOTICE";
+    freelancerReceivesInCents: number;
+    refundToContractorInCents: number;
+    appRetainsInCents: number;
+    alreadyDone: boolean;
+  };
 }
 
+/**
+ * `refundType` "RULE" = o valor da regra do contrato (só com a chave na API). Outro valor, quando
+ * diverge da regra, pede `overrideReason` (5 letras ou mais); sem a chave a API ignora o campo.
+ */
 export async function adminCancelVacancy(
   vacancyId: string,
   reason: string,
-  refundType?: RefundType,
+  refundType?: RefundType | "RULE",
+  overrideReason?: string,
 ): Promise<AdminCancelVacancyResult> {
   const res = await adminApi.post(`/vacancies/${vacancyId}/cancel`, {
     reason,
     ...(refundType ? { refundType } : {}),
+    ...(overrideReason ? { overrideReason } : {}),
   });
   return res.data.data;
 }

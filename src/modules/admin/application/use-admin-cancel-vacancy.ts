@@ -20,11 +20,13 @@ export function useAdminCancelVacancy() {
       vacancyId,
       reason,
       refundType,
+      overrideReason,
     }: {
       vacancyId: string;
       reason: string;
-      refundType?: RefundType;
-    }) => adminCancelVacancy(vacancyId, reason, refundType),
+      refundType?: RefundType | "RULE";
+      overrideReason?: string;
+    }) => adminCancelVacancy(vacancyId, reason, refundType, overrideReason),
     onSuccess: () => invalidateVacancies(qc),
   });
 }
