@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- leitura tolerante da resposta da API (a tela não pode quebrar com campo faltando) */
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 
 /**

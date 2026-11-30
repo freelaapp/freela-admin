@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { parseCityZonesDetail, parseCityZonesOverview, parseVacancyZonePreview, parseZoneLookup } from "./city-zones-api";
+
+describe("parseCityZonesOverview (a aba só aparece com a chave ligada)", () => {
+  it("resposta sem o campo, vazia ou torta = chave desligada", () => {
+    expect(parseCityZonesOverview(undefined).featureEnabled).toBe(false);
+    expect(parseCityZonesOverview({}).featureEnabled).toBe(false);
+    expect(parseCityZonesOverview({ featureEnabled: "true" }).featureEnabled).toBe(false);
+    expect(parseCityZonesOverview({ featureEnabled: false, cities: [{ cityName: "X", zones: 3 }] }).featureEnabled).toBe(false);
+  });
+  it("lê as cidades com os padrões do desenho quando faltam campos", () => {
+    const o = parseCityZonesOverview({ featureEnabled: true, cities: [{ cityIbgeCode: "3550308", uf: "SP", cityName: "São Paulo", zones: 8, units: 96 }] });
+    expect(o.featureEnabled).toBe(true);
+    expect(o.cities[0]).toMatchObject({ zones: 8, enabled: false, escalationMinutes: 15, cityWideMinutes: 30, minLeadMinutes: 60, borderKm: 1, legacyCityGroupsMode: "ALL" });
+  });
+});
+
+describe("outros leitores", () => {
+  it("detalhe sem nada não quebra", () => {
+    const d = parseCityZonesDetail({});
+    expect(d.zones).toEqual([]);
+    expect(d.featureEnabled).toBe(false);
+    expect(d.alerts.zonesWithoutGroup).toEqual([]);
+  });
+  it("prévia da vaga sem zona = null", () => {
+    expect(parseVacancyZonePreview({})).toBeNull();
+    expect(parseVacancyZonePreview({ zone: { zoneName: "Centro", stageDelays: [{ stage: 1, delayMinutes: 15, groups: 2 }] } })).toMatchObject({
+      zoneName: "Centro",
+      stageDelays: [{ stage: 1, delayMinutes: 15, groups: 2 }],
+    });
+  });
+  it("conferência de endereço com base desconhecida vira NONE", () => {
+    expect(parseZoneLookup({ basis: "XYZ", zone: null }).basis).toBe("NONE");
+    expect(parseZoneLookup({ basis: "POINT", zone: { name: "Centro" }, cityEnabled: true })).toMatchObject({ basis: "POINT", cityEnabled: true });
+  });
+});
