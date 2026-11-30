@@ -2,9 +2,12 @@ import "@testing-library/jest-dom";
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
+const auth = vi.hoisted(() => ({ permissions: [] as string[], mapEnabled: false }));
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard" }));
+vi.mock("@/modules/admin/application/use-map-enabled", () => ({
+  useMapEnabled: () => ({ enabled: auth.mapEnabled, isLoading: false }),
+}));
 vi.mock("@/modules/admin/application/use-new-vacancy-chime", () => ({
   useNewVacancyChime: () => ({
     ativo: false,
@@ -154,5 +157,40 @@ describe("menu do painel: Onboarding (aula obrigatória)", () => {
       </AdminLayout>,
     );
     expect(screen.queryByRole("link", { name: /Onboarding/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("menu do painel: Mapa (chave MAP_ADMIN_ENABLED)", () => {
+  beforeEach(() => {
+    auth.permissions = ["JOBS"];
+    auth.mapEnabled = false;
+  });
+
+  it("com a chave desligada o item Mapa fica escondido, mesmo para quem tem Vagas", () => {
+    render(
+      <AdminLayout>
+        <div />
+      </AdminLayout>,
+    );
+    expect(screen.queryByRole("link", { name: /^Mapa$/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /Fila do suporte/ }).length).toBeGreaterThan(0);
+  });
+
+  it("com a chave ligada o Mapa aparece para quem tem Vagas e some para quem não tem", () => {
+    auth.mapEnabled = true;
+    const { unmount } = render(
+      <AdminLayout>
+        <div />
+      </AdminLayout>,
+    );
+    expect(screen.getAllByRole("link", { name: /^Mapa$/ })[0]).toHaveAttribute("href", "/mapa");
+    unmount();
+    auth.permissions = ["FINANCE"];
+    render(
+      <AdminLayout>
+        <div />
+      </AdminLayout>,
+    );
+    expect(screen.queryByRole("link", { name: /^Mapa$/ })).not.toBeInTheDocument();
   });
 });

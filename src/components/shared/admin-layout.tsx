@@ -51,6 +51,7 @@ import {
   Gavel,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useMapEnabled } from "@/modules/admin/application/use-map-enabled";
 import { useNewVacancyChime } from "@/modules/admin/application/use-new-vacancy-chime";
 import { useAuth } from "@/modules/auth/application/use-auth";
 import {
@@ -189,6 +190,8 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   // Alerta de vaga nova: vive no layout para valer em qualquer tela do painel,
   // não só na de Vagas. Ver use-new-vacancy-chime.
   const chime = useNewVacancyChime();
+  // O "Mapa" só aparece com a chave MAP_ADMIN_ENABLED ligada na API.
+  const { enabled: mapEnabled } = useMapEnabled(hasPermission("JOBS"));
 
   // A vertical vem da URL (não de estado guardado): link compartilhado e refresh
   // caem sempre na mesma tela.
@@ -202,6 +205,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   const visibleNavItems = activeProduct.nav.filter(
     (item) =>
       (!item.superAdminOnly || isSuperAdmin) &&
+      (item.path !== "/mapa" || mapEnabled) &&
       (!item.permission || hasPermission(item.permission)) &&
       (!item.permissionAny || item.permissionAny.some((p) => hasPermission(p))),
   );
