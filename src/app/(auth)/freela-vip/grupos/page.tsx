@@ -20,6 +20,7 @@ import {
 import type { VipStoreSummary } from "@/modules/admin/infrastructure/vip-groups-api";
 import { VipGuard } from "../_components/vip-guard";
 import { QueryError } from "../_components/query-error";
+import { vipGroupStoresLabel } from "@/modules/admin/application/vip-groups-presentation";
 
 function useDebounced<T>(value: T, ms: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -151,7 +152,7 @@ function VipGroupsScreen() {
                     <td className="px-3 py-2 font-medium text-[#0F172A]">
                       <span className="flex items-center gap-2">
                         <MessageCircle className="h-4 w-4 text-[#94A3B8]" aria-hidden />
-                        {s.storeName}
+                        {vipGroupStoresLabel(s)}
                       </span>
                     </td>
                     <td className="px-3 py-2"><StatusCell store={s} /></td>
@@ -180,7 +181,7 @@ function VipGroupsScreen() {
               >
                 <p className="flex items-center gap-2 font-medium text-[#0F172A]">
                   <MessageCircle className="h-4 w-4 text-[#94A3B8]" aria-hidden />
-                  {s.storeName}
+                  {vipGroupStoresLabel(s)}
                 </p>
                 <div className="mt-2 flex flex-col gap-2 text-[#64748B]">
                   <StatusCell store={s} />

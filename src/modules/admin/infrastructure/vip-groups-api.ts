@@ -14,6 +14,10 @@ export type VipMemberSource = "FUNNEL" | "TEAM";
 export interface VipStoreSummary {
   contractorUserId: string;
   storeName: string;
+  /** Id do grupo (API ≥ 2026-11-29; ausente/null = loja sem grupo). Lojas do mesmo grupo repetem o id. */
+  groupId?: string | null;
+  /** Todas as lojas do grupo desta linha (API ≥ 2026-11-29). Vazio/ausente = sem grupo. */
+  groupStores?: Array<{ contractorUserId: string; storeName: string }>;
   status: VipGroupStatus;
   groupJid: string | null;
   groupName: string | null;
@@ -27,7 +31,10 @@ export interface VipStoreSummary {
 
 export interface VipStoreGroup {
   id: string;
+  /** Loja principal do grupo. */
   contractorUserId: string;
+  /** Todas as lojas do grupo, principal primeiro (API ≥ 2026-11-29). */
+  storeUserIds?: string[];
   groupJid: string | null;
   groupName: string;
   status: Exclude<VipGroupStatus, "NONE">;
@@ -127,6 +134,30 @@ export async function getVipGroupDetail(contractorUserId: string): Promise<VipSt
 export async function ensureVipGroup(contractorUserId: string, adminPhones: string[] = []): Promise<VipEnsureResult> {
   const res = await api.post(`/${enc(contractorUserId)}/ensure`, { adminPhones });
   return { group: res.data.data, details: res.data.details ?? null };
+}
+
+export interface CreateVipGroupInput {
+  /** 1 a 20 lojas Grandes Redes; a primeira é a principal. */
+  contractorUserIds: string[];
+  /** Vazio = "VIP <loja>" ou "VIP A + B". */
+  groupName?: string;
+  adminPhones?: string[];
+}
+
+/** Novo grupo VIP de 1+ lojas (API ≥ 2026-11-29). */
+export async function createVipGroup(input: CreateVipGroupInput): Promise<VipEnsureResult> {
+  const res = await api.post("", input);
+  return { group: res.data.data, details: res.data.details ?? null };
+}
+
+export async function addVipGroupStore(contractorUserId: string, storeContractorUserId: string): Promise<VipStoreGroup> {
+  const res = await api.post(`/${enc(contractorUserId)}/stores`, { storeContractorUserId });
+  return res.data.data;
+}
+
+export async function removeVipGroupStore(contractorUserId: string, storeUserId: string): Promise<VipStoreGroup> {
+  const res = await api.delete(`/${enc(contractorUserId)}/stores/${enc(storeUserId)}`);
+  return res.data.data;
 }
 
 export async function applyVipGroupDetails(contractorUserId: string, adminPhones: string[] = []): Promise<VipGroupDetails> {

@@ -7,11 +7,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { VipStoreSummary } from "@/modules/admin/infrastructure/vip-groups-api";
 import { CreateVipGroupDialog } from "./create-vip-group-dialog";
 
-const api = vi.hoisted(() => ({ ensureVipGroup: vi.fn() }));
+const api = vi.hoisted(() => ({ createVipGroup: vi.fn() }));
 
 vi.mock("@/modules/admin/infrastructure/vip-groups-api", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  ensureVipGroup: api.ensureVipGroup,
+  createVipGroup: api.createVipGroup,
 }));
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
@@ -37,43 +37,43 @@ function renderDialog(stores = STORES, onClose = vi.fn()) {
 
 describe("CreateVipGroupDialog", () => {
   beforeEach(() => {
-    api.ensureVipGroup.mockReset();
+    api.createVipGroup.mockReset();
     vi.mocked(toast.success).mockClear();
     vi.mocked(toast.error).mockClear();
   });
 
   it("lista só as lojas Grandes Redes sem grupo, com busca", () => {
     renderDialog();
-    expect(screen.getByRole("radio", { name: "Coco Bambu Jundiaí" })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Outback Campinas" })).toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: "Coco Bambu Recife" })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Coco Bambu Jundiaí" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Outback Campinas" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Coco Bambu Recife" })).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Buscar loja"), { target: { value: "outback" } });
-    expect(screen.queryByRole("radio", { name: "Coco Bambu Jundiaí" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Filtrar lojas"), { target: { value: "outback" } });
+    expect(screen.queryByRole("checkbox", { name: "Coco Bambu Jundiaí" })).not.toBeInTheDocument();
   });
 
   it("escolhe a loja e cria pelo ensure (idempotente)", async () => {
-    api.ensureVipGroup.mockResolvedValue({
+    api.createVipGroup.mockResolvedValue({
       group: { status: "ACTIVE", lastError: null },
       details: { warnings: [], description: "d", manualDescription: null, admins: [] },
     });
     const { onClose } = renderDialog();
 
-    fireEvent.click(screen.getByRole("radio", { name: "Coco Bambu Jundiaí" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Coco Bambu Jundiaí" }));
     fireEvent.click(screen.getByRole("button", { name: "Criar grupo VIP" }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(api.ensureVipGroup).toHaveBeenCalledWith("loja-2", []);
+    expect(api.createVipGroup).toHaveBeenCalledWith({ contractorUserIds: ["loja-2"], adminPhones: [] });
     expect(toast.success).toHaveBeenCalledWith("Grupo VIP criado com descrição e admins.");
   });
 
   it("admins extras: manda só os dígitos e bloqueia número inválido", async () => {
-    api.ensureVipGroup.mockResolvedValue({
+    api.createVipGroup.mockResolvedValue({
       group: { status: "ACTIVE", lastError: null },
       details: { warnings: [], description: "d", manualDescription: null, admins: [] },
     });
     const { onClose } = renderDialog();
-    fireEvent.click(screen.getByRole("radio", { name: "Coco Bambu Jundiaí" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Coco Bambu Jundiaí" }));
 
     fireEvent.change(screen.getByLabelText("Números admins (opcional)"), { target: { value: "123" } });
     expect(screen.getByRole("alert")).toHaveTextContent("Número inválido: 123");
@@ -84,11 +84,38 @@ describe("CreateVipGroupDialog", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Criar grupo VIP" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(api.ensureVipGroup).toHaveBeenCalledWith("loja-2", ["11988887777", "11977776666"]);
+    expect(api.createVipGroup).toHaveBeenCalledWith({
+      contractorUserIds: ["loja-2"],
+      adminPhones: ["11988887777", "11977776666"],
+    });
+  });
+
+  it("várias lojas: a ordem marcada vale (a primeira é a principal) e o nome digitado vai junto", async () => {
+    api.createVipGroup.mockResolvedValue({
+      group: { status: "ACTIVE", lastError: null },
+      details: { warnings: [], description: "d", manualDescription: null, admins: [] },
+    });
+    const { onClose } = renderDialog();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Outback Campinas" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Coco Bambu Jundiaí" }));
+    expect(screen.getByText(/Grupo de 2 lojas/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Nome do grupo (opcional)"), { target: { value: "VIP Rede" } });
+    fireEvent.click(screen.getByRole("button", { name: "Criar grupo VIP" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(api.createVipGroup).toHaveBeenCalledWith({
+      contractorUserIds: ["loja-1", "loja-2"],
+      adminPhones: [],
+      groupName: "VIP Rede",
+    });
+  });
+
+  it("sem nenhuma loja marcada o botão fica desligado", () => {
+    renderDialog();
+    expect(screen.getByRole("button", { name: "Criar grupo VIP" })).toBeDisabled();
   });
 
   it("WhatsApp recusou a descrição: o diálogo fica aberto com o texto para copiar", async () => {
-    api.ensureVipGroup.mockResolvedValue({
+    api.createVipGroup.mockResolvedValue({
       group: { status: "ACTIVE", lastError: null },
       details: {
         warnings: ["Não consegui trocar a descrição do grupo."],
@@ -98,7 +125,7 @@ describe("CreateVipGroupDialog", () => {
       },
     });
     const { onClose } = renderDialog();
-    fireEvent.click(screen.getByRole("radio", { name: "Coco Bambu Jundiaí" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Coco Bambu Jundiaí" }));
     fireEvent.click(screen.getByRole("button", { name: "Criar grupo VIP" }));
 
     expect(await screen.findByText("Grupo criado, falta um passo à mão")).toBeInTheDocument();
@@ -107,7 +134,7 @@ describe("CreateVipGroupDialog", () => {
   });
 
   it("422 fora do plano: mostra a mensagem da API e fica aberto", async () => {
-    api.ensureVipGroup.mockRejectedValue(
+    api.createVipGroup.mockRejectedValue(
       Object.assign(new Error("Request failed"), {
         isAxiosError: true,
         response: {
@@ -118,7 +145,7 @@ describe("CreateVipGroupDialog", () => {
     );
     const { onClose } = renderDialog();
 
-    fireEvent.click(screen.getByRole("radio", { name: "Outback Campinas" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Outback Campinas" }));
     fireEvent.click(screen.getByRole("button", { name: "Criar grupo VIP" }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("A loja não está no plano Grandes Redes."));

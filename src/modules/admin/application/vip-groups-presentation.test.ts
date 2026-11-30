@@ -5,7 +5,10 @@ import {
   VIP_WHATSAPP_STATE_LABELS,
   isValidAdminPhone,
   parseAdminPhonesInput,
+  toggleStoreSelection,
   vipAddResultMessage,
+  vipGroupStoresLabel,
+  vipSelectionSummary,
   vipCreateResultMessage,
   vipDeleteNameMatches,
   vipDeleteResultMessage,
@@ -144,5 +147,23 @@ describe("vip-groups-presentation — descrição, admins e excluir (Freela VIP 
     expect(vipDeleteNameMatches("  vip   coco BAMBU ", "VIP Coco Bambu")).toBe(true);
     expect(vipDeleteNameMatches("VIP Coco", "VIP Coco Bambu")).toBe(false);
     expect(vipDeleteNameMatches("", "")).toBe(false);
+  });
+});
+
+describe("grupo de 1+ lojas", () => {
+  it("toggleStoreSelection mantém a ordem de escolha", () => {
+    expect(toggleStoreSelection([], "a")).toEqual(["a"]);
+    expect(toggleStoreSelection(["a"], "b")).toEqual(["a", "b"]);
+    expect(toggleStoreSelection(["a", "b"], "a")).toEqual(["b"]);
+  });
+  it("vipGroupStoresLabel lista as lojas do grupo; sem grupo, a própria loja", () => {
+    expect(vipGroupStoresLabel({ storeName: "A", groupStores: [{ storeName: "A" }, { storeName: "B" }] })).toBe("A, B");
+    expect(vipGroupStoresLabel({ storeName: "A", groupStores: [] })).toBe("A");
+    expect(vipGroupStoresLabel({ storeName: "A" })).toBe("A");
+  });
+  it("vipSelectionSummary explica o que será criado", () => {
+    expect(vipSelectionSummary(0)).toMatch(/pelo menos uma/);
+    expect(vipSelectionSummary(1)).toBe("Grupo de 1 loja.");
+    expect(vipSelectionSummary(3)).toMatch(/3 lojas.*principal/);
   });
 });

@@ -9,10 +9,12 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useVipCycleMutations } from "@/modules/admin/application/use-freela-vip";
 import type { VipCycle } from "@/modules/admin/infrastructure/freela-vip-api";
-import { RedeSelect } from "./rede-select";
+import { useVipContractors } from "@/modules/admin/application/use-freela-vip";
+import { contractorOptionLabel } from "./rede-select";
+import { StoresPicker } from "./stores-picker";
 
 type Draft = {
-  targetContractorUserId: string;
+  stores: string[];
   name: string;
   cities: string;          // separado por vírgula
   roles: string;           // separado por vírgula (slugs do catálogo)
@@ -33,7 +35,7 @@ const fromIso = (iso: string | null) => (iso ? iso.slice(0, 10) : "");
 
 function draftFrom(cycle?: VipCycle): Draft {
   return {
-    targetContractorUserId: cycle?.targetContractorUserId ?? "",
+    stores: cycle ? (cycle.contractorUserIds?.length ? cycle.contractorUserIds : [cycle.targetContractorUserId]) : [],
     name: cycle?.name ?? "",
     cities: cycle?.cities.join(", ") ?? "",
     roles: cycle?.roles.join(", ") ?? "",
@@ -51,13 +53,14 @@ function draftFrom(cycle?: VipCycle): Draft {
 
 export function CycleDialog({ open, cycle, onClose }: { open: boolean; cycle?: VipCycle; onClose: () => void }) {
   const { create, update } = useVipCycleMutations();
+  const { data: contractors = [] } = useVipContractors();
   const [d, setD] = useState<Draft>(draftFrom(cycle));
   useEffect(() => { if (open) setD(draftFrom(cycle)); }, [open, cycle]);
   const editing = !!cycle;
   const pending = create.isPending || update.isPending;
 
   const errors: string[] = [];
-  if (!d.targetContractorUserId) errors.push("Selecione a rede.");
+  if (d.stores.length === 0) errors.push("Selecione pelo menos uma loja.");
   if (!d.name.trim()) errors.push("Informe o nome.");
   if (split(d.cities).length === 0) errors.push("Informe ao menos uma cidade.");
   if (split(d.roles).length === 0) errors.push("Informe ao menos uma função.");
@@ -80,9 +83,9 @@ export function CycleDialog({ open, cycle, onClose }: { open: boolean; cycle?: V
       enrollmentCap: d.enrollmentCap ? Number(d.enrollmentCap) : undefined,
     };
     if (editing && cycle) {
-      update.mutate({ id: cycle.id, input: { ...common, active: d.active } }, { onSuccess: onClose });
+      update.mutate({ id: cycle.id, input: { ...common, targetContractorUserIds: d.stores, active: d.active } }, { onSuccess: onClose });
     } else {
-      create.mutate({ ...common, targetContractorUserId: d.targetContractorUserId }, { onSuccess: onClose });
+      create.mutate({ ...common, targetContractorUserIds: d.stores }, { onSuccess: onClose });
     }
   };
 
@@ -99,13 +102,19 @@ export function CycleDialog({ open, cycle, onClose }: { open: boolean; cycle?: V
         <DialogHeader>
           <DialogTitle>{editing ? "Editar ciclo" : "Novo ciclo de seleção"}</DialogTitle>
           <DialogDescription>
-            Uma rodada de seleção para uma rede: cidades, funções, vagas-meta e prazos. Sem justificativa de antecedentes, a etapa de certidões fica bloqueada.
+            Uma rodada de seleção para uma ou mais lojas: cidades, funções, vagas-meta e prazos. Sem justificativa de antecedentes, a etapa de certidões fica bloqueada.
           </DialogDescription>
         </DialogHeader>
         <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto pr-1">
           <div>
-            <Label htmlFor="rede">Rede (contratante Grandes Redes)</Label>
-            <RedeSelect value={d.targetContractorUserId} onChange={(v) => setD({ ...d, targetContractorUserId: v })} disabled={editing} />
+            <Label>Lojas do ciclo (Grandes Redes)</Label>
+            <StoresPicker
+              idPrefix="cy"
+              options={contractors.map((c) => ({ id: c.userId, label: contractorOptionLabel(c) }))}
+              selected={d.stores}
+              onChange={(stores) => setD({ ...d, stores })}
+              emptyText="Nenhuma loja encontrada."
+            />
           </div>
           {field("Nome do ciclo", "name", { placeholder: "Ex.: Rodada SP outubro" })}
           {field("Cidades (separe por vírgula)", "cities", { placeholder: "São Paulo, Guarulhos" })}

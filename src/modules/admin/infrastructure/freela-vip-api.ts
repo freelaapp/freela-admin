@@ -31,6 +31,8 @@ export interface VipScoreCriterion {
 export interface VipCycle {
   id: string;
   targetContractorUserId: string;
+  /** Todas as lojas-alvo do ciclo, principal primeiro (API ≥ 2026-11-29; ausente = só a principal). */
+  contractorUserIds?: string[];
   targetOrganizationId: string | null;
   name: string;
   cities: string[];
@@ -50,7 +52,10 @@ export interface VipCycle {
 }
 
 export interface CreateVipCycleInput {
-  targetContractorUserId: string;
+  /** Use `targetContractorUserIds` para 1+ lojas; este campo continua valendo para uma só. */
+  targetContractorUserId?: string;
+  /** 1 a 20 lojas; a primeira é a principal. */
+  targetContractorUserIds?: string[];
   targetOrganizationId?: string;
   name: string;
   cities: string[];

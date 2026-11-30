@@ -12,7 +12,7 @@ import { useVipContractors, useVipCycle, useVipKanban, useVipRole } from "@/modu
 import { cycleInviteBudget, formatDate } from "@/modules/admin/application/freela-vip-presentation";
 import { buildVipCycleLink } from "@/modules/admin/infrastructure/referral-link";
 import { VipGuard } from "../_components/vip-guard";
-import { redeLabel } from "../_components/rede-select";
+import { redesLabel } from "../_components/rede-select";
 import { PreselectedTab } from "../_components/preselected-tab";
 import { FunnelBoard } from "../_components/funnel-board";
 import { IndicatorsTab } from "../_components/indicators-tab";
@@ -69,7 +69,7 @@ function CycleScreen() {
     <div className="flex flex-col gap-4 px-4 pb-8 sm:px-6">
       <PageHeader
         title={cycle.name}
-        description={`${redeLabel(contractors, cycle.targetContractorUserId)} · ${cycle.cities.join(", ")} · ${cycle.roles.join(", ")} · ${cycle.targetVacancies} vagas · ${cycleInviteBudget(cycle)} convites · ${formatDate(cycle.startsAt)} – ${formatDate(cycle.endsAt)}`}
+        description={`${redesLabel(contractors, cycle)} · ${cycle.cities.join(", ")} · ${cycle.roles.join(", ")} · ${cycle.targetVacancies} vagas · ${cycleInviteBudget(cycle)} convites · ${formatDate(cycle.startsAt)} – ${formatDate(cycle.endsAt)}`}
         action={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => router.push("/freela-vip")}><ArrowLeft className="mr-1 h-4 w-4" aria-hidden />Ciclos</Button>

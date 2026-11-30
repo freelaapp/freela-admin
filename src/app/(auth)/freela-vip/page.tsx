@@ -13,7 +13,7 @@ import type { VipCycle } from "@/modules/admin/infrastructure/freela-vip-api";
 import { VipGuard } from "./_components/vip-guard";
 import { CycleDialog } from "./_components/cycle-dialog";
 import { HowItWorks } from "./_components/how-it-works";
-import { redeLabel } from "./_components/rede-select";
+import { redesLabel } from "./_components/rede-select";
 import { QueryError } from "./_components/query-error";
 
 export default function FreelaVipPage() {
@@ -110,7 +110,7 @@ function CyclesScreen() {
                     <td className="px-3 py-2 font-medium text-[#0F172A]">
                       <span className="flex items-center gap-2"><Users className="h-4 w-4 text-[#94A3B8]" aria-hidden />{c.name}</span>
                     </td>
-                    <td className="px-3 py-2">{redeLabel(contractors, c.targetContractorUserId)}</td>
+                    <td className="px-3 py-2">{redesLabel(contractors, c)}</td>
                     <td className="px-3 py-2 text-[#475569]">{c.cities.join(", ")} · {c.roles.join(", ")}</td>
                     <td className="px-3 py-2 tabular-nums">{c.targetVacancies} · {cycleInviteBudget(c)}</td>
                     <td className="px-3 py-2 text-[#475569]">{formatDate(c.startsAt)} – {formatDate(c.endsAt)}</td>
@@ -139,7 +139,7 @@ function CyclesScreen() {
               >
                 <p className="flex items-center gap-2 font-medium text-[#0F172A]"><Users className="h-4 w-4 text-[#94A3B8]" aria-hidden />{c.name}</p>
                 <div className="mt-1 space-y-0.5 text-[#64748B]">
-                  <p>{redeLabel(contractors, c.targetContractorUserId)}</p>
+                  <p>{redesLabel(contractors, c)}</p>
                   <p>{c.cities.join(", ")} · {c.roles.join(", ")}</p>
                   <p>{c.targetVacancies} vagas · {cycleInviteBudget(c)} convites</p>
                   <p>{formatDate(c.startsAt)} – {formatDate(c.endsAt)}</p>

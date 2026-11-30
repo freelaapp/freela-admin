@@ -13,6 +13,8 @@ import {
 import {
   addVipGroupMember,
   applyVipGroupDetails,
+  createVipGroup,
+  type CreateVipGroupInput,
   deleteVipGroup,
   ensureVipGroup,
   getVipDescriptionTemplate,
@@ -68,6 +70,15 @@ export function useEnsureVipGroupFor() {
   return useMutation({
     mutationFn: ({ contractorUserId, adminPhones }: { contractorUserId: string; adminPhones?: string[] }) =>
       ensureVipGroup(contractorUserId, adminPhones),
+    onSuccess: () => qc.invalidateQueries({ queryKey: VIP_GROUP_KEYS.all }),
+  });
+}
+
+/** Novo grupo VIP de 1+ lojas; toasts ficam com o diálogo (como `useEnsureVipGroupFor`). */
+export function useCreateVipGroup() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateVipGroupInput) => createVipGroup(input),
     onSuccess: () => qc.invalidateQueries({ queryKey: VIP_GROUP_KEYS.all }),
   });
 }

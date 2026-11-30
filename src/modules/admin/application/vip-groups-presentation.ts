@@ -145,3 +145,25 @@ export function vipDeleteNameMatches(typed: string, groupName: string): boolean 
   const norm = (v: string) => v.replace(/\s+/g, " ").trim().toLowerCase();
   return norm(typed).length > 0 && norm(typed) === norm(groupName);
 }
+
+// ─── Grupo e ciclo de 1+ lojas ───────────────────────────────────────────────
+/** Marca/desmarca uma loja mantendo a ORDEM de escolha: a primeira marcada é a principal. */
+export function toggleStoreSelection(selected: string[], id: string): string[] {
+  return selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id];
+}
+
+/** "Loja A, Loja B" das lojas de um grupo; sem grupo, o nome da própria linha. */
+export function vipGroupStoresLabel(summary: {
+  storeName: string;
+  groupStores?: Array<{ storeName: string }>;
+}): string {
+  const names = summary.groupStores?.map((s) => s.storeName) ?? [];
+  return names.length > 1 ? names.join(", ") : summary.storeName;
+}
+
+/** Texto do resumo do que será criado ("1 loja" / "3 lojas: a primeira é a principal"). */
+export function vipSelectionSummary(count: number): string {
+  if (count === 0) return "Escolha pelo menos uma loja.";
+  if (count === 1) return "Grupo de 1 loja.";
+  return `Grupo de ${count} lojas. A primeira que você marcou é a principal; todos os VIPs do grupo recebem as vagas das ${count} lojas.`;
+}
