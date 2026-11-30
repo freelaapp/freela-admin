@@ -150,3 +150,18 @@ export function linkGroupEffect(zoneName: string | null): string {
     ? `Este grupo passa a receber as vagas da zona "${zoneName}" (e das zonas na divisa), só se a cidade estiver com as zonas ligadas.`
     : "Este grupo volta a ser da cidade toda.";
 }
+
+const fold = (v: string | null | undefined) =>
+  (v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * Grupos de cidade que podem ser ligados a uma zona: só os da MESMA cidade e UF da zona. Um grupo de Campinas
+ * ligado a uma zona de São Paulo faria a tela mostrar a zona coberta (e sumir o alerta) enquanto o disparo
+ * seguiria tratando o grupo como de Campinas.
+ */
+export function groupsLinkableToZone<T extends { kind: string; uf: string | null; city: string | null }>(
+  groups: T[],
+  settings: Pick<CitySettings, "uf" | "cityName">,
+): T[] {
+  return groups.filter((g) => g.kind === "CITY" && g.uf === settings.uf && fold(g.city) === fold(settings.cityName));
+}

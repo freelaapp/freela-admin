@@ -14,6 +14,7 @@ import {
   ZONE_LABEL_HELP,
   groupUnitsByZone,
   groupsCountLabel,
+  groupsLinkableToZone,
   linkGroupEffect,
   unitsCountLabel,
   type ZoneRow,
@@ -236,8 +237,7 @@ function LinkGroupDialog({
   const set = useSetGroupZone();
   const [search, setSearch] = useState("");
   const zoneName = (id: string | null) => detail.zones.find((z) => z.id === id)?.name ?? null;
-  const rows = groups
-    .filter((g) => g.kind === "CITY" && g.uf === detail.settings.uf)
+  const rows = groupsLinkableToZone(groups, detail.settings)
     .filter((g) => !search.trim() || g.name.toLowerCase().includes(search.trim().toLowerCase()));
   const link = async (g: AdminGroupView) => {
     try {

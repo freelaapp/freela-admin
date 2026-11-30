@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CitySettings, CityZone, CityZoneUnit } from "../infrastructure/city-zones-api";
 import {
   groupUnitsByZone,
+  groupsLinkableToZone,
   linkGroupEffect,
   parseCoordinate,
   settingsToForm,
@@ -92,5 +93,23 @@ describe("coordenadas e ligação", () => {
   it("efeito de ligar o grupo", () => {
     expect(linkGroupEffect("Centro")).toContain('"Centro"');
     expect(linkGroupEffect(null)).toContain("cidade toda");
+  });
+});
+
+describe("achado 10: ligar grupo existente só mostra grupos da cidade da zona", () => {
+  const g = (name: string, city: string | null, uf: string | null, kind = "CITY") => ({ name, city, uf, kind });
+  it("filtra pela cidade e UF da zona (sem diferença de acento ou caixa), não pela UF sozinha", () => {
+    const groups = [
+      g("Vagas Freela São Paulo SP", "São Paulo", "SP"),
+      g("Vagas Freela Sao Paulo SP #2", "SAO PAULO", "SP"),
+      g("Vagas Freela Campinas SP", "Campinas", "SP"),
+      g("Vagas Freela São Paulo RJ", "São Paulo", "RJ"),
+      g("Dedicado", "São Paulo", "SP", "DEDICATED"),
+      g("Sem cidade", null, "SP"),
+    ];
+    expect(groupsLinkableToZone(groups, settings).map((x) => x.name)).toEqual([
+      "Vagas Freela São Paulo SP",
+      "Vagas Freela Sao Paulo SP #2",
+    ]);
   });
 });
