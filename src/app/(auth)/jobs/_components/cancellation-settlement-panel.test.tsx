@@ -155,7 +155,7 @@ describe("CancellationSettlementPanel", () => {
         settlement={{
           ...base,
           freelancerTotalInCents: 6000,
-          adjustments: [{ id: "a1", createdAt: "2026-11-29T10:00:00Z", reason: "trabalhou 1 h", freelancerDeltaInCents: 1000, payoutState: "SENT", payoutFailureReason: null }],
+          adjustments: [{ id: "a1", createdAt: "2026-11-29T10:00:00Z", reason: "trabalhou 1 h", freelancerDeltaInCents: 1000, payoutState: "SENT", payoutFailureReason: null, actions: { retry: false, paidExternally: false } }],
         }}
         handlers={handlers()}
       />,
@@ -169,6 +169,43 @@ describe("CancellationSettlementPanel", () => {
     const { container } = render(<CancellationSettlementPanel settlement={base} handlers={handlers()} />);
     expect(container.querySelector("details ul")?.className).toContain("max-h-[55vh]");
     expect(container.textContent).not.toMatch(FORBIDDEN);
+  });
+});
+
+describe("painel: faturado e ajustes", () => {
+  it("faturado: diz o que entra na fatura e não fala em devolução", () => {
+    render(
+      <CancellationSettlementPanel
+        settlement={{ ...base, paymentMethod: "INVOICE", actions: { retry: false, paidExternally: false, adjust: true } }}
+        handlers={handlers()}
+      />,
+    );
+    const amounts = screen.getByTestId("settlement-amounts");
+    expect(amounts).toHaveTextContent("Valor da vaga (faturada, não foi paga): R$ 124,85");
+    expect(amounts).toHaveTextContent("Entra na fatura da empresa: R$ 60,00");
+    expect(amounts).toHaveTextContent("Deixa de ser cobrado na fatura: R$ 64,85");
+    expect(amounts).not.toHaveTextContent("Devolvido à empresa");
+    expect(amounts).not.toHaveTextContent("Pago pela empresa");
+  });
+
+  it("um ajuste incerto tem as próprias saídas e age sobre o id do ajuste", async () => {
+    const h = handlers();
+    render(
+      <CancellationSettlementPanel
+        settlement={{
+          ...base,
+          freelancerTotalInCents: 6000,
+          adjustments: [
+            { id: "adj1", createdAt: "2026-11-29T10:00:00Z", reason: "trabalhou 1 h", freelancerDeltaInCents: 1000, payoutState: "UNCERTAIN", payoutFailureReason: null, actions: { retry: true, paidExternally: true } },
+          ],
+        }}
+        handlers={h}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ajuste pago por fora" }));
+    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "Pix conferido na Woovi" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Marcar como pago" }).pop()!);
+    await waitFor(() => expect(h.onPaidExternally).toHaveBeenCalledWith("adj1", "Pix conferido na Woovi"));
   });
 });
 

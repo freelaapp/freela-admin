@@ -59,6 +59,9 @@ const adjustmentSchema = z.object({
   freelancerDeltaInCents: z.number(),
   payoutState: z.string(),
   payoutFailureReason: z.string().nullable().optional(),
+  actions: z
+    .object({ retry: z.boolean(), paidExternally: z.boolean() })
+    .default({ retry: false, paidExternally: false }),
 });
 
 export const cancellationSettlementSchema = z.object({

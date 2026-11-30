@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -85,11 +85,14 @@ const TITLES: Record<SettlementAction, { title: string; text: string; confirm: s
 
 function ActionDialog({
   action,
+  targetId,
   settlement,
   handlers,
   onClose,
 }: {
   action: SettlementAction;
+  /** O acerto original ou uma linha de ajuste (cada uma é paga à parte). */
+  targetId: string;
   settlement: CancellationSettlement;
   handlers: SettlementActionHandlers;
   onClose: () => void;
@@ -107,8 +110,8 @@ function ActionDialog({
   const run = async () => {
     setBusy(true);
     try {
-      if (action === "retry") await handlers.onRetry(settlement.id, reason.trim());
-      else if (action === "paid-externally") await handlers.onPaidExternally(settlement.id, reason.trim());
+      if (action === "retry") await handlers.onRetry(targetId, reason.trim());
+      else if (action === "paid-externally") await handlers.onPaidExternally(targetId, reason.trim());
       else await handlers.onAdjust(settlement.id, { reason: reason.trim(), freelancerDeltaInCents: cents ?? 0, requestId });
       onClose();
     } catch {
@@ -181,13 +184,24 @@ function ActionDialog({
   );
 }
 
-function Row({ label, value, source }: { label: string; value: string; source: string }) {
+function Row({
+  label,
+  value,
+  source,
+  children,
+}: {
+  label: string;
+  value: string;
+  source: string;
+  children?: ReactNode;
+}) {
   return (
     <li className="flex flex-col gap-0.5 border-b border-[#f0f0f0] py-1.5 sm:flex-row sm:justify-between">
       <span className="text-[#1d1d1b]">
         {label}: <strong>{value}</strong>
       </span>
       <span className="text-xs text-[#737373] sm:max-w-[55%] sm:text-right">{source}</span>
+      {children ? <span className="flex flex-wrap gap-2 pt-1">{children}</span> : null}
     </li>
   );
 }
@@ -203,9 +217,12 @@ export function CancellationSettlementPanel({
   settlement: CancellationSettlement;
   handlers: SettlementActionHandlers;
 }) {
-  const [action, setAction] = useState<SettlementAction | null>(null);
+  const [action, setAction] = useState<{ kind: SettlementAction; targetId: string } | null>(null);
   const a = settlement.amounts;
   const short = settlement.tier === "SHORT_NOTICE";
+  // Vaga faturada: nada foi pago nem devolvido; o que importa é o que entra na fatura.
+  const invoiced = settlement.paymentMethod === "INVOICE";
+  const entraNaFatura = a.freelancerInCents + a.appRetainedInCents + a.costsRetainedInCents - a.platformTopUpInCents;
   const params = settlement.paramsSnapshot ? Object.entries(settlement.paramsSnapshot) : [];
   return (
     <section className="rounded-lg border border-[#e5e5e5] p-3 space-y-3" data-testid="settlement-panel">
@@ -221,14 +238,36 @@ export function CancellationSettlementPanel({
         {settlement.adminOverrideReason ? ` Valor diferente da regra. Motivo: ${settlement.adminOverrideReason}` : ""}
       </p>
       <ul className="text-sm" data-testid="settlement-amounts">
-        <Row label="Pago pela empresa" value={formatCents(a.paymentInCents)} source="Pagamento da vaga: remuneração + taxa de serviço + meio de pagamento + seguro" />
+        <Row
+          label={invoiced ? "Valor da vaga (faturada, não foi paga)" : "Pago pela empresa"}
+          value={formatCents(a.paymentInCents)}
+          source="Valor da vaga: remuneração + taxa de serviço + meio de pagamento + seguro"
+        />
         <Row label="Freelancer" value={formatCents(a.freelancerInCents)} source={`Parte combinada da remuneração ${formatCents(a.netInCents)}`} />
         <Row label="Freela retém" value={formatCents(a.appRetainedInCents)} source={`Parte da taxa de serviço ${formatCents(a.feeInCents)}`} />
-        <Row label="Devolvido à empresa" value={formatCents(a.refundInCents)} source={a.refundReturnedInCents != null && a.refundReturnedInCents !== a.refundInCents ? `Calculado ${formatCents(a.refundInCents)}; o meio de pagamento devolveu ${formatCents(a.refundReturnedInCents)}` : "Pago − freelancer − retenção"} />
+        {invoiced ? (
+          <>
+            <Row label="Entra na fatura da empresa" value={formatCents(entraNaFatura)} source="Freelancer + retenção da Freela + custos retidos" />
+            <Row label="Deixa de ser cobrado na fatura" value={formatCents(a.refundInCents)} source="Valor da vaga − o que entra na fatura" />
+          </>
+        ) : (
+          <Row label="Devolvido à empresa" value={formatCents(a.refundInCents)} source={a.refundReturnedInCents != null && a.refundReturnedInCents !== a.refundInCents ? `Calculado ${formatCents(a.refundInCents)}; o meio de pagamento devolveu ${formatCents(a.refundReturnedInCents)}` : "Pago − freelancer − retenção"} />
+        )}
         {a.costsRetainedInCents > 0 && <Row label="Custos retidos" value={formatCents(a.costsRetainedInCents)} source="Meio de pagamento e/ou seguro (parâmetros)" />}
         {a.platformTopUpInCents > 0 && <Row label="Complemento da Freela" value={formatCents(a.platformTopUpInCents)} source="O pagamento (com cupom) era menor que a conta; a Freela completa" />}
         {settlement.adjustments.map((j) => (
-          <Row key={j.id} label="Ajuste ao freelancer" value={formatCents(j.freelancerDeltaInCents)} source={`${j.reason ?? ""} — ${PAYOUT_STATE_LABEL[j.payoutState] ?? j.payoutState}`} />
+          <Row key={j.id} label="Ajuste ao freelancer" value={formatCents(j.freelancerDeltaInCents)} source={`${j.reason ?? ""} — ${PAYOUT_STATE_LABEL[j.payoutState] ?? j.payoutState}`}>
+            {j.actions.retry && (
+              <Button size="sm" variant="outline" onClick={() => setAction({ kind: "retry", targetId: j.id })}>
+                Pagar o ajuste de novo
+              </Button>
+            )}
+            {j.actions.paidExternally && (
+              <Button size="sm" variant="outline" onClick={() => setAction({ kind: "paid-externally", targetId: j.id })}>
+                Ajuste pago por fora
+              </Button>
+            )}
+          </Row>
         ))}
         {settlement.adjustments.length > 0 && (
           <Row label="Freelancer, no total" value={formatCents(settlement.freelancerTotalInCents)} source="Acerto + ajustes" />
@@ -266,23 +305,29 @@ export function CancellationSettlementPanel({
       </div>
       <div className="flex flex-wrap gap-2">
         {settlement.actions.retry && (
-          <Button size="sm" variant="outline" onClick={() => setAction("retry")}>
+          <Button size="sm" variant="outline" onClick={() => setAction({ kind: "retry", targetId: settlement.id })}>
             Pagar de novo
           </Button>
         )}
         {settlement.actions.paidExternally && (
-          <Button size="sm" variant="outline" onClick={() => setAction("paid-externally")}>
+          <Button size="sm" variant="outline" onClick={() => setAction({ kind: "paid-externally", targetId: settlement.id })}>
             Pago por fora
           </Button>
         )}
         {settlement.actions.adjust && (
-          <Button size="sm" variant="outline" onClick={() => setAction("adjust")}>
+          <Button size="sm" variant="outline" onClick={() => setAction({ kind: "adjust", targetId: settlement.id })}>
             Ajustar
           </Button>
         )}
       </div>
       {action && (
-        <ActionDialog action={action} settlement={settlement} handlers={handlers} onClose={() => setAction(null)} />
+        <ActionDialog
+          action={action.kind}
+          targetId={action.targetId}
+          settlement={settlement}
+          handlers={handlers}
+          onClose={() => setAction(null)}
+        />
       )}
     </section>
   );
