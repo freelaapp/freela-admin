@@ -125,45 +125,47 @@ export function CreateVipGroupDialog({
             descrição pronta; os VIPs da loja entram pela aba VIP.
           </DialogDescription>
         </DialogHeader>
-        {isLoading ? (
-          <div className="flex h-24 items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-[#eca826]" aria-hidden />
-          </div>
-        ) : semGrupo.length === 0 ? (
-          <p className="text-sm text-[#737373]">{NO_VIP_STORE_WITHOUT_GROUP}</p>
-        ) : (
-          <div className="space-y-3">
-            <StoresPicker
-              idPrefix="cvg"
-              options={semGrupo.map((st) => ({ id: st.contractorUserId, label: st.storeName }))}
-              selected={selected}
-              onChange={setSelected}
-              emptyText="Nenhuma loja com esse nome."
-            />
-            <div className="space-y-1.5">
-              <Label htmlFor="cvg-name">Nome do grupo (opcional)</Label>
-              <Input id="cvg-name" value={groupName} onChange={(e) => setGroupName(e.target.value)} maxLength={100} placeholder="Vazio = nome automático (VIP + nome da loja)" />
+        <div data-testid="cvg-body" className="max-h-[60vh] overflow-y-auto pr-1">
+          {isLoading ? (
+            <div className="flex h-24 items-center justify-center">
+              <Loader2 className="h-6 w-6 animate-spin text-[#eca826]" aria-hidden />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="cvg-admins">Números admins (opcional)</Label>
-              <textarea
-                id="cvg-admins"
-                value={adminsInput}
-                onChange={(e) => setAdminsInput(e.target.value)}
-                placeholder="(11) 98888-7777, um por linha ou separados por vírgula"
-                className="min-h-[64px] w-full rounded-md border border-[#e5e5e5] px-3 py-2 text-sm"
+          ) : semGrupo.length === 0 ? (
+            <p className="text-sm text-[#737373]">{NO_VIP_STORE_WITHOUT_GROUP}</p>
+          ) : (
+            <div className="space-y-3">
+              <StoresPicker
+                idPrefix="cvg"
+                options={semGrupo.map((st) => ({ id: st.contractorUserId, label: st.storeName }))}
+                selected={selected}
+                onChange={setSelected}
+                emptyText="Nenhuma loja com esse nome."
               />
-              <p className="text-[12px] text-[#737373]">
-                Deixe vazio para usar só os números padrão. Os números daqui entram no grupo e viram admins.
-              </p>
-              {invalidAdmins.length > 0 && (
-                <p role="alert" className="text-[12px] text-red-600">
-                  Número inválido: {invalidAdmins.join(", ")}. Use DDD + número.
+              <div className="space-y-1.5">
+                <Label htmlFor="cvg-name">Nome do grupo (opcional)</Label>
+                <Input id="cvg-name" value={groupName} onChange={(e) => setGroupName(e.target.value)} maxLength={100} placeholder="Vazio = nome automático (VIP + nome da loja)" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="cvg-admins">Números admins (opcional)</Label>
+                <textarea
+                  id="cvg-admins"
+                  value={adminsInput}
+                  onChange={(e) => setAdminsInput(e.target.value)}
+                  placeholder="(11) 98888-7777, um por linha ou separados por vírgula"
+                  className="min-h-[64px] w-full rounded-md border border-[#e5e5e5] px-3 py-2 text-sm"
+                />
+                <p className="text-[12px] text-[#737373]">
+                  Deixe vazio para usar só os números padrão. Os números daqui entram no grupo e viram admins.
                 </p>
-              )}
+                {invalidAdmins.length > 0 && (
+                  <p role="alert" className="text-[12px] text-red-600">
+                    Número inválido: {invalidAdmins.join(", ")}. Use DDD + número.
+                  </p>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={ensure.isPending}>
             Cancelar

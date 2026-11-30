@@ -42,6 +42,12 @@ describe("CreateVipGroupDialog", () => {
     vi.mocked(toast.error).mockClear();
   });
 
+  it("o corpo do diálogo rola (seletor + nome + admins não passam da tela)", () => {
+    renderDialog();
+    expect(screen.getByTestId("cvg-body").className).toContain("overflow-y-auto");
+    expect(screen.getByTestId("cvg-body").className).toContain("max-h-[60vh]");
+  });
+
   it("lista só as lojas Grandes Redes sem grupo, com busca", () => {
     renderDialog();
     expect(screen.getByRole("checkbox", { name: "Coco Bambu Jundiaí" })).toBeInTheDocument();

@@ -23,6 +23,13 @@ function setup(stores: Array<{ id: string; name: string; isPrimary: boolean }>) 
 describe("ManageGroupStoresDialog", () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it("com muitas lojas, a lista rola e o rodapé continua ao alcance", () => {
+    setup(Array.from({ length: 20 }, (_, i) => ({ id: `s${i}`, name: `Loja ${i}`, isPrimary: i === 0 })));
+    const lista = screen.getByRole("list", { name: "Lojas do grupo" });
+    expect(lista.className).toContain("max-h-[55vh]");
+    expect(lista.className).toContain("overflow-y-auto");
+  });
+
   it("coloca uma loja livre no grupo", () => {
     const { onAdd } = setup([{ id: "s1", name: "Loja A", isPrimary: true }]);
     const colocar = screen.getByRole("button", { name: "Colocar" });

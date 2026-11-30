@@ -46,7 +46,7 @@ export function ManageGroupStoresDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <ul aria-label="Lojas do grupo" className="space-y-1">
+        <ul aria-label="Lojas do grupo" className="max-h-[55vh] space-y-1 overflow-y-auto">
           {stores.map((s) => (
             <li key={s.id} className="flex items-center justify-between gap-2 rounded-lg border border-[#e5e5e5] px-3 py-2 text-sm">
               <span>
