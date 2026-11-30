@@ -203,6 +203,32 @@ export function vipGroupStoresLabel(summary: {
   return names.length > 1 ? names.join(", ") : summary.storeName;
 }
 
+/**
+ * A API devolve UMA LINHA POR LOJA; as lojas do mesmo grupo repetem o `groupId`, o estado e os membros.
+ * Para a tela contar e listar GRUPOS, junta as linhas de mesmo `groupId` em uma só (a da loja principal,
+ * a primeira de `groupStores`; sem ela, a primeira que apareceu). Linha sem `groupId` fica como está.
+ */
+export function vipDistinctGroupRows<
+  T extends { contractorUserId: string; groupId?: string | null; groupStores?: Array<{ contractorUserId: string }> },
+>(rows: T[]): T[] {
+  const out: T[] = [];
+  const indexOf = new Map<string, number>();
+  for (const row of rows) {
+    if (!row.groupId) {
+      out.push(row);
+      continue;
+    }
+    const at = indexOf.get(row.groupId);
+    if (at === undefined) {
+      indexOf.set(row.groupId, out.length);
+      out.push(row);
+    } else if (row.groupStores?.[0]?.contractorUserId === row.contractorUserId) {
+      out[at] = row; // a principal representa o grupo
+    }
+  }
+  return out;
+}
+
 /** Texto do resumo do que será criado ("1 loja" / "3 lojas: a primeira é a principal"). */
 export function vipSelectionSummary(count: number): string {
   if (count === 0) return "Escolha pelo menos uma loja.";

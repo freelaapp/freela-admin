@@ -20,7 +20,7 @@ import {
 import type { VipStoreSummary } from "@/modules/admin/infrastructure/vip-groups-api";
 import { VipGuard } from "../_components/vip-guard";
 import { QueryError } from "../_components/query-error";
-import { vipGroupStoresLabel } from "@/modules/admin/application/vip-groups-presentation";
+import { vipDistinctGroupRows, vipGroupStoresLabel } from "@/modules/admin/application/vip-groups-presentation";
 
 function useDebounced<T>(value: T, ms: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -86,7 +86,9 @@ function VipGroupsScreen() {
   const role = useVipRole();
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounced(search.trim(), 300);
-  const { data: stores = [], isLoading, isError, refetch } = useVipGroups(debouncedSearch);
+  const { data: storeRows = [], isLoading, isError, refetch } = useVipGroups(debouncedSearch);
+  // A API manda uma linha por loja; um grupo de várias lojas aparece uma vez só.
+  const stores = vipDistinctGroupRows(storeRows);
   const open = (store: VipStoreSummary) => router.push(`/freela-vip/grupos/${store.contractorUserId}`);
   const emptyText = debouncedSearch
     ? "Nenhuma loja com esse nome."

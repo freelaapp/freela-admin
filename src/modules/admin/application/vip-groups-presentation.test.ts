@@ -12,6 +12,7 @@ import {
   vipCreateResultMessage,
   vipDeleteNameMatches,
   vipDeleteExplainerItems,
+  vipDistinctGroupRows,
   vipDeleteResultMessage,
   vipDeleteWarning,
   vipEmptyListWarning,
@@ -189,5 +190,24 @@ describe("grupo de 1+ lojas", () => {
     expect(vipSelectionSummary(0)).toMatch(/pelo menos uma/);
     expect(vipSelectionSummary(1)).toBe("Grupo de 1 loja.");
     expect(vipSelectionSummary(3)).toMatch(/3 lojas.*principal/);
+  });
+});
+
+describe("achado 6: um grupo de várias lojas aparece uma vez", () => {
+  const stores = [
+    { contractorUserId: "j", storeName: "Jundiaí" },
+    { contractorUserId: "c", storeName: "Campinas" },
+    { contractorUserId: "v", storeName: "Valinhos" },
+  ];
+  const row = (id: string, groupId: string | null, groupStores = stores) => ({ contractorUserId: id, groupId, groupStores });
+
+  it("3 lojas do mesmo grupo viram 1 linha (a da principal); sem grupo e outro grupo ficam", () => {
+    const rows = [row("c", "g1"), row("j", "g1"), row("v", "g1"), row("x", null, []), row("y", "g2", [{ contractorUserId: "y", storeName: "Y" }])];
+    const out = vipDistinctGroupRows(rows);
+    expect(out.map((r) => r.contractorUserId)).toEqual(["j", "x", "y"]);
+  });
+
+  it("sem a principal na lista (filtro), a primeira que apareceu representa o grupo", () => {
+    expect(vipDistinctGroupRows([row("c", "g1"), row("v", "g1")]).map((r) => r.contractorUserId)).toEqual(["c"]);
   });
 });

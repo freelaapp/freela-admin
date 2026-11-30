@@ -21,7 +21,7 @@ import type { VipStoreSummary } from "@/modules/admin/infrastructure/vip-groups-
 import { QueryError } from "@/app/(auth)/freela-vip/_components/query-error";
 import { BotFilterSelect } from "./bot-filter-select";
 import { BotStatusBadge } from "./bot-status-badge";
-import { vipGroupStoresLabel } from "@/modules/admin/application/vip-groups-presentation";
+import { vipDistinctGroupRows, vipGroupStoresLabel } from "@/modules/admin/application/vip-groups-presentation";
 
 /** O grupo VIP é do plano da loja: gerenciar (lista, descrição, excluir) é na área Freela VIP. */
 function ManageLink({ store, canView }: { store: VipStoreSummary; canView: boolean }) {
@@ -58,7 +58,8 @@ export function VipGroupsTab({
   const role = useVipRole();
   const [filters, setFilters] = useState<VipFilters>(EMPTY_VIP_FILTERS);
   const withGroup = useMemo(() => stores.filter(hasVipGroup), [stores]);
-  const rows = useMemo(() => filterVipStores(stores, filters), [stores, filters]);
+  // Uma linha por grupo (a API manda uma por loja): o contador e a tabela contam grupos, não lojas.
+  const rows = useMemo(() => vipDistinctGroupRows(filterVipStores(stores, filters)), [stores, filters]);
 
   if (isLoading) {
     return (
