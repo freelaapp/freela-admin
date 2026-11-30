@@ -20,6 +20,7 @@ import {
 import type { VipStoreSummary } from "@/modules/admin/infrastructure/vip-groups-api";
 import { VipGuard } from "../_components/vip-guard";
 import { QueryError } from "../_components/query-error";
+import { vipDistinctGroupRows, vipGroupStoresLabel } from "@/modules/admin/application/vip-groups-presentation";
 
 function useDebounced<T>(value: T, ms: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -85,7 +86,9 @@ function VipGroupsScreen() {
   const role = useVipRole();
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounced(search.trim(), 300);
-  const { data: stores = [], isLoading, isError, refetch } = useVipGroups(debouncedSearch);
+  const { data: storeRows = [], isLoading, isError, refetch } = useVipGroups(debouncedSearch);
+  // A API manda uma linha por loja; um grupo de várias lojas aparece uma vez só.
+  const stores = vipDistinctGroupRows(storeRows);
   const open = (store: VipStoreSummary) => router.push(`/freela-vip/grupos/${store.contractorUserId}`);
   const emptyText = debouncedSearch
     ? "Nenhuma loja com esse nome."
@@ -97,10 +100,16 @@ function VipGroupsScreen() {
         title="Grupos VIP"
         description="Lista VIP e grupo de WhatsApp VIP de cada loja do plano Grandes Redes."
         action={
-          <Button variant="outline" onClick={() => router.push("/freela-vip")}>
-            <ArrowLeft className="mr-1 h-4 w-4" aria-hidden />
-            Ciclos
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => router.push("/grupos-whatsapp?aba=vip")}>
+              <MessageCircle className="mr-1 h-4 w-4" aria-hidden />
+              Criar grupo em Grupos WhatsApp
+            </Button>
+            <Button variant="outline" onClick={() => router.push("/freela-vip")}>
+              <ArrowLeft className="mr-1 h-4 w-4" aria-hidden />
+              Ciclos
+            </Button>
+          </div>
         }
       />
 
@@ -145,7 +154,7 @@ function VipGroupsScreen() {
                     <td className="px-3 py-2 font-medium text-[#0F172A]">
                       <span className="flex items-center gap-2">
                         <MessageCircle className="h-4 w-4 text-[#94A3B8]" aria-hidden />
-                        {s.storeName}
+                        {vipGroupStoresLabel(s)}
                       </span>
                     </td>
                     <td className="px-3 py-2"><StatusCell store={s} /></td>
@@ -174,7 +183,7 @@ function VipGroupsScreen() {
               >
                 <p className="flex items-center gap-2 font-medium text-[#0F172A]">
                   <MessageCircle className="h-4 w-4 text-[#94A3B8]" aria-hidden />
-                  {s.storeName}
+                  {vipGroupStoresLabel(s)}
                 </p>
                 <div className="mt-2 flex flex-col gap-2 text-[#64748B]">
                   <StatusCell store={s} />

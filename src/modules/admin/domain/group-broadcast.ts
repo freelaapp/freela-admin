@@ -97,6 +97,14 @@ export function reasonLabel(reason: GroupDestinationReason, radiusKm: number): s
       return "Grupo exclusivo da empresa";
     case "FALLBACK":
       return "Grupo de reserva";
+    case "ZONE":
+      return "Zona da vaga";
+    case "ZONE_BORDER":
+      return "Zona na divisa";
+    case "ZONE_NEIGHBOR":
+      return "Zona vizinha (sai depois)";
+    case "ZONE_CITY":
+      return "Cidade toda (sai depois)";
     default:
       return "Outro motivo";
   }

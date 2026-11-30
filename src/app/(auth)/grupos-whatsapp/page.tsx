@@ -14,7 +14,9 @@ import {
   useGroupSettings,
   useRefreshAdminGroups,
 } from "@/modules/admin/application/use-admin-whatsapp-groups";
+import { useCityZones } from "@/modules/admin/application/use-city-zones";
 import { useVipGroups } from "@/modules/admin/application/use-vip-groups";
+import { ZONES_TAB } from "@/modules/admin/application/city-zones-presentation";
 import {
   CREATE_ACTION_BY_TAB,
   buildApplyTargets,
@@ -32,6 +34,7 @@ import { DefaultPhonesCard } from "./_components/default-phones-card";
 import { DeleteGroupDialog } from "./_components/delete-group-dialog";
 import { DirectoryStatusBanner } from "./_components/directory-status-banner";
 import { VipGroupsTab } from "./_components/vip-groups-tab";
+import { ZonesTab } from "./_components/zones/zones-tab";
 
 function Spinner() {
   return (
@@ -56,8 +59,14 @@ function GruposWhatsappScreen() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const tab = parseGroupsTab(searchParams.get("aba"));
-  const setTab = (next: string) => router.replace(`${pathname}?aba=${parseGroupsTab(next)}`, { scroll: false });
+  // A aba "Zonas" só existe quando a API diz que a chave de zonas está ligada; senão tudo fica como antes.
+  const zonesQuery = useCityZones();
+  const showZones = zonesQuery.data?.featureEnabled === true;
+  const rawTab = searchParams.get("aba");
+  const onZonesTab = showZones && rawTab === ZONES_TAB;
+  const tab = parseGroupsTab(rawTab);
+  const setTab = (next: string) =>
+    router.replace(`${pathname}?aba=${showZones && next === ZONES_TAB ? ZONES_TAB : parseGroupsTab(next)}`, { scroll: false });
 
   const groupsQuery = useAdminGroups();
   const settingsQuery = useGroupSettings();
@@ -95,9 +104,11 @@ function GruposWhatsappScreen() {
         title="Grupos WhatsApp"
         description='Grupos criados pelo painel. A vaga vai para o grupo "Vagas Freela <Cidade> <UF>" da cidade do contratante; excluir tira o bot do grupo.'
         action={
-          <Button onClick={() => setCreateDialog(createAction.dialog)} className="bg-[#eca826] text-white hover:bg-[#d8961f]">
-            <Plus className="mr-1 h-4 w-4" /> {createAction.label}
-          </Button>
+          onZonesTab ? undefined : (
+            <Button onClick={() => setCreateDialog(createAction.dialog)} className="bg-[#eca826] text-white hover:bg-[#d8961f]">
+              <Plus className="mr-1 h-4 w-4" /> {createAction.label}
+            </Button>
+          )
         }
       />
 
@@ -140,11 +151,12 @@ function GruposWhatsappScreen() {
             </div>
           )}
           <DirectoryStatusBanner list={groupsQuery.data} onRefresh={onRefresh} refreshing={refresh.isPending} />
-          <Tabs value={tab} onValueChange={setTab}>
+          <Tabs value={onZonesTab ? ZONES_TAB : tab} onValueChange={setTab}>
             <TabsList>
               <TabsTrigger value="cidades">Cidades</TabsTrigger>
               <TabsTrigger value="dedicados">Dedicados</TabsTrigger>
               <TabsTrigger value="vip">VIP</TabsTrigger>
+              {showZones && <TabsTrigger value={ZONES_TAB}>Zonas</TabsTrigger>}
             </TabsList>
             <TabsContent value="cidades">
               <CityGroupsTab groups={groups} onAddMembers={openAdd} onDelete={setDeleteTarget} />
@@ -166,6 +178,11 @@ function GruposWhatsappScreen() {
                 onRetry={() => vipQuery.refetch()}
               />
             </TabsContent>
+            {showZones && (
+              <TabsContent value={ZONES_TAB}>
+                <ZonesTab cities={zonesQuery.data?.cities ?? []} groups={groups} />
+              </TabsContent>
+            )}
           </Tabs>
         </>
       )}

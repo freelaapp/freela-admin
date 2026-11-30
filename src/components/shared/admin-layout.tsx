@@ -104,7 +104,7 @@ const navItems: NavItem[] = [
     label: "Freela VIP",
     icon: Crown,
     path: "/freela-vip",
-    permissionAny: ["VIP_ADMIN", "VIP_READONLY", "VIP_BACKGROUND"],
+    permissionAny: ["VIP_ADMIN", "VIP_READONLY", "VIP_BACKGROUND", "VIP_APPROVE"],
   },
   { label: "Pipeline", icon: TrendingUp, path: "/pipeline" },
   // Cidades, Cargos e Cargos por Cidade saíram em 11/08/2026: não eram usadas e

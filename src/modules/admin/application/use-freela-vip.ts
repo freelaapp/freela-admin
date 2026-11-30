@@ -6,6 +6,12 @@ import { toast } from "sonner";
 import { getAxiosErrorMessage } from "./use-admin-cancel-vacancy";
 import { useAuth } from "@/modules/auth/application/use-auth";
 import { getAdminContractors } from "../infrastructure/admin-api";
+import {
+  getVacancyVipWindow,
+  getVipPriorityConfig,
+  putVipPriorityConfig,
+  releaseVacancyVipWindow,
+} from "../infrastructure/vip-priority-api";
 import { vipRoleFromPermissions, type VipRole } from "./freela-vip-role";
 import { moveCardBetweenColumns } from "./freela-vip-presentation";
 import {
@@ -29,6 +35,14 @@ import {
   getVipPreselected,
   getVipQuestions,
   getVipScoringConfig,
+  approveVipStandby,
+  getVipMemberActivity,
+  getVipPreselectionConfig,
+  getVipStandby,
+  getVipStandbyConfig,
+  notApproveVipStandby,
+  putVipStandbyConfig,
+  putVipPreselectionConfig,
   moveVipStage,
   openVipBackground,
   putVipMessageTemplate,
@@ -57,7 +71,11 @@ export const VIP_KEYS = {
   vips: (contractorUserId: string) => ["admin", "vip", "vips", contractorUserId] as const,
   questions: (role?: string) => ["admin", "vip", "questions", role ?? "all"] as const,
   scoring: ["admin", "vip", "scoring"] as const,
+  preselectionConfig: ["admin", "vip", "preselection-config"] as const,
   templates: ["admin", "vip", "templates"] as const,
+  standby: ["admin", "vip", "standby"] as const,
+  standbyConfig: ["admin", "vip", "standby-config"] as const,
+  memberActivity: (contractorUserId: string) => ["admin", "vip", "member-activity", contractorUserId] as const,
   /** Redes do seletor VIP (`GET /v1/vip/admin/contractors`, permissão any-of VIP). */
   contractors: ["admin", "vip", "contractors"] as const,
   /** @deprecated Compat apenas — nenhuma tela VIP usa mais isto (ver `useVipContractors`). */
@@ -263,6 +281,17 @@ export function useSaveVipScoringConfig() {
     onError: fail("Erro ao salvar a configuração de nota."),
   });
 }
+export function useVipPreselectionConfig() {
+  return useQuery({ queryKey: VIP_KEYS.preselectionConfig, queryFn: getVipPreselectionConfig, staleTime: 30_000 });
+}
+export function useSaveVipPreselectionConfig() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: putVipPreselectionConfig,
+    onSuccess: () => { qc.invalidateQueries({ queryKey: VIP_KEYS.preselectionConfig }); qc.invalidateQueries({ queryKey: ["admin", "vip", "preselected"] }); toast.success("Configuração da pré-seleção salva."); },
+    onError: fail("Erro ao salvar a configuração da pré-seleção."),
+  });
+}
 export function useVipMessageTemplates() {
   return useQuery({ queryKey: VIP_KEYS.templates, queryFn: getVipMessageTemplates, staleTime: 30_000 });
 }
@@ -278,4 +307,93 @@ export function useSaveVipMessageTemplate() {
 // ─── VIPs ativos ─────────────────────────────────────────────────────────────
 export function useActiveVips(contractorUserId: string) {
   return useQuery({ queryKey: VIP_KEYS.vips(contractorUserId), queryFn: () => getActiveVips(contractorUserId), enabled: !!contractorUserId });
+}
+
+// ─── Stand-by e aviso de inatividade (chave VIP_STANDBY_FLOW) ─────────────────
+export function useVipStandby(enabled = true) {
+  return useQuery({ queryKey: VIP_KEYS.standby, queryFn: getVipStandby, enabled, staleTime: 15_000 });
+}
+export function useVipStandbyDecision() {
+  const qc = useQueryClient();
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: VIP_KEYS.standby });
+    qc.invalidateQueries({ queryKey: ["admin", "vip", "vips"] });
+  };
+  const approve = useMutation({
+    mutationFn: (applicationId: string) => approveVipStandby(applicationId),
+    onSuccess: (r) => { refresh(); toast.success(`Aprovado e liberado na lista VIP (${r.text}).`); },
+    onError: fail("Não foi possível aprovar."),
+  });
+  const notApprove = useMutation({
+    mutationFn: ({ applicationId, note }: { applicationId: string; note?: string }) => notApproveVipStandby(applicationId, note),
+    onSuccess: () => { refresh(); toast.success("Registrado como não aprovado. A pessoa recebe um aviso neutro, sem motivo."); },
+    onError: fail("Não foi possível registrar."),
+  });
+  return { approve, notApprove };
+}
+export function useVipStandbyConfig() {
+  return useQuery({ queryKey: VIP_KEYS.standbyConfig, queryFn: getVipStandbyConfig, staleTime: 30_000 });
+}
+export function useSaveVipStandbyConfig() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: putVipStandbyConfig,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: VIP_KEYS.standbyConfig });
+      qc.invalidateQueries({ queryKey: ["admin", "vip", "member-activity"] });
+      toast.success("Aviso de inatividade salvo.");
+    },
+    onError: fail("Não foi possível salvar o aviso de inatividade."),
+  });
+}
+/** Aviso "sem serviço há N dias" dos integrantes da loja (vem vazio com a chave desligada). */
+export function useVipMemberActivity(contractorUserId: string) {
+  return useQuery({
+    queryKey: VIP_KEYS.memberActivity(contractorUserId),
+    queryFn: () => getVipMemberActivity(contractorUserId),
+    enabled: !!contractorUserId,
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+// ─── Janela VIP das vagas de Grandes Redes (entrega 8) ───────────────────────────────────────────
+const PRIORITY_KEYS = {
+  config: ["admin", "vip", "priority-config"] as const,
+  window: (vacancyId: string) => ["admin", "vip", "vacancy-window", vacancyId] as const,
+};
+
+export function useVipPriorityConfig() {
+  return useQuery({ queryKey: PRIORITY_KEYS.config, queryFn: getVipPriorityConfig, staleTime: 30_000 });
+}
+export function useSaveVipPriorityConfig() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: putVipPriorityConfig,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: PRIORITY_KEYS.config });
+      toast.success("Tempos da janela do grupo VIP salvos.");
+    },
+    onError: fail("Não foi possível salvar os tempos da janela."),
+  });
+}
+/** Situação da janela VIP da vaga (vazio quando a rota não existe para a vaga). */
+export function useVacancyVipWindow(vacancyId: string | null) {
+  return useQuery({
+    queryKey: PRIORITY_KEYS.window(vacancyId ?? ""),
+    queryFn: () => getVacancyVipWindow(vacancyId as string),
+    enabled: !!vacancyId,
+    staleTime: 15_000,
+  });
+}
+export function useReleaseVacancyVipWindow(vacancyId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => releaseVacancyVipWindow(vacancyId),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: PRIORITY_KEYS.window(vacancyId) });
+      toast.success(res.alreadyReleased ? "Esta vaga já tinha sido liberada." : "Vaga liberada para todos.");
+    },
+    onError: fail("Não foi possível liberar a vaga."),
+  });
 }

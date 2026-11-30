@@ -21,8 +21,9 @@ import type { VipStoreSummary } from "@/modules/admin/infrastructure/vip-groups-
 import { QueryError } from "@/app/(auth)/freela-vip/_components/query-error";
 import { BotFilterSelect } from "./bot-filter-select";
 import { BotStatusBadge } from "./bot-status-badge";
+import { vipDistinctGroupRows, vipGroupStoresLabel } from "@/modules/admin/application/vip-groups-presentation";
 
-/** Sem Excluir: o grupo VIP é do plano da loja e se gerencia na área Freela VIP. */
+/** O grupo VIP é do plano da loja: gerenciar (lista, descrição, excluir) é na área Freela VIP. */
 function ManageLink({ store, canView }: { store: VipStoreSummary; canView: boolean }) {
   if (!canView) return <span className="text-[12px] text-[#a3a3a3]">Sem acesso à área VIP</span>;
   return (
@@ -57,7 +58,8 @@ export function VipGroupsTab({
   const role = useVipRole();
   const [filters, setFilters] = useState<VipFilters>(EMPTY_VIP_FILTERS);
   const withGroup = useMemo(() => stores.filter(hasVipGroup), [stores]);
-  const rows = useMemo(() => filterVipStores(stores, filters), [stores, filters]);
+  // Uma linha por grupo (a API manda uma por loja): o contador e a tabela contam grupos, não lojas.
+  const rows = useMemo(() => vipDistinctGroupRows(filterVipStores(stores, filters)), [stores, filters]);
 
   if (isLoading) {
     return (
@@ -77,6 +79,13 @@ export function VipGroupsTab({
 
   return (
     <div className="flex flex-col gap-3">
+      <p className="text-[12.5px] text-[#737373]">
+        Lista, descrição, admins e exclusão do grupo ficam em “Gerenciar”. Como o Freela VIP funciona:{" "}
+        <Link href="/freela-vip" className="font-medium text-[#b7791f] hover:underline">
+          Freela VIP
+        </Link>
+        .
+      </p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <Input
           aria-label="Buscar loja"
@@ -122,7 +131,7 @@ export function VipGroupsTab({
               <tbody className="divide-y divide-[#f0f0f0]">
                 {rows.map((s) => (
                   <tr key={s.contractorUserId}>
-                    <td className="px-4 py-2.5 font-medium text-[#171717]">{s.storeName}</td>
+                    <td className="px-4 py-2.5 font-medium text-[#171717]">{vipGroupStoresLabel(s)}</td>
                     <td className="px-4 py-2.5 text-[#525252]">{s.groupName ?? "—"}</td>
                     <td className="px-4 py-2.5">
                       <StateBadge store={s} />
@@ -141,7 +150,7 @@ export function VipGroupsTab({
           <div className="flex flex-col gap-2 md:hidden">
             {rows.map((s) => (
               <div key={s.contractorUserId} className="rounded-lg border border-[#e5e5e5] bg-white p-3 text-[13px]">
-                <p className="font-medium text-[#171717]">{s.storeName}</p>
+                <p className="font-medium text-[#171717]">{vipGroupStoresLabel(s)}</p>
                 {s.groupName && <p className="text-[#737373]">{s.groupName}</p>}
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <StateBadge store={s} />

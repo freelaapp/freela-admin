@@ -36,6 +36,11 @@ export type GroupDestinationReason =
   | "FALLBACK"
   /** Grupo VIP da loja (vaga só VIP). */
   | "VIP_STORE_GROUP"
+  /** Zonas da cidade (só com a chave de zonas ligada): a zona da vaga, a divisa, as vizinhas e a cidade toda. */
+  | "ZONE"
+  | "ZONE_BORDER"
+  | "ZONE_NEIGHBOR"
+  | "ZONE_CITY"
   | "UNKNOWN";
 
 export type GroupDestinationStatus =
@@ -197,7 +202,16 @@ function upperEnum<T extends string>(valores: readonly T[]) {
     .catch("UNKNOWN" as const);
 }
 
-const reason = upperEnum(["VACANCY_CITY", "RADIUS", "FALLBACK", "VIP_STORE_GROUP"] as const);
+const reason = upperEnum([
+  "VACANCY_CITY",
+  "RADIUS",
+  "FALLBACK",
+  "VIP_STORE_GROUP",
+  "ZONE",
+  "ZONE_BORDER",
+  "ZONE_NEIGHBOR",
+  "ZONE_CITY",
+] as const);
 const status = upperEnum(["PENDING", "SENDING", "SENT", "FAILED", "SKIPPED"] as const);
 
 const SOURCES = new Set(["VACANCY", "CONTRACTOR", "CITY_SEAT"]);

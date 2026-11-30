@@ -33,6 +33,7 @@ export const ADMIN_PERMISSIONS = [
   "VIP_ADMIN",
   "VIP_BACKGROUND",
   "VIP_READONLY",
+  "VIP_APPROVE",
   "ORIENTATION",
 ] as const;
 
@@ -67,6 +68,7 @@ export const ADMIN_PERMISSION_LABELS: Record<AdminPermission, string> = {
   VIP_ADMIN: "Freela VIP",
   VIP_BACKGROUND: "Freela VIP — Antecedentes",
   VIP_READONLY: "Freela VIP — Leitura",
+  VIP_APPROVE: "Freela VIP — Aprovar stand-by",
   // F4 (Q27): vocabulário neutro, sem condição. A API manda o mesmo rótulo com a orientação ligada.
   ORIENTATION: "Orientação de uso",
   RECORDS: "Registros de prova",

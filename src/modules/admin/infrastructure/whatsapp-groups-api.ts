@@ -67,6 +67,8 @@ export interface AdminGroupView {
   liveName?: string | null;
   /** Grupo de cidade: o nome atual ainda leva as vagas da cidade/UF? null = não dá para dizer. */
   receivesVacancies?: boolean | null;
+  /** Zona da cidade a que o grupo está ligado (só com a chave de zonas ligada). */
+  zoneId?: string | null;
 }
 
 /** Grupo que recebia mensagem do bot e sumiu do diretório (bot tirado do grupo). */

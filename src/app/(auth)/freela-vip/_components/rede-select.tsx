@@ -7,6 +7,9 @@ import { useVipContractors } from "@/modules/admin/application/use-freela-vip";
 import type { VipContractorItem } from "@/modules/admin/infrastructure/freela-vip-api";
 import { QueryError } from "./query-error";
 
+/** Texto de uma loja nas listas (nome · cidade/UF). */
+export const contractorOptionLabel = (c: VipContractorItem): string => `${contractorLabel(c)}${contractorLocation(c)}`;
+
 /** Nome de exibição de uma rede — companyName, senão contactName, senão o próprio userId. */
 const contractorLabel = (c: VipContractorItem): string => c.companyName ?? c.contactName ?? c.userId;
 
@@ -18,6 +21,15 @@ export function redeLabel(contractors: VipContractorItem[] | undefined, userId: 
   const c = contractors?.find((x) => x.userId === userId);
   if (!c) return userId;
   return `${contractorLabel(c)}${contractorLocation(c)}`;
+}
+
+/** Lojas de um ciclo (principal primeiro), "A + B". */
+export function redesLabel(
+  contractors: VipContractorItem[] | undefined,
+  cycle: { targetContractorUserId: string; contractorUserIds?: string[] },
+): string {
+  const ids = cycle.contractorUserIds?.length ? cycle.contractorUserIds : [cycle.targetContractorUserId];
+  return ids.map((id) => redeLabel(contractors, id)).join(" + ");
 }
 
 /** Seleciona a rede (contratante) pelo `userId`, com filtro por nome/cidade. */

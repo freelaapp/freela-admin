@@ -24,6 +24,7 @@ import {
 } from "./support-actions";
 import { SupportAlertBanner, type AlertaDeVaga } from "./support-alert-banner";
 import { SupportWorkspace } from "./support-workspace";
+import { GrandesRedesBadge } from "@/components/shared/grandes-redes-badge";
 
 /**
  * Modo Painel: as vagas em colunas por etapa do funil.
@@ -45,6 +46,8 @@ export interface BoardVacancy {
   id: string;
   bucket: BoardBucket;
   empresa: string;
+  /** Empresa no plano Grandes Redes (selo informativo). */
+  grandesRedes?: boolean;
   cargo: string;
   cidade: string;
   candidatos: number;
@@ -357,7 +360,10 @@ function CardVaga({
       <div className="truncate text-[13.5px] font-semibold leading-tight text-[#0F172A]">
         {item.cargo}
       </div>
-      <div className="mt-0.5 truncate text-[12px] text-[#475569]">{item.empresa}</div>
+      <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[#475569]">
+        <span className="truncate">{item.empresa}</span>
+        <GrandesRedesBadge isGrandesRedes={item.grandesRedes} />
+      </div>
 
       <div className="mt-1.5 flex flex-col gap-px text-[11px] text-[#94A3B8]">
         {item.cidade && item.cidade !== "N/A" ? (

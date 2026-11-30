@@ -11,7 +11,7 @@ export type VipStatus =
   | "PRE_SELECTED" | "INVITED" | "SELF_ENROLLED" | "FORM_STARTED" | "FORM_SUBMITTED"
   | "SCORED" | "WAITLIST" | "INTERVIEW_SCHEDULED" | "REFERENCES_OK" | "BACKGROUND_PENDING"
   | "BACKGROUND_OK" | "TEST_SERVICE" | "VIP_PROVISIONAL" | "VIP_ACTIVE" | "VIP_SUSPENDED"
-  | "REJECTED" | "WITHDREW";
+  | "REJECTED" | "WITHDREW" | "ACCEPTED_STANDBY" | "NOT_APPROVED";
 
 export type VipSource = "BASE" | "LINK";
 
@@ -31,6 +31,8 @@ export interface VipScoreCriterion {
 export interface VipCycle {
   id: string;
   targetContractorUserId: string;
+  /** Todas as lojas-alvo do ciclo, principal primeiro (API ≥ 2026-11-29; ausente = só a principal). */
+  contractorUserIds?: string[];
   targetOrganizationId: string | null;
   name: string;
   cities: string[];
@@ -43,6 +45,8 @@ export interface VipCycle {
   endsAt: string | null;
   linkOpen: boolean;
   enrollmentCap: number | null;
+  /** Folga de convites em % (pré-seleção v2); nulo = padrão da configuração. */
+  slackPercent?: number | null;
   active: boolean;
   createdByAdminId: string;
   createdAt: string;
@@ -50,7 +54,10 @@ export interface VipCycle {
 }
 
 export interface CreateVipCycleInput {
-  targetContractorUserId: string;
+  /** Use `targetContractorUserIds` para 1+ lojas; este campo continua valendo para uma só. */
+  targetContractorUserId?: string;
+  /** 1 a 20 lojas; a primeira é a principal. */
+  targetContractorUserIds?: string[];
   targetOrganizationId?: string;
   name: string;
   cities: string[];
@@ -63,6 +70,9 @@ export interface CreateVipCycleInput {
   endsAt?: string;
   linkOpen?: boolean;
   enrollmentCap?: number;
+  /** Folga de convites em % (0 a 300). Só vale com a pré-seleção v2 ligada. */
+  /** Na edição, `null` limpa a folga (volta ao padrão da configuração). */
+  slackPercent?: number | null;
 }
 
 export type UpdateVipCycleInput = Partial<Omit<CreateVipCycleInput, "targetContractorUserId">> & {
@@ -85,12 +95,57 @@ export interface VipPreselectedCandidate {
   hasAvatar: boolean;
 }
 
+export interface VipPreselectionIndicator {
+  key: string;
+  label: string;
+  weight: number;
+  fraction: number;
+  points: number;
+  valueLabel: string;
+  /** A conta, em português simples. */
+  calculation: string;
+  /** De onde vem o dado. */
+  source: string;
+}
+
+/** Candidato da pré-seleção v2 (campos a mais só vêm com a chave VIP_PRESELECTION_V2 ligada). */
+export interface VipScoredCandidate extends VipPreselectedCandidate {
+  score: number;
+  rank: number;
+  /** Cabe na conta "vagas + folga" (os primeiros que ainda cabem). */
+  withinBudget: boolean;
+  indicators: VipPreselectionIndicator[];
+}
+
 export interface VipPreselectedResult {
-  candidates: VipPreselectedCandidate[];
+  candidates: (VipPreselectedCandidate | VipScoredCandidate)[];
   total: number;
   invitesBudget: number;
   /** Convites da base já feitos no ciclo (API a partir de 29/09). */
   alreadyInvited?: number;
+  /** 2 = pré-seleção v2 (indicadores e folga). Ausente = a de sempre. */
+  version?: 2;
+  targetMembers?: number;
+  slackPercent?: number;
+  /** A conta escrita, ex.: "12 vagas + 50% = 18 convites". */
+  invitesFormula?: string;
+  invitesRemaining?: number;
+  weights?: Record<string, number>;
+  notes?: string[];
+}
+
+export interface VipPreselectionConfig {
+  weights: Record<string, number>;
+  defaultSlackPercent: number;
+  defaultTargetMembers: number;
+  persisted: boolean;
+  updatedAt: string | null;
+  /** Chave VIP_PRESELECTION_V2 ligada na API. */
+  enabled: boolean;
+}
+
+export function isScoredCandidate(c: VipPreselectedCandidate | VipScoredCandidate): c is VipScoredCandidate {
+  return Array.isArray((c as VipScoredCandidate).indicators);
 }
 
 export interface VipInviteResult {
@@ -301,6 +356,18 @@ export async function getVipPreselected(id: string, limit: number): Promise<VipP
   const res = await api.get(`/cycles/${id}/pre-selected`, { params: { limit } });
   return res.data.data;
 }
+export async function getVipPreselectionConfig(): Promise<VipPreselectionConfig> {
+  const res = await api.get("/preselection-config");
+  return res.data.data;
+}
+export async function putVipPreselectionConfig(input: {
+  weights: Record<string, number>;
+  defaultSlackPercent: number;
+  defaultTargetMembers: number;
+}): Promise<VipPreselectionConfig> {
+  const res = await api.put("/preselection-config", input);
+  return res.data.data;
+}
 export async function sendVipInvites(id: string, candidateIds: string[]): Promise<VipInviteResult> {
   const res = await api.post(`/cycles/${id}/invites`, { candidateIds });
   return res.data.data;
@@ -457,4 +524,95 @@ export interface VipContractorItem {
 export async function getVipContractors(): Promise<VipContractorItem[]> {
   const res = await barsAdminApi.get("/contractors/summary");
   return res.data.data ?? [];
+}
+
+// ─── Stand-by e aviso de inatividade (chave VIP_STANDBY_FLOW na API) ───────────
+
+export interface VipStandbyFact {
+  key: string;
+  label: string;
+  valueLabel: string;
+  /** A conta, em português simples. */
+  calculation: string;
+  /** De onde vem o dado. */
+  source: string;
+}
+
+export interface VipStandbyItem {
+  id: string;
+  cycleId: string;
+  cycleName: string;
+  providerGlobalId: string | null;
+  name: string | null;
+  standbyAt: string | null;
+  waitingDays: number;
+  facts: VipStandbyFact[];
+}
+
+export interface VipStandbyCycleCounter {
+  cycleId: string;
+  cycleName: string;
+  targetVacancies: number;
+  approved: number;
+  waiting: number;
+  /** "aprovados 9 de 12" */
+  text: string;
+}
+
+export interface VipStandbyQueue {
+  /** `false` = chave desligada na API. */
+  enabled: boolean;
+  cycles: VipStandbyCycleCounter[];
+  items: VipStandbyItem[];
+}
+
+export interface VipStandbyConfig {
+  inactivityNoticeDays: number;
+  persisted: boolean;
+  updatedAt: string | null;
+  enabled: boolean;
+}
+
+export interface VipMemberActivityItem {
+  providerGlobalId: string;
+  idleDays: number;
+  lastServiceAt: string | null;
+  showNotice: boolean;
+  /** "Sem serviço há 40 dias" (vazio quando não há aviso). */
+  text: string;
+  /** A conta, com as datas. */
+  calculation: string;
+  /** De onde vem a data. */
+  source: string;
+}
+
+export interface VipMemberActivity {
+  enabled: boolean;
+  thresholdDays: number | null;
+  items: VipMemberActivityItem[];
+}
+
+export async function getVipStandby(): Promise<VipStandbyQueue> {
+  const res = await api.get("/standby");
+  return res.data.data;
+}
+export async function approveVipStandby(applicationId: string): Promise<{ status: string; approved: number; target: number; text: string }> {
+  const res = await api.post(`/standby/${encodeURIComponent(applicationId)}/approve`);
+  return res.data.data;
+}
+export async function notApproveVipStandby(applicationId: string, note?: string): Promise<{ status: string }> {
+  const res = await api.post(`/standby/${encodeURIComponent(applicationId)}/not-approve`, note?.trim() ? { note: note.trim() } : {});
+  return res.data.data;
+}
+export async function getVipStandbyConfig(): Promise<VipStandbyConfig> {
+  const res = await api.get("/standby-config");
+  return res.data.data;
+}
+export async function putVipStandbyConfig(input: { inactivityNoticeDays: number }): Promise<VipStandbyConfig> {
+  const res = await api.put("/standby-config", input);
+  return res.data.data;
+}
+export async function getVipMemberActivity(contractorUserId: string): Promise<VipMemberActivity> {
+  const res = await api.get("/member-activity", { params: { contractorUserId } });
+  return res.data.data;
 }

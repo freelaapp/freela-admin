@@ -64,6 +64,7 @@ import {
   isTermsPending,
   termsAcceptanceLine,
 } from "@/modules/admin/application/contractor-terms-presentation";
+import { GrandesRedesBadge } from "@/components/shared/grandes-redes-badge";
 
 type ModalType =
   | "view"
@@ -354,6 +355,7 @@ export default function EmpresasPage() {
       accessor: (row: Row) => (
         <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
           <span>{row.nome}</span>
+          <GrandesRedesBadge isGrandesRedes={row.raw.isGrandesRedes} />
           <BillingBadge company={row.raw} />
         </span>
       ),
