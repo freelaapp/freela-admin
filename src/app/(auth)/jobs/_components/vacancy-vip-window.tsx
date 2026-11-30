@@ -31,7 +31,7 @@ export function VacancyVipWindow({ vacancyId }: { vacancyId: string }) {
         <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
         <span>{line}</span>
       </p>
-      {data.canRelease && mayRelease && (
+      {data.canRelease && data.status === "OPEN" && mayRelease && (
         <Button type="button" size="sm" variant="outline" className="shrink-0 self-start sm:self-auto" onClick={() => setConfirming(true)}>
           Liberar para todos agora
         </Button>

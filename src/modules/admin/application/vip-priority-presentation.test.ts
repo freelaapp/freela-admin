@@ -44,4 +44,15 @@ describe("janela VIP no Admin", () => {
     expect(vipWindowLine(view({ vipOnly: false }))).toBeNull();
     expect(vipWindowLine(null)).toBeNull();
   });
+
+  it("achado 8: vaga preenchida/encerrada na janela não diz que 'depois sai para todos'; prazo vencido diz 'Saindo para todos'", () => {
+    const depois = new Date("2026-12-01T18:00:00.000Z");
+    expect(vipWindowLine(view({ status: "CLOSED" }), depois)).toBe(
+      "Ficou só no grupo VIP (preenchida ou encerrada antes de abrir para todos).",
+    );
+    expect(vipWindowLine(view({ status: "CANCELLED" }), depois)).not.toContain("depois sai para todos");
+    expect(vipWindowLine(view({ status: "OPEN" }), depois)).toBe("Saindo para todos…");
+    // dentro do prazo, como sempre
+    expect(vipWindowLine(view({ status: "OPEN" }), new Date("2026-12-01T15:00:00.000Z"))).toMatch(/^Só no grupo VIP até/);
+  });
 });
