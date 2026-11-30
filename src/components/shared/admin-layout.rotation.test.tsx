@@ -5,6 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard" }));
+// Integração (mapa-vagas): o menu passou a ler a chave do Mapa por useQuery; aqui fica desligada,
+// como no admin-layout.test.tsx do próprio ramo do mapa.
+vi.mock("@/modules/admin/application/use-map-enabled", () => ({
+  useMapEnabled: () => ({ enabled: false, isLoading: false }),
+}));
 vi.mock("@/modules/admin/application/use-new-vacancy-chime", () => ({
   useNewVacancyChime: () => ({ ativo: false, alternar: () => {}, bloqueado: false }),
 }));
