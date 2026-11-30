@@ -1,13 +1,21 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, MessageCircle, RefreshCw, Star, UserRound } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
-import { getAdminMap, type MapPerson, type MapVacancy } from "@/modules/admin/infrastructure/map-api";
+import { useAuth } from "@/modules/auth/application/use-auth";
+import { useMapEnabled } from "@/modules/admin/application/use-map-enabled";
+import {
+  getAdminMap,
+  getMapContact,
+  getMapNearby,
+  type MapPerson,
+  type MapVacancy,
+} from "@/modules/admin/infrastructure/map-api";
 import {
   STATE_COLOR,
   STATE_LABEL,
@@ -29,21 +37,60 @@ import { LeafletMap } from "./_components/leaflet-map";
  */
 export default function MapaPage() {
   const { isChecking, allowed } = useAreaGuard("JOBS");
+  const { hasPermission } = useAuth();
+  const canSeeFreelancers = hasPermission("FREELANCERS");
+  const map = useMapEnabled(allowed);
   const [date, setDate] = useState(() => todayBrt());
   const [city, setCity] = useState("");
   const [radiusKm, setRadiusKm] = useState(15);
+  const [radiusApplied, setRadiusApplied] = useState(15);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [picked, setPicked] = useState<{ person: MapPerson; vacancy: MapVacancy } | null>(null);
   const [messaging, setMessaging] = useState(false);
+  const [phone, setPhone] = useState<string | null>(null);
+  const [phoneLoading, setPhoneLoading] = useState(false);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+
+  // O raio só vale depois de 400 ms parado: arrastar o controle não dispara uma busca por passo.
+  useEffect(() => {
+    const t = setTimeout(() => setRadiusApplied(radiusKm), 400);
+    return () => clearTimeout(t);
+  }, [radiusKm]);
 
   const query = useQuery({
-    queryKey: ["admin", "map", date, city, radiusKm],
-    queryFn: () => getAdminMap({ date, city: city || undefined, radiusKm }),
-    enabled: allowed,
+    queryKey: ["admin", "map", date, city],
+    queryFn: ({ signal }) => getAdminMap({ date, city: city || undefined }, signal),
+    enabled: allowed && map.enabled,
     refetchInterval: 60_000,
   });
   const data = query.data;
 
+  // Freelancers em volta: só da vaga selecionada, sob demanda, e só para quem tem Freelancers.
+  const nearbyQuery = useQuery({
+    queryKey: ["admin", "map", "nearby", selectedId, radiusApplied],
+    queryFn: ({ signal }) => getMapNearby(selectedId as string, radiusApplied, signal),
+    enabled: allowed && map.enabled && canSeeFreelancers && !!selectedId,
+    staleTime: 30_000,
+  });
+  const nearby = useMemo(() => (selectedId && nearbyQuery.data) || [], [selectedId, nearbyQuery.data]);
+
+  const resetSelection = useCallback(() => {
+    setSelectedId(null);
+    setPicked(null);
+    setMessaging(false);
+    setPhone(null);
+    setPhoneError(null);
+  }, []);
+  // Outro dia = outra lista: cidade, vaga selecionada e cartão da pessoa do dia anterior saem.
+  const onDateChange = useCallback(
+    (value: string) => {
+      if (!value) return;
+      setDate(value);
+      setCity("");
+      resetSelection();
+    },
+    [resetSelection],
+  );
   const onSelectVacancy = useCallback((id: string) => {
     setSelectedId(id);
     setPicked(null);
@@ -51,13 +98,44 @@ export default function MapaPage() {
   const onSelectPerson = useCallback((person: MapPerson, vacancy: MapVacancy) => {
     setSelectedId(vacancy.id);
     setPicked({ person, vacancy });
+    setPhone(person.phone);
+    setPhoneError(null);
   }, []);
+
+  // O telefone de quem está em volta só é pedido aqui, na hora de mandar mensagem.
+  const startMessage = async () => {
+    if (!picked) return;
+    setPhoneError(null);
+    let ph = picked.person.phone;
+    if (!ph && picked.person.role === "NEARBY") {
+      setPhoneLoading(true);
+      try {
+        ph = await getMapContact(picked.vacancy.id, picked.person.userId);
+      } catch {
+        setPhoneError("Não foi possível buscar o telefone deste freelancer.");
+        return;
+      } finally {
+        setPhoneLoading(false);
+      }
+    }
+    setPhone(ph);
+    setMessaging(true);
+  };
   const vacancies = useMemo(() => data?.vacancies ?? [], [data]);
 
-  if (isChecking || !allowed) {
+  if (isChecking || !allowed || map.isLoading) {
     return (
       <div className="flex h-64 items-center justify-center">
         <Loader2 className="h-6 w-6 animate-spin text-[#eca826]" />
+      </div>
+    );
+  }
+
+  if (!map.enabled) {
+    return (
+      <div>
+        <PageHeader title="Mapa" description="Vagas do dia, quem está nelas e os freelancers ativos em volta." />
+        <p className="text-sm text-[#64748B]" data-testid="map-disabled">O mapa está desligado no momento.</p>
       </div>
     );
   }
@@ -86,13 +164,16 @@ export default function MapaPage() {
             {personRoleLabel(p)}: {p.name ?? "—"} ({formatKm(p)})
           </button>
         ))}
-        {v.id === selectedId && <span className="text-[#64748B]">{v.nearby.length} freelancers em volta</span>}
+        {v.id === selectedId && canSeeFreelancers && (
+          <span className="text-[#64748B]">{nearbyQuery.isFetching ? "buscando freelancers em volta…" : `${nearby.length} freelancers em volta`}</span>
+        )}
       </div>
     </li>
   );
 
   const p = picked?.person;
-  const wa = p && picked ? whatsappLink(p.phone, buildMessage(p, picked.vacancy)) : null;
+  // Titular e suplente já trazem telefone; quem está em volta só ganha o telefone ao clicar.
+  const canMessage = !!p && (p.role === "NEARBY" || !!p.phone);
 
   return (
     <div>
@@ -109,7 +190,7 @@ export default function MapaPage() {
       <div className="mb-3 flex flex-wrap items-end gap-3 text-sm">
         <label className="flex flex-col gap-1">
           Dia do serviço
-          <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className="rounded-md border border-[#E2E8F0] px-2 py-1.5" />
+          <input type="date" value={date} onChange={(e) => onDateChange(e.target.value)} className="rounded-md border border-[#E2E8F0] px-2 py-1.5" />
         </label>
         <label className="flex flex-col gap-1">
           Cidade
@@ -136,8 +217,8 @@ export default function MapaPage() {
       {query.isError && <p className="mb-2 text-sm text-red-600">Não foi possível carregar o mapa.</p>}
       {data?.truncated && <p className="mb-2 text-xs text-amber-700">Há mais vagas neste dia do que o mapa mostra.</p>}
       <div className="grid gap-3 lg:grid-cols-[1fr_360px]">
-        <div className="relative h-[60vh] overflow-hidden rounded-xl border border-[#E2E8F0] lg:h-[72vh]">
-          <LeafletMap vacancies={vacancies} selectedId={selectedId} onSelectVacancy={onSelectVacancy} onSelectPerson={onSelectPerson} />
+        <div data-testid="map-frame" className="relative isolate z-0 h-[60vh] overflow-hidden rounded-xl border border-[#E2E8F0] lg:h-[72vh]">
+          <LeafletMap vacancies={vacancies} nearby={nearby} selectedId={selectedId} onSelectVacancy={onSelectVacancy} onSelectPerson={onSelectPerson} />
           {p && picked && (
             <div className="absolute bottom-3 left-3 right-3 z-[500] rounded-xl border border-[#E2E8F0] bg-white p-3 text-sm shadow-lg sm:right-auto sm:w-80" data-testid="person-card">
               <div className="flex items-center gap-3">
@@ -161,15 +242,19 @@ export default function MapaPage() {
                 {personRoleLabel(p)} na vaga {picked.vacancy.title} · {formatKm(p)} da vaga
               </div>
               <div className="mt-2 flex gap-2">
-                <Link href={`/engajamento/freelancer/${encodeURIComponent(p.userId)}`} className="rounded-md border border-[#E2E8F0] px-3 py-1.5 text-xs font-medium">
-                  Abrir perfil
-                </Link>
-                <Button size="sm" onClick={() => setMessaging(true)} disabled={!wa}>
+                {/* A ficha do freelancer exige a permissão Freelancers; sem ela o link cairia no dashboard. */}
+                {canSeeFreelancers && (
+                  <Link href={`/engajamento/freelancer/${encodeURIComponent(p.userId)}`} className="rounded-md border border-[#E2E8F0] px-3 py-1.5 text-xs font-medium">
+                    Abrir perfil
+                  </Link>
+                )}
+                <Button size="sm" onClick={startMessage} disabled={!canMessage || phoneLoading}>
                   <MessageCircle className="mr-1 h-3.5 w-3.5" />
-                  Mandar mensagem
+                  {phoneLoading ? "Buscando telefone…" : "Mandar mensagem"}
                 </Button>
               </div>
-              {!wa && <p className="mt-1 text-[11px] text-red-600">Sem telefone válido para este freelancer.</p>}
+              {!canMessage && <p className="mt-1 text-[11px] text-red-600">Sem telefone válido para este freelancer.</p>}
+              {phoneError && <p className="mt-1 text-[11px] text-red-600">{phoneError}</p>}
             </div>
           )}
         </div>
@@ -189,10 +274,14 @@ export default function MapaPage() {
         <SupportSendDialog
           titulo={`Chamar ${p.name ?? "freelancer"}`}
           destinatarioRotulo={`Freelancer · ${p.name ?? ""}`}
-          telefone={p.phone}
+          telefone={phone}
           textoInicial={buildMessage(p, picked.vacancy)}
+          // O mapa só abre o WhatsApp (wa.me): o texto não promete envio pela plataforma.
+          cabecalho="Mensagem pelo WhatsApp"
+          rotuloEnviar="Abrir no WhatsApp"
+          ocultarLinkWhatsapp
           onEnviar={async (texto) => {
-            const link = whatsappLink(p.phone, texto);
+            const link = whatsappLink(phone, texto);
             if (!link) throw new Error("Este freelancer não tem telefone válido.");
             window.open(link, "_blank", "noopener,noreferrer");
           }}

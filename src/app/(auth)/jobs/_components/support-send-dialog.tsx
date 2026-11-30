@@ -21,6 +21,9 @@ export function SupportSendDialog({
   textoInicial,
   onEnviar,
   onClose,
+  cabecalho = "Enviar pela plataforma",
+  rotuloEnviar = "Enviar pela plataforma",
+  ocultarLinkWhatsapp = false,
 }: {
   titulo: string;
   /** "Contratante · Marcos" / "Freelancer · João". */
@@ -30,6 +33,12 @@ export function SupportSendDialog({
   textoInicial: string;
   onEnviar: (texto: string) => Promise<void>;
   onClose: () => void;
+  /** Texto pequeno acima do título. Quem só abre o WhatsApp não deve dizer "pela plataforma". */
+  cabecalho?: string;
+  /** Texto do botão verde. */
+  rotuloEnviar?: string;
+  /** Esconde o link "Abrir no WhatsApp" do rodapé quando o botão principal já faz isso. */
+  ocultarLinkWhatsapp?: boolean;
 }) {
   const [texto, setTexto] = useState(textoInicial);
   const [enviando, setEnviando] = useState(false);
@@ -78,7 +87,7 @@ export function SupportSendDialog({
         <header className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] px-4 py-3">
           <div className="min-w-0">
             <p className="text-[10.5px] font-semibold uppercase tracking-wide text-[#94A3B8]">
-              Enviar pela plataforma
+              {cabecalho}
             </p>
             <h3 className="truncate text-[15px] font-bold leading-tight text-[#0F172A]">
               {titulo}
@@ -120,7 +129,7 @@ export function SupportSendDialog({
         <footer className="flex items-center gap-2 border-t border-[#E2E8F0] px-4 py-3">
           {/* Saída de emergência: se a plataforma recusar ou faltar algo, o
               WhatsApp manual continua a um clique com o mesmo texto. */}
-          {waLink ? (
+          {ocultarLinkWhatsapp ? null : waLink ? (
             <a
               href={waLink}
               target="_blank"
@@ -144,7 +153,7 @@ export function SupportSendDialog({
             ) : (
               <Send className="h-3.5 w-3.5" aria-hidden />
             )}
-            {enviando ? "Enviando…" : "Enviar pela plataforma"}
+            {enviando ? "Enviando…" : rotuloEnviar}
           </button>
         </footer>
       </div>
