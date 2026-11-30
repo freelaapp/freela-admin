@@ -83,4 +83,11 @@ describe("tela da loja do Grupo VIP", () => {
     fireEvent.click(screen.getByRole("button", { name: "Aplicar descrição e admins" }));
     expect(screen.queryByLabelText("Descrição para colar no grupo")).not.toBeInTheDocument();
   });
+
+  it("achado 5: com só convites enviados (INVITED), o botão de conferir quem entrou aparece", () => {
+    h.detail = { ...h.detail, members: [member("INVITED")] };
+    render(<VipGroupStorePage />);
+    fireEvent.click(screen.getByRole("button", { name: /Conferir quem entrou \(1\)/ }));
+    expect(h.sync).toHaveBeenCalled();
+  });
 });

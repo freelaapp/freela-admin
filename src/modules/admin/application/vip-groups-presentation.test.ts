@@ -19,6 +19,7 @@ import {
   vipMembersPendingAdd,
   vipRemoveResultMessage,
   vipStorePendingSummary,
+  vipMembersInvited,
   vipSyncResultMessage,
   vipWhatsappStateVariant,
 } from "./vip-groups-presentation";
@@ -89,7 +90,15 @@ describe("vip-groups-presentation", () => {
       ok: false,
       text: "Grupo não criado: erro no WhatsApp",
     });
-    expect(vipSyncResultMessage({ attempted: 0, added: 0, failed: 0 })).toBe("Ninguém pendente para adicionar.");
+    expect(vipSyncResultMessage({ attempted: 0, added: 0, failed: 0 })).toBe(
+      "Ninguém para adicionar agora. Quem foi convidado e ainda não entrou continua aguardando.",
+    );
+    // Achado 5: só a reconferência de convites (nada novo para adicionar) não pode virar "ninguém pendente".
+    expect(vipSyncResultMessage({ attempted: 0, added: 0, failed: 0, confirmed: 2 })).toBe("2 convidados entraram no grupo.");
+    expect(vipSyncResultMessage({ attempted: 1, added: 1, failed: 0, confirmed: 1 })).toBe(
+      "1 de 1 adicionados ao grupo. 1 convidado entrou no grupo.",
+    );
+    expect(vipMembersInvited([{ whatsappState: "INVITED" }, { whatsappState: "IN_GROUP" }, { whatsappState: "INVITED", providerActive: false }])).toBe(1);
     expect(vipSyncResultMessage({ attempted: 3, added: 2, failed: 1 })).toBe("2 de 3 adicionados ao grupo. Veja o erro de quem ficou de fora.");
     expect(vipSyncResultMessage({ attempted: 2, added: 2, failed: 0 })).toBe("2 de 2 adicionados ao grupo.");
     expect(vipAddResultMessage({ whatsappState: "IN_GROUP" })).toBe("VIP adicionado e colocado no grupo.");

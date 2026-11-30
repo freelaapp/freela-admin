@@ -18,6 +18,7 @@ import {
   vipGroupStoreRows,
   vipGroupActionLabel,
   vipGroupStatusVariant,
+  vipMembersInvited,
   vipMembersPendingAdd,
   vipWhatsappStateVariant,
 } from "@/modules/admin/application/vip-groups-presentation";
@@ -85,6 +86,7 @@ function StoreScreen() {
   const status = data.group?.status ?? "NONE";
   const actionLabel = vipGroupActionLabel(status);
   const pendingAdd = vipMembersPendingAdd(data.members);
+  const invitedWaiting = vipMembersInvited(data.members);
   // Banido não conta: a API publica vaga PÚBLICA quando só sobram banidos na lista.
   const emptyWarning = vipEmptyListWarning(data.members.filter((m) => m.providerActive).length);
   const activityByProvider = vipActivityByProvider(activity);
@@ -169,14 +171,14 @@ function StoreScreen() {
                 Aplicar descrição e admins
               </Button>
             )}
-            {status === "ACTIVE" && pendingAdd > 0 && (
+            {status === "ACTIVE" && (pendingAdd > 0 || invitedWaiting > 0) && (
               <Button size="sm" variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()}>
                 {sync.isPending ? (
                   <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden />
                 ) : (
                   <RefreshCw className="mr-1 h-4 w-4" aria-hidden />
                 )}
-                Adicionar pendentes ao grupo ({pendingAdd})
+                {pendingAdd > 0 ? `Adicionar pendentes ao grupo (${pendingAdd})` : `Conferir quem entrou (${invitedWaiting})`}
               </Button>
             )}
             {data.group && (

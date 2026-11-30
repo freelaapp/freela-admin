@@ -78,6 +78,14 @@ export function vipMembersPendingAdd(
   ).length;
 }
 
+/**
+ * Quantos já receberam o convite e ainda não entraram (`INVITED`, só com cadastro ativo). O botão "Conferir quem
+ * entrou" depende deles: a reconferência roda dentro do `sync`, e sem PENDING/FAILED o botão antigo nem aparecia.
+ */
+export function vipMembersInvited(members: Array<{ whatsappState: VipMemberWhatsappState; providerActive?: boolean }>): number {
+  return members.filter((m) => m.providerActive !== false && m.whatsappState === "INVITED").length;
+}
+
 export function vipEnsureResultMessage(group: { status: VipGroupStatus; lastError: string | null }): {
   ok: boolean;
   text: string;
@@ -87,8 +95,15 @@ export function vipEnsureResultMessage(group: { status: VipGroupStatus; lastErro
 }
 
 export function vipSyncResultMessage(r: VipSyncResult): string {
-  if (r.attempted === 0) return "Ninguém pendente para adicionar.";
+  const confirmed = r.confirmed ?? 0;
+  const confirmedText = `${confirmed} ${confirmed === 1 ? "convidado entrou" : "convidados entraram"} no grupo.`;
+  if (r.attempted === 0) {
+    return confirmed > 0
+      ? confirmedText
+      : "Ninguém para adicionar agora. Quem foi convidado e ainda não entrou continua aguardando.";
+  }
   const parts = [`${r.added} de ${r.attempted} adicionados ao grupo.`];
+  if (confirmed > 0) parts.push(confirmedText);
   if (r.invited && r.invited > 0) {
     parts.push(`${r.invited} convidados ainda não entraram (o convite foi enviado; não convidamos de novo).`);
   }
