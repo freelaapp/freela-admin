@@ -94,7 +94,7 @@ export function ZoneList({
       )}
       {renaming && <RenameZoneDialog zone={renaming} onClose={() => setRenaming(null)} />}
       {linking && <LinkGroupDialog zone={linking} detail={detail} groups={groups} onClose={() => setLinking(null)} />}
-      {creating && <CreateZoneGroupDialog zone={creating} onClose={() => setCreating(null)} />}
+      {creating && <CreateZoneGroupDialog zone={creating} city={detail.settings.cityName} uf={detail.settings.uf} onClose={() => setCreating(null)} />}
     </section>
   );
 }

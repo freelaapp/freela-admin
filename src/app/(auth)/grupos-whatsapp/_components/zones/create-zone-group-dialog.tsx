@@ -13,7 +13,17 @@ import { parsePhonesInput } from "@/modules/admin/application/whatsapp-groups-pr
 import type { CityZone } from "@/modules/admin/infrastructure/city-zones-api";
 
 /** Cria o grupo de WhatsApp da zona (nome padrão montado pela API) já ligado a ela. */
-export function CreateZoneGroupDialog({ zone, onClose }: { zone: CityZone; onClose: () => void }) {
+export function CreateZoneGroupDialog({
+  zone,
+  city,
+  uf,
+  onClose,
+}: {
+  zone: CityZone;
+  city: string;
+  uf: string;
+  onClose: () => void;
+}) {
   const create = useCreateZoneGroup();
   const [sequence, setSequence] = useState("");
   const [participants, setParticipants] = useState("");
@@ -34,6 +44,8 @@ export function CreateZoneGroupDialog({ zone, onClose }: { zone: CityZone; onClo
     try {
       const g = await create.mutateAsync({
         zoneId: zone.id,
+        city,
+        uf,
         participants: parsePhonesInput(participants),
         ...(seq && seq >= 2 ? { sequence: seq } : {}),
       });

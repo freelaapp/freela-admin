@@ -137,7 +137,7 @@ export function ZoneCheckCard({ settings }: { settings: CitySettings }) {
         </div>
         {preview === null && (
           <p className="rounded-lg bg-[#f7f7f7] px-3 py-2 text-sm text-[#525252]" role="status">
-            Esta vaga não usa zonas (chave ou cidade desligada, ou a vaga já saiu): vai para a cidade toda.
+            Sem zona na prévia desta vaga (chave ou cidade desligada, prévia indisponível agora, ou a vaga já saiu): ela vai para a cidade toda.
           </p>
         )}
         {preview && (

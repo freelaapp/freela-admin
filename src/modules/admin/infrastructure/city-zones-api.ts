@@ -75,11 +75,12 @@ export interface CityZoneGroup {
   zoneId: string | null;
 }
 
+/** A API manda os avisos como listas de NOMES (texto); `labeledGroupsWithoutZone` traz objetos. */
 export interface CityZoneAlerts {
-  unitsWithoutPolygon: Array<{ unitCode: string; unitName: string }>;
-  unitsInInactiveZone: Array<{ unitCode: string; unitName: string }>;
-  zonesWithoutGroup: Array<{ id: string; name: string }>;
-  groupsInInactiveZone: Array<{ id: string; name: string }>;
+  unitsWithoutPolygon: string[];
+  unitsInInactiveZone: string[];
+  zonesWithoutGroup: string[];
+  groupsInInactiveZone: string[];
   labeledGroupsWithoutZone: Array<{ jid: string; name: string; label: string }>;
 }
 
@@ -126,6 +127,12 @@ export interface VacancyZonePreview {
 const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v : null);
 const num = (v: unknown, fallback = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
+
+/** Aceita lista de textos (como a API manda) ou de objetos com `name`/`unitName`. */
+const names = (v: unknown): string[] =>
+  arr<any>(v)
+    .map((x) => (typeof x === "string" ? x : String(x?.name ?? x?.unitName ?? "")))
+    .filter((x) => x.length > 0);
 
 const MODES: readonly string[] = ["ALL", "LAST_STAGE", "NONE"];
 
@@ -195,11 +202,15 @@ export function parseCityZonesDetail(raw: any): CityZonesDetail {
       zoneId: str(g.zoneId),
     })),
     alerts: {
-      unitsWithoutPolygon: arr(a.unitsWithoutPolygon),
-      unitsInInactiveZone: arr(a.unitsInInactiveZone),
-      zonesWithoutGroup: arr(a.zonesWithoutGroup),
-      groupsInInactiveZone: arr(a.groupsInInactiveZone),
-      labeledGroupsWithoutZone: arr(a.labeledGroupsWithoutZone),
+      unitsWithoutPolygon: names(a.unitsWithoutPolygon),
+      unitsInInactiveZone: names(a.unitsInInactiveZone),
+      zonesWithoutGroup: names(a.zonesWithoutGroup),
+      groupsInInactiveZone: names(a.groupsInInactiveZone),
+      labeledGroupsWithoutZone: arr<any>(a.labeledGroupsWithoutZone).map((g) => ({
+        jid: String(g?.jid ?? ""),
+        name: String(g?.name ?? ""),
+        label: String(g?.label ?? ""),
+      })),
     },
   };
 }
@@ -284,6 +295,9 @@ export async function getZoneGroupName(
 
 export async function createZoneGroup(input: {
   zoneId: string;
+  /** A API ainda valida cidade e UF no corpo; com `zoneId` ela usa a cidade da zona. */
+  city: string;
+  uf: string;
   participants: string[];
   sequence?: number;
 }): Promise<{ jid: string; name: string; participants: number | null }> {

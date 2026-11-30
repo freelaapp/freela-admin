@@ -22,6 +22,24 @@ describe("outros leitores", () => {
     expect(d.featureEnabled).toBe(false);
     expect(d.alerts.zonesWithoutGroup).toEqual([]);
   });
+  it("avisos no formato real da API (listas de nomes) e dos grupos com rótulo (objetos)", () => {
+    const d = parseCityZonesDetail({
+      settings: { cityIbgeCode: "3550308", uf: "SP", cityName: "São Paulo", enabled: true, borderKm: 1.5 },
+      neighbors: [{ zoneAId: "a", zoneBId: "b", sharedBorderKm: 4.2, manual: false }],
+      alerts: {
+        unitsWithoutPolygon: ["Sé"],
+        unitsInInactiveZone: [],
+        zonesWithoutGroup: ["Centro", "Oeste"],
+        groupsInInactiveZone: ["Vagas Freela São Paulo SP - Sul 2"],
+        labeledGroupsWithoutZone: [{ jid: "1@g.us", name: "Vagas Freela São Paulo SP - Leste A", label: "Leste A" }],
+      },
+    });
+    expect(d.settings).toMatchObject({ cityName: "São Paulo", uf: "SP", borderKm: 1.5 });
+    expect(d.neighbors[0].sharedBorderKm).toBe(4.2);
+    expect(d.alerts.zonesWithoutGroup).toEqual(["Centro", "Oeste"]);
+    expect(d.alerts.unitsWithoutPolygon).toEqual(["Sé"]);
+    expect(d.alerts.labeledGroupsWithoutZone[0].label).toBe("Leste A");
+  });
   it("prévia da vaga sem zona = null", () => {
     expect(parseVacancyZonePreview({})).toBeNull();
     expect(parseVacancyZonePreview({ zone: { zoneName: "Centro", stageDelays: [{ stage: 1, delayMinutes: 15, groups: 2 }] } })).toMatchObject({

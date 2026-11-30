@@ -61,10 +61,10 @@ function ZonesBody({ detail, groups }: { detail: CityZonesDetail; groups: AdminG
   const a = detail.alerts;
   const alerts: string[] = [
     ...(a.zonesWithoutGroup.length
-      ? [`Zonas sem nenhum grupo (a vaga delas iria só para a etapa seguinte): ${a.zonesWithoutGroup.map((z) => z.name).join(", ")}.`]
+      ? [`Zonas sem nenhum grupo (a vaga delas iria só para a etapa seguinte): ${a.zonesWithoutGroup.join(", ")}.`]
       : []),
     ...(a.groupsInInactiveZone.length
-      ? [`Grupos ligados a uma zona desativada (não recebem vaga; religue em outra zona): ${a.groupsInInactiveZone.map((g) => g.name).join(", ")}.`]
+      ? [`Grupos ligados a uma zona desativada (não recebem vaga; religue em outra zona): ${a.groupsInInactiveZone.join(", ")}.`]
       : []),
     ...(a.labeledGroupsWithoutZone.length
       ? [`Grupos com nome de zona mas sem zona ligada (não recebem vaga): ${a.labeledGroupsWithoutZone.map((g) => g.name).join(", ")}.`]
