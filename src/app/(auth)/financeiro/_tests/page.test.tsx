@@ -147,6 +147,8 @@ describe("Financeiro — aba Faturas", () => {
       "Empresas faturadas",
       "Faturas",
       "Notas fiscais",
+      "Saldo Asaas",
+      "Planos de assinatura",
       "Estornos & Cancelamentos",
     ]);
     fireEvent.click(within(sections).getByRole("button", { name: "Faturas" }));
@@ -379,6 +381,23 @@ describe("Financeiro — números do faturado e estados de erro", () => {
     expect(screen.queryByText(/não liquidada/)).not.toBeInTheDocument();
     // O gateway do faturado é "Faturado", não "internal".
     expect(screen.queryByText("internal")).not.toBeInTheDocument();
+  });
+
+  it("Transações: plano pago por Pix NÃO vira 'não liquidada'; tem contador próprio", async () => {
+    const at = "2026-11-26T13:31:00.000Z";
+    const base = { provider: "openpix", method: "PIX", vacancyId: null, createdAt: at, type: "entrada", kind: "subscription", isCash: true };
+    finance.transactions = [
+      { ...base, id: "pl-1", amountInCents: 29900, status: "PAID", reference: "subscription-a", label: "Plano ENTERPRISE paga (Pix)" },
+      { ...base, id: "pl-2", amountInCents: 29900, status: "PAID", reference: "subscription-b", label: "Plano ENTERPRISE paga (Pix)" },
+      { ...base, id: "pl-3", amountInCents: 7990, status: "PAID_NOT_ACTIVATED", reference: "subscription-c", label: "Plano VIP pago em cobrança vencida (plano NÃO ativado, ver alerta)" },
+    ];
+    renderPage();
+    fireEvent.click(await section("Transações"));
+
+    expect(screen.queryByText(/não liquidada/)).not.toBeInTheDocument();
+    expect(screen.getByText(/2 planos pagos \(R\$ 598,00\), fora das Entradas/)).toBeInTheDocument();
+    expect(screen.getByText(/1 Pix de plano pago sem o plano ativado \(R\$ 79,90\)/)).toBeInTheDocument();
+    expect(screen.getByText("Entradas liquidadas R$ 0,00")).toBeInTheDocument();
   });
 
   it("Pagamentos com erro: 'Tentar de novo', não tabela vazia", async () => {

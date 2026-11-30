@@ -31,6 +31,7 @@ import {
   type InvoiceCompanyFilter,
 } from "./_components/billing-companies-view";
 import { AsaasBalanceView } from "./_components/asaas-balance-view";
+import { PlansView } from "./_components/plans-view";
 import { FiscalDocumentsView } from "./_components/fiscal-documents-view";
 import { FreelancerPayoutsView } from "./_components/freelancer-payouts-view";
 import { InvoicesView } from "./_components/invoices-view";
@@ -44,6 +45,7 @@ const tabs = [
   "Faturas",
   "Notas fiscais",
   "Saldo Asaas",
+  "Planos de assinatura",
   "Estornos & Cancelamentos",
 ] as const;
 type Tab = typeof tabs[number];
@@ -51,7 +53,7 @@ type Tab = typeof tabs[number];
 // Tabs que operam sobre o dashboard financeiro novo (com filtro de data). A aba
 // Faturas tem o próprio filtro (data de fechamento): o período da página, que
 // abre em "Este mês", esconderia as vencidas fechadas no mês anterior.
-const FINANCE_TABS: Tab[] = ["Visão Geral", "Transações", "Estornos & Cancelamentos"];
+const FINANCE_TABS: Tab[] = ["Visão Geral", "Transações", "Planos de assinatura", "Estornos & Cancelamentos"];
 
 /**
  * `?aba=faturas` (volta do detalhe da fatura) → a aba Faturas; `?aba=empresas-faturadas`
@@ -64,6 +66,7 @@ const TAB_BY_QUERY: Record<string, Tab> = {
   "pagamentos-aos-freelancers": "Pagamentos aos freelancers",
   "notas-fiscais": "Notas fiscais",
   "saldo-asaas": "Saldo Asaas",
+  planos: "Planos de assinatura",
   // Nome antigo da aba (links e favoritos de antes).
   repasses: "Pagamentos aos freelancers",
 };
@@ -195,6 +198,7 @@ const KIND_LABELS: Record<string, string> = {
   refund_cancel: "Estorno · cancelamento",
   invoiced: INVOICED_LABEL,
   invoice_payment: "Fatura paga",
+  subscription: "Plano de assinatura",
 };
 
 function providerLabel(provider: string | null) {
@@ -324,8 +328,26 @@ function TransactionsView({
       faturadoCount: 0,
       creditoFatura: 0,
       creditoFaturaCount: 0,
+      planosPagos: 0,
+      planosPagosCount: 0,
+      planosSemAtivar: 0,
+      planosSemAtivarCount: 0,
     };
     for (const it of data?.items ?? []) {
+      // Plano pago por Pix: dinheiro que JÁ entrou na Woovi, mas fora de "Entradas" (a
+      // Visão Geral também o deixa de fora). Não é "não liquidado": conta à parte.
+      if (it.kind === "subscription" && it.type === "entrada") {
+        if (it.status === "PAID") {
+          t.planosPagos += it.amountInCents;
+          t.planosPagosCount += 1;
+          continue;
+        }
+        if (it.status === "PAID_NOT_ACTIVATED") {
+          t.planosSemAtivar += it.amountInCents;
+          t.planosSemAtivarCount += 1;
+          continue;
+        }
+      }
       // `isCash` é opcional (API anterior): só o `false` explícito é faturado.
       if (it.isCash === false) {
         if (it.type === "estorno") {
@@ -519,6 +541,22 @@ function TransactionsView({
           title="Estorno de vaga faturada: vira crédito na próxima fatura, não sai dinheiro."
         >
           Crédito em fatura (não é caixa) {formatCurrency(totals.creditoFatura)}
+        </span>
+      )}
+      {totals.planosPagosCount > 0 && (
+        <span
+          className="text-[#525252] font-medium"
+          title="Pix de upgrade ou mensalidade de plano, já pago na Woovi. Fica fora das Entradas, como na Visão Geral. Detalhes na aba Planos de assinatura."
+        >
+          {totals.planosPagosCount} plano{totals.planosPagosCount > 1 ? "s" : ""} pago{totals.planosPagosCount > 1 ? "s" : ""} ({formatCurrency(totals.planosPagos)}), fora das Entradas como na Visão Geral
+        </span>
+      )}
+      {totals.planosSemAtivarCount > 0 && (
+        <span
+          className="text-red-600 font-medium"
+          title="O Pix foi pago depois de a cobrança vencer ou ser cancelada: o dinheiro entrou, mas o plano NÃO foi ativado. Ativar o plano no admin ou devolver o Pix."
+        >
+          {totals.planosSemAtivarCount} Pix de plano pago sem o plano ativado ({formatCurrency(totals.planosSemAtivar)}): ativar à mão ou devolver
         </span>
       )}
       {totals.foraDaSoma > 0 && (
@@ -1257,6 +1295,8 @@ export default function FinanceiroPage() {
       {tab === "Notas fiscais" && <FiscalDocumentsView />}
 
       {tab === "Saldo Asaas" && <AsaasBalanceView />}
+
+      {tab === "Planos de assinatura" && <PlansView range={range} />}
 
       {tab === "Estornos & Cancelamentos" && (
         <TransactionsView range={range} fixedType="estorno" />
