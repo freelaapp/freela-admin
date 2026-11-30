@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAnyAreaGuard } from "@/modules/auth/application/use-area-guard";
 import { useInactiveAccounts } from "@/modules/admin/application/use-inactive-accounts";
 import {
+  INACTIVE_APPLY_REFUSED_TEXT,
   INACTIVE_EMPTY,
   INACTIVE_LIST_LIMIT,
   INACTIVE_TABS,
@@ -15,6 +16,7 @@ import {
   inactiveCountText,
   inactiveModeText,
   inactiveStatusLabel,
+  inactiveTotalFor,
   inactiveWhyText,
 } from "@/modules/admin/application/decisoes-presentation";
 import type { InactiveAccountsFilter } from "@/modules/admin/infrastructure/inactive-accounts-api";
@@ -39,6 +41,7 @@ export default function ContasParadasPage() {
 
   const mode = list.data?.mode;
   const items = list.data?.items ?? [];
+  const total = inactiveTotalFor(filter, list.data?.totals);
   const tabLabel = INACTIVE_TABS.find(([v]) => v === filter)?.[1] ?? "";
 
   return (
@@ -66,6 +69,16 @@ export default function ContasParadasPage() {
           data-testid="inactive-mode"
         >
           {inactiveModeText(mode)}
+        </p>
+      )}
+
+      {list.data?.applyRefused && (
+        <p
+          role="alert"
+          className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          data-testid="inactive-apply-refused"
+        >
+          {INACTIVE_APPLY_REFUSED_TEXT}
         </p>
       )}
 
@@ -104,7 +117,9 @@ export default function ContasParadasPage() {
           </p>
           {items.length >= INACTIVE_LIST_LIMIT && (
             <p className="mb-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-              {`A lista veio cortada em ${INACTIVE_LIST_LIMIT} contas (as de uso mais antigo primeiro): podem existir mais contas paradas do que as mostradas.`}
+              {total !== null && total > items.length
+                ? `A lista mostra ${items.length} de ${total} contas (as de uso mais antigo primeiro).`
+                : `A lista veio cortada em ${INACTIVE_LIST_LIMIT} contas (as de uso mais antigo primeiro): podem existir mais contas paradas do que as mostradas.`}
             </p>
           )}
           <ul className="space-y-2">

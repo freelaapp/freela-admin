@@ -125,9 +125,23 @@ export function inactiveStatusLabel(status: string): string {
   return INACTIVE_STATUS_LABEL[status] ?? status;
 }
 
-/** Por que a conta está na lista (ou por que está barrada), com a conta dos meses. */
-export function inactiveWhyText(item: InactiveAccountItem): string {
-  const base = `Sem nenhum uso há ${item.inactiveMonths} meses (último sinal em ${dateBr(item.lastActivityAt)}).`;
+/** Meses completos entre o último sinal e hoje (nunca negativo). */
+export function idleMonths(lastActivityAt: string, now: Date = new Date()): number {
+  const last = new Date(lastActivityAt);
+  if (Number.isNaN(last.getTime())) return 0;
+  let months =
+    (now.getUTCFullYear() - last.getUTCFullYear()) * 12 + (now.getUTCMonth() - last.getUTCMonth());
+  if (now.getUTCDate() < last.getUTCDate()) months -= 1;
+  return Math.max(0, months);
+}
+
+/**
+ * Por que a conta está na lista (ou por que está barrada), com a conta dos meses. Os meses são os
+ * REAIS (do último sinal até hoje); `inactiveMonths` da API é o parâmetro da regra (12), não o tempo
+ * parado (revisão, achado 6).
+ */
+export function inactiveWhyText(item: InactiveAccountItem, now: Date = new Date()): string {
+  const base = `Sem nenhum uso há ${idleMonths(item.lastActivityAt, now)} meses (último sinal em ${dateBr(item.lastActivityAt)}). A regra anonimiza a partir de ${item.inactiveMonths} meses.`;
   if (item.status === "BLOCKED") {
     return `${base} Não entra na anonimização agora: ${(item.blockedLabel ?? "tem pendência").toLowerCase()}.`;
   }
@@ -139,6 +153,22 @@ export function inactiveWhyText(item: InactiveAccountItem): string {
   }
   return base;
 }
+
+/** O total real da aba (a lista mostra no máximo 500). `null` quando a API não mandou os totais. */
+export function inactiveTotalFor(
+  filter: InactiveAccountsFilter,
+  totals: Record<string, number> | undefined,
+): number | null {
+  if (!totals) return null;
+  const sum = (...k: string[]) => k.reduce((a, s) => a + (totals[s] ?? 0), 0);
+  if (filter === "open") return sum("REPORTED", "NOTIFIED", "ANONYMIZING");
+  if (filter === "blocked") return sum("BLOCKED");
+  if (filter === "anonymized") return sum("ANONYMIZED");
+  return sum("REPORTED", "NOTIFIED", "ANONYMIZING", "BLOCKED", "ANONYMIZED", "CLEARED");
+}
+
+export const INACTIVE_APPLY_REFUSED_TEXT =
+  "O modo aplicar está recusado: falta ligar a guarda dos registros (HIRING_RECORDS_ENABLED). Enquanto isso a rotina só faz esta lista e ninguém é avisado nem anonimizado.";
 
 export function inactiveCountText(shown: number, filterLabel: string): string {
   return `${shown} ${shown === 1 ? "conta" : "contas"} em "${filterLabel}".`;

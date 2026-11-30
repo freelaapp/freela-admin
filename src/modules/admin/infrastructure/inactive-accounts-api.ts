@@ -16,7 +16,7 @@ export interface InactiveAccountItem {
   /** REPORTED | NOTIFIED | ANONYMIZING | BLOCKED | ANONYMIZED */
   status: string;
   lastActivityAt: string;
-  /** Meses sem nenhum sinal de uso quando entrou na lista. */
+  /** O parâmetro da regra (meses parada para entrar na lista, 12), NÃO o tempo real parado. */
   inactiveMonths: number;
   hasEmail: boolean;
   blockedReason: string | null;
@@ -32,6 +32,10 @@ export interface InactiveAccountItem {
 
 export interface InactiveAccountsList {
   mode: InactiveAccountsMode;
+  /** O modo aplicar foi pedido, mas está recusado (falta a guarda dos registros): a rotina só lista. */
+  applyRefused?: "HIRING_RECORDS_OFF" | null;
+  /** Total real de contas por situação (a lista traz no máximo 500). */
+  totals?: Record<string, number>;
   items: InactiveAccountItem[];
 }
 

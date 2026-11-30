@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/modules/auth/application/use-area-guard", () => ({
   useAnyAreaGuard: () => ({ isChecking: false, allowed: true }),
@@ -17,7 +17,7 @@ const ROW = {
   userId: "u1",
   status: "REPORTED",
   lastActivityAt: "2025-09-10T12:00:00.000Z",
-  inactiveMonths: 14,
+  inactiveMonths: 12,
   hasEmail: true,
   blockedReason: null,
   blockedLabel: null,
@@ -39,7 +39,13 @@ function renderPage() {
 }
 
 describe("Contas paradas (B6, D3)", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // "hoje" fixo: os meses parados são a conta do último sinal até hoje (achado 6)
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-29T12:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
 
   it("modo OFF: diz que a rotina está desligada e não lista nada", async () => {
     vi.mocked(api.listInactiveAccounts).mockResolvedValue({ mode: "OFF", items: [] });
@@ -53,10 +59,26 @@ describe("Contas paradas (B6, D3)", () => {
     renderPage();
     expect(await screen.findByText("Ana Souza")).toBeInTheDocument();
     expect(screen.getByTestId("inactive-mode")).toHaveTextContent("Nenhuma conta é alterada");
-    expect(screen.getByText(/Sem nenhum uso há 14 meses \(último sinal em 10\/09\/2025\)/)).toBeInTheDocument();
+    // a API manda inactiveMonths = 12 (o parâmetro); a tela conta os meses reais (14) e cita a regra
+    expect(
+      screen.getByText(/Sem nenhum uso há 14 meses \(último sinal em 10\/09\/2025\)\. A regra anonimiza a partir de 12 meses\./),
+    ).toBeInTheDocument();
     expect(screen.getByText(/Última atividade: 10\/09\/2025/)).toBeInTheDocument();
     expect(screen.getByTestId("inactive-count")).toHaveTextContent('1 conta em "Na lista".');
     expect(screen.queryByRole("button", { name: /aplicar|anonimizar agora|rodar/i })).toBeNull();
+  });
+
+  it("APPLY recusado (sem a guarda dos registros): a tela avisa e o total real aparece quando a lista é cortada", async () => {
+    const items = Array.from({ length: 500 }, (_, i) => ({ ...ROW, userId: `u${i}`, name: `Pessoa ${i}` }));
+    vi.mocked(api.listInactiveAccounts).mockResolvedValue({
+      mode: "REPORT",
+      applyRefused: "HIRING_RECORDS_OFF",
+      totals: { REPORTED: 1200, BLOCKED: 40 },
+      items,
+    });
+    renderPage();
+    expect(await screen.findByTestId("inactive-apply-refused")).toHaveTextContent("HIRING_RECORDS_ENABLED");
+    expect(screen.getByText("A lista mostra 500 de 1200 contas (as de uso mais antigo primeiro).")).toBeInTheDocument();
   });
 
   it("conta barrada mostra o motivo da pendência", async () => {
