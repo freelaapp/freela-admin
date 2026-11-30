@@ -28,6 +28,7 @@ export function vipGroupStatusVariant(status: VipGroupStatus): VipBadgeVariant {
 export const VIP_WHATSAPP_STATE_LABELS: Record<VipMemberWhatsappState, string> = {
   PENDING: "Fora do grupo",
   IN_GROUP: "No grupo",
+  INVITED: "Convite enviado (ainda não entrou)",
   FAILED: "Falhou",
   REMOVE_PENDING: "Remover no WhatsApp",
 };
@@ -87,8 +88,12 @@ export function vipEnsureResultMessage(group: { status: VipGroupStatus; lastErro
 
 export function vipSyncResultMessage(r: VipSyncResult): string {
   if (r.attempted === 0) return "Ninguém pendente para adicionar.";
-  const base = `${r.added} de ${r.attempted} adicionados ao grupo.`;
-  return r.failed > 0 ? `${base} Veja o erro de quem ficou de fora.` : base;
+  const parts = [`${r.added} de ${r.attempted} adicionados ao grupo.`];
+  if (r.invited && r.invited > 0) {
+    parts.push(`${r.invited} convidados ainda não entraram (o convite foi enviado; não convidamos de novo).`);
+  }
+  if (r.failed > 0) parts.push("Veja o erro de quem ficou de fora.");
+  return parts.join(" ");
 }
 
 export function vipAddResultMessage(member: { whatsappState: VipMemberWhatsappState }): string {

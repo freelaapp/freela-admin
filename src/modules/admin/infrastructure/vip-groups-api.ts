@@ -8,7 +8,7 @@ import { createAuthedClient } from "@/modules/shared/infrastructure/authed-clien
 const api = createAuthedClient("/v1/admin/vip-groups");
 
 export type VipGroupStatus = "NONE" | "PENDING" | "ACTIVE" | "FAILED";
-export type VipMemberWhatsappState = "PENDING" | "IN_GROUP" | "FAILED" | "REMOVE_PENDING";
+export type VipMemberWhatsappState = "PENDING" | "IN_GROUP" | "INVITED" | "FAILED" | "REMOVE_PENDING";
 export type VipMemberSource = "FUNNEL" | "TEAM";
 
 export interface VipStoreSummary {
@@ -110,6 +110,10 @@ export interface VipSyncResult {
   attempted: number;
   added: number;
   failed: number;
+  /** Convites enviados que ainda não aparecem no grupo (API de 30/11 em diante). */
+  invited?: number;
+  /** Quem já tinha sido convidado e apareceu no grupo agora. */
+  confirmed?: number;
 }
 
 const enc = encodeURIComponent;
