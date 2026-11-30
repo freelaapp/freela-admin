@@ -11,6 +11,7 @@ import { PlansView } from "./plans-view";
 const DATA = {
   period: { from: null, to: null },
   received: { amountInCents: 66790, count: 3, byPlan: [{ planCode: "ENTERPRISE", kind: "UPGRADE", count: 2, amountInCents: 59800 }] },
+  paidNotActivated: { count: 1, amountInCents: 29900, items: [{ chargeId: "c9", storeId: "s9", storeName: "Loja Z", planCode: "ENTERPRISE", status: "EXPIRED", amountInCents: 29900, correlationId: "subscription-venc", paidAt: "2026-11-25T12:00:00Z" }] },
   contracted: { amountInCents: 36890, stores: 2 },
   expiringSoonCount: 1,
   expiredCount: 1,
@@ -19,7 +20,7 @@ const DATA = {
     { subscriptionId: "a", storeId: "s1", storeName: "Loja A", planCode: "VIP", monthlyPriceInCents: 6990, status: "ACTIVE", currentPeriodStart: "2026-10-30T12:00:00Z", currentPeriodEnd: "2026-11-29T12:00:00Z", daysLeft: 3, expired: false, expiringSoon: true, cancelAtPeriodEnd: false, scheduledPlanCode: null, courtesyUntil: null, lastPaidAt: null },
   ],
   truncated: false,
-  formulas: { received: "F-recebido", contracted: "F-contratada", storesByPlan: "F-lojas", upcoming: "F-venc" },
+  formulas: { received: "F-recebido", contracted: "F-contratada", storesByPlan: "F-lojas", upcoming: "F-venc", paidNotActivated: "F-sem-ativar" },
 };
 
 describe("PlansView", () => {
@@ -37,6 +38,9 @@ describe("PlansView", () => {
     expect(screen.getByText("Grandes Redes")).toBeInTheDocument();
     expect(screen.getByText("Loja A")).toBeInTheDocument();
     expect(screen.getByText("Vence em 3 d")).toBeInTheDocument();
+    // Pix pago em cobrança vencida: dinheiro que entrou, plano não ativado, fora do Recebido.
+    expect(screen.getByText(/Pix de plano pago sem o plano ativado: 1/)).toBeInTheDocument();
+    expect(screen.getByText(/Loja Z · ENTERPRISE \(cobrança vencida\)/)).toBeInTheDocument();
     expect(getPlansFinance).toHaveBeenCalledWith({ from: "2026-11-01", to: "2026-11-30" });
   });
 });

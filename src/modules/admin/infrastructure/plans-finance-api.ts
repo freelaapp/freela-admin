@@ -27,6 +27,21 @@ export interface PlansFinanceOverview {
     count: number;
     byPlan: { planCode: string; kind: string; count: number; amountInCents: number }[];
   };
+  /** Pix pago em cobrança cancelada/vencida: dinheiro entrou, plano NÃO ativado (API nova; ausente em API antiga). */
+  paidNotActivated?: {
+    count: number;
+    amountInCents: number;
+    items: {
+      chargeId: string;
+      storeId: string;
+      storeName: string | null;
+      planCode: string;
+      status: string;
+      amountInCents: number;
+      correlationId: string;
+      paidAt: string | null;
+    }[];
+  };
   contracted: { amountInCents: number; stores: number };
   expiringSoonCount: number;
   expiredCount: number;
@@ -42,7 +57,13 @@ export interface PlansFinanceOverview {
   }[];
   upcoming: PlansFinanceUpcoming[];
   truncated: boolean;
-  formulas: { received: string; contracted: string; storesByPlan: string; upcoming: string };
+  formulas: {
+    received: string;
+    paidNotActivated?: string;
+    contracted: string;
+    storesByPlan: string;
+    upcoming: string;
+  };
 }
 
 export async function getPlansFinance(params: {

@@ -82,6 +82,25 @@ export function PlansView({ range }: { range: { from: string; to: string } }) {
         />
       </div>
 
+      {data.paidNotActivated && data.paidNotActivated.count > 0 && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          <p className="font-semibold">
+            Pix de plano pago sem o plano ativado: {data.paidNotActivated.count} ({formatBrl(data.paidNotActivated.amountInCents)})
+          </p>
+          <p className="mt-1 text-xs">{data.formulas.paidNotActivated}</p>
+          <ul className="mt-2 divide-y divide-red-100">
+            {data.paidNotActivated.items.map((i) => (
+              <li key={i.chargeId} className="flex justify-between gap-3 py-1.5">
+                <span>
+                  {i.storeName ?? i.storeId} · {i.planCode} ({i.status === "CANCELLED" ? "cobrança cancelada" : "cobrança vencida"})
+                </span>
+                <span className="tabular-nums">{formatBrl(i.amountInCents)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {data.received.byPlan.length > 0 && (
         <div className="rounded-xl border border-[#e5e5e5] bg-white p-4">
           <p className="text-sm font-semibold text-[#1d1d1b]">Recebido por plano</p>
