@@ -10,6 +10,7 @@ import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
 import { GroupDescriptionTab } from "../_components/group-description-tab";
 import { PreselectionConfigTab } from "../_components/preselection-config-tab";
 import { QuestionsTab } from "../_components/questions-tab";
+import { StandbyConfigTab } from "../_components/standby-config-tab";
 import { ScoringTab } from "../_components/scoring-tab";
 import { TemplatesTab } from "../_components/templates-tab";
 
@@ -33,12 +34,14 @@ export default function VipConfigPage() {
           <TabsTrigger value="preselecao">Pré-seleção</TabsTrigger>
           <TabsTrigger value="mensagens">Mensagens</TabsTrigger>
           <TabsTrigger value="grupo">Grupo do WhatsApp</TabsTrigger>
+          <TabsTrigger value="standby">Stand-by</TabsTrigger>
         </TabsList>
         <TabsContent value="perguntas" className="mt-4"><QuestionsTab /></TabsContent>
         <TabsContent value="nota" className="mt-4"><ScoringTab /></TabsContent>
         <TabsContent value="preselecao" className="mt-4"><PreselectionConfigTab /></TabsContent>
         <TabsContent value="mensagens" className="mt-4"><TemplatesTab /></TabsContent>
         <TabsContent value="grupo" className="mt-4"><GroupDescriptionTab /></TabsContent>
+        <TabsContent value="standby" className="mt-4"><StandbyConfigTab /></TabsContent>
       </Tabs>
     </div>
   );

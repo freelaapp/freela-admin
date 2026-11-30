@@ -2,29 +2,34 @@
 
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Loader2, RefreshCw, Trash2, UserPlus } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Loader2, RefreshCw, Store, Trash2, UserPlus } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { useVipRole } from "@/modules/admin/application/use-freela-vip";
+import { useVipMemberActivity, useVipRole } from "@/modules/admin/application/use-freela-vip";
 import { useAuth } from "@/modules/auth/application/use-auth";
-import { useVipGroupDetail, useVipGroupMutations } from "@/modules/admin/application/use-vip-groups";
+import { useVipGroupDetail, useVipGroupMutations, useVipGroups } from "@/modules/admin/application/use-vip-groups";
 import { formatDate } from "@/modules/admin/application/freela-vip-presentation";
 import {
   VIP_GROUP_STATUS_LABELS,
   VIP_SOURCE_LABELS,
   VIP_WHATSAPP_STATE_LABELS,
   vipEmptyListWarning,
+  vipGroupStoreRows,
   vipGroupActionLabel,
   vipGroupStatusVariant,
   vipMembersPendingAdd,
   vipWhatsappStateVariant,
 } from "@/modules/admin/application/vip-groups-presentation";
+import { vipActivityByProvider, vipActivitySummary } from "@/modules/admin/application/vip-standby-presentation";
+import { vipStoresWithoutGroup } from "@/modules/admin/application/whatsapp-groups-presentation";
 import type { VipGroupMember } from "@/modules/admin/infrastructure/vip-groups-api";
+import type { VipMemberActivityItem } from "@/modules/admin/infrastructure/freela-vip-api";
 import { VipGuard } from "../../_components/vip-guard";
 import { QueryError } from "../../_components/query-error";
 import { AddVipDialog } from "../../_components/add-vip-dialog";
 import { DeleteVipGroupDialog } from "../../_components/delete-vip-group-dialog";
+import { ManageGroupStoresDialog } from "../../_components/manage-group-stores-dialog";
 
 export default function VipGroupStorePage() {
   return (
@@ -42,10 +47,13 @@ function StoreScreen() {
   const router = useRouter();
   const role = useVipRole();
   const { data, isLoading, isError, refetch } = useVipGroupDetail(contractorUserId);
-  const { ensure, applyDetails, deleteGroup, remove, markRemoved, sync } = useVipGroupMutations(contractorUserId);
+  const { ensure, applyDetails, deleteGroup, addStore, removeStore, remove, markRemoved, sync } = useVipGroupMutations(contractorUserId);
+  const { data: activity } = useVipMemberActivity(contractorUserId);
+  const { data: allStores } = useVipGroups("");
   const { isSuperAdmin } = useAuth();
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [managingStores, setManagingStores] = useState(false);
 
   const back = (
     <Button variant="outline" onClick={() => router.push("/freela-vip/grupos")}>
@@ -76,6 +84,28 @@ function StoreScreen() {
   const pendingAdd = vipMembersPendingAdd(data.members);
   // Banido não conta: a API publica vaga PÚBLICA quando só sobram banidos na lista.
   const emptyWarning = vipEmptyListWarning(data.members.filter((m) => m.providerActive).length);
+  const activityByProvider = vipActivityByProvider(activity);
+  const activitySummary = vipActivitySummary(activity);
+  const groupStoreIds = data.group?.storeUserIds ?? (data.group ? [data.group.contractorUserId] : []);
+  const knownStores = (allStores ?? []).flatMap((s) => s.groupStores ?? []);
+  const groupStoreRows = vipGroupStoreRows(groupStoreIds, knownStores);
+  const freeStores = vipStoresWithoutGroup(allStores ?? [], "").map((s) => ({ id: s.contractorUserId, name: s.storeName }));
+
+  // Aviso "sem serviço há N dias" (chave VIP_STANDBY_FLOW): só aviso, com a conta e de onde vem a data.
+  const activityNotice = (m: VipGroupMember) => {
+    const a: VipMemberActivityItem | undefined = activityByProvider.get(m.providerGlobalId);
+    if (!a?.showNotice) return null;
+    return (
+      <div className="mt-1">
+        <Badge variant="warning">{a.text}</Badge>
+        <details className="mt-1 text-[12px] text-[#475569]">
+          <summary className="cursor-pointer text-[#64748B]">Ver a conta</summary>
+          <p className="mt-1">{a.calculation}</p>
+          <p className="mt-0.5 text-[#94A3B8]">Fonte: {a.source}</p>
+        </details>
+      </div>
+    );
+  };
 
   const removeButton = (m: VipGroupMember) =>
     role.canAdmin && (
@@ -146,6 +176,12 @@ function StoreScreen() {
                 Adicionar pendentes ao grupo ({pendingAdd})
               </Button>
             )}
+            {data.group && (
+              <Button size="sm" variant="outline" onClick={() => setManagingStores(true)}>
+                <Store className="mr-1 h-4 w-4" aria-hidden />
+                Lojas do grupo ({groupStoreRows.length})
+              </Button>
+            )}
             {isSuperAdmin && data.group && (
               <Button size="sm" variant="outline" className="text-red-600 hover:text-red-700" onClick={() => setDeleting(true)}>
                 <Trash2 className="mr-1 h-4 w-4" aria-hidden />
@@ -164,6 +200,12 @@ function StoreScreen() {
       )}
 
       <h2 className="text-[14px] font-semibold text-[#0F172A]">Lista VIP ({data.members.length})</h2>
+      {activitySummary && (
+        <div role="status" className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-800">
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
+          {activitySummary}
+        </div>
+      )}
 
       <div className="hidden md:block overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
         <table className="w-full text-[13px]">
@@ -188,6 +230,7 @@ function StoreScreen() {
                     </div>
                     {!m.providerActive && <Badge variant="warning">Desativado</Badge>}
                   </div>
+                  {activityNotice(m)}
                 </td>
                 <td className="px-3 py-2 text-[#475569]">{m.city ?? "—"}</td>
                 <td className="px-3 py-2">{VIP_SOURCE_LABELS[m.source]}</td>
@@ -219,6 +262,7 @@ function StoreScreen() {
               <p>{m.phone ?? "sem telefone"}</p>
               <p>{m.city ?? "—"} · {VIP_SOURCE_LABELS[m.source]} · desde {formatDate(m.createdAt)}</p>
             </div>
+            {activityNotice(m)}
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <Badge variant={vipWhatsappStateVariant(m.whatsappState)}>{VIP_WHATSAPP_STATE_LABELS[m.whatsappState]}</Badge>
               {removeButton(m)}
@@ -262,6 +306,27 @@ function StoreScreen() {
 
       {role.canAdmin && (
         <AddVipDialog open={adding} contractorUserId={contractorUserId} onClose={() => setAdding(false)} />
+      )}
+      {managingStores && data.group && (
+        <ManageGroupStoresDialog
+          stores={groupStoreRows}
+          freeStores={freeStores}
+          isAdding={addStore.isPending}
+          isRemoving={removeStore.isPending}
+          onClose={() => setManagingStores(false)}
+          onAdd={(storeId) => addStore.mutate(storeId)}
+          onRemove={(storeId) =>
+            removeStore.mutate(storeId, {
+              onSuccess: () => {
+                // Se saiu a loja desta tela, ela deixou de ser do grupo: volta para a lista.
+                if (storeId === contractorUserId) {
+                  setManagingStores(false);
+                  router.push("/freela-vip/grupos");
+                }
+              },
+            })
+          }
+        />
       )}
       {deleting && data.group && (
         <DeleteVipGroupDialog

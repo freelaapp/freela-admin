@@ -19,6 +19,8 @@ export const VIP_STATUS_LABELS: Record<VipStatus, string> = {
   VIP_SUSPENDED: "VIP suspenso",
   REJECTED: "Reprovado",
   WITHDREW: "Desistiu",
+  ACCEPTED_STANDBY: "Aguardando análise",
+  NOT_APPROVED: "Não aprovado",
 };
 
 export type ScoreBand = "alta" | "media" | "baixa" | "sem";

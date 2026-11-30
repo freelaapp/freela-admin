@@ -12,6 +12,8 @@ import {
 } from "./vip-groups-presentation";
 import {
   addVipGroupMember,
+  addVipGroupStore,
+  removeVipGroupStore,
   applyVipGroupDetails,
   createVipGroup,
   type CreateVipGroupInput,
@@ -115,6 +117,22 @@ export function useVipGroupMutations(contractorUserId: string) {
     },
     onError: fail("Não foi possível excluir o grupo."),
   });
+  const addStore = useMutation({
+    mutationFn: (storeContractorUserId: string) => addVipGroupStore(contractorUserId, storeContractorUserId),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Loja colocada no grupo. Quem está na lista passa a receber as vagas dela.");
+    },
+    onError: fail("Não foi possível colocar a loja no grupo."),
+  });
+  const removeStore = useMutation({
+    mutationFn: (storeUserId: string) => removeVipGroupStore(contractorUserId, storeUserId),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Loja tirada do grupo. A lista deixa de receber as vagas dela primeiro.");
+    },
+    onError: fail("Não foi possível tirar a loja do grupo."),
+  });
   const add = useMutation({
     mutationFn: (providerGlobalId: string) => addVipGroupMember(contractorUserId, providerGlobalId),
     onSuccess: (member) => {
@@ -148,7 +166,7 @@ export function useVipGroupMutations(contractorUserId: string) {
     onError: fail("Não foi possível adicionar os pendentes."),
   });
 
-  return { ensure, applyDetails, deleteGroup, add, remove, markRemoved, sync };
+  return { ensure, applyDetails, deleteGroup, addStore, removeStore, add, remove, markRemoved, sync };
 }
 
 export function useVipDescriptionTemplate() {

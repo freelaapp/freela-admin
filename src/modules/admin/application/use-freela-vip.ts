@@ -29,7 +29,13 @@ import {
   getVipPreselected,
   getVipQuestions,
   getVipScoringConfig,
+  approveVipStandby,
+  getVipMemberActivity,
   getVipPreselectionConfig,
+  getVipStandby,
+  getVipStandbyConfig,
+  notApproveVipStandby,
+  putVipStandbyConfig,
   putVipPreselectionConfig,
   moveVipStage,
   openVipBackground,
@@ -61,6 +67,9 @@ export const VIP_KEYS = {
   scoring: ["admin", "vip", "scoring"] as const,
   preselectionConfig: ["admin", "vip", "preselection-config"] as const,
   templates: ["admin", "vip", "templates"] as const,
+  standby: ["admin", "vip", "standby"] as const,
+  standbyConfig: ["admin", "vip", "standby-config"] as const,
+  memberActivity: (contractorUserId: string) => ["admin", "vip", "member-activity", contractorUserId] as const,
   /** Redes do seletor VIP (`GET /v1/vip/admin/contractors`, permissão any-of VIP). */
   contractors: ["admin", "vip", "contractors"] as const,
   /** @deprecated Compat apenas — nenhuma tela VIP usa mais isto (ver `useVipContractors`). */
@@ -292,4 +301,52 @@ export function useSaveVipMessageTemplate() {
 // ─── VIPs ativos ─────────────────────────────────────────────────────────────
 export function useActiveVips(contractorUserId: string) {
   return useQuery({ queryKey: VIP_KEYS.vips(contractorUserId), queryFn: () => getActiveVips(contractorUserId), enabled: !!contractorUserId });
+}
+
+// ─── Stand-by e aviso de inatividade (chave VIP_STANDBY_FLOW) ─────────────────
+export function useVipStandby(enabled = true) {
+  return useQuery({ queryKey: VIP_KEYS.standby, queryFn: getVipStandby, enabled, staleTime: 15_000 });
+}
+export function useVipStandbyDecision() {
+  const qc = useQueryClient();
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: VIP_KEYS.standby });
+    qc.invalidateQueries({ queryKey: ["admin", "vip", "vips"] });
+  };
+  const approve = useMutation({
+    mutationFn: (applicationId: string) => approveVipStandby(applicationId),
+    onSuccess: (r) => { refresh(); toast.success(`Aprovado e liberado na lista VIP (${r.text}).`); },
+    onError: fail("Não foi possível aprovar."),
+  });
+  const notApprove = useMutation({
+    mutationFn: ({ applicationId, note }: { applicationId: string; note?: string }) => notApproveVipStandby(applicationId, note),
+    onSuccess: () => { refresh(); toast.success("Registrado como não aprovado. A pessoa recebe um aviso neutro, sem motivo."); },
+    onError: fail("Não foi possível registrar."),
+  });
+  return { approve, notApprove };
+}
+export function useVipStandbyConfig() {
+  return useQuery({ queryKey: VIP_KEYS.standbyConfig, queryFn: getVipStandbyConfig, staleTime: 30_000 });
+}
+export function useSaveVipStandbyConfig() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: putVipStandbyConfig,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: VIP_KEYS.standbyConfig });
+      qc.invalidateQueries({ queryKey: ["admin", "vip", "member-activity"] });
+      toast.success("Aviso de inatividade salvo.");
+    },
+    onError: fail("Não foi possível salvar o aviso de inatividade."),
+  });
+}
+/** Aviso "sem serviço há N dias" dos integrantes da loja (vem vazio com a chave desligada). */
+export function useVipMemberActivity(contractorUserId: string) {
+  return useQuery({
+    queryKey: VIP_KEYS.memberActivity(contractorUserId),
+    queryFn: () => getVipMemberActivity(contractorUserId),
+    enabled: !!contractorUserId,
+    staleTime: 60_000,
+    retry: false,
+  });
 }

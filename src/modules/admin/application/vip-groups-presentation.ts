@@ -167,3 +167,36 @@ export function vipSelectionSummary(count: number): string {
   if (count === 1) return "Grupo de 1 loja.";
   return `Grupo de ${count} lojas. A primeira que você marcou é a principal; todos os VIPs do grupo recebem as vagas das ${count} lojas.`;
 }
+
+// ─── Mudar as lojas de um grupo já criado ────────────────────────────────────
+export interface GroupStoreRow {
+  id: string;
+  name: string;
+  /** A loja principal (a primeira do grupo). */
+  isPrimary: boolean;
+}
+
+/**
+ * Lojas do grupo, na ordem da API (principal primeiro), com o nome. O nome vem das linhas da lista de
+ * grupos (`groupStores`); sem nome conhecido, mostra "Loja" para a tela não quebrar.
+ */
+export function vipGroupStoreRows(
+  storeIds: string[],
+  known: Array<{ contractorUserId: string; storeName: string }>,
+): GroupStoreRow[] {
+  const nameOf = new Map(known.map((s) => [s.contractorUserId, s.storeName]));
+  return storeIds.map((id, i) => ({ id, name: nameOf.get(id) ?? "Loja", isPrimary: i === 0 }));
+}
+
+/** O grupo nunca fica sem loja: com uma só, o botão de tirar fica desligado. */
+export function canRemoveGroupStore(storeCount: number): boolean {
+  return storeCount > 1;
+}
+
+export function vipRemoveStoreConfirm(name: string, willBePrimaryChange: boolean): string {
+  return (
+    `Tirar ${name} deste grupo VIP?\n\n` +
+    "A lista continua igual, mas a loja deixa de dar as vagas primeiro para quem está nela." +
+    (willBePrimaryChange ? "\n\nEsta é a loja principal: a próxima loja da lista passa a ser a principal." : "")
+  );
+}

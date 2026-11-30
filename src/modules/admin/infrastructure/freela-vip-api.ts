@@ -11,7 +11,7 @@ export type VipStatus =
   | "PRE_SELECTED" | "INVITED" | "SELF_ENROLLED" | "FORM_STARTED" | "FORM_SUBMITTED"
   | "SCORED" | "WAITLIST" | "INTERVIEW_SCHEDULED" | "REFERENCES_OK" | "BACKGROUND_PENDING"
   | "BACKGROUND_OK" | "TEST_SERVICE" | "VIP_PROVISIONAL" | "VIP_ACTIVE" | "VIP_SUSPENDED"
-  | "REJECTED" | "WITHDREW";
+  | "REJECTED" | "WITHDREW" | "ACCEPTED_STANDBY" | "NOT_APPROVED";
 
 export type VipSource = "BASE" | "LINK";
 
@@ -523,4 +523,95 @@ export interface VipContractorItem {
 export async function getVipContractors(): Promise<VipContractorItem[]> {
   const res = await barsAdminApi.get("/contractors/summary");
   return res.data.data ?? [];
+}
+
+// ─── Stand-by e aviso de inatividade (chave VIP_STANDBY_FLOW na API) ───────────
+
+export interface VipStandbyFact {
+  key: string;
+  label: string;
+  valueLabel: string;
+  /** A conta, em português simples. */
+  calculation: string;
+  /** De onde vem o dado. */
+  source: string;
+}
+
+export interface VipStandbyItem {
+  id: string;
+  cycleId: string;
+  cycleName: string;
+  providerGlobalId: string | null;
+  name: string | null;
+  standbyAt: string | null;
+  waitingDays: number;
+  facts: VipStandbyFact[];
+}
+
+export interface VipStandbyCycleCounter {
+  cycleId: string;
+  cycleName: string;
+  targetVacancies: number;
+  approved: number;
+  waiting: number;
+  /** "aprovados 9 de 12" */
+  text: string;
+}
+
+export interface VipStandbyQueue {
+  /** `false` = chave desligada na API. */
+  enabled: boolean;
+  cycles: VipStandbyCycleCounter[];
+  items: VipStandbyItem[];
+}
+
+export interface VipStandbyConfig {
+  inactivityNoticeDays: number;
+  persisted: boolean;
+  updatedAt: string | null;
+  enabled: boolean;
+}
+
+export interface VipMemberActivityItem {
+  providerGlobalId: string;
+  idleDays: number;
+  lastServiceAt: string | null;
+  showNotice: boolean;
+  /** "Sem serviço há 40 dias" (vazio quando não há aviso). */
+  text: string;
+  /** A conta, com as datas. */
+  calculation: string;
+  /** De onde vem a data. */
+  source: string;
+}
+
+export interface VipMemberActivity {
+  enabled: boolean;
+  thresholdDays: number | null;
+  items: VipMemberActivityItem[];
+}
+
+export async function getVipStandby(): Promise<VipStandbyQueue> {
+  const res = await api.get("/standby");
+  return res.data.data;
+}
+export async function approveVipStandby(applicationId: string): Promise<{ status: string; approved: number; target: number; text: string }> {
+  const res = await api.post(`/standby/${encodeURIComponent(applicationId)}/approve`);
+  return res.data.data;
+}
+export async function notApproveVipStandby(applicationId: string, note?: string): Promise<{ status: string }> {
+  const res = await api.post(`/standby/${encodeURIComponent(applicationId)}/not-approve`, note?.trim() ? { note: note.trim() } : {});
+  return res.data.data;
+}
+export async function getVipStandbyConfig(): Promise<VipStandbyConfig> {
+  const res = await api.get("/standby-config");
+  return res.data.data;
+}
+export async function putVipStandbyConfig(input: { inactivityNoticeDays: number }): Promise<VipStandbyConfig> {
+  const res = await api.put("/standby-config", input);
+  return res.data.data;
+}
+export async function getVipMemberActivity(contractorUserId: string): Promise<VipMemberActivity> {
+  const res = await api.get("/member-activity", { params: { contractorUserId } });
+  return res.data.data;
 }

@@ -33,6 +33,7 @@ export const ADMIN_PERMISSIONS = [
   "VIP_ADMIN",
   "VIP_BACKGROUND",
   "VIP_READONLY",
+  "VIP_APPROVE",
   "ORIENTATION",
 ] as const;
 
@@ -58,6 +59,7 @@ export const ADMIN_PERMISSION_LABELS: Record<AdminPermission, string> = {
   VIP_ADMIN: "Freela VIP",
   VIP_BACKGROUND: "Freela VIP — Antecedentes",
   VIP_READONLY: "Freela VIP — Leitura",
+  VIP_APPROVE: "Freela VIP — Aprovar stand-by",
   ORIENTATION: "Onboarding (aula obrigatória)",
 };
 

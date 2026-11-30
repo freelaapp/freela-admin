@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Crown, Loader2, MessageCircle, Plus, Settings, Users } from "lucide-react";
+import { Crown, Hourglass, Loader2, MessageCircle, Plus, Settings, Users } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -57,6 +57,11 @@ function CyclesScreen() {
             <Button variant="outline" onClick={() => router.push("/freela-vip/vips")}>
               <Crown className="mr-1 h-4 w-4" aria-hidden /> VIPs ativos
             </Button>
+            {(role.canAdmin || role.canApprove) && (
+              <Button variant="outline" onClick={() => router.push("/freela-vip/standby")}>
+                <Hourglass className="mr-1 h-4 w-4" aria-hidden /> Stand-by
+              </Button>
+            )}
             <Button variant="outline" onClick={() => router.push("/freela-vip/grupos")}>
               <MessageCircle className="mr-1 h-4 w-4" aria-hidden /> Grupos VIP
             </Button>
