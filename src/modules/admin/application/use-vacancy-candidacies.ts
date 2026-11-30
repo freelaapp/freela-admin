@@ -8,6 +8,7 @@ import {
   adminReinstateCandidacy,
   adminRestoreCandidacy,
   getVacancyCandidacies,
+  type SupportAuthorizationBody,
 } from "../infrastructure/admin-api";
 
 export function useVacancyCandidacies(vacancyId: string | null) {
@@ -61,7 +62,12 @@ export function useConfirmPrestartByPhone(vacancyId: string | null) {
 export function useAcceptCandidacy(vacancyId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (candidacyId: string) => adminAcceptCandidacy(candidacyId),
+    // K9: o id sozinho é o pedido de sempre; com `authorization` é o reenvio depois do 422
+    // SUPPORT_AUTHORIZATION_REQUIRED, com quem da empresa autorizou.
+    mutationFn: (input: string | { candidacyId: string; authorization?: SupportAuthorizationBody }) =>
+      typeof input === "string"
+        ? adminAcceptCandidacy(input)
+        : adminAcceptCandidacy(input.candidacyId, input.authorization),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "vacancy-candidacies", vacancyId] });
       queryClient.invalidateQueries({ queryKey: ["admin", "vacancies"] });

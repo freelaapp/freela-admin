@@ -1246,8 +1246,14 @@ export interface AdminAcceptCandidacyResult {
  */
 export async function adminAcceptCandidacy(
   candidacyId: string,
+  authorization?: SupportAuthorizationBody,
 ): Promise<AdminAcceptCandidacyResult> {
-  const res = await adminApi.post(`/candidacies/${candidacyId}/accept`);
+  // K9 (aderência): com a chave da F2 ligada a API pede quem da empresa autorizou (422
+  // `SUPPORT_AUTHORIZATION_REQUIRED`); o reenvio leva `{ authorization }`. Sem ela, o POST sai sem corpo.
+  const url = `/candidacies/${candidacyId}/accept`;
+  const res = authorization
+    ? await adminApi.post(url, { authorization })
+    : await adminApi.post(url);
   return res.data.data;
 }
 

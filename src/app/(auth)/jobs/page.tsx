@@ -68,6 +68,8 @@ import { useAdminContractors } from "@/modules/admin/application/use-admin-contr
 import { useAdminConsultants } from "@/modules/admin/application/use-admin-consultants";
 import { useAuth } from "@/modules/auth/application/use-auth";
 import { FichaLink } from "@/components/admin/records/ficha-link";
+import { SupportAuthorizationDialog } from "@/app/(auth)/fila-do-suporte/_components/support-authorization-dialog";
+import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
 import {
   useConfirmCandidacy,
@@ -236,6 +238,9 @@ export default function JobsPage() {
   const acceptCandidacy = useAcceptCandidacy(modalDetalhesId);
   // Rodízio (F3): "Liberar com motivo" e "Liberar e colocar" (o 422 do "Colocar na vaga").
   const [rotationRelease, setRotationRelease] = useState<RotationReleaseRequest | null>(null);
+  // K9: o "Colocar na vaga" recusado com 422 SUPPORT_AUTHORIZATION_REQUIRED abre o diálogo de quem
+  // da empresa autorizou (o mesmo "Aprovar em nome da empresa" dos suplentes) e reenvia com ele.
+  const [acceptAuthorizing, setAcceptAuthorizing] = useState<{ candidacyId: string; nome: string } | null>(null);
   const restoreCandidacy = useRestoreCandidacy(modalDetalhesId);
   const confirmPrestart = useConfirmPrestartByPhone(modalDetalhesId);
   // "Escolher titular e suplentes" (Vagas Empresa): a marcação é dividida entre a barra e a lista.
@@ -273,6 +278,12 @@ export default function JobsPage() {
       await acceptCandidacy.mutateAsync(candidacyId);
       toast.success(`${nome} foi colocado(a) na vaga. O contratante foi avisado.`);
     } catch (err) {
+      const api = apiErrorOf(err);
+      if (api.status === 422 && api.code === "SUPPORT_AUTHORIZATION_REQUIRED") {
+        // Nada foi aceito. O diálogo pede quem da empresa autorizou e refaz o mesmo aceite.
+        setAcceptAuthorizing({ candidacyId, nome });
+        return;
+      }
       // Limite de turnos (F3): o 422 traz `details.release`; abre o diálogo de liberação, que cria a
       // liberação e refaz o aceite ("Liberar e colocar").
       const limit = rotationLimitOf(err);
@@ -1836,6 +1847,23 @@ export default function JobsPage() {
         </DialogContent>
       </Dialog>
       <RotationReleaseHost request={rotationRelease} onClose={() => setRotationRelease(null)} />
+      {acceptAuthorizing && modalDetalhesId && (
+        <SupportAuthorizationDialog
+          vacancyId={modalDetalhesId}
+          title={`Aprovar ${acceptAuthorizing.nome} em nome da empresa?`}
+          facts={[
+            `${acceptAuthorizing.nome} é colocado(a) na vaga como se a empresa tivesse aceito.`,
+            "Quando a vaga completa, os outros candidatos são dispensados e a empresa é avisada para pagar.",
+          ]}
+          done="colocação na vaga"
+          confirmLabel="Colocar na vaga"
+          onConfirm={async (authorization) => {
+            await acceptCandidacy.mutateAsync({ candidacyId: acceptAuthorizing.candidacyId, authorization });
+            toast.success(`${acceptAuthorizing.nome} foi colocado(a) na vaga. O contratante foi avisado.`);
+          }}
+          onClose={() => setAcceptAuthorizing(null)}
+        />
+      )}
     </div>
   );
 }
