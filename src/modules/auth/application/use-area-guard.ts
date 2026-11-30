@@ -42,3 +42,24 @@ export function useAreaGuard(permission: AdminPermission) {
 
   return { isChecking, allowed };
 }
+
+/**
+ * Como `useAreaGuard`, para a área liberada por QUALQUER uma das permissões (a mesma regra da API
+ * nas rotas com lista, ex.: a lista de contas paradas, `USERS`, `FREELANCERS` ou `COMPANIES`).
+ */
+export function useAnyAreaGuard(permissions: readonly AdminPermission[]) {
+  const router = useRouter();
+  const { isHydrated, isAuthenticated, isSessionLoading, isSessionError, hasPermission } = useAuth();
+
+  const allowed = permissions.some((p) => hasPermission(p));
+  const isChecking = !isHydrated || !isAuthenticated || isSessionLoading;
+
+  useEffect(() => {
+    if (isChecking) return;
+    if (allowed) return;
+    if (isSessionError) toast.error(SESSION_ERROR_MESSAGE, { id: SESSION_ERROR_TOAST_ID });
+    router.replace("/dashboard");
+  }, [isChecking, allowed, isSessionError, router]);
+
+  return { isChecking, allowed };
+}
