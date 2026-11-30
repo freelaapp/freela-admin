@@ -14,6 +14,10 @@ export interface VipRole {
   canApprove: boolean;
   /** Entra na área. */
   canView: boolean;
+  /** Lê ciclos, VIPs ativos e grupos (a API exige VIP_ADMIN, VIP_READONLY ou VIP_BACKGROUND; VIP_APPROVE não basta). */
+  canReadPanels: boolean;
+  /** Só aprova o stand-by: a única tela que a API abre para ele é a fila. */
+  approveOnly: boolean;
 }
 
 /**
@@ -25,11 +29,14 @@ export function vipRoleFromPermissions(has: (p: AdminPermission) => boolean): Vi
   const canBackground = has("VIP_BACKGROUND");
   const canRead = has("VIP_READONLY");
   const canApprove = has("VIP_APPROVE");
+  const canReadPanels = canAdmin || canBackground || canRead;
   return {
     canAdmin,
     canBackground,
     readOnly: !canAdmin,
     canApprove,
-    canView: canAdmin || canBackground || canRead || canApprove,
+    canView: canReadPanels || canApprove,
+    canReadPanels,
+    approveOnly: canApprove && !canReadPanels,
   };
 }

@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useVipContractors, useVipCycles, useVipCycleMutations, useVipRole } from "@/modules/admin/application/use-freela-vip";
+import { useVipContractors, useVipCycles, useVipCycleMutations, useVipRole, useVipStandby } from "@/modules/admin/application/use-freela-vip";
 import { cycleInviteBudget, formatDate } from "@/modules/admin/application/freela-vip-presentation";
 import type { VipCycle } from "@/modules/admin/infrastructure/freela-vip-api";
 import { VipGuard } from "./_components/vip-guard";
@@ -19,9 +19,29 @@ import { QueryError } from "./_components/query-error";
 export default function FreelaVipPage() {
   return (
     <VipGuard>
-      <CyclesScreen />
+      <Entry />
     </VipGuard>
   );
+}
+
+/**
+ * Quem só tem "Aprovar stand-by" (VIP_APPROVE) não lê ciclos, VIPs ativos nem grupos (a API devolve 403):
+ * a entrada da área manda direto para a fila, a única tela que ele pode usar.
+ */
+function Entry() {
+  const router = useRouter();
+  const role = useVipRole();
+  useEffect(() => {
+    if (role.approveOnly) router.replace("/freela-vip/standby");
+  }, [role.approveOnly, router]);
+  if (role.approveOnly) {
+    return (
+      <div className="flex items-center justify-center py-16 text-[#94A3B8]">
+        <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
+      </div>
+    );
+  }
+  return <CyclesScreen />;
 }
 
 function CyclesScreen() {
@@ -31,6 +51,9 @@ function CyclesScreen() {
   const { data: cycles = [], isLoading, isError, refetch } = useVipCycles(activeFilter === "all" ? undefined : activeFilter === "true");
   const { data: contractors } = useVipContractors();
   const { update } = useVipCycleMutations();
+  // O botão do stand-by só existe com a chave VIP_STANDBY_FLOW ligada (a fila diz `enabled`); desligada, nada novo aparece.
+  const { data: standby } = useVipStandby(role.canAdmin || role.canApprove);
+  const standbyOn = standby?.enabled === true;
   const [dialog, setDialog] = useState<{ open: boolean; cycle?: VipCycle }>({ open: false });
   // "Como funciona" monta uma vez, no 1º carregamento: trocar o filtro não o reabre/fecha.
   const [initialCycleCount, setInitialCycleCount] = useState<number | null>(null);
@@ -57,7 +80,7 @@ function CyclesScreen() {
             <Button variant="outline" onClick={() => router.push("/freela-vip/vips")}>
               <Crown className="mr-1 h-4 w-4" aria-hidden /> VIPs ativos
             </Button>
-            {(role.canAdmin || role.canApprove) && (
+            {(role.canAdmin || role.canApprove) && standbyOn && (
               <Button variant="outline" onClick={() => router.push("/freela-vip/standby")}>
                 <Hourglass className="mr-1 h-4 w-4" aria-hidden /> Stand-by
               </Button>
