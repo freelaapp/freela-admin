@@ -94,6 +94,8 @@ export function useChooseFlow(vacancyId: string | null) {
     maxReserves,
     reserveEligibleIds,
     autoFill: reserves?.autoFill === true,
+    /** F2: a API devolveu `approvalRequests` (chave ligada); o aviso da troca automática ganha o complemento. */
+    approvalActive: reserves?.approvalRequests !== undefined,
     start,
     cancel: reset,
     finish: reset,

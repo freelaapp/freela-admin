@@ -36,6 +36,7 @@ import { formatInstantDateTime, formatVacancyTime } from "@/lib/date.utils";
 import { approvalLabel } from "./approval-basis";
 import { RotationBadgeLine, isRotationBlocked } from "./rotation-badge";
 import { ApproveOnBehalfDialog } from "@/app/(auth)/fila-do-suporte/_components/approve-on-behalf-dialog";
+import { ReserveAutoSwapNotice } from "./reserve-auto-swap-notice";
 import { SupportAuthorizationDialog } from "@/app/(auth)/fila-do-suporte/_components/support-authorization-dialog";
 
 /**
@@ -996,6 +997,7 @@ export function VacancyReservesSection({
           {cheia && opcoes.length > selecao.length && (
             <p className="text-[#737373]">{`Máximo de ${view.max}. Desmarque uma para trocar.`}</p>
           )}
+          {selecao.length > 0 && <ReserveAutoSwapNotice approvalActive={comChave} />}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
