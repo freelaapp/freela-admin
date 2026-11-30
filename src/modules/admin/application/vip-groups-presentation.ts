@@ -152,12 +152,34 @@ export function vipCreateResultMessage(
   };
 }
 
+/**
+ * O que "Excluir grupo VIP" faz de verdade, em itens para o diálogo. O texto do grupo no WhatsApp espelha o
+ * `DELETE_GROUP_EXPLAINER` da API (que ainda não o expõe por rota): o grupo CONTINUA no WhatsApp com quem
+ * está nele; só o bot sai. A exclusão vale para o grupo inteiro, com todas as lojas dele.
+ */
+export function vipDeleteExplainerItems(storeNames: string[]): string[] {
+  const scope =
+    storeNames.length > 1
+      ? `Vale para o grupo inteiro, com todas as lojas dele (${storeNames.join(", ")}): a lista VIP de todas elas é desativada.`
+      : "A lista VIP desta loja é desativada: ninguém mais recebe as vagas primeiro.";
+  return [
+    scope,
+    "As vagas abertas que eram só para os VIPs voltam a ser públicas.",
+    "O grupo continua no WhatsApp com quem está nele (os freelas e a equipe). Só o bot sai; para encerrar o grupo, a equipe remove as pessoas pelo celular.",
+    "Nada é apagado: o grupo só é desativado e o histórico fica guardado. Criar o grupo de novo gera outro grupo no WhatsApp, sem as pessoas de agora.",
+  ];
+}
+
+/** Toast de sucesso da exclusão (o aviso do bot vai à parte, em `vipDeleteWarning`, para não sumir). */
 export function vipDeleteResultMessage(r: VipDeleteResult): string {
-  const base =
-    r.removedMembers > 0
-      ? `Grupo VIP excluído. ${r.removedMembers} ${r.removedMembers === 1 ? "pessoa saiu" : "pessoas saíram"} da lista e as vagas só VIP voltaram a ser públicas.`
-      : "Grupo VIP excluído. As vagas só VIP voltaram a ser públicas.";
-  return r.warning ? `${base} ${r.warning}` : base;
+  return r.removedMembers > 0
+    ? `Grupo VIP excluído. ${r.removedMembers} ${r.removedMembers === 1 ? "pessoa saiu" : "pessoas saíram"} da lista e as vagas só VIP voltaram a ser públicas.`
+    : "Grupo VIP excluído. As vagas só VIP voltaram a ser públicas.";
+}
+
+/** Aviso que fica na tela até a equipe fechar: o bot não saiu, ou o grupo segue ativo no WhatsApp. */
+export function vipDeleteWarning(r: VipDeleteResult): string | null {
+  return r.warning ?? null;
 }
 
 /** O nome digitado confere com o do grupo (sem diferença de maiúsculas ou espaços)? */

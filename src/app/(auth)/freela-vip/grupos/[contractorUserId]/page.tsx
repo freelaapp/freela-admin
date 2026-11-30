@@ -348,6 +348,7 @@ function StoreScreen() {
       {deleting && data.group && (
         <DeleteVipGroupDialog
           groupName={data.group.groupName}
+          storeNames={groupStoreRows.map((r) => r.name)}
           isPending={deleteGroup.isPending}
           onClose={() => setDeleting(false)}
           onConfirm={(typed) =>

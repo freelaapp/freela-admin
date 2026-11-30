@@ -11,7 +11,9 @@ import {
   vipSelectionSummary,
   vipCreateResultMessage,
   vipDeleteNameMatches,
+  vipDeleteExplainerItems,
   vipDeleteResultMessage,
+  vipDeleteWarning,
   vipEmptyListWarning,
   vipEnsureResultMessage,
   vipGroupActionLabel,
@@ -148,8 +150,21 @@ describe("vip-groups-presentation — descrição, admins e excluir (Freela VIP 
     expect(vipDeleteResultMessage({ removedMembers: 1, botLeft: true, warning: null })).toContain("1 pessoa saiu");
     expect(vipDeleteResultMessage({ removedMembers: 3, botLeft: true, warning: null })).toContain("3 pessoas saíram");
     expect(vipDeleteResultMessage({ removedMembers: 0, botLeft: false, warning: "Saia pelo celular." })).toBe(
-      "Grupo VIP excluído. As vagas só VIP voltaram a ser públicas. Saia pelo celular.",
+      "Grupo VIP excluído. As vagas só VIP voltaram a ser públicas.",
     );
+    // Achado 4: o aviso do bot não vai dentro do toast de sucesso (some em segundos); fica à parte.
+    expect(vipDeleteWarning({ removedMembers: 0, botLeft: false, warning: "Saia pelo celular." })).toBe("Saia pelo celular.");
+    expect(vipDeleteWarning({ removedMembers: 2, botLeft: true, warning: null })).toBeNull();
+  });
+
+  it("achado 4: o aviso de excluir diz que o grupo continua no WhatsApp e que vale para todas as lojas", () => {
+    const um = vipDeleteExplainerItems(["Loja A"]).join(" ");
+    expect(um).toContain("continua no WhatsApp com quem está nele");
+    expect(um).toContain("desta loja");
+    const dois = vipDeleteExplainerItems(["Loja A", "Loja B"]).join(" ");
+    expect(dois).toContain("grupo inteiro");
+    expect(dois).toContain("Loja A, Loja B");
+    expect(dois).not.toMatch(/demiss|multa|sal[aá]rio|patr[aã]o|subordina/i);
   });
 
   it("confirmação de exclusão: nome igual, sem diferença de caixa ou espaços; vazio nunca confere", () => {

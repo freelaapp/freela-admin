@@ -4,10 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import { DeleteVipGroupDialog } from "./delete-vip-group-dialog";
 
-function setup(isPending = false) {
+function setup(isPending = false, stores: string[] = ['Coco Bambu Jundiaí']) {
   const onConfirm = vi.fn();
   const onClose = vi.fn();
-  render(<DeleteVipGroupDialog groupName="VIP Coco Bambu" isPending={isPending} onConfirm={onConfirm} onClose={onClose} />);
+  render(<DeleteVipGroupDialog groupName="VIP Coco Bambu" storeNames={stores} isPending={isPending} onConfirm={onConfirm} onClose={onClose} />);
   return { onConfirm, onClose };
 }
 
@@ -27,6 +27,13 @@ describe("DeleteVipGroupDialog", () => {
     expect(button).toBeEnabled();
     fireEvent.click(button);
     expect(onConfirm).toHaveBeenCalledWith("vip  coco bambu");
+  });
+
+  it("achado 4: diz que o grupo continua no WhatsApp e que a exclusão vale para todas as lojas do grupo", () => {
+    setup(false, ["Coco Bambu Jundiaí", "Coco Bambu Campinas"]);
+    expect(screen.getByText(/O grupo continua no WhatsApp com quem está nele/)).toBeInTheDocument();
+    expect(screen.getByText(/grupo inteiro, com todas as lojas dele \(Coco Bambu Jundiaí, Coco Bambu Campinas\)/)).toBeInTheDocument();
+    expect(screen.queryByText("Todos saem da lista VIP desta loja.")).not.toBeInTheDocument();
   });
 
   it("enquanto exclui, o botão trava", () => {

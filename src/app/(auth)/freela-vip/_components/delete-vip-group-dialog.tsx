@@ -6,19 +6,22 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { vipDeleteNameMatches } from "@/modules/admin/application/vip-groups-presentation";
+import { vipDeleteExplainerItems, vipDeleteNameMatches } from "@/modules/admin/application/vip-groups-presentation";
 
 /**
  * "Excluir grupo VIP" em duas etapas: a pessoa lê o que acontece e digita o nome do grupo.
- * Só super-admin vê o botão (a API também recusa os demais). Nada é apagado do histórico.
+ * Só super-admin vê o botão (a API também recusa os demais). Nada é apagado: o grupo só é desativado.
  */
 export function DeleteVipGroupDialog({
   groupName,
+  storeNames,
   isPending,
   onConfirm,
   onClose,
 }: {
   groupName: string;
+  /** Nomes das lojas do grupo: a exclusão vale para todas. */
+  storeNames: string[];
   isPending: boolean;
   onConfirm: (typedName: string) => void;
   onClose: () => void;
@@ -35,11 +38,10 @@ export function DeleteVipGroupDialog({
             O que acontece ao excluir:
           </DialogDescription>
         </DialogHeader>
-        <ul className="list-disc space-y-1 pl-5 text-sm text-[#1d1d1b]">
-          <li>Todos saem da lista VIP desta loja.</li>
-          <li>As vagas abertas que eram só para os VIPs voltam a ser públicas.</li>
-          <li>O bot sai do grupo no WhatsApp; se não conseguir, avisamos para você sair pelo celular.</li>
-          <li>O histórico fica guardado. Dá para criar o grupo de novo depois.</li>
+        <ul className="max-h-[55vh] list-disc space-y-1 overflow-y-auto pl-5 text-sm text-[#1d1d1b]">
+          {vipDeleteExplainerItems(storeNames).map((t) => (
+            <li key={t}>{t}</li>
+          ))}
         </ul>
         <div className="space-y-1.5">
           <Label htmlFor="dvg-name">

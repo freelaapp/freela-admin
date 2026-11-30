@@ -7,6 +7,7 @@ import {
   vipAddResultMessage,
   vipCreateResultMessage,
   vipDeleteResultMessage,
+  vipDeleteWarning,
   vipRemoveResultMessage,
   vipSyncResultMessage,
 } from "./vip-groups-presentation";
@@ -114,6 +115,9 @@ export function useVipGroupMutations(contractorUserId: string) {
     onSuccess: (result) => {
       invalidate();
       toast.success(vipDeleteResultMessage(result));
+      // O aviso do bot (não saiu / grupo segue no WhatsApp) fica na tela até a equipe fechar.
+      const warning = vipDeleteWarning(result);
+      if (warning) toast.warning(warning, { duration: Infinity, closeButton: true });
     },
     onError: fail("Não foi possível excluir o grupo."),
   });
