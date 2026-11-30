@@ -151,8 +151,8 @@ describe("misc", () => {
     expect(alertLabel({ code: "SHARED_REFERENCE_PHONE" })).toBe("Telefone de referência repetido");
     expect(alertLabel("X_Y")).toBe("X_Y");
   });
-  it("todos os 17 status têm rótulo", () => {
-    expect(Object.keys(VIP_STATUS_LABELS)).toHaveLength(17);
+  it("todos os 19 status têm rótulo", () => {
+    expect(Object.keys(VIP_STATUS_LABELS)).toHaveLength(19);
   });
   it("formatMonth converte ISO em mm/aaaa em UTC (sem deslocar o mês por fuso); null/invalido em —", () => {
     expect(formatMonth("2024-03-01T00:00:00.000Z")).toBe("03/2024");
