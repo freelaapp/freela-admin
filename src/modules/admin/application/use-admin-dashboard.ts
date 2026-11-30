@@ -4,8 +4,11 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   DashboardUnavailableError,
   getAdminDashboard,
+  getDashboardIndicators,
+  getDashboardVacancies,
   getVacancyStages,
   type AdminDashboardParams,
+  type VacancyListParams,
   type VacancyStagesScope,
 } from "../infrastructure/dashboard-api";
 
@@ -39,6 +42,45 @@ export function useVacancyStages(scope: VacancyStagesScope) {
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
     staleTime: 30_000,
+    retry: retryUnlessUnavailable,
+  });
+}
+
+const periodKey = (params: AdminDashboardParams) => {
+  const period = params.period || undefined;
+  const custom = period === "custom";
+  return {
+    period,
+    from: custom ? params.from || undefined : undefined,
+    to: custom ? params.to || undefined : undefined,
+    ready: !custom || Boolean(params.from && params.to),
+  };
+};
+
+/** Ticket, contratação, conversão, recorrência e margem do período (pela data do serviço). */
+export function useDashboardIndicators(params: AdminDashboardParams) {
+  const { ready, ...key } = periodKey(params);
+  return useQuery({
+    queryKey: ["admin", "dashboard", "indicators", key],
+    queryFn: () => getDashboardIndicators(key),
+    enabled: ready,
+    placeholderData: keepPreviousData,
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+    retry: retryUnlessUnavailable,
+  });
+}
+
+/** Vagas atrás de um card; só busca com o diálogo aberto (`enabled`). */
+export function useDashboardVacancies(params: VacancyListParams, enabled: boolean) {
+  const { ready, ...key } = periodKey(params);
+  const page = params.page ?? 1;
+  return useQuery({
+    queryKey: ["admin", "dashboard", "vacancies", params.group, page, key],
+    queryFn: () => getDashboardVacancies({ ...key, group: params.group, page }),
+    enabled: enabled && ready,
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
     retry: retryUnlessUnavailable,
   });
 }

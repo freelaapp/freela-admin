@@ -7,6 +7,8 @@ const state = vi.hoisted(() => ({
   dashboard: {} as Record<string, unknown>,
   stages: {} as Record<string, unknown>,
   stagesScopes: [] as string[],
+  indicators: { isLoading: false, isError: false, data: undefined } as Record<string, unknown>,
+  vacancies: { isLoading: true } as Record<string, unknown>,
 }));
 
 vi.mock("@/modules/admin/application/use-admin-dashboard", () => ({
@@ -15,6 +17,8 @@ vi.mock("@/modules/admin/application/use-admin-dashboard", () => ({
     state.stagesScopes.push(scope);
     return state.stages;
   },
+  useDashboardIndicators: () => state.indicators,
+  useDashboardVacancies: () => state.vacancies,
 }));
 
 import DashboardPage from "../page";

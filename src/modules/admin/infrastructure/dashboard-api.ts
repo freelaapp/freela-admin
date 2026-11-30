@@ -211,6 +211,11 @@ const dashboardSchema = z.object({
       freelancers: optional(count),
       contractors: optional(count),
       platformRevenueCents: optional(count),
+      /** API de antes de 25/11/2026 não manda: T3 segue sendo só a receita do app. */
+      gmvCents: optional(count),
+      paidVacancies: optional(count),
+      firstPaymentAt: optional(z.string().nullable()),
+      gmvByMethod: optional(z.array(z.object({ method: z.string(), cents: count }))),
     })
     .catch({}),
   indicators: z
@@ -333,6 +338,169 @@ export async function getVacancyStages(scope: VacancyStagesScope): Promise<Vacan
   try {
     const res = await adminApi.get("/dashboard/vacancy-stages", { params: { scope } });
     return vacancyStagesSchema.parse(res.data?.data);
+  } catch (error) {
+    return unavailableOr(error);
+  }
+}
+
+// ─── Indicadores de negócio e lista de vagas por card (pedido do Diego, 25/11/2026) ─────────
+
+const paidTotalsSchema = z.object({
+  vacancies: count,
+  cents: count,
+  averageTicketCents: nullableNumber,
+  contractors: count,
+});
+
+const marginLineSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  cents: count,
+  detail: z.string(),
+});
+
+const grossMarginSchema = z.object({
+  revenueCents: count,
+  costCents: count,
+  marginCents: count,
+  margin: ratioSchema,
+  revenueLines: z.array(marginLineSchema).catch([]),
+  costLines: z.array(marginLineSchema).catch([]),
+  notMeasured: z.array(z.string()).catch([]),
+});
+
+const hiringSchema = z.object({
+  vacanciesPerContractor: ratioSchema,
+  revenuePerContractorCents: nullableNumber,
+  revenuePerContractorCheckCents: nullableNumber,
+  appRevenuePerContractorCents: nullableNumber,
+});
+
+const validVacanciesSchema = z.object({
+  official: count,
+  cancelled: count,
+  valid: count,
+  completed: count,
+  notYetDone: count,
+  completedOfValid: ratioSchema,
+});
+
+const pair = <T extends z.ZodTypeAny>(schema: T) => z.object({ current: schema, previous: schema });
+
+const contractorTicketSchema = z.object({
+  contractorUserId: z.string(),
+  name: z.string().nullable(),
+  city: z.string().nullable(),
+  uf: z.string().nullable(),
+  vacancies: count,
+  cents: count,
+  averageTicketCents: nullableNumber,
+});
+
+const recurrenceSchema = ratioSchema.extend({ recurring: count });
+
+const indicatorsSchema = z.object({
+  generatedAt: z.string(),
+  period: periodSchema,
+  billing: z.object({
+    current: paidTotalsSchema,
+    previous: paidTotalsSchema,
+    allTime: paidTotalsSchema,
+    change: changeSchema,
+    appRevenueCents: pair(count),
+  }),
+  ticketByContractor: z.object({
+    rows: z.array(contractorTicketSchema).catch([]),
+    truncated: z.boolean().catch(false),
+  }),
+  hiring: pair(hiringSchema),
+  recurrence: pair(recurrenceSchema),
+  conversion: z.object({
+    contractor: pair(ratioSchema),
+    freelancer: pair(
+      z.object({ registered: count, released: ratioSchema, served: ratioSchema }),
+    ),
+  }),
+  margin: pair(grossMarginSchema),
+  validVacancies: pair(validVacanciesSchema),
+});
+
+export type DashboardIndicators2 = z.infer<typeof indicatorsSchema>;
+export type DashboardContractorTicket = z.infer<typeof contractorTicketSchema>;
+export type DashboardGrossMargin = z.infer<typeof grossMarginSchema>;
+
+export async function getDashboardIndicators(
+  params: AdminDashboardParams = {},
+): Promise<DashboardIndicators2> {
+  const custom = params.period === "custom";
+  try {
+    const res = await adminApi.get("/dashboard/indicators", {
+      params: {
+        ...(params.period ? { period: params.period } : {}),
+        ...(custom && params.from ? { from: params.from } : {}),
+        ...(custom && params.to ? { to: params.to } : {}),
+      },
+    });
+    return indicatorsSchema.parse(res.data?.data);
+  } catch (error) {
+    return unavailableOr(error);
+  }
+}
+
+/** Cards que abrem a lista: tudo, as válidas e cada grupo de "Vagas" (chaves de `SERVICE_DATE_GROUPS`). */
+export type VacancyListGroup = string;
+
+const vacancyListItemSchema = z.object({
+  id: z.string(),
+  module: z.string(),
+  title: z.string().nullable(),
+  serviceType: z.string().nullable(),
+  contractorName: z.string().nullable(),
+  startTime: z.string(),
+  paidCents: nullableNumber,
+  outcome: z.string(),
+  cancellation: z
+    .object({
+      by: z.enum(["SUPPORT", "SYSTEM", "COMPANY"]),
+      at: z.string().nullable(),
+      reason: z.string().nullable(),
+    })
+    .nullable(),
+});
+
+const vacancyListSchema = z.object({
+  generatedAt: z.string(),
+  period: periodSchema,
+  group: z.string(),
+  page: count,
+  pageSize: count,
+  total: count,
+  paidCentsTotal: count,
+  truncated: z.boolean().catch(false),
+  items: z.array(vacancyListItemSchema),
+});
+
+export type VacancyListItem = z.infer<typeof vacancyListItemSchema>;
+export type VacancyList = z.infer<typeof vacancyListSchema>;
+
+export interface VacancyListParams extends AdminDashboardParams {
+  group: VacancyListGroup;
+  page?: number;
+}
+
+export async function getDashboardVacancies(params: VacancyListParams): Promise<VacancyList> {
+  const custom = params.period === "custom";
+  try {
+    const res = await adminApi.get("/dashboard/vacancies", {
+      params: {
+        group: params.group,
+        page: params.page ?? 1,
+        ...(params.period ? { period: params.period } : {}),
+        ...(custom && params.from ? { from: params.from } : {}),
+        ...(custom && params.to ? { to: params.to } : {}),
+      },
+    });
+    return vacancyListSchema.parse(res.data?.data);
   } catch (error) {
     return unavailableOr(error);
   }

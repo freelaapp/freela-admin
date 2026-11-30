@@ -26,6 +26,10 @@ interface KpiCardProps {
   caption?: string;
   /** Aviso curto em destaque (ex.: "amostra pequena"). */
   badge?: string;
+  /** Torna o card interativo: um botão "Ver ..." abre a lista que está atrás do número. */
+  onOpen?: () => void;
+  /** Texto do botão de `onOpen` (padrão "Ver as vagas"). */
+  openLabel?: string;
 }
 
 export function KpiCard({
@@ -42,6 +46,8 @@ export function KpiCard({
   details,
   caption,
   badge,
+  onOpen,
+  openLabel = "Ver as vagas",
 }: KpiCardProps) {
   return (
     <Card className={cn("p-4 flex flex-col gap-1", className)}>
@@ -88,6 +94,16 @@ export function KpiCard({
         <p className={cn("text-xs font-medium", metaColor || "text-[#737373]")}>
           {meta}
         </p>
+      )}
+      {onOpen && (
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`${openLabel}: ${title}`}
+          className="mt-1 inline-flex min-h-9 w-fit cursor-pointer items-center rounded-md border border-[#e5e5e5] px-2.5 text-xs font-medium text-[#1d1d1b] hover:bg-[#f7f7f7]"
+        >
+          {openLabel} →
+        </button>
       )}
       {details && (
         <details className="mt-1 text-xs text-[#525252]">
