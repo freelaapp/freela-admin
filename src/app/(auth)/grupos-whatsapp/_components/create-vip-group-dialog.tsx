@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { ManualDescriptionBox } from "@/app/(auth)/freela-vip/_components/manual-description-box";
 import { StoresPicker } from "@/app/(auth)/freela-vip/_components/stores-picker";
 import { Label } from "@/components/ui/label";
 import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-cancel-vacancy";
@@ -79,34 +80,9 @@ export function CreateVipGroupDialog({
             <DialogTitle>Grupo criado, falta um passo à mão</DialogTitle>
             <DialogDescription>O grupo existe e está ativo. O WhatsApp não aceitou tudo sozinho:</DialogDescription>
           </DialogHeader>
-          <ul className="list-disc space-y-1 pl-5 text-sm text-[#1d1d1b]">
-            {leftover.warnings.map((w) => (
-              <li key={w}>{w}</li>
-            ))}
-          </ul>
-          {leftover.manualDescription && (
-            <div className="space-y-1.5">
-              <Label htmlFor="cvg-manual">Descrição para colar no grupo</Label>
-              <textarea
-                id="cvg-manual"
-                readOnly
-                value={leftover.manualDescription}
-                className="min-h-[140px] w-full rounded-md border border-[#e5e5e5] px-3 py-2 text-sm"
-              />
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  navigator.clipboard?.writeText(leftover.manualDescription ?? "").then(
-                    () => toast.success("Descrição copiada."),
-                    () => toast.error("Não foi possível copiar. Selecione o texto e copie."),
-                  );
-                }}
-              >
-                Copiar descrição
-              </Button>
-            </div>
-          )}
+          <div className="max-h-[60vh] overflow-y-auto pr-1">
+            <ManualDescriptionBox details={leftover} idPrefix="cvg" />
+          </div>
           <DialogFooter>
             <Button onClick={onClose}>Entendi</Button>
           </DialogFooter>

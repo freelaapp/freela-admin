@@ -23,12 +23,13 @@ import {
 } from "@/modules/admin/application/vip-groups-presentation";
 import { vipActivityByProvider, vipActivitySummary } from "@/modules/admin/application/vip-standby-presentation";
 import { vipStoresWithoutGroup } from "@/modules/admin/application/whatsapp-groups-presentation";
-import type { VipGroupMember } from "@/modules/admin/infrastructure/vip-groups-api";
+import type { VipGroupDetails, VipGroupMember } from "@/modules/admin/infrastructure/vip-groups-api";
 import type { VipMemberActivityItem } from "@/modules/admin/infrastructure/freela-vip-api";
 import { VipGuard } from "../../_components/vip-guard";
 import { QueryError } from "../../_components/query-error";
 import { AddVipDialog } from "../../_components/add-vip-dialog";
 import { DeleteVipGroupDialog } from "../../_components/delete-vip-group-dialog";
+import { ManualDescriptionBox } from "../../_components/manual-description-box";
 import { ManageGroupStoresDialog } from "../../_components/manage-group-stores-dialog";
 
 export default function VipGroupStorePage() {
@@ -54,6 +55,8 @@ function StoreScreen() {
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [managingStores, setManagingStores] = useState(false);
+  // Texto que o WhatsApp não aceitou aplicar sozinho: fica na tela para a equipe copiar e colar no grupo.
+  const [manual, setManual] = useState<VipGroupDetails | null>(null);
 
   const back = (
     <Button variant="outline" onClick={() => router.push("/freela-vip/grupos")}>
@@ -149,7 +152,7 @@ function StoreScreen() {
         {role.canAdmin && (
           <div className="flex flex-wrap gap-2">
             {actionLabel && (
-              <Button size="sm" variant="outline" disabled={ensure.isPending} onClick={() => ensure.mutate()}>
+              <Button size="sm" variant="outline" disabled={ensure.isPending} onClick={() => ensure.mutate(undefined, { onSuccess: ({ details }) => setManual(details?.manualDescription ? details : null) })}>
                 {ensure.isPending && <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden />}
                 {actionLabel}
               </Button>
@@ -159,7 +162,7 @@ function StoreScreen() {
                 size="sm"
                 variant="outline"
                 disabled={applyDetails.isPending}
-                onClick={() => applyDetails.mutate([])}
+                onClick={() => applyDetails.mutate([], { onSuccess: (details) => setManual(details.manualDescription ? details : null) })}
                 title="Coloca de novo a descrição pronta no grupo e deixa os números padrão como admins"
               >
                 {applyDetails.isPending && <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden />}
@@ -191,6 +194,18 @@ function StoreScreen() {
           </div>
         )}
       </section>
+
+      {manual && (
+        <section aria-label="Descrição recusada pelo WhatsApp" className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <p className="mb-2 text-[13px] font-medium text-amber-800">
+            O WhatsApp não aceitou trocar a descrição sozinho. Copie o texto e cole em “Informações do grupo”.
+          </p>
+          <ManualDescriptionBox details={manual} idPrefix="gp" />
+          <Button size="sm" variant="ghost" className="mt-2" onClick={() => setManual(null)}>
+            Já colei, esconder
+          </Button>
+        </section>
+      )}
 
       {emptyWarning && (
         <div role="status" className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-800">
