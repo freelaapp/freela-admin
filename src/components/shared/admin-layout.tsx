@@ -46,6 +46,8 @@ import {
   MapPin,
   Crown,
   LifeBuoy,
+  Flag,
+  Hourglass,
   Layers,
   UserX,
   Gavel,
@@ -88,6 +90,8 @@ const navItems: NavItem[] = [
   { label: "Confirmação do dia", icon: PhoneCall, path: "/confirmacao-do-dia", permission: "JOBS" },
   // Fluxo v2, fatia C2: as vagas que o sistema não resolveu sozinho (mesma chave de Vagas).
   { label: "Fila do suporte", icon: LifeBuoy, path: "/fila-do-suporte", permission: "JOBS" },
+  // B6, D1: o serviço que a empresa contestou em até 48 h (mesma chave de Vagas).
+  { label: "Contestações", icon: Flag, path: "/contestacoes", permission: "JOBS" },
   // Rodízio (F3 do risco trabalhista): limite de turnos do mesmo freelancer com a mesma empresa (mesma chave de Vagas).
   { label: "Rodízio", icon: Gauge, path: "/rodizio", permission: "JOBS" },
   // Vagas em lote, fatia 1: os lotes dos próximos dias, só leitura (mesma chave de Vagas).
@@ -118,6 +122,8 @@ const navItems: NavItem[] = [
   { label: "Verificação de serviços", icon: Activity, path: "/verificacao-servicos", permission: "JOBS" },
   { label: "Relatórios", icon: BarChart3, path: "/relatorios" },
   { label: "Usuários", icon: Shield, path: "/usuarios", permission: "USERS" },
+  // B6, D3: contas paradas há 12 meses (só leitura; mesma regra da API: qualquer uma das três áreas).
+  { label: "Contas paradas", icon: Hourglass, path: "/contas-paradas", permissionAny: ["USERS", "FREELANCERS", "COMPANIES"] },
   {
     // Consultores continua super-admin-only (a tela mexe em comissão e acesso do
     // consultor). A permissão CONSULTANTS existe no catálogo, mas só passa a
