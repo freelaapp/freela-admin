@@ -6,6 +6,12 @@ import { toast } from "sonner";
 import { getAxiosErrorMessage } from "./use-admin-cancel-vacancy";
 import { useAuth } from "@/modules/auth/application/use-auth";
 import { getAdminContractors } from "../infrastructure/admin-api";
+import {
+  getVacancyVipWindow,
+  getVipPriorityConfig,
+  putVipPriorityConfig,
+  releaseVacancyVipWindow,
+} from "../infrastructure/vip-priority-api";
 import { vipRoleFromPermissions, type VipRole } from "./freela-vip-role";
 import { moveCardBetweenColumns } from "./freela-vip-presentation";
 import {
@@ -348,5 +354,46 @@ export function useVipMemberActivity(contractorUserId: string) {
     enabled: !!contractorUserId,
     staleTime: 60_000,
     retry: false,
+  });
+}
+
+// ─── Janela VIP das vagas de Grandes Redes (entrega 8) ───────────────────────────────────────────
+const PRIORITY_KEYS = {
+  config: ["admin", "vip", "priority-config"] as const,
+  window: (vacancyId: string) => ["admin", "vip", "vacancy-window", vacancyId] as const,
+};
+
+export function useVipPriorityConfig() {
+  return useQuery({ queryKey: PRIORITY_KEYS.config, queryFn: getVipPriorityConfig, staleTime: 30_000 });
+}
+export function useSaveVipPriorityConfig() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: putVipPriorityConfig,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: PRIORITY_KEYS.config });
+      toast.success("Tempos da janela do grupo VIP salvos.");
+    },
+    onError: fail("Não foi possível salvar os tempos da janela."),
+  });
+}
+/** Situação da janela VIP da vaga (vazio quando a rota não existe para a vaga). */
+export function useVacancyVipWindow(vacancyId: string | null) {
+  return useQuery({
+    queryKey: PRIORITY_KEYS.window(vacancyId ?? ""),
+    queryFn: () => getVacancyVipWindow(vacancyId as string),
+    enabled: !!vacancyId,
+    staleTime: 15_000,
+  });
+}
+export function useReleaseVacancyVipWindow(vacancyId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => releaseVacancyVipWindow(vacancyId),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: PRIORITY_KEYS.window(vacancyId) });
+      toast.success(res.alreadyReleased ? "Esta vaga já tinha sido liberada." : "Vaga liberada para todos.");
+    },
+    onError: fail("Não foi possível liberar a vaga."),
   });
 }

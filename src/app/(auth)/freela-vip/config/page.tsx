@@ -10,6 +10,7 @@ import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
 import { GroupDescriptionTab } from "../_components/group-description-tab";
 import { PreselectionConfigTab } from "../_components/preselection-config-tab";
 import { QuestionsTab } from "../_components/questions-tab";
+import { PriorityConfigTab } from "../_components/priority-config-tab";
 import { StandbyConfigTab } from "../_components/standby-config-tab";
 import { ScoringTab } from "../_components/scoring-tab";
 import { TemplatesTab } from "../_components/templates-tab";
@@ -24,7 +25,7 @@ export default function VipConfigPage() {
     <div className="flex flex-col gap-4 px-4 pb-8 sm:px-6">
       <PageHeader
         title="Configuração do Freela VIP"
-        description="Banco de perguntas por função, pesos e cortes da nota, pesos e folga da pré-seleção, e mensagens de cada momento e descrição do grupo de WhatsApp — sem deploy."
+        description="Banco de perguntas por função, pesos e cortes da nota, pesos e folga da pré-seleção, mensagens de cada momento, descrição do grupo de WhatsApp e os tempos da janela do grupo VIP — sem deploy."
         action={<Button variant="outline" onClick={() => router.push("/freela-vip")}><ArrowLeft className="mr-1 h-4 w-4" aria-hidden />Ciclos</Button>}
       />
       <Tabs value={tab} onValueChange={setTab}>
@@ -35,6 +36,7 @@ export default function VipConfigPage() {
           <TabsTrigger value="mensagens">Mensagens</TabsTrigger>
           <TabsTrigger value="grupo">Grupo do WhatsApp</TabsTrigger>
           <TabsTrigger value="standby">Stand-by</TabsTrigger>
+          <TabsTrigger value="janela">Janela VIP</TabsTrigger>
         </TabsList>
         <TabsContent value="perguntas" className="mt-4"><QuestionsTab /></TabsContent>
         <TabsContent value="nota" className="mt-4"><ScoringTab /></TabsContent>
@@ -42,6 +44,7 @@ export default function VipConfigPage() {
         <TabsContent value="mensagens" className="mt-4"><TemplatesTab /></TabsContent>
         <TabsContent value="grupo" className="mt-4"><GroupDescriptionTab /></TabsContent>
         <TabsContent value="standby" className="mt-4"><StandbyConfigTab /></TabsContent>
+        <TabsContent value="janela" className="mt-4"><PriorityConfigTab /></TabsContent>
       </Tabs>
     </div>
   );

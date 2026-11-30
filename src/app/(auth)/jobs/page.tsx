@@ -163,6 +163,7 @@ type Row = ReturnType<typeof mapVacancyToRow>;
 import { VacancyRoadmap, formatStepAt } from "./_components/vacancy-roadmap";
 import { VacancyPayoutBlock } from "./_components/vacancy-payout-block";
 import { GrandesRedesBadge } from "@/components/shared/grandes-redes-badge";
+import { VacancyVipWindow } from "./_components/vacancy-vip-window";
 
 
 export default function JobsPage() {
@@ -1034,6 +1035,8 @@ export default function JobsPage() {
                   setCancelRefundType("FULL");
                 }}
               />
+
+              <VacancyVipWindow vacancyId={modalDetalhes.id} />
 
               {/* Resumo da vaga: sempre à vista, compacto. O resto das informações fica no
                   bloco "Detalhes da vaga" (fechado), para a lista de candidatos vir primeiro. */}
