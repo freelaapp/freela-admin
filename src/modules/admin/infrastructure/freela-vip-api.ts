@@ -71,7 +71,8 @@ export interface CreateVipCycleInput {
   linkOpen?: boolean;
   enrollmentCap?: number;
   /** Folga de convites em % (0 a 300). Só vale com a pré-seleção v2 ligada. */
-  slackPercent?: number;
+  /** Na edição, `null` limpa a folga (volta ao padrão da configuração). */
+  slackPercent?: number | null;
 }
 
 export type UpdateVipCycleInput = Partial<Omit<CreateVipCycleInput, "targetContractorUserId">> & {

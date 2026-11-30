@@ -18,6 +18,7 @@ export function StoresPicker({
   selected,
   onChange,
   disabled,
+  lockedId,
   emptyText = "Nenhuma loja disponível.",
   idPrefix = "stores",
 }: {
@@ -25,6 +26,8 @@ export function StoresPicker({
   selected: string[];
   onChange: (ids: string[]) => void;
   disabled?: boolean;
+  /** Loja que não pode ser desmarcada (a principal de um ciclo já criado). */
+  lockedId?: string;
   emptyText?: string;
   idPrefix?: string;
 }) {
@@ -56,11 +59,15 @@ export function StoresPicker({
                   id={`${idPrefix}-${o.id}`}
                   type="checkbox"
                   checked={pos >= 0}
-                  disabled={disabled}
+                  disabled={disabled || o.id === lockedId}
                   onChange={() => onChange(toggleStoreSelection(selected, o.id))}
                 />
                 <span className="flex-1">{o.label}</span>
-                {pos === 0 && selected.length > 1 && <span className="text-[11px] text-[#737373]">principal</span>}
+                {o.id === lockedId ? (
+                  <span className="text-[11px] text-[#737373]">principal, não muda</span>
+                ) : (
+                  pos === 0 && selected.length > 1 && <span className="text-[11px] text-[#737373]">principal</span>
+                )}
               </label>
             </li>
           );

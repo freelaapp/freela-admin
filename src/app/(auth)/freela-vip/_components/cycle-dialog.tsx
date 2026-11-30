@@ -36,7 +36,10 @@ const fromIso = (iso: string | null) => (iso ? iso.slice(0, 10) : "");
 
 function draftFrom(cycle?: VipCycle): Draft {
   return {
-    stores: cycle ? (cycle.contractorUserIds?.length ? cycle.contractorUserIds : [cycle.targetContractorUserId]) : [],
+    // A principal (a do ciclo, que a API nunca troca) fica sempre na frente.
+    stores: cycle
+      ? [cycle.targetContractorUserId, ...(cycle.contractorUserIds ?? []).filter((id) => id !== cycle.targetContractorUserId)]
+      : [],
     name: cycle?.name ?? "",
     cities: cycle?.cities.join(", ") ?? "",
     roles: cycle?.roles.join(", ") ?? "",
@@ -84,7 +87,9 @@ export function CycleDialog({ open, cycle, onClose }: { open: boolean; cycle?: V
       endsAt: toIsoOrUndefined(d.endsAt),
       linkOpen: d.linkOpen,
       enrollmentCap: d.enrollmentCap ? Number(d.enrollmentCap) : undefined,
-      slackPercent: d.slackPercent.trim() === "" ? undefined : Number(d.slackPercent),
+      // Na edição, campo apagado = voltar ao padrão: `null` limpa a coluna (omitir manteria a folga gravada).
+      slackPercent:
+        d.slackPercent.trim() !== "" ? Number(d.slackPercent) : editing && cycle?.slackPercent != null ? null : undefined,
     };
     if (editing && cycle) {
       update.mutate({ id: cycle.id, input: { ...common, targetContractorUserIds: d.stores, active: d.active } }, { onSuccess: onClose });
@@ -117,6 +122,7 @@ export function CycleDialog({ open, cycle, onClose }: { open: boolean; cycle?: V
               options={contractors.map((c) => ({ id: c.userId, label: contractorOptionLabel(c) }))}
               selected={d.stores}
               onChange={(stores) => setD({ ...d, stores })}
+              lockedId={editing ? cycle?.targetContractorUserId : undefined}
               emptyText="Nenhuma loja encontrada."
             />
           </div>
