@@ -45,6 +45,8 @@ export interface VipCycle {
   endsAt: string | null;
   linkOpen: boolean;
   enrollmentCap: number | null;
+  /** Folga de convites em % (pré-seleção v2); nulo = padrão da configuração. */
+  slackPercent?: number | null;
   active: boolean;
   createdByAdminId: string;
   createdAt: string;
@@ -68,6 +70,8 @@ export interface CreateVipCycleInput {
   endsAt?: string;
   linkOpen?: boolean;
   enrollmentCap?: number;
+  /** Folga de convites em % (0 a 300). Só vale com a pré-seleção v2 ligada. */
+  slackPercent?: number;
 }
 
 export type UpdateVipCycleInput = Partial<Omit<CreateVipCycleInput, "targetContractorUserId">> & {
@@ -90,12 +94,57 @@ export interface VipPreselectedCandidate {
   hasAvatar: boolean;
 }
 
+export interface VipPreselectionIndicator {
+  key: string;
+  label: string;
+  weight: number;
+  fraction: number;
+  points: number;
+  valueLabel: string;
+  /** A conta, em português simples. */
+  calculation: string;
+  /** De onde vem o dado. */
+  source: string;
+}
+
+/** Candidato da pré-seleção v2 (campos a mais só vêm com a chave VIP_PRESELECTION_V2 ligada). */
+export interface VipScoredCandidate extends VipPreselectedCandidate {
+  score: number;
+  rank: number;
+  /** Cabe na conta "vagas + folga" (os primeiros que ainda cabem). */
+  withinBudget: boolean;
+  indicators: VipPreselectionIndicator[];
+}
+
 export interface VipPreselectedResult {
-  candidates: VipPreselectedCandidate[];
+  candidates: (VipPreselectedCandidate | VipScoredCandidate)[];
   total: number;
   invitesBudget: number;
   /** Convites da base já feitos no ciclo (API a partir de 29/09). */
   alreadyInvited?: number;
+  /** 2 = pré-seleção v2 (indicadores e folga). Ausente = a de sempre. */
+  version?: 2;
+  targetMembers?: number;
+  slackPercent?: number;
+  /** A conta escrita, ex.: "12 vagas + 50% = 18 convites". */
+  invitesFormula?: string;
+  invitesRemaining?: number;
+  weights?: Record<string, number>;
+  notes?: string[];
+}
+
+export interface VipPreselectionConfig {
+  weights: Record<string, number>;
+  defaultSlackPercent: number;
+  defaultTargetMembers: number;
+  persisted: boolean;
+  updatedAt: string | null;
+  /** Chave VIP_PRESELECTION_V2 ligada na API. */
+  enabled: boolean;
+}
+
+export function isScoredCandidate(c: VipPreselectedCandidate | VipScoredCandidate): c is VipScoredCandidate {
+  return Array.isArray((c as VipScoredCandidate).indicators);
 }
 
 export interface VipInviteResult {
@@ -304,6 +353,18 @@ export async function updateVipCycle(id: string, input: UpdateVipCycleInput): Pr
 }
 export async function getVipPreselected(id: string, limit: number): Promise<VipPreselectedResult> {
   const res = await api.get(`/cycles/${id}/pre-selected`, { params: { limit } });
+  return res.data.data;
+}
+export async function getVipPreselectionConfig(): Promise<VipPreselectionConfig> {
+  const res = await api.get("/preselection-config");
+  return res.data.data;
+}
+export async function putVipPreselectionConfig(input: {
+  weights: Record<string, number>;
+  defaultSlackPercent: number;
+  defaultTargetMembers: number;
+}): Promise<VipPreselectionConfig> {
+  const res = await api.put("/preselection-config", input);
   return res.data.data;
 }
 export async function sendVipInvites(id: string, candidateIds: string[]): Promise<VipInviteResult> {

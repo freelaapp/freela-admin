@@ -29,6 +29,8 @@ import {
   getVipPreselected,
   getVipQuestions,
   getVipScoringConfig,
+  getVipPreselectionConfig,
+  putVipPreselectionConfig,
   moveVipStage,
   openVipBackground,
   putVipMessageTemplate,
@@ -57,6 +59,7 @@ export const VIP_KEYS = {
   vips: (contractorUserId: string) => ["admin", "vip", "vips", contractorUserId] as const,
   questions: (role?: string) => ["admin", "vip", "questions", role ?? "all"] as const,
   scoring: ["admin", "vip", "scoring"] as const,
+  preselectionConfig: ["admin", "vip", "preselection-config"] as const,
   templates: ["admin", "vip", "templates"] as const,
   /** Redes do seletor VIP (`GET /v1/vip/admin/contractors`, permissão any-of VIP). */
   contractors: ["admin", "vip", "contractors"] as const,
@@ -261,6 +264,17 @@ export function useSaveVipScoringConfig() {
     mutationFn: (config: VipScoringConfig) => putVipScoringConfig(config),
     onSuccess: () => { qc.invalidateQueries({ queryKey: VIP_KEYS.scoring }); toast.success("Configuração de nota salva (nova versão)."); },
     onError: fail("Erro ao salvar a configuração de nota."),
+  });
+}
+export function useVipPreselectionConfig() {
+  return useQuery({ queryKey: VIP_KEYS.preselectionConfig, queryFn: getVipPreselectionConfig, staleTime: 30_000 });
+}
+export function useSaveVipPreselectionConfig() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: putVipPreselectionConfig,
+    onSuccess: () => { qc.invalidateQueries({ queryKey: VIP_KEYS.preselectionConfig }); qc.invalidateQueries({ queryKey: ["admin", "vip", "preselected"] }); toast.success("Configuração da pré-seleção salva."); },
+    onError: fail("Erro ao salvar a configuração da pré-seleção."),
   });
 }
 export function useVipMessageTemplates() {

@@ -26,6 +26,7 @@ type Draft = {
   endsAt: string;
   linkOpen: boolean;
   enrollmentCap: string;
+  slackPercent: string;
   active: boolean;
 };
 
@@ -47,6 +48,7 @@ function draftFrom(cycle?: VipCycle): Draft {
     endsAt: fromIso(cycle?.endsAt ?? null),
     linkOpen: cycle?.linkOpen ?? true,
     enrollmentCap: cycle?.enrollmentCap ? String(cycle.enrollmentCap) : "",
+    slackPercent: cycle?.slackPercent != null ? String(cycle.slackPercent) : "",
     active: cycle?.active ?? true,
   };
 }
@@ -66,6 +68,7 @@ export function CycleDialog({ open, cycle, onClose }: { open: boolean; cycle?: V
   if (split(d.roles).length === 0) errors.push("Informe ao menos uma função.");
   if (!(Number(d.targetVacancies) >= 1)) errors.push("Vagas-meta deve ser ≥ 1.");
   if (!(Number(d.invitesPerVacancy) >= 1)) errors.push("Convites por vaga deve ser ≥ 1.");
+  if (d.slackPercent.trim() !== "" && !(Number.isInteger(Number(d.slackPercent)) && Number(d.slackPercent) >= 0 && Number(d.slackPercent) <= 300)) errors.push("A folga deve ser um número inteiro de 0 a 300%.");
 
   const save = () => {
     if (errors.length) return;
@@ -81,6 +84,7 @@ export function CycleDialog({ open, cycle, onClose }: { open: boolean; cycle?: V
       endsAt: toIsoOrUndefined(d.endsAt),
       linkOpen: d.linkOpen,
       enrollmentCap: d.enrollmentCap ? Number(d.enrollmentCap) : undefined,
+      slackPercent: d.slackPercent.trim() === "" ? undefined : Number(d.slackPercent),
     };
     if (editing && cycle) {
       update.mutate({ id: cycle.id, input: { ...common, targetContractorUserIds: d.stores, active: d.active } }, { onSuccess: onClose });
@@ -138,6 +142,10 @@ export function CycleDialog({ open, cycle, onClose }: { open: boolean; cycle?: V
             {field("Fim", "endsAt", { type: "date" })}
           </div>
           {field("Teto de inscrições pelo link (opcional)", "enrollmentCap", { inputMode: "numeric" })}
+          {field("Folga de convites em % (opcional)", "slackPercent", { inputMode: "numeric", placeholder: "vazio = padrão da configuração" })}
+          <p className="-mt-2 text-[12px] text-[#64748B]">
+            Só vale com a pré-seleção nova ligada: convites = vagas-meta + folga (ex.: 12 vagas + 50% = 18 convites).
+          </p>
           <label className="flex items-center justify-between text-[13px]">
             <span>Link público aberto</span>
             <Switch checked={d.linkOpen} onCheckedChange={(linkOpen) => setD({ ...d, linkOpen })} />
