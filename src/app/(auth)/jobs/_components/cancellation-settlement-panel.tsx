@@ -213,9 +213,12 @@ function Row({
 export function CancellationSettlementPanel({
   settlement,
   handlers,
+  canAct = true,
 }: {
   settlement: CancellationSettlement;
   handlers: SettlementActionHandlers;
+  /** Pagar de novo, pago por fora e ajustar mexem em dinheiro: só com a área Financeiro. */
+  canAct?: boolean;
 }) {
   const [action, setAction] = useState<{ kind: SettlementAction; targetId: string } | null>(null);
   const a = settlement.amounts;
@@ -257,12 +260,12 @@ export function CancellationSettlementPanel({
         {a.platformTopUpInCents > 0 && <Row label="Complemento da Freela" value={formatCents(a.platformTopUpInCents)} source="O pagamento (com cupom) era menor que a conta; a Freela completa" />}
         {settlement.adjustments.map((j) => (
           <Row key={j.id} label="Ajuste ao freelancer" value={formatCents(j.freelancerDeltaInCents)} source={`${j.reason ?? ""} — ${PAYOUT_STATE_LABEL[j.payoutState] ?? j.payoutState}`}>
-            {j.actions.retry && (
+            {canAct && j.actions.retry && (
               <Button size="sm" variant="outline" onClick={() => setAction({ kind: "retry", targetId: j.id })}>
                 Pagar o ajuste de novo
               </Button>
             )}
-            {j.actions.paidExternally && (
+            {canAct && j.actions.paidExternally && (
               <Button size="sm" variant="outline" onClick={() => setAction({ kind: "paid-externally", targetId: j.id })}>
                 Ajuste pago por fora
               </Button>
@@ -303,18 +306,23 @@ export function CancellationSettlementPanel({
           {settlement.payoutAttempts > 0 ? <span className="block text-xs text-[#737373]">Tentativas: {settlement.payoutAttempts}</span> : null}
         </p>
       </div>
+      {!canAct && (settlement.actions.retry || settlement.actions.paidExternally || settlement.actions.adjust) && (
+        <p className="text-xs text-[#737373]" data-testid="settlement-needs-finance">
+          Pagar de novo, marcar como pago por fora e ajustar são da área Financeiro.
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
-        {settlement.actions.retry && (
+        {canAct && settlement.actions.retry && (
           <Button size="sm" variant="outline" onClick={() => setAction({ kind: "retry", targetId: settlement.id })}>
             Pagar de novo
           </Button>
         )}
-        {settlement.actions.paidExternally && (
+        {canAct && settlement.actions.paidExternally && (
           <Button size="sm" variant="outline" onClick={() => setAction({ kind: "paid-externally", targetId: settlement.id })}>
             Pago por fora
           </Button>
         )}
-        {settlement.actions.adjust && (
+        {canAct && settlement.actions.adjust && (
           <Button size="sm" variant="outline" onClick={() => setAction({ kind: "adjust", targetId: settlement.id })}>
             Ajustar
           </Button>

@@ -40,6 +40,7 @@ const preview = {
   waivedInCents: null,
   chargedOnInvoiceInCents: null,
   breakdown: { paymentInCents: 12485, netInCents: 10000, feeInCents: 2000, paymentCostInCents: 185, insuranceInCents: 300 },
+  ruleApplies: true,
   texts: { title: "Cancelamento em cima da hora", body: "..." },
 };
 
@@ -55,6 +56,15 @@ describe("cancellation-settlement-api", () => {
     expect(get).toHaveBeenCalledWith("/vacancies/vac%201/cancellation-preview");
     expect(p?.freelancerReceivesInCents).toBe(5000);
     expect(p?.waivedInCents).toBeNull();
+  });
+
+  it("ruleApplies: a API antiga (sem o campo) vale como true; false vem como false", async () => {
+    const { ruleApplies: _omit, ...old } = preview;
+    void _omit;
+    get.mockResolvedValue({ data: { data: old } });
+    expect((await getCancellationPreview("v"))?.ruleApplies).toBe(true);
+    get.mockResolvedValue({ data: { data: { ...preview, ruleApplies: false } } });
+    expect((await getCancellationPreview("v"))?.ruleApplies).toBe(false);
   });
 
   it("chave desligada (404 FEATURE_DISABLED): a prévia é null, sem erro", async () => {

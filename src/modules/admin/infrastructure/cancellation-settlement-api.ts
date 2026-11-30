@@ -48,6 +48,8 @@ export const cancellationPreviewSchema = z.object({
     .nullable()
     .optional()
     .transform((v) => v ?? null),
+  /** false = o serviço já começou: a regra das 3 horas não vale e o suporte escolhe o valor. */
+  ruleApplies: z.boolean().optional().default(true),
   texts: z.object({ title: z.string(), body: z.string() }),
 });
 export type CancellationPreview = z.infer<typeof cancellationPreviewSchema>;

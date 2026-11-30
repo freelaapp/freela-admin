@@ -27,6 +27,7 @@ const short: CancellationPreview = {
   waivedInCents: null,
   chargedOnInvoiceInCents: null,
   breakdown: { paymentInCents: 12485, netInCents: 10000, feeInCents: 2000, paymentCostInCents: 185, insuranceInCents: 300 },
+  ruleApplies: true,
   texts: { title: "Cancelamento em cima da hora", body: "x" },
 };
 
@@ -112,6 +113,29 @@ describe("CancellationRulePicker", () => {
     ]) {
       expect(t).not.toMatch(FORBIDDEN);
     }
+  });
+});
+
+describe("serviço já começado (ruleApplies=false)", () => {
+  const started: CancellationPreview = {
+    ...short,
+    ruleApplies: false,
+    texts: { title: "O serviço já começou", body: "A regra das 3 horas vale só antes do início." },
+  };
+
+  it("não oferece a regra nem o \"recomendado\": só o aviso e a escolha do valor com motivo", () => {
+    render(<Harness preview={started} />);
+    expect(screen.getByTestId("rule-not-applicable")).toHaveTextContent("O serviço já começou");
+    expect(screen.queryByText(/recomendado/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Outra opção" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("override-area")).toBeInTheDocument();
+    expect(screen.getByLabelText("Motivo de não seguir a regra")).toBeInTheDocument();
+  });
+
+  it("qualquer valor pede o motivo, até Integral", () => {
+    expect(needsOverrideReason("FULL", started)).toBe(true);
+    expect(needsOverrideReason("PARTIAL_50", started)).toBe(true);
+    expect(needsOverrideReason("NONE", started)).toBe(true);
   });
 });
 

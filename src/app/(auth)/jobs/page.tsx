@@ -192,7 +192,7 @@ import {
 
 export default function JobsPage() {
   // Área controlada por permissão; o filtro por consultor segue super-admin.
-  const { user, isSuperAdmin } = useAuth();
+  const { user, isSuperAdmin, hasPermission } = useAuth();
   const { isChecking, allowed } = useAreaGuard("JOBS");
   const [selectedConsultantId, setSelectedConsultantId] = useState<string>("");
   // Modo Painel: as vagas em colunas por etapa, para acompanhar na TV. Fica na
@@ -388,7 +388,9 @@ export default function JobsPage() {
   const [cancelOverrideReason, setCancelOverrideReason] = useState("");
   const cancelPreview = useCancellationPreview(cancelTarget?.raw.id);
   const cancelRulePreview = cancelPreview.data ?? null;
-  const cancelEffectiveChoice: CancelChoice = cancelChoice ?? (cancelRulePreview ? "RULE" : "FULL");
+  // Serviço já começado: a regra não vale e não há valor pré-marcado como "recomendado".
+  const cancelEffectiveChoice: CancelChoice =
+    cancelChoice ?? (cancelRulePreview ? (cancelRulePreview.ruleApplies ? "RULE" : "PARTIAL_50") : "FULL");
   const cancelRefundType: RefundType = cancelEffectiveChoice === "RULE" ? "FULL" : cancelEffectiveChoice;
   const resetCancelChoice = () => {
     setCancelChoice(null);
@@ -1089,6 +1091,7 @@ export default function JobsPage() {
                 return settlement ? (
                   <CancellationSettlementPanel
                     settlement={settlement}
+                    canAct={hasPermission("FINANCE")}
                     handlers={{
                       onRetry: async (id, reason) => {
                         try {

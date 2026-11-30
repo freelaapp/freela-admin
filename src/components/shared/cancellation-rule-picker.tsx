@@ -10,7 +10,10 @@ export const OVERRIDE_REASON_MIN = 5;
 
 /** O valor escolhido diverge do da regra? Integral sem custo (3 h ou mais) é a própria regra. */
 export function needsOverrideReason(choice: CancelChoice, preview: CancellationPreview | null): boolean {
-  if (!preview || !preview.paid || choice === "RULE") return false;
+  if (!preview || !preview.paid) return false;
+  // Serviço já começado: a regra não existe, qualquer valor escolhido pede o motivo.
+  if (!preview.ruleApplies) return true;
+  if (choice === "RULE") return false;
   if (choice === "FULL" && preview.tier === "FREE") return false;
   return true;
 }
@@ -73,11 +76,21 @@ export function CancellationRulePicker({
   invoiced: boolean;
   disabled?: boolean;
 }) {
-  const other = choice !== "RULE";
+  // Serviço já começado (ou com check-in): a regra das 3 horas não vale. Sem "recomendado": só a
+  // escolha do valor, com o motivo.
+  const ruleApplies = preview.ruleApplies;
+  const other = !ruleApplies || choice !== "RULE";
   const lines = ruleLines(preview);
   const needReason = needsOverrideReason(choice, preview);
   return (
     <div className="space-y-3" data-testid="cancellation-rule-picker">
+      {!ruleApplies && (
+        <div className="rounded-lg border border-[#eca826] bg-[#eca826]/10 p-3" data-testid="rule-not-applicable">
+          <p className="text-sm font-semibold text-[#1d1d1b]">{preview.texts.title}</p>
+          <p className="text-xs text-[#1d1d1b]">{preview.texts.body}</p>
+        </div>
+      )}
+      {ruleApplies && (
       <div
         className={`rounded-lg border p-3 ${other ? "border-[#e5e5e5]" : "border-[#eca826] bg-[#eca826]/10"}`}
       >
@@ -111,20 +124,23 @@ export function CancellationRulePicker({
           </div>
         )}
       </div>
+      )}
       <div>
-        <button
-          type="button"
-          onClick={() => onChoice(other ? choice : "FULL")}
-          disabled={disabled}
-          aria-pressed={other}
-          className="text-sm font-medium text-[#737373] underline disabled:opacity-50"
-        >
-          Outra opção
-        </button>
+        {ruleApplies && (
+          <button
+            type="button"
+            onClick={() => onChoice(other ? choice : "FULL")}
+            disabled={disabled}
+            aria-pressed={other}
+            className="text-sm font-medium text-[#737373] underline disabled:opacity-50"
+          >
+            Outra opção
+          </button>
+        )}
         {other && (
           <div className="mt-2 space-y-2" data-testid="override-area">
             <RefundTypeSelector
-              value={choice as RefundType}
+              value={(choice === "RULE" ? "PARTIAL_50" : choice) as RefundType}
               onChange={(v) => onChoice(v)}
               invoiced={invoiced}
               disabled={disabled}

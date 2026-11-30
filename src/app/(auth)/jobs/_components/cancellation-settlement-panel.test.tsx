@@ -94,6 +94,35 @@ describe("CancellationSettlementPanel", () => {
     expect(screen.getByRole("button", { name: "Pago por fora" })).toBeInTheDocument();
   });
 
+  it("sem a área Financeiro (canAct=false): nenhum botão que mexe em dinheiro, nem nos ajustes", () => {
+    render(
+      <CancellationSettlementPanel
+        settlement={{
+          ...base,
+          payoutState: "FAILED",
+          actions: { retry: true, paidExternally: true, adjust: true },
+          adjustments: [
+            {
+              id: "a1",
+              createdAt: "2026-11-28T17:00:00.000Z",
+              reason: "trabalhou 1 h",
+              freelancerDeltaInCents: 1000,
+              payoutState: "FAILED",
+              payoutFailureReason: null,
+              actions: { retry: true, paidExternally: true },
+            },
+          ],
+        }}
+        handlers={handlers()}
+        canAct={false}
+      />,
+    );
+    for (const name of [/Pagar de novo/, /Pago por fora/, "Ajustar", /Pagar o ajuste/, /Ajuste pago por fora/]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    expect(screen.getByTestId("settlement-needs-finance")).toBeInTheDocument();
+  });
+
   it("pagar de novo: pede o motivo (5 letras) e chama a ação com ele", async () => {
     const h = handlers();
     render(

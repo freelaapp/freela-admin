@@ -10,13 +10,20 @@ import type { VacancyItem } from "@/modules/admin/infrastructure/admin-api";
 // lista: quando a lista do modal mudava de forma com ele aberto (freelancer escolhido, vaga
 // fechou), o React perdia uma cópia de vista e ela ficava na tela, uma a mais a cada vez.
 
-const state = vi.hoisted(() => ({ vacancies: undefined as VacancyItem[] | undefined }));
+const state = vi.hoisted(() => ({
+  vacancies: undefined as VacancyItem[] | undefined,
+  permissions: ['JOBS', 'FINANCE'] as string[],
+}));
 const { mutation } = vi.hoisted(() => ({
   mutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
 vi.mock("@/modules/auth/application/use-auth", () => ({
-  useAuth: () => ({ user: { name: "Suporte" }, isSuperAdmin: false }),
+  useAuth: () => ({
+    user: { name: "Suporte" },
+    isSuperAdmin: false,
+    hasPermission: (p: string) => state.permissions.includes(p),
+  }),
 }));
 vi.mock("@/modules/auth/application/use-area-guard", () => ({
   useAreaGuard: () => ({ isChecking: false, allowed: true }),
@@ -155,6 +162,7 @@ const preview = {
   waivedInCents: null,
   chargedOnInvoiceInCents: null,
   breakdown: { paymentInCents: 12485, netInCents: 10000, feeInCents: 2000, paymentCostInCents: 185, insuranceInCents: 300 },
+  ruleApplies: true,
   texts: { title: "Cancelamento em cima da hora", body: "x" },
 };
 
@@ -170,6 +178,7 @@ function renderPage() {
 beforeEach(() => {
   client = new QueryClient();
   state.vacancies = [vaga()];
+  state.permissions = ['JOBS', 'FINANCE'];
   cancelo.mutateAsync.mockReset();
   cancelo.mutateAsync.mockResolvedValue({ vacancyId: "vac-1", refundAmount: 6485, refundType: "PARTIAL_50", cancelledCandidacies: 1 });
   cancelo.preview = { data: null, isLoading: false };
@@ -232,6 +241,32 @@ describe("Cancelar vaga no Admin com a regra das 3 horas", () => {
     });
   });
 
+  it("serviço já começado (ruleApplies=false): sem \"recomendado\", sem a regra, e qualquer valor pede motivo", async () => {
+    cancelo.preview = {
+      data: {
+        ...preview,
+        ruleApplies: false,
+        texts: { title: "O serviço já começou", body: "A regra das 3 horas vale só antes do início. Escolha o valor e escreva o motivo." },
+      },
+      isLoading: false,
+    };
+    abrirCancelar();
+    expect(screen.getByTestId("rule-not-applicable")).toHaveTextContent("O serviço já começou");
+    expect(screen.queryByText(/recomendado/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("rule-lines")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/Fraude detectada/), { target: { value: "serviço em andamento" } });
+    expect(confirmar()).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Motivo de não seguir a regra"), { target: { value: "trabalhou 5 das 8 horas" } });
+    fireEvent.click(confirmar());
+    await waitFor(() => expect(cancelo.mutateAsync).toHaveBeenCalledTimes(1));
+    expect(cancelo.mutateAsync.mock.calls[0][0]).toEqual({
+      vacancyId: "vac-1",
+      reason: "serviço em andamento",
+      refundType: "PARTIAL_50",
+      overrideReason: "trabalhou 5 das 8 horas",
+    });
+  });
+
   it("enquanto a prévia carrega, não deixa confirmar (não manda Integral por engano)", () => {
     cancelo.preview = { data: null, isLoading: true };
     abrirCancelar();
@@ -271,6 +306,18 @@ describe("Painel do acerto no detalhe da vaga cancelada", () => {
     fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "saldo reposto na Woovi" } });
     fireEvent.click(screen.getAllByRole("button", { name: "Pagar de novo" }).pop()!);
     await waitFor(() => expect(cancelo.retry).toHaveBeenCalledWith({ id: "orig1", reason: "saldo reposto na Woovi" }));
+  });
+
+  it("sem a área Financeiro: o painel aparece, sem os botões que mexem em dinheiro", () => {
+    state.permissions = ["JOBS"];
+    state.vacancies = [vaga({ status: "CANCELLED_BY_CONTRACTOR", cancellationSettlement: acerto })];
+    renderPage();
+    fireEvent.click(screen.getAllByTitle("Ver")[0]);
+    expect(screen.getByTestId("settlement-panel")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pagar de novo" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pago por fora" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ajustar" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("settlement-needs-finance")).toHaveTextContent("área Financeiro");
   });
 
   it("sem o campo (chave desligada) ou malformado: nenhum painel", () => {
