@@ -2,7 +2,7 @@ import "@testing-library/jest-dom";
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({ permissions: [] as string[], mapEnabled: false }));
+const auth = vi.hoisted(() => ({ permissions: [] as string[], mapEnabled: false, superAdmin: false }));
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard" }));
 vi.mock("@/modules/admin/application/use-map-enabled", () => ({
@@ -19,8 +19,9 @@ vi.mock("@/modules/auth/application/use-auth", () => ({
   useAuth: () => ({
     user: { id: "adm-1", name: "Bruna", email: "bruna@freela.test" },
     logout: () => {},
-    isSuperAdmin: false,
-    hasPermission: (p: string) => auth.permissions.includes(p),
+    // Igual ao `useAuth` de verdade: o super-admin passa em qualquer permissão.
+    isSuperAdmin: auth.superAdmin,
+    hasPermission: (p: string) => auth.superAdmin || auth.permissions.includes(p),
   }),
 }));
 
@@ -39,6 +40,7 @@ function menuLinks(): string[] {
 describe("menu do painel: Fila do suporte (fluxo v2, fatia C2)", () => {
   beforeEach(() => {
     auth.permissions = [];
+    auth.superAdmin = false;
   });
 
   it("aparece para quem tem a permissão de Vagas, ao lado da Confirmação do dia", () => {
@@ -192,5 +194,44 @@ describe("menu do painel: Mapa (chave MAP_ADMIN_ENABLED)", () => {
       </AdminLayout>,
     );
     expect(screen.queryByRole("link", { name: /^Mapa$/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("menu do painel: Freela em Casa fora do menu (reunião de 30/11)", () => {
+  beforeEach(() => {
+    auth.permissions = [];
+    auth.superAdmin = false;
+    auth.mapEnabled = false;
+  });
+
+  it("nem o super-admin vê \"Contratantes — Casa\" e \"Vagas — Casa\"; Vagas Empresa e os itens mistos ficam", () => {
+    auth.superAdmin = true;
+    render(
+      <AdminLayout>
+        <div />
+      </AdminLayout>,
+    );
+    const labels = menuLinks();
+    expect(labels).not.toContain("Contratantes — Casa");
+    expect(labels).not.toContain("Vagas — Casa");
+    expect(screen.queryByRole("link", { name: /Casa/ })).not.toBeInTheDocument();
+    // Os itens mistos (Empresa + Casa) e os da Empresa continuam.
+    expect(labels).toContain("Vagas Empresa");
+    expect(labels).toContain("Avaliações");
+    expect(labels).toContain("Catálogo");
+    expect(labels).toContain("Engajamento");
+  });
+
+  it("quem tem a chave CASA_VACANCIES também não vê \"Vagas — Casa\" no menu", () => {
+    auth.permissions = ["CASA_VACANCIES", "JOBS"];
+    render(
+      <AdminLayout>
+        <div />
+      </AdminLayout>,
+    );
+    const labels = menuLinks();
+    expect(labels).not.toContain("Vagas — Casa");
+    expect(labels).not.toContain("Contratantes — Casa");
+    expect(labels).toContain("Vagas Empresa");
   });
 });
