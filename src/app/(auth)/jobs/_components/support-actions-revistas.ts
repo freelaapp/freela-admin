@@ -229,7 +229,9 @@ export function acoesRevistas(v: VagaRevista, agora: number, opts: OpcoesRevista
       );
     } else {
       const check = ops.arrivalCheck;
-      if (jobStatus === "SCHEDULED" && !iniciado && !check?.answer) {
+      // B20, B23: só com titular (vaga CLOSED). Vaga reaberta com o serviço marcado (titular
+      // desvinculado depois do pagamento) não tem a quem ligar: fica só o B22 (revisão ADM-2).
+      if (escolhido && jobStatus === "SCHEDULED" && !iniciado && !check?.answer) {
         // B20: o turno começou e ninguém iniciou.
         acoes.push(
           dado("ligar_nao_iniciou", agora - inicio >= 15 * MIN ? "urgente" : "atencao", "Some sozinha quando o serviço for iniciado.", {
@@ -250,7 +252,7 @@ export function acoesRevistas(v: VagaRevista, agora: number, opts: OpcoesRevista
           }),
         );
       }
-      if (ops.presence?.startedBy === "SYSTEM_GEO" && iniciado) {
+      if (escolhido && ops.presence?.startedBy === "SYSTEM_GEO" && iniciado) {
         // B23: início automático pela localização — confirmar com o contratante.
         acoes.push({
           id: "confirmar_inicio_automatico",
@@ -310,7 +312,8 @@ export function acoesRevistas(v: VagaRevista, agora: number, opts: OpcoesRevista
           rotuloAtalho: "Decidir a presença",
         }),
       );
-    } else if (stage === "SHIFT_ENDED_AWAITING_CONTRACTOR" || att === "PENDING_CONTRACTOR_CONFIRMATION") {
+    } else if ((escolhido && stage === "SHIFT_ENDED_AWAITING_CONTRACTOR") || att === "PENDING_CONTRACTOR_CONFIRMATION") {
+      // (O selo "turno acabou" de um serviço sem titular não pede presença: ninguém foi escolhido.)
       // B27: o contratante ainda não disse se foi. Urgente quando a régua manda ao suporte
       // (serviço não iniciado, ou iniciado pelo sistema, sem resposta, no fim + 1h40).
       const by = ops.presence?.startedBy ?? null;

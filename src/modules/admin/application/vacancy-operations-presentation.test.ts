@@ -259,6 +259,24 @@ describe("bloco Agora (telas.md a.7)", () => {
     expect(agoraFrase(ctx({ now: brt("23:50"), ops: falta }))).toMatchObject({ icon: "✕", text: "Falta confirmada." });
   });
 
+  // Revisão ADM-2: o titular foi desvinculado depois do pagamento — a vaga volta a OPEN e o
+  // serviço continua SCHEDULED. A frase não fala de um freelancer que não existe.
+  it("vaga sem titular (desvinculado depois do pagamento): antes, durante e depois do turno", () => {
+    const aguardando = opsCom({ presence: presencaCom("SCHEDULED", "Aguardando início") });
+    expect(agoraFrase(ctx({ nome: null, semTitular: true, ops: aguardando }))).toMatchObject({
+      icon: "⚠",
+      text: "Começa em 2h10 (18h). A vaga está sem titular.",
+    });
+    const atrasado = opsCom({ presence: presencaCom("AWAITING_START", "Aguardando início") });
+    const durante = agoraFrase(ctx({ nome: null, semTitular: true, now: brt("18:20"), ops: atrasado })).text;
+    expect(durante).toBe("O turno começou há 20 min (18h). A vaga está sem titular.");
+    expect(durante).not.toMatch(/não iniciou|confirmou/);
+    const acabou = opsCom({ presence: presencaCom("SHIFT_ENDED_AWAITING_CONTRACTOR", "x") });
+    const depois = agoraFrase(ctx({ nome: null, semTitular: true, now: brt("23:45"), ops: acabou })).text;
+    expect(depois).toBe("O turno acabou há 45 min (23h). A vaga ficou sem titular.");
+    expect(depois).not.toMatch(/Falta o contratante confirmar/);
+  });
+
   it("turno que vira o dia: o fim é no dia seguinte", () => {
     const ops = opsCom({ presence: presencaCom("STARTED", "x", { startedBy: "PROVIDER", startedAt: iso("22:00") }) });
     const c = ctx({ now: brt("23:00"), ops, shift: { startTime: iso("22:00"), endTime: iso("04:00") } });

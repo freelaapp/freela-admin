@@ -319,6 +319,31 @@ describe("detalhe da vaga: modo operacional", () => {
     expect(screen.getByTestId("o-que-fazer-agora")).toHaveTextContent("Nada pendente agora.");
   });
 
+  // Revisão ADM-2: o titular foi desvinculado depois do pagamento — a vaga volta a OPEN e o
+  // serviço continua SCHEDULED. Nada de "Titular" fantasma nem "ligar para o freelancer".
+  it("vaga sem titular (aberta com serviço): 'Vaga sem titular' no cartão e no Agora; só 'Repor'", () => {
+    const daquiAUmaHora = new Date(Date.now() + 3600_000).toISOString();
+    titular.list = [{ ...ANA, id: "cand-joao", providerId: "p-joao", providerName: "João Lima", status: "PENDING" }];
+    state.vacancies = [
+      vagaAberta({
+        startTime: daquiAUmaHora,
+        endTime: new Date(Date.now() + 6 * 3600_000).toISOString(),
+        job: { id: "job-1", status: "SCHEDULED" },
+        ops: opsCom({ presence: presencaCom("SCHEDULED", "Aguardando início"), pendingCandidacyCount: 1 }),
+      }),
+    ];
+    abrirModal();
+    const quem = screen.getByTestId("quem-vai-trabalhar");
+    expect(quem).toHaveTextContent("Vaga sem titular");
+    expect(quem).not.toHaveTextContent("Ainda não confirmou");
+    expect(screen.queryByRole("button", { name: /Confirmar presença por ele/ })).toBeNull();
+    expect(screen.getByTestId("bloco-agora")).toHaveTextContent("A vaga está sem titular.");
+    expect(screen.getByTestId("bloco-agora")).not.toHaveTextContent("ainda não confirmou");
+    const bloco = screen.getByTestId("o-que-fazer-agora");
+    expect(bloco).toHaveTextContent("Repor o freelancer");
+    expect(bloco).not.toHaveTextContent("Garantir a confirmação");
+  });
+
   it("sem ops: sem o bloco 'O que fazer agora'", () => {
     abrirModal();
     expect(screen.queryByTestId("o-que-fazer-agora")).toBeNull();

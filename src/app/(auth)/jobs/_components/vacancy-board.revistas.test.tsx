@@ -262,6 +262,21 @@ describe("painel com as ações revistas", () => {
     expect(texto).not.toMatch(/pagamento|libera/i);
   });
 
+  it("vaga sem titular (aberta com serviço): a gaveta diz isso e não manda ligar para ninguém (revisão ADM-2)", async () => {
+    renderBoard([
+      vaga(
+        { status: "OPEN", providerName: null, startTime: emHoras(-0.5) },
+        { presence: presencaCom("AWAITING_START", "Aguardando início") },
+        { freelancer: null, bucket: "inProgress" },
+      ),
+    ]);
+    fireEvent.click(screen.getByTitle(/Abrir a área de trabalho|urgente/));
+    const gaveta = screen.getByRole("dialog");
+    expect(within(gaveta).getByTestId("gaveta-situacao")).toHaveTextContent("A vaga está sem titular.");
+    expect(gaveta).toHaveTextContent("Repor o freelancer");
+    expect(gaveta).not.toHaveTextContent("ainda não iniciou");
+  });
+
   it("com o bloco, a coluna Em andamento diz 'serviço iniciado'", () => {
     renderBoard([vaga({}, {})]);
     expect(screen.getByTitle("serviço iniciado")).toBeInTheDocument();

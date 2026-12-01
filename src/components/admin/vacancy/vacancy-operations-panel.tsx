@@ -213,6 +213,18 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
             ))}
           </div>
         </div>
+      ) : ctx.semTitular && !titular ? (
+        // Vaga reaberta com o serviço marcado (titular desvinculado depois do pagamento): nada de
+        // passos, contato ou "Confirmar presença" de alguém que não existe (revisão ADM-2).
+        <article data-testid="cartao-titular" className="mt-2">
+          <p className="flex items-start gap-1.5 text-sm font-semibold text-red-800">
+            <span aria-hidden className="w-4 shrink-0 text-center font-bold">
+              ⚠
+            </span>
+            Vaga sem titular
+          </p>
+          <p className="mt-0.5 pl-5 text-xs text-[#525252]">Ninguém está escolhido para este serviço agora.</p>
+        </article>
       ) : (
         <article data-testid="cartao-titular" className="mt-2">
           <p className="text-[10px] font-bold uppercase tracking-wide text-[#737373]">Titular</p>

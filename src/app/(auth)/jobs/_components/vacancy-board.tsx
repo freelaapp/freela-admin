@@ -518,6 +518,8 @@ function situacaoDaVaga(v: BoardVacancy, agora: number): string | null {
     confirmedAt: ops.providerConfirmedAt,
     paymentStatus: v.raw.paymentStatus,
     reviewHref: "/verificacao-servicos",
+    // Aberta com serviço = o titular saiu depois do pagamento (revisão ADM-2).
+    semTitular: v.raw.status !== "CLOSED",
   });
   return `${frase.icon} ${frase.text}`;
 }

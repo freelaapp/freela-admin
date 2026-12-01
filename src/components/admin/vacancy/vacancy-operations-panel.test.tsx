@@ -191,6 +191,21 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
     expect(screen.queryByTestId("cartao-titular")).toBeNull();
   });
 
+  // Revisão ADM-2: vaga reaberta (titular desvinculado depois do pagamento) com o serviço marcado.
+  it("vaga sem titular: o cartão diz 'Vaga sem titular', sem passos, sem contato e sem 'Confirmar'", () => {
+    renderBlock({ ctx: ctx({ nome: null, semTitular: true }), titular: null, candidacies: [joao] });
+    const cartao = screen.getByTestId("cartao-titular");
+    expect(cartao).toHaveTextContent("Vaga sem titular");
+    expect(within(cartao).queryByText("Titular")).toBeNull();
+    expect(within(cartao).queryByRole("list", { name: /Passos de/ })).toBeNull();
+    expect(cartao).not.toHaveTextContent("Ainda não confirmou");
+    expect(cartao).not.toHaveTextContent("Sem telefone no cadastro");
+    expect(screen.queryByRole("button", { name: /Confirmar presença por ele/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Mais ações para/ })).toBeNull();
+    // Os suplentes continuam.
+    expect(screen.getAllByTestId("linha-suplente")).toHaveLength(1);
+  });
+
   it("carregando: esqueleto do titular", () => {
     renderBlock({ titular: null, candidaciesLoading: true });
     expect(screen.getByTestId("titular-esqueleto")).toBeInTheDocument();

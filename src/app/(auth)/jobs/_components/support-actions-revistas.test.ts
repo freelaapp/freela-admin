@@ -137,6 +137,27 @@ describe("começo e durante o turno", () => {
     expect(ids(semSuplente, brt("23:10"))).not.toContain("repor_freelancer");
   });
 
+  // Revisão ADM-2: titular desvinculado depois do pagamento — vaga OPEN, serviço SCHEDULED. Só
+  // "Repor o freelancer"; nada de ligar/confirmar com um titular que não existe.
+  it("vaga sem titular durante o turno: B22 sem B20/B17/B23; depois do turno, sem B27", () => {
+    const reaberta = vaga({ status: "OPEN", providerName: null }, {
+      presence: presencaCom("AWAITING_START", "Aguardando início"),
+      pendingCandidacyCount: 0,
+    });
+    const lista = ids(reaberta, brt("18:20"));
+    expect(lista).toContain("repor_freelancer");
+    expect(lista).not.toContain("ligar_nao_iniciou");
+    expect(lista).not.toContain("cobrar_confirmacao");
+    const geo = vaga({ status: "OPEN", providerName: null, job: { id: "job-1", status: "IN_PROGRESS" } }, {
+      presence: presencaCom("STARTED", "x", { startedBy: "SYSTEM_GEO", startedAt: iso("18:15") }),
+    });
+    expect(ids(geo, brt("18:30"))).not.toContain("confirmar_inicio_automatico");
+    const acabou = vaga({ status: "OPEN", providerName: null }, {
+      presence: presencaCom("SHIFT_ENDED_AWAITING_CONTRACTOR", "Turno acabou · falta a empresa confirmar"),
+    });
+    expect(ids(acabou, brt("23:45"))).not.toContain("lembrar_confirmar_presenca");
+  });
+
   it("B23 só com início pelo sistema", () => {
     const geo = vaga({ job: { id: "job-1", status: "IN_PROGRESS" } }, {
       presence: presencaCom("STARTED", "x", { startedBy: "SYSTEM_GEO", startedAt: iso("18:15") }),

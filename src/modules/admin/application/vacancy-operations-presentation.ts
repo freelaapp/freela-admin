@@ -103,6 +103,12 @@ export interface OpsContext {
   paymentStatus?: "PAID" | "PENDING" | "NONE";
   /** Link da Verificação de serviços (com `?job=` quando há serviço). */
   reviewHref: string;
+  /**
+   * A vaga não tem titular agora: voltou a aberta com o serviço marcado (o titular foi
+   * desvinculado depois do pagamento). O "Agora" e o cartão não falam de um freelancer que não
+   * existe (revisão ADM-2).
+   */
+  semTitular?: boolean;
 }
 
 /** Caso de contestação de presença aberto na Fila (o mais antigo). */
@@ -320,6 +326,28 @@ export function agoraFrase(ctx: OpsContext): OpsLine {
     return { icon: "⚠", text: `Com o suporte: decidir a presença de ${nome}.`, tone: "alert" };
   }
   if (stage === "NO_SHOW_CONFIRMED") return { icon: "✕", text: "Falta confirmada.", tone: "bad" };
+  if (ctx.semTitular && stage !== "ATTENDED") {
+    // Sem titular: nada de "ainda não confirmou/iniciou" nem "falta o contratante confirmar".
+    if (inicio !== null && now < inicio) {
+      return {
+        icon: "⚠",
+        text: `Começa em ${tempoFalado(inicio - now)} (${horaBr(ctx.shift.startTime)}). A vaga está sem titular.`,
+        tone: "alert",
+      };
+    }
+    if (inicio !== null && now < fim) {
+      return {
+        icon: "⚠",
+        text: `O turno começou há ${tempoFalado(now - inicio)} (${horaBr(ctx.shift.startTime)}). A vaga está sem titular.`,
+        tone: "alert",
+      };
+    }
+    return {
+      icon: "⚠",
+      text: `O turno acabou há ${tempoFalado(now - fim)} (${horaBr(ctx.shift.endTime)}). A vaga ficou sem titular.`,
+      tone: "alert",
+    };
+  }
   if (stage === "ATTENDED") {
     return {
       icon: "✓",

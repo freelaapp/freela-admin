@@ -496,6 +496,10 @@ export default function JobsPage() {
           reviewHref: attendanceReviewHref({
             jobId: detalheOperacional?.jobId ?? modalDetalhes.raw.job?.id ?? null,
           }),
+          // Vaga aberta com serviço e sem candidatura aceita: o titular saiu depois do pagamento
+          // (a remoção reabre a vaga e não cancela o serviço). Revisão ADM-2.
+          semTitular:
+            modalDetalhes.raw.status !== "CLOSED" && !titularAceito && !detalheOperacional?.principal,
         }
       : null;
 
