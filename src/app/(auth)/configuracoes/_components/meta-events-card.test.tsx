@@ -186,4 +186,55 @@ describe("MetaEventsCard", () => {
     expect(await screen.findByText("Cortar WhatsApp antigo")).toBeInTheDocument();
     expect(api.fetchNotificationEvents).toHaveBeenCalledTimes(1);
   });
+
+  // Lote de 01/12, item 8: as 3 linhas novas da API (W09C, W32B, W40B) aparecem sozinhas, com o
+  // código, o nome e o modelo que a API manda, sem lista fixa no Admin. Exemplo do que a API
+  // `feat/reuniao-0112-api` (3587aaee) devolve antes do envio à Meta: "Ainda não enviado", desligada.
+  it("W09C, W32B e W40B aparecem com código, nome e modelo, prontas para enviar à Meta", async () => {
+    const nova = (eventKey: string, label: string, name: string) =>
+      row({
+        eventKey,
+        label,
+        audience: "contractor",
+        template: { name, status: "MISSING", category: null, rejectedReason: null },
+        templateCategory: "UTILITY",
+        last7Days: { sent: 0, delivered: 0, read: 0, failed: 0 },
+      });
+    mockEvents([
+      row({ eventKey: "W09B_PRESENCA_SEM_INICIO", label: "Compareceu? (início não registrado)" }),
+      nova("W09C_PRESENCA_INICIO_LOCALIZACAO", "Compareceu? (início pela localização)", "presenca_confirmar_inicio_localizacao_v1"),
+      nova(
+        "W32B_CHEGADA_PENDENTE_CONFERIR",
+        "Chegada não registrada, com conferência do suporte (contratante)",
+        "chegada_pendente_v2",
+      ),
+      nova(
+        "W40B_CHEGADA_LOTE_CONFERIR",
+        "Chegada não registrada, várias vagas do dia, com conferência do suporte (contratante)",
+        "chegada_lote_v2",
+      ),
+    ]);
+    renderCard();
+    await screen.findByText("Compareceu? (início pela localização)");
+    const linhas = screen.getAllByRole("listitem");
+    const linhaDe = (codigo: string) => linhas.find((li) => li.querySelector(".font-mono")?.textContent === codigo)!;
+    for (const [codigo, nome, modelo] of [
+      ["W09C", "Compareceu? (início pela localização)", "presenca_confirmar_inicio_localizacao_v1"],
+      ["W32B", "Chegada não registrada, com conferência do suporte (contratante)", "chegada_pendente_v2"],
+      ["W40B", "Chegada não registrada, várias vagas do dia, com conferência do suporte (contratante)", "chegada_lote_v2"],
+    ]) {
+      const linha = linhaDe(codigo);
+      expect(linha).toBeDefined();
+      expect(linha).toHaveTextContent(nome);
+      expect(linha).toHaveTextContent(modelo);
+      expect(linha).toHaveTextContent("Ainda não enviado");
+      // Nasce desligada e só liga depois de aprovada; o envio para aprovação já está disponível.
+      expect(screen.getByRole("switch", { name: nome })).not.toBeChecked();
+      expect(screen.getByRole("switch", { name: nome })).toBeDisabled();
+    }
+    // O código do W09B continua "W09B" (o W09C não se confunde com ele).
+    expect(linhaDe("W09B")).toHaveTextContent("Compareceu? (início não registrado)");
+    expect(screen.getAllByRole("button", { name: "Enviar para aprovação" })).toHaveLength(3);
+  });
 });
+

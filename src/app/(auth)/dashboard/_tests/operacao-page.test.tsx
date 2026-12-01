@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const metrics = vi.hoisted(() => ({
   totalFreelancers: 1200,
@@ -76,3 +76,75 @@ describe("Página Operação (o que saiu do dashboard)", () => {
     expect(screen.getByRole("button", { name: "Este mês" })).toHaveAttribute("aria-pressed", "true");
   });
 });
+
+// Lote de 01/12, item 1: com a chave `ADMIN_VACANCY_OPS_ENABLED` a API separa "Jobs em Andamento"
+// (turno correndo) de "Turno acabou · falta confirmar"; a soma dos dois é o número de antes.
+describe("Operação: Jobs em Andamento × Turno acabou", () => {
+  const m = metrics as Record<string, unknown>;
+  const split = (barsRestaurants: number, homeServices: number) => ({
+    barsRestaurants,
+    homeServices,
+    total: barsRestaurants + homeServices,
+  });
+  const cardDe = (titulo: string) => screen.getByText(titulo).closest("div.p-4") as HTMLElement;
+
+  afterEach(() => {
+    delete m.inProgressShiftEndedJobs;
+    delete m.byModule;
+    m.inProgressJobs = 0;
+  });
+
+  it("sem o campo novo: só o card de sempre, sem 'Ver a conta'", () => {
+    m.inProgressJobs = 6;
+    render(<OperacaoPage />);
+    fireEvent.click(screen.getByRole("button", { name: /Indicadores detalhados/ }));
+    expect(screen.queryByText("Turno acabou · falta confirmar")).toBeNull();
+    const card = cardDe("Jobs em Andamento");
+    expect(card).toHaveTextContent("6");
+    expect(within(card).queryByText("Ver a conta")).toBeNull();
+  });
+
+  it("com a quebra por módulo: os dois cards, Empresa e Casa, e a conta dizendo que a soma é a de antes", () => {
+    m.inProgressJobs = 2;
+    m.inProgressShiftEndedJobs = 3;
+    m.byModule = {
+      openVacancies: split(1, 0),
+      closedVacancies: split(1, 0),
+      cancelledVacancies: split(1, 0),
+      scheduledJobs: split(1, 0),
+      inProgressJobs: split(2, 1),
+      inProgressShiftEndedJobs: split(3, 0),
+      completedJobs: split(1, 0),
+      pendingCandidacies: split(1, 0),
+      acceptedCandidacies: split(1, 0),
+      rejectedCandidacies: split(1, 0),
+    };
+    render(<OperacaoPage />);
+    fireEvent.click(screen.getByRole("button", { name: /Indicadores detalhados/ }));
+    const andamento = cardDe("Jobs em Andamento");
+    const acabou = cardDe("Turno acabou · falta confirmar");
+    expect(andamento).toHaveTextContent("3");
+    expect(acabou).toHaveTextContent("3");
+    expect(acabou).toHaveTextContent("Empresa + Casa · agora, inclui dias anteriores");
+    const conta =
+      'Conta: 3 com o turno correndo + 3 com o turno acabado = 6 serviços iniciados e não encerrados (Empresa + Casa): o número que o card "Jobs em Andamento" mostrava antes da separação.';
+    expect(within(andamento).getByText(conta)).toBeInTheDocument();
+    expect(within(acabou).getByText(conta)).toBeInTheDocument();
+    expect(within(acabou).getByText(/^Fonte: serviços com check-in e sem encerramento agora/)).toBeInTheDocument();
+  });
+
+  it("só o campo de topo (sem quebra): conta só de Empresa nos dois lados", () => {
+    m.inProgressJobs = 4;
+    m.inProgressShiftEndedJobs = 1;
+    render(<OperacaoPage />);
+    fireEvent.click(screen.getByRole("button", { name: /Indicadores detalhados/ }));
+    const acabou = cardDe("Turno acabou · falta confirmar");
+    expect(acabou).toHaveTextContent("BR · agora, inclui dias anteriores");
+    expect(
+      within(acabou).getByText(
+        'Conta: 4 com o turno correndo + 1 com o turno acabado = 5 serviços iniciados e não encerrados (Empresa): o número que o card "Jobs em Andamento" mostrava antes da separação.',
+      ),
+    ).toBeInTheDocument();
+  });
+});
+

@@ -15,17 +15,20 @@ import {
 import { useVacancyStages } from "@/modules/admin/application/use-admin-dashboard";
 import {
   DashboardUnavailableError,
-  VACANCY_STAGE_KEYS,
+  hasShiftEndedStage,
+  visibleStageKeys,
   type StageSummary,
   type VacancyStageKey,
+  type VacancyStages,
   type VacancyStagesScope,
 } from "@/modules/admin/infrastructure/dashboard-api";
 import {
   DASH,
-  STAGE_DEFINITIONS,
   STAGE_SCOPE_LABELS,
   formatInteger,
+  shiftEndedSumNote,
   shortDateTimeBrasilia,
+  stageDefinition,
 } from "@/modules/admin/application/dashboard-presentation";
 
 const SCOPES: VacancyStagesScope[] = ["today", "upcoming"];
@@ -34,6 +37,8 @@ const SCOPES: VacancyStagesScope[] = ["today", "upcoming"];
  * Bloco 3 — Status das vagas. Foto do momento com seletor próprio (Hoje · A acontecer), que não
  * segue a barra de período. Cada card abre a lista das vagas da etapa, com a definição (o que é,
  * quando entra e quando sai). S2 e S3 ficam em alerta quando há vaga começando em menos de 24 h.
+ * Com o S6E na resposta (lote de 01/12, item 1), o card dele entra depois do S6 e o S1/S6 trocam
+ * de texto; sem ele, os 7 cards de sempre.
  */
 export function VacancyStagesSection() {
   const [scope, setScope] = useState<VacancyStagesScope>("today");
@@ -86,9 +91,21 @@ export function VacancyStagesSection() {
           Não foi possível carregar os status das vagas. A tela tenta de novo sozinha.
         </p>
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-          {VACANCY_STAGE_KEYS.map((key) => (
-            <StageButton key={key} stage={key} summary={data.stages[key]} onOpen={() => setOpen(key)} />
+        <div
+          className={cn(
+            "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4",
+            // 8 cards (com o S6E) fecham em duas linhas de 4; 7 cabem numa linha só.
+            hasShiftEndedStage(data.stages) ? "xl:grid-cols-4" : "xl:grid-cols-7",
+          )}
+        >
+          {visibleStageKeys(data.stages).map((key) => (
+            <StageButton
+              key={key}
+              stage={key}
+              summary={data.stages[key]}
+              withShiftEnded={hasShiftEndedStage(data.stages)}
+              onOpen={() => setOpen(key)}
+            />
           ))}
         </div>
       )}
@@ -96,7 +113,7 @@ export function VacancyStagesSection() {
       {open && data && (
         <StageDialog
           stage={open}
-          summary={data.stages[open]}
+          stages={data.stages}
           scope={scope}
           onClose={() => setOpen(null)}
         />
@@ -108,13 +125,15 @@ export function VacancyStagesSection() {
 function StageButton({
   stage,
   summary,
+  withShiftEnded,
   onOpen,
 }: {
   stage: VacancyStageKey;
   summary: StageSummary | undefined;
+  withShiftEnded: boolean;
   onOpen: () => void;
 }) {
-  const def = STAGE_DEFINITIONS[stage];
+  const def = stageDefinition(stage, withShiftEnded);
   const alerts = summary?.alerts ?? 0;
   const alerting = (stage === "S2" || stage === "S3") && alerts > 0;
   return (
@@ -150,16 +169,18 @@ function StageButton({
 
 function StageDialog({
   stage,
-  summary,
+  stages,
   scope,
   onClose,
 }: {
   stage: VacancyStageKey;
-  summary: StageSummary | undefined;
+  stages: VacancyStages["stages"];
   scope: VacancyStagesScope;
   onClose: () => void;
 }) {
-  const def = STAGE_DEFINITIONS[stage];
+  const summary = stages[stage];
+  const def = stageDefinition(stage, hasShiftEndedStage(stages));
+  const sumNote = shiftEndedSumNote(stage, stages);
   const vacancies = summary?.vacancies ?? [];
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()} className="max-w-2xl">
@@ -181,6 +202,11 @@ function StageDialog({
             <p className="mt-1">
               <strong>Sai quando:</strong> {def.leaves}
             </p>
+            {sumNote && (
+              <p className="mt-1">
+                <strong>Conta:</strong> {sumNote}
+              </p>
+            )}
             <p className="mt-1">
               <strong>Fonte:</strong> vagas de Empresa e Casa, situação da vaga, das candidaturas e
               do serviço agora; vagas de QA (cargo Teste) e contas internas ficam fora.

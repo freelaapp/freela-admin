@@ -110,6 +110,8 @@ const COLUNAS: Array<{
   chamada: string;
   cor: string;
   corFundo: string;
+  /** Só aparece quando as vagas vêm com o bloco operacional (chave da API ligada). */
+  soComBlocoOperacional?: boolean;
 }> = [
   {
     bucket: "open",
@@ -145,6 +147,15 @@ const COLUNAS: Array<{
     chamada: "freelancer no local agora",
     cor: "#0D9488",
     corFundo: "#F0FDFA",
+  },
+  {
+    // Lote de 01/12, item 1: o serviço iniciado com o turno já acabado sai de "Em andamento".
+    bucket: "awaitingAttendance",
+    titulo: "Turno acabou · falta confirmar",
+    chamada: "a empresa (ou o suporte) diz se o freelancer foi",
+    cor: "#B45309",
+    corFundo: "#FFFBEB",
+    soComBlocoOperacional: true,
   },
   {
     bucket: "completedAwaitingReview",
@@ -255,6 +266,11 @@ function aberturaEm(v: VacancyItem): number {
   return Number.isNaN(ms) ? 0 : ms;
 }
 
+/** Serviço iniciado e ainda não encerrado (com o turno correndo ou já acabado). */
+function servicoAberto(bucket: BoardBucket): boolean {
+  return bucket === "inProgress" || bucket === "awaitingAttendance";
+}
+
 /**
  * Mantém no painel só o que ainda diz respeito a hoje.
  *
@@ -270,7 +286,8 @@ function aberturaEm(v: VacancyItem): number {
  *
  * Duas exceções, ambas para não esconder justamente o caso que precisa de
  * gente: vaga EM ANDAMENTO nunca sai — freelancer com check-in aberto e sem
- * check-out passou do dia é anomalia, não histórico; e vaga sem data legível
+ * check-out passou do dia é anomalia, não histórico (vale também para "Turno
+ * acabou · falta confirmar", que é o mesmo serviço aberto); e vaga sem data legível
  * também fica, porque sumir com um registro por não conseguir ler a data dele
  * seria esconder o mais estranho de todos.
  *
@@ -283,7 +300,7 @@ export function filtrarAtivas(
 ): BoardVacancy[] {
   const hoje = diaEmBrasilia(new Date(agora));
   return vagas.filter((v) => {
-    if (v.bucket === "inProgress") return true;
+    if (servicoAberto(v.bucket)) return true;
     const dia = diaDoServico(v.raw);
     if (dia === null) return true;
     return dia >= hoje;
@@ -657,7 +674,7 @@ export function VacancyBoard({
     if (!areaDeTrabalho) return ids;
     const hoje = diaEmBrasilia(new Date(agora));
     for (const v of vacancies) {
-      if (v.bucket === "inProgress" || !vagaRevistaDe(v.raw)) continue;
+      if (servicoAberto(v.bucket) || !vagaRevistaDe(v.raw)) continue;
       const dia = diaDoServico(v.raw);
       if (dia === null || dia >= hoje) continue;
       const p = pendenciasDe(v, calcularJanela(v.raw, agora));
@@ -886,7 +903,7 @@ export function VacancyBoard({
 
       {/* Colunas: rolagem horizontal só quando a tela for estreita demais. */}
       <div className="flex items-start gap-3 overflow-x-auto pb-2">
-        {COLUNAS.map((colunaDeHoje) => {
+        {COLUNAS.filter((c) => !c.soComBlocoOperacional || comBlocoOperacional).map((colunaDeHoje) => {
           // Com o bloco operacional (lote de 30/11, P5): "Em andamento" é serviço iniciado, não
           // "freelancer no local agora".
           const coluna =

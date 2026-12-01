@@ -292,7 +292,13 @@ export async function getAdminDashboard(params: AdminDashboardParams = {}): Prom
 
 export type VacancyStagesScope = "today" | "upcoming";
 export const VACANCY_STAGE_KEYS = ["S1", "S2", "S3", "S4", "S5", "S6", "S7"] as const;
-export type VacancyStageKey = (typeof VACANCY_STAGE_KEYS)[number];
+/**
+ * "Turno acabou, falta a empresa confirmar" (lote de 01/12, item 1). Só vem com a chave
+ * `ADMIN_VACANCY_OPS_ENABLED` da API: aí o S6 passa a ser só o turno correndo, o S6E o turno já
+ * acabado (S6 + S6E = o S6 de antes) e o S1 continua igual. Sem a chave, a resposta não tem S6E.
+ */
+export const SHIFT_ENDED_STAGE_KEY = "S6E" as const;
+export type VacancyStageKey = (typeof VACANCY_STAGE_KEYS)[number] | typeof SHIFT_ENDED_STAGE_KEY;
 
 const stageVacancySchema = z.object({
   id: z.string(),
@@ -326,6 +332,7 @@ const vacancyStagesSchema = z.object({
     S4: optional(stageSummarySchema),
     S5: optional(stageSummarySchema),
     S6: optional(stageSummarySchema),
+    S6E: optional(stageSummarySchema),
     S7: optional(stageSummarySchema),
   }),
 });
@@ -333,6 +340,17 @@ const vacancyStagesSchema = z.object({
 export type StageVacancy = z.infer<typeof stageVacancySchema>;
 export type StageSummary = z.infer<typeof stageSummarySchema>;
 export type VacancyStages = z.infer<typeof vacancyStagesSchema>;
+
+/** A API separou o S6 (veio o S6E): o S1 e o S6 mudam de texto e o card do S6E aparece. */
+export function hasShiftEndedStage(stages: VacancyStages["stages"]): boolean {
+  return stages.S6E !== undefined;
+}
+
+/** Os cards, na ordem: o S6E entra logo depois do S6, só quando a API o manda. */
+export function visibleStageKeys(stages: VacancyStages["stages"]): VacancyStageKey[] {
+  if (!hasShiftEndedStage(stages)) return [...VACANCY_STAGE_KEYS];
+  return ["S1", "S2", "S3", "S4", "S5", "S6", SHIFT_ENDED_STAGE_KEY, "S7"];
+}
 
 export async function getVacancyStages(scope: VacancyStagesScope): Promise<VacancyStages> {
   try {

@@ -11,6 +11,8 @@ import {
   DashboardUnavailableError,
   getAdminDashboard,
   getVacancyStages,
+  hasShiftEndedStage,
+  visibleStageKeys,
 } from "./dashboard-api";
 import { serviceDateBlock } from "../application/__tests__/dashboard-service-date.fixture";
 
@@ -240,5 +242,31 @@ describe("getVacancyStages", () => {
   it("404 vira DashboardUnavailableError", async () => {
     get.mockRejectedValue(notFound());
     await expect(getVacancyStages("upcoming")).rejects.toBeInstanceOf(DashboardUnavailableError);
+  });
+
+  // Lote de 01/12, item 1: com a chave da API, o S6 é só o turno correndo e o S6E o turno acabado.
+  it("S6E na resposta: lido, e o card dele entra logo depois do S6", async () => {
+    const etapa = (count: number) => ({ count, alerts: 0, vacancies: [], truncated: false });
+    get.mockResolvedValue({
+      data: {
+        data: {
+          generatedAt: "2026-11-17T13:00:00.000Z",
+          scope: "today",
+          dayStart: "2026-11-17T03:00:00.000Z",
+          dayEnd: "2026-11-18T03:00:00.000Z",
+          stages: { S1: etapa(5), S6: etapa(3), S6E: etapa(2), S7: etapa(1) },
+        },
+      },
+    });
+    const out = await getVacancyStages("today");
+    expect(out.stages.S6E?.count).toBe(2);
+    expect(hasShiftEndedStage(out.stages)).toBe(true);
+    expect(visibleStageKeys(out.stages)).toEqual(["S1", "S2", "S3", "S4", "S5", "S6", "S6E", "S7"]);
+  });
+
+  it("sem S6E (chave desligada): os 7 cards de sempre", () => {
+    const stages = { S6: { count: 5, alerts: 0, vacancies: [], truncated: false } };
+    expect(hasShiftEndedStage(stages)).toBe(false);
+    expect(visibleStageKeys(stages)).toEqual(["S1", "S2", "S3", "S4", "S5", "S6", "S7"]);
   });
 });

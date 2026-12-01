@@ -330,3 +330,65 @@ describe("LeafletMap — mapa v2 (lote de 30/11): reposição e canceladas", () 
     expect(L.divIcon).not.toHaveBeenCalled();
   });
 });
+
+// Lote de 01/12, item 1: em andamento com o turno acabado = mesma cor do "Em andamento" (a legenda
+// não ganha cor nova), "!" no pino e "Turno acabou · falta confirmar" no balão.
+describe("LeafletMap — turno acabou · falta confirmar", () => {
+  afterEach(() => {
+    delete (window as unknown as { L?: unknown }).L;
+    document.body.innerHTML = "";
+    vi.unstubAllGlobals();
+    FakeResizeObserver.last = null;
+  });
+
+  const icones = (L: ReturnType<typeof installFakeLeaflet>["L"]) =>
+    L.divIcon.mock.calls.map((c) => (c[0] as { html: HTMLElement }).html as HTMLElement);
+  const AZUL = "rgb(37, 99, 235)"; // STATE_COLOR.IN_PROGRESS (#2563eb)
+
+  it("vaga sozinha: pino azul com '!' e o texto no balão; a em andamento sem o campo segue o círculo", async () => {
+    const { L, tooltips } = installFakeLeaflet();
+    render(
+      <LeafletMap
+        vacancies={[
+          vacancy({ id: "acabou", state: "IN_PROGRESS", awaitingConfirmation: true }),
+          vacancy({ id: "correndo", state: "IN_PROGRESS", awaitingConfirmation: false, latitude: -23.5, longitude: -46.6 }),
+        ]}
+        nearby={[]}
+        selectedId={null}
+        fitKey="k"
+        onSelectVacancy={() => {}}
+        onSelectPerson={() => {}}
+      />,
+    );
+    await waitFor(() => expect(L.divIcon).toHaveBeenCalledTimes(1));
+    const [pino] = icones(L);
+    expect(pino.textContent).toBe("!");
+    expect(pino.style.background).toBe(AZUL);
+    expect(tooltips.some((t) => t.textContent === "Garçom · Casa · Turno acabou · falta confirmar")).toBe(true);
+    // A outra (turno correndo) é o círculo azul de sempre, sem o texto novo.
+    expect(L.circleMarker).toHaveBeenCalledTimes(1);
+    expect(tooltips.some((t) => t.textContent === "Garçom · Casa")).toBe(true);
+  });
+
+  it("vagas no mesmo local: o pino deslocado também leva o '!', na mesma cor", async () => {
+    const { L } = installFakeLeaflet();
+    render(
+      <LeafletMap
+        vacancies={[
+          vacancy({ id: "a", state: "IN_PROGRESS", awaitingConfirmation: true, startTime: "2026-11-28T20:00:00Z" }),
+          vacancy({ id: "b", state: "IN_PROGRESS", startTime: "2026-11-28T22:00:00Z" }),
+        ]}
+        nearby={[]}
+        selectedId={null}
+        fitKey="k"
+        onSelectVacancy={() => {}}
+        onSelectPerson={() => {}}
+      />,
+    );
+    await waitFor(() => expect(L.divIcon).toHaveBeenCalledTimes(2));
+    const pinos = icones(L);
+    expect(pinos.map((p) => p.textContent).sort()).toEqual(["", "!"]);
+    expect(pinos.every((p) => p.style.background === AZUL)).toBe(true);
+  });
+});
+

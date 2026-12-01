@@ -88,7 +88,9 @@ export function resolverPrioridade(
   bucket: VacancyBucket,
   janela: JanelaDaVaga,
 ): SupportPriority {
-  if (bucket === "inProgress") return "atencao";
+  // "Turno acabou · falta confirmar" (lote de 01/12) só existe com o bloco operacional, e aí a
+  // prioridade vem das ações revistas; aqui é só a defesa para não cair em "crítico".
+  if (bucket === "inProgress" || bucket === "awaitingAttendance") return "atencao";
 
   if (bucket === "completedAwaitingReview") {
     const paradaHa = janela.horasDesdeFim;
@@ -505,7 +507,7 @@ export function formatarTempoRestante(horas: number | null): string {
  * `formatarTempoRestante` render "em …"/"há …" sem outro caso especial.
  */
 export function tempoDeReferencia(bucket: VacancyBucket, janela: JanelaDaVaga): number | null {
-  if (bucket === "inProgress" || bucket === "completedAwaitingReview") {
+  if (bucket === "inProgress" || bucket === "awaitingAttendance" || bucket === "completedAwaitingReview") {
     // `horasDesdeFim` é o espelho de "até o fim" (positivo = já terminou), então
     // negá-lo devolve "horas até o fim": +2 = termina em 2h, −3 = terminou há 3h.
     return janela.horasDesdeFim === null ? null : -janela.horasDesdeFim;

@@ -671,12 +671,60 @@ export const STAGE_DEFINITIONS: Record<
     enters: "Serviço iniciado (check-in) e ainda não finalizado, mesmo depois do horário previsto.",
     leaves: "O serviço é finalizado (check-out).",
   },
+  S6E: {
+    title: "Turno acabou, falta a empresa confirmar",
+    enters:
+      "Serviço iniciado e o turno já acabou (o turno que vira o dia acaba no dia seguinte); falta a empresa (ou o suporte) confirmar a presença.",
+    leaves: "A presença é confirmada e o serviço é finalizado.",
+  },
   S7: {
     title: "Vagas concluídas",
     enters: "O serviço foi finalizado hoje.",
     leaves: "Vira o dia.",
   },
 };
+
+/**
+ * Com o S6E na resposta (chave `ADMIN_VACANCY_OPS_ENABLED` da API), o S6 passa a contar só o turno
+ * que ainda não acabou e o S1 soma também o S6E. Sem o S6E, valem os textos de sempre.
+ */
+const STAGE_DEFINITIONS_WITH_SHIFT_ENDED: Partial<typeof STAGE_DEFINITIONS> = {
+  S1: {
+    title: "Total de vagas abertas",
+    enters:
+      "Publicada e ainda não concluída nem cancelada: a soma de S2 a S6 e do S6E (cada vaga conta uma vez).",
+    leaves: "É concluída, cancelada ou passa do horário de fim sem o serviço começar.",
+  },
+  S6: {
+    title: "Vagas em andamento",
+    enters: "Serviço iniciado (check-in) e o turno ainda não acabou.",
+    leaves: "O turno acaba (vai para o S6E) ou o serviço é finalizado.",
+  },
+};
+
+/** O texto do card e da lista: o de sempre, ou o da separação S6 × S6E quando ela veio. */
+export function stageDefinition(
+  stage: VacancyStageKey,
+  withShiftEnded: boolean,
+): { title: string; enters: string; leaves: string } {
+  return (withShiftEnded && STAGE_DEFINITIONS_WITH_SHIFT_ENDED[stage]) || STAGE_DEFINITIONS[stage];
+}
+
+/**
+ * A conta do S6 e do S6E, para a lista: os dois juntos são o número que o S6 mostrava antes da
+ * separação. `null` = sem separação (ou outra etapa), sem linha a mais.
+ */
+export function shiftEndedSumNote(
+  stage: VacancyStageKey,
+  stages: Partial<Record<VacancyStageKey, { count: number } | undefined>>,
+): string | null {
+  if (stage !== "S6" && stage !== "S6E") return null;
+  const s6 = stages.S6?.count;
+  const s6e = stages.S6E?.count;
+  if (s6 === undefined || s6e === undefined) return null;
+  const total = s6 + s6e;
+  return `S6 (${formatInteger(s6)}, turno correndo) + S6E (${formatInteger(s6e)}, turno acabou) = ${formatInteger(total)} ${pluralize(total, "serviço iniciado", "serviços iniciados")} e ainda não ${pluralize(total, "finalizado", "finalizados")}: o número que o S6 mostrava antes da separação.`;
+}
 
 export const STAGE_SCOPE_LABELS: Record<"today" | "upcoming", { label: string; description: string }> = {
   today: {

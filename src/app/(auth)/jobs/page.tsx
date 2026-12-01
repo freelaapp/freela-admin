@@ -524,6 +524,9 @@ export default function JobsPage() {
     {},
   );
   const contar = (bucket: VacancyBucket) => contagemPorBucket[bucket] ?? 0;
+  // Alguma vaga veio com o bloco operacional (chave `ADMIN_VACANCY_OPS_ENABLED` da API): só aí
+  // existe a etapa "Turno acabou · falta confirmar" (lote de 01/12, item 1).
+  const comBlocoOperacional = allRows.some((r) => !!r.raw.ops);
   const contractorMap = new Map(contractors?.map((c) => [c.id, c]));
 
   const openReportForVacancy = (vacancyId: string) =>
@@ -1324,6 +1327,16 @@ export default function JobsPage() {
                     key: "inProgress",
                     label: `Em andamento (${contar("inProgress")})`,
                   },
+                  // Lote de 01/12, item 1: serviço iniciado com o turno já acabado, esperando a
+                  // empresa (ou o suporte) confirmar a presença. Sem o bloco, o chip não existe.
+                  ...(comBlocoOperacional
+                    ? ([
+                        {
+                          key: "awaitingAttendance",
+                          label: `Turno acabou · falta confirmar (${contar("awaitingAttendance")})`,
+                        },
+                      ] as const)
+                    : []),
                   {
                     key: "completedAwaitingReview",
                     label: `Concluídas s/ avaliação (${contar("completedAwaitingReview")})`,

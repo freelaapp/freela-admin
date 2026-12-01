@@ -39,7 +39,16 @@ export interface AdminMetrics {
   /** Data de corte do go-live (YYYY-MM-DD). */
   launchDate?: string;
   scheduledJobs: number;
+  /**
+   * Serviços iniciados e não encerrados (Empresa). Com `inProgressShiftEndedJobs` na resposta
+   * (chave `ADMIN_VACANCY_OPS_ENABLED` da API), conta só o turno que ainda não acabou.
+   */
   inProgressJobs: number;
+  /**
+   * Serviços iniciados com o turno já acabado, de qualquer dia, esperando a empresa (ou o suporte)
+   * confirmar (Empresa). Só com a chave; `inProgressJobs` + este = o `inProgressJobs` de antes.
+   */
+  inProgressShiftEndedJobs?: number;
   completedJobs: number;
   cancelledJobs: number;
   jobsByCity: { city: string; count: number }[];
@@ -115,6 +124,8 @@ export interface AdminMetricsByModule {
   cancelledVacancies: ModuleSplit;
   scheduledJobs: ModuleSplit;
   inProgressJobs: ModuleSplit;
+  /** Só com a chave `ADMIN_VACANCY_OPS_ENABLED` da API (ver `AdminMetrics.inProgressShiftEndedJobs`). */
+  inProgressShiftEndedJobs?: ModuleSplit;
   completedJobs: ModuleSplit;
   pendingCandidacies: ModuleSplit;
   acceptedCandidacies: ModuleSplit;

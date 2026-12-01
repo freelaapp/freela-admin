@@ -57,6 +57,13 @@ describe("filtrarAtivas (recorte do painel)", () => {
 
   // Freelancer com check-in aberto e sem check-out passou do dia é anomalia,
   // não histórico — some daqui e ninguém repara que o job ficou preso.
+  // Lote de 01/12, item 1: "Turno acabou · falta confirmar" é o mesmo serviço aberto — sumir na
+  // virada esconderia justamente a vaga que espera a empresa responder.
+  it("mantém vaga com o TURNO ACABADO esperando confirmar, mesmo de dias atrás", () => {
+    const esperando = vaga({ bucket: "awaitingAttendance", date: "2026-07-30" });
+    expect(filtrarAtivas([esperando], AGORA)).toHaveLength(1);
+  });
+
   it("mantém vaga EM ANDAMENTO mesmo com a data já passada", () => {
     const presa = vaga({ bucket: "inProgress", date: ONTEM });
     expect(filtrarAtivas([presa], AGORA)).toHaveLength(1);

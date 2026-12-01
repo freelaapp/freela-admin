@@ -92,4 +92,61 @@ describe("resolveVacancyBucket", () => {
       expect(resolveVacancyBucket(v, AGORA)).toBe("cancelled");
     });
   });
+
+  // Lote de 01/12, item 1: o "Em andamento" do fim de semana eram vagas com o turno acabado,
+  // esperando a empresa responder "Compareceu?". Com o bloco operacional elas ganham etapa própria.
+  describe("turno acabou · falta confirmar (com o bloco operacional)", () => {
+    const FIM = "2026-08-03T02:00:00.000Z";
+    const emAndamento = (presence: Record<string, unknown> | null, extra: Partial<VacancyItem> = {}) =>
+      vaga({
+        status: "CLOSED",
+        job: { id: "j1", status: "IN_PROGRESS" },
+        ops: (presence === null ? null : { presence }) as unknown as VacancyItem["ops"],
+        ...extra,
+      });
+
+    it("sem o bloco (chave desligada) continua 'inProgress', como hoje", () => {
+      const v = vaga({ status: "CLOSED", job: { id: "j1", status: "IN_PROGRESS" } });
+      expect(resolveVacancyBucket(v, AGORA)).toBe("inProgress");
+      expect(resolveVacancyBucket(emAndamento(null), AGORA)).toBe("inProgress");
+    });
+
+    it("turno acabado esperando a empresa vai para 'awaitingAttendance'", () => {
+      const v = emAndamento({ stage: "SHIFT_ENDED_AWAITING_CONTRACTOR", shiftEndedAt: FIM });
+      expect(resolveVacancyBucket(v, AGORA)).toBe("awaitingAttendance");
+    });
+
+    it("empresa disse NÃO (com o freelancer ou o suporte) também: o serviço segue aberto", () => {
+      const v = emAndamento({ stage: "IN_SUPPORT_REVIEW", shiftEndedAt: FIM });
+      expect(resolveVacancyBucket(v, AGORA)).toBe("awaitingAttendance");
+    });
+
+    it("turno ainda correndo (sem `shiftEndedAt`) fica 'inProgress'", () => {
+      expect(resolveVacancyBucket(emAndamento({ stage: "STARTED", shiftEndedAt: null }), AGORA)).toBe("inProgress");
+      // Caso em disputa antes do fim do turno: sem `shiftEndedAt` não muda de etapa.
+      expect(resolveVacancyBucket(emAndamento({ stage: "IN_SUPPORT_REVIEW", shiftEndedAt: null }), AGORA)).toBe(
+        "inProgress",
+      );
+      expect(resolveVacancyBucket(emAndamento({ stage: "IN_SUPPORT_REVIEW" }), AGORA)).toBe("inProgress");
+    });
+
+    it("presença já decidida (compareceu) com o serviço ainda aberto fica 'inProgress'", () => {
+      expect(resolveVacancyBucket(emAndamento({ stage: "ATTENDED", shiftEndedAt: FIM }), AGORA)).toBe("inProgress");
+    });
+
+    it("só sai gente de 'inProgress': agendado e concluído com o turno acabado ficam onde estão", () => {
+      const agendado = vaga({
+        status: "CLOSED",
+        job: { id: "j1", status: "SCHEDULED" },
+        ops: { presence: { stage: "SHIFT_ENDED_AWAITING_CONTRACTOR", shiftEndedAt: FIM } } as unknown as VacancyItem["ops"],
+      });
+      expect(resolveVacancyBucket(agendado, AGORA)).toBe("confirmed");
+      const concluido = vaga({
+        status: "CLOSED",
+        job: { id: "j1", status: "COMPLETED" },
+        ops: { presence: { stage: "SHIFT_ENDED_AWAITING_CONTRACTOR", shiftEndedAt: FIM } } as unknown as VacancyItem["ops"],
+      });
+      expect(resolveVacancyBucket(concluido, AGORA)).toBe("completedAwaitingReview");
+    });
+  });
 });

@@ -66,6 +66,9 @@ describe("resolverPrioridade — a régua é o tempo", () => {
   // pintar toda vaga em serviço de vermelho apagaria o sinal das que pegam fogo.
   it("não usa o tempo-até-o-início depois que o serviço começou", () => {
     expect(resolverPrioridade("inProgress", janela(-6))).toBe("atencao");
+    // Lote de 01/12: "Turno acabou · falta confirmar" também (defesa: com o bloco quem decide são
+    // as ações revistas; sem isso a etapa nova cairia em "crítico").
+    expect(resolverPrioridade("awaitingAttendance", janela(-8, 2))).toBe("atencao");
   });
 
   it("escala a avaliação pelos dias parada — é ela que trava o repasse", () => {
@@ -225,6 +228,11 @@ describe("tempoDeReferencia — qual relógio a etapa mostra", () => {
   it("em andamento conta o tempo até o FIM (termina em / terminou há)", () => {
     // Começou há 1h (−1) e termina em 2h (horasDesdeFim −2) → "+2" = termina em 2h.
     expect(tempoDeReferencia("inProgress", janela(-1, -2))).toBe(2);
+  });
+
+  it("turno acabou · falta confirmar conta há quanto tempo o turno TERMINOU", () => {
+    // Começou há 7h, terminou há 2h → −2 = "há 2h", e não "começou há 7h".
+    expect(tempoDeReferencia("awaitingAttendance", janela(-7, 2))).toBe(-2);
   });
 
   it("aguardando avaliação conta há quanto tempo TERMINOU", () => {

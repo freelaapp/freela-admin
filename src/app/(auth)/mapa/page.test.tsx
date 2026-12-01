@@ -196,4 +196,33 @@ describe("página do Mapa", () => {
     await waitFor(() => expect(api.getAdminMap).toHaveBeenCalledTimes(2));
     expect(screen.getByTestId("fake-map").getAttribute("data-fit-key")).toBe(antes);
   });
+
+  // Lote de 01/12, item 1: `awaitingConfirmation` (só com a chave da API) muda o texto da vaga na
+  // lista e ganha uma linha na legenda, com a mesma cor do "Em andamento".
+  it("sem o campo novo: a vaga em andamento diz 'Em andamento' e a legenda é a de hoje", async () => {
+    api.getAdminMap.mockImplementation(async () => ({ ...mapData(), vacancies: [vacancy({ state: "IN_PROGRESS" })] }));
+    renderPage();
+    await screen.findByText("pino vaga v1");
+    expect(screen.getByText(/Casa · Centro · Em andamento/)).toBeInTheDocument();
+    expect(screen.queryByTestId("legenda-turno-acabou")).toBeNull();
+    expect(screen.queryByText(/Turno acabou · falta confirmar/)).toBeNull();
+  });
+
+  it("com o campo: turno acabado diz 'Turno acabou · falta confirmar' na lista e a legenda explica o '!'", async () => {
+    api.getAdminMap.mockImplementation(async () => ({
+      ...mapData(),
+      vacancies: [
+        vacancy({ state: "IN_PROGRESS", awaitingConfirmation: true }),
+        vacancy({ id: "v2", state: "IN_PROGRESS", awaitingConfirmation: false, neighborhood: "Vila" }),
+      ],
+    }));
+    renderPage();
+    await screen.findByText("pino vaga v1");
+    expect(screen.getByText("! Turno acabou · falta confirmar")).toBeInTheDocument();
+    expect(screen.getByText(/Casa · Vila · Em andamento/)).toBeInTheDocument();
+    const legenda = screen.getByTestId("legenda-turno-acabou");
+    expect(legenda).toHaveTextContent("!Turno acabou · falta confirmar");
+    expect(legenda.querySelector("i")).toHaveStyle({ background: "#2563eb" });
+  });
 });
+

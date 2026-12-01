@@ -18,6 +18,8 @@ import {
   type MapVacancy,
 } from "@/modules/admin/infrastructure/map-api";
 import {
+  AWAITING_CONFIRMATION_LABEL,
+  AWAITING_CONFIRMATION_MARK,
   COUNTS_HELP,
   STATE_COLOR,
   STATE_LABEL,
@@ -27,8 +29,11 @@ import {
   countsLine,
   formatKm,
   groupReplacement,
+  hasAwaitingConfirmationField,
+  isAwaitingConfirmation,
   personRoleLabel,
   todayBrt,
+  vacancyStateLabel,
   type ReplacementOrder,
 } from "@/modules/admin/application/map-presentation";
 import { ReplacementPanel } from "./_components/replacement-panel";
@@ -221,6 +226,10 @@ export default function MapaPage() {
     () => [...vacancies, ...(data?.withoutLocation ?? [])].filter((v) => v.state === "CANCELLED"),
     [vacancies, data],
   );
+  const comTurnoAcabado = useMemo(
+    () => hasAwaitingConfirmationField([...vacancies, ...(data?.withoutLocation ?? [])]),
+    [vacancies, data],
+  );
 
   if (isChecking || !allowed || map.isLoading) {
     return (
@@ -245,7 +254,14 @@ export default function MapaPage() {
         <span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full" style={{ background: STATE_COLOR[v.state] }} />
         <strong>{v.title}</strong> · {brtTime(v.startTime)}
         <div className="text-xs text-[#64748B]">
-          {v.contractorName ?? "Empresa"} · {v.neighborhood ?? v.city ?? "sem endereço"} · {STATE_LABEL[v.state]}
+          {v.contractorName ?? "Empresa"} · {v.neighborhood ?? v.city ?? "sem endereço"} ·{" "}
+          {isAwaitingConfirmation(v) ? (
+            <span className="font-semibold text-[#b45309]">
+              {AWAITING_CONFIRMATION_MARK} {vacancyStateLabel(v)}
+            </span>
+          ) : (
+            vacancyStateLabel(v)
+          )}
         </div>
       </button>
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -329,6 +345,19 @@ export default function MapaPage() {
             .map((k) => (
             <span key={k}><i className="mr-1 inline-block h-2.5 w-2.5 rounded-full" style={{ background: STATE_COLOR[k] }} />{STATE_LABEL[k]}</span>
           ))}
+          {/* Lote de 01/12, item 1: só quando a API manda o campo. Mesma cor do "Em andamento". */}
+          {comTurnoAcabado && (
+            <span data-testid="legenda-turno-acabou">
+              <i
+                className="mr-1 inline-flex h-3 w-3 items-center justify-center rounded-full align-[-1px] text-[9px] font-bold not-italic leading-none text-white"
+                style={{ background: STATE_COLOR.IN_PROGRESS }}
+                aria-hidden
+              >
+                {AWAITING_CONFIRMATION_MARK}
+              </i>
+              {AWAITING_CONFIRMATION_LABEL}
+            </span>
+          )}
           <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-full" style={{ background: ROLE_COLOR.TITULAR }} />Titular</span>
           <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-full" style={{ background: ROLE_COLOR.RESERVE }} />Suplentes</span>
           <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-full" style={{ background: ROLE_COLOR.NEARBY }} />Em volta</span>

@@ -293,4 +293,41 @@ describe("painel com as ações revistas", () => {
     renderBoard([vaga({}, null)]);
     expect(screen.getByTitle("freelancer no local agora")).toBeInTheDocument();
   });
+
+  // Lote de 01/12, item 1: o serviço iniciado com o turno já acabado sai de "Em andamento".
+  it("com o bloco, a coluna 'Turno acabou · falta confirmar' aparece com a contagem e a gaveta usa o rótulo", () => {
+    const acabou = vaga(
+      { startTime: emHoras(-7), endTime: emHoras(-2), job: { id: "job-1", status: "IN_PROGRESS" } },
+      {
+        presence: presencaCom("SHIFT_ENDED_AWAITING_CONTRACTOR", "Turno acabou · falta a empresa confirmar", {
+          startedBy: "PROVIDER",
+          startedAt: emHoras(-7),
+          shiftEndedAt: emHoras(-2),
+        }),
+      },
+      { bucket: "awaitingAttendance" },
+    );
+    const correndo = vaga(
+      { id: "vaga-0002-bbbb", startTime: emHoras(-1), endTime: emHoras(4), job: { id: "job-2", status: "IN_PROGRESS" } },
+      { presence: presencaCom("STARTED", "Iniciado pelo freelancer", { startedBy: "PROVIDER", startedAt: emHoras(-1) }) },
+      { id: "vaga-0002-bbbb", bucket: "inProgress", cargo: "Barman" },
+    );
+    renderBoard([acabou, correndo]);
+    expect(screen.getByRole("region", { name: "Turno acabou · falta confirmar: 1" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Em andamento: 1" })).toBeInTheDocument();
+    expect(screen.getByTitle("a empresa (ou o suporte) diz se o freelancer foi")).toBeInTheDocument();
+    const coluna = screen.getByRole("region", { name: "Turno acabou · falta confirmar: 1" });
+    fireEvent.click(within(coluna).getByTitle(/Abrir a área de trabalho|urgente|atenção/));
+    const gaveta = screen.getByRole("dialog");
+    // Rótulo da etapa e o relógio do fim ("há 2h00"), não "Em andamento" nem "começou há".
+    expect(within(gaveta).getByText("Turno acabou · falta confirmar")).toBeInTheDocument();
+    expect(gaveta).toHaveTextContent(/há 2h00/);
+  });
+
+  it("sem o bloco, a coluna 'Turno acabou · falta confirmar' não existe (painel de hoje)", () => {
+    renderBoard([vaga({ job: { id: "job-1", status: "IN_PROGRESS" } }, null, { bucket: "inProgress" })]);
+    expect(screen.queryByRole("region", { name: /Turno acabou/ })).toBeNull();
+    expect(screen.getByRole("region", { name: "Em andamento: 1" })).toBeInTheDocument();
+  });
 });
+

@@ -3,9 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { MapPerson, MapVacancy } from "@/modules/admin/infrastructure/map-api";
 import {
+  AWAITING_CONFIRMATION_LABEL,
+  AWAITING_CONFIRMATION_MARK,
   ROLE_COLOR,
   STATE_COLOR,
   formatKm,
+  isAwaitingConfirmation,
   personRoleLabel,
   stackOffsets,
 } from "@/modules/admin/application/map-presentation";
@@ -59,8 +62,10 @@ function textTip(text: string): HTMLElement {
  * em pixels fica igual em qualquer zoom). O conteúdo é um NÓ DOM com estilo inline — nada de string
  * HTML (o Leaflet gravaria `innerHTML`) — e `className: ""` tira a caixa branca padrão do divIcon.
  */
-function stackedPinIcon(L: any, color: string, diameter: number, dx: number, dy: number): any {
+function stackedPinIcon(L: any, color: string, diameter: number, dx: number, dy: number, text?: string): any {
   const pin = document.createElement("div");
+  // Texto opcional (o "!" do turno acabado), sempre por `textContent`.
+  if (text) pin.textContent = text;
   Object.assign(pin.style, {
     width: `${diameter}px`,
     height: `${diameter}px`,
@@ -69,6 +74,17 @@ function stackedPinIcon(L: any, color: string, diameter: number, dx: number, dy:
     border: "2px solid #fff",
     boxSizing: "border-box",
     boxShadow: "0 0 0 1px rgba(15, 23, 42, 0.35)",
+    ...(text
+      ? {
+          color: "#fff",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontSize: `${Math.round(diameter * 0.5)}px`,
+          fontWeight: "700",
+          lineHeight: "1",
+        }
+      : {}),
   });
   return L.divIcon({
     className: "",
@@ -229,7 +245,10 @@ export function LeafletMap({
           `${p.name ?? "Freelancer"} · ${personRoleLabel(p)} · ${formatKm(p)}`,
         ).on("click", () => onSelectPerson(p, v));
       }
-      const tip = `${v.title} · ${v.contractorName ?? ""}`;
+      // Lote de 01/12, item 1: em andamento com o turno acabado = mesma cor, "!" no pino e o texto
+      // no balão (só quando a API manda o campo).
+      const turnoAcabou = isAwaitingConfirmation(v);
+      const tip = `${v.title} · ${v.contractorName ?? ""}${turnoAcabou ? ` · ${AWAITING_CONFIRMATION_LABEL}` : ""}`;
       const stack = stacks.get(v.id);
       // Mapa v2: a cancelada é um pino cinza com "×" (abre só os detalhes, pela lista).
       if (v.state === "CANCELLED") {
@@ -241,6 +260,15 @@ export function LeafletMap({
       // Modo reposição: a vaga é a casa (a empresa), na cor da situação.
       if (houseId && v.id === houseId) {
         L.marker([v.latitude, v.longitude], { icon: labelPinIcon(L, "⌂", STATE_COLOR[v.state], 32) })
+          .bindTooltip(textTip(tip))
+          .on("click", () => onSelectVacancy(v.id))
+          .addTo(layer);
+        continue;
+      }
+      if (!stack && turnoAcabou) {
+        L.marker([v.latitude, v.longitude], {
+          icon: labelPinIcon(L, AWAITING_CONFIRMATION_MARK, STATE_COLOR[v.state], selected ? 30 : 24),
+        })
           .bindTooltip(textTip(tip))
           .on("click", () => onSelectVacancy(v.id))
           .addTo(layer);
@@ -266,7 +294,14 @@ export function LeafletMap({
         }).addTo(layer);
       }
       L.marker([v.latitude, v.longitude], {
-        icon: stackedPinIcon(L, STATE_COLOR[v.state], selected ? 30 : 24, stack.dx, stack.dy),
+        icon: stackedPinIcon(
+          L,
+          STATE_COLOR[v.state],
+          selected ? 30 : 24,
+          stack.dx,
+          stack.dy,
+          turnoAcabou ? AWAITING_CONFIRMATION_MARK : undefined,
+        ),
         keyboard: false,
       })
         .bindTooltip(textTip(`${tip} · ${stack.count} vagas no mesmo local`))

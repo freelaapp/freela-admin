@@ -93,6 +93,7 @@ const ETAPA_ROTULO: Partial<Record<VacancyBucket, string>> = {
   awaitingPayment: "Aguardando pagamento",
   confirmed: "Freela confirmado",
   inProgress: "Em andamento",
+  awaitingAttendance: "Turno acabou · falta confirmar",
   completedAwaitingReview: "Aguardando avaliação",
   completedReviewed: "Concluída",
   cancelled: "Cancelada",

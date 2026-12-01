@@ -27,6 +27,28 @@ export const STATE_COLOR: Record<MapVacancyState, string> = {
   CANCELLED: "#9ca3af",
 };
 
+/**
+ * Em andamento com o turno acabado (lote de 01/12, item 1): mesma cor do "Em andamento" (a legenda
+ * não ganha cor nova), com um "!" no pino e este texto no lugar do "Em andamento".
+ */
+export const AWAITING_CONFIRMATION_LABEL = "Turno acabou · falta confirmar";
+export const AWAITING_CONFIRMATION_MARK = "!";
+
+/** A vaga está em andamento com o turno já acabado (só com o campo da API). */
+export function isAwaitingConfirmation(v: Pick<MapVacancy, "state" | "awaitingConfirmation">): boolean {
+  return v.state === "IN_PROGRESS" && v.awaitingConfirmation === true;
+}
+
+/** O texto da situação da vaga na lista e no pino. */
+export function vacancyStateLabel(v: Pick<MapVacancy, "state" | "awaitingConfirmation">): string {
+  return isAwaitingConfirmation(v) ? AWAITING_CONFIRMATION_LABEL : STATE_LABEL[v.state];
+}
+
+/** A API manda o `awaitingConfirmation` (chave ligada): só aí a legenda ganha a linha do "!". */
+export function hasAwaitingConfirmationField(vacancies: Pick<MapVacancy, "awaitingConfirmation">[]): boolean {
+  return vacancies.some((v) => typeof v.awaitingConfirmation === "boolean");
+}
+
 export const ROLE_COLOR = { TITULAR: "#0f766e", RESERVE: "#7c3aed", NEARBY: "#94a3b8" } as const;
 
 export const ROLE_LABEL = { TITULAR: "Titular", RESERVE: "Suplente", NEARBY: "Freelancer da região" } as const;

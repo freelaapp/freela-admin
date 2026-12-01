@@ -221,3 +221,30 @@ describe("mapa v2: modo reposição", () => {
     expect(rolesLine({ jobTitle: null, specialties: [] })).toBe("Cargo não informado");
   });
 });
+
+// Lote de 01/12, item 1: o campo `awaitingConfirmation` (só com a chave da API) troca o texto da
+// situação, sem cor nova.
+describe("turno acabou · falta confirmar", () => {
+  it("o texto da situação muda só para a em andamento com o campo verdadeiro", async () => {
+    const { vacancyStateLabel, isAwaitingConfirmation, AWAITING_CONFIRMATION_LABEL } = await import("./map-presentation");
+    expect(vacancyStateLabel({ state: "IN_PROGRESS", awaitingConfirmation: true })).toBe(AWAITING_CONFIRMATION_LABEL);
+    expect(AWAITING_CONFIRMATION_LABEL).toBe("Turno acabou · falta confirmar");
+    expect(vacancyStateLabel({ state: "IN_PROGRESS", awaitingConfirmation: false })).toBe("Em andamento");
+    expect(vacancyStateLabel({ state: "IN_PROGRESS" })).toBe("Em andamento");
+    // Campo verdadeiro em outro estado (não vem da API, mas não muda nada).
+    expect(isAwaitingConfirmation({ state: "DONE", awaitingConfirmation: true })).toBe(false);
+    expect(vacancyStateLabel({ state: "CONFIRMED" })).toBe("Titular confirmado");
+  });
+
+  it("a legenda só ganha a linha nova quando a API manda o campo (mesmo falso)", async () => {
+    const { hasAwaitingConfirmationField } = await import("./map-presentation");
+    expect(hasAwaitingConfirmationField([{}, {}])).toBe(false);
+    expect(hasAwaitingConfirmationField([{}, { awaitingConfirmation: false }])).toBe(true);
+    expect(hasAwaitingConfirmationField([])).toBe(false);
+  });
+
+  it("nenhuma cor nova: o mapa de cores continua com os mesmos 6 estados", () => {
+    expect(Object.keys(STATE_COLOR).sort()).toEqual(Object.keys(STATE_LABEL).sort());
+    expect(Object.keys(STATE_COLOR)).toHaveLength(6);
+  });
+});

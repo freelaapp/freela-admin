@@ -21,7 +21,11 @@ export type ClassifiableVacancy = {
    * abertas (P12) e a falta confirmada, que vai para "Concluída" (P13). Ausente/`null` = régua de hoje.
    */
   ops?: {
-    presence?: { stage: string } | null;
+    /**
+     * `shiftEndedAt` só vem depois do fim efetivo do turno (o turno que vira o dia acaba no dia
+     * seguinte): é a mesma régua do selo "Turno acabou · falta a empresa confirmar".
+     */
+    presence?: { stage: string; shiftEndedAt?: string | null } | null;
     pendingCandidacyCount?: number;
     feedback?: { contractor: boolean; provider: boolean } | null;
   } | null;
@@ -46,6 +50,11 @@ export type VacancyBucket =
   | "confirmed"
   /** Freelancer fez check-in e ainda não fechou. */
   | "inProgress"
+  /**
+   * Serviço iniciado, o turno já acabou e falta a empresa (ou o suporte) confirmar a presença.
+   * Só existe com o bloco operacional (lote de 01/12, item 1); sem ele a vaga fica em "inProgress".
+   */
+  | "awaitingAttendance"
   /** Serviço concluído; falta avaliação — é ela que libera o repasse. */
   | "completedAwaitingReview"
   /** Ciclo fechado: concluído e avaliado dos dois lados. */
@@ -53,6 +62,18 @@ export type VacancyBucket =
   /** Passou do horário ainda aberta: expirou sem contratação. */
   | "lost"
   | "cancelled";
+
+/** Estados da presença em que o turno acabou e a presença ainda não foi decidida. */
+const PRESENCA_SEM_DECISAO = new Set(["SHIFT_ENDED_AWAITING_CONTRACTOR", "IN_SUPPORT_REVIEW"]);
+
+/**
+ * O turno acabou e ninguém decidiu a presença ainda (a empresa não respondeu, ou disse NÃO e o
+ * caso está com o freelancer/suporte). O serviço continua `IN_PROGRESS` nos dois casos.
+ */
+function turnoAcabouFaltaConfirmar(presence: { stage: string; shiftEndedAt?: string | null } | null): boolean {
+  if (!presence || !presence.shiftEndedAt) return false;
+  return PRESENCA_SEM_DECISAO.has(presence.stage);
+}
 
 export function resolveVacancyBucket(
   v: ClassifiableVacancy,
@@ -80,6 +101,10 @@ export function resolveVacancyBucket(
   }
 
   if (jobStatus === "IN_PROGRESS") {
+    // Item 1 do lote de 01/12: o "Em andamento" do fim de semana eram vagas com o turno acabado,
+    // esperando a empresa responder "Compareceu?". Com o bloco, elas saem de "Em andamento" (só
+    // a presença diz que o turno acabou; sem `ops`, a etapa é a de hoje).
+    if (turnoAcabouFaltaConfirmar(ops?.presence ?? null)) return "awaitingAttendance";
     return "inProgress";
   }
 

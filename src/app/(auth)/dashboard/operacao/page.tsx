@@ -56,6 +56,7 @@ import { PeriodBar, isoDayBrasilia } from "../_components/period-bar";
 import { Button } from "@/components/ui/button";
 import { useAdminMetrics } from "@/modules/admin/application/use-admin-metrics";
 import type {
+  AdminMetrics,
   AdminMetricsPeriodPreset,
   ModuleSplit,
 } from "@/modules/admin/infrastructure/admin-api";
@@ -90,6 +91,59 @@ function moduleBreakdown(
   return [
     { label: "Empresa", value: format(split.barsRestaurants) },
     { label: "Casa", value: format(split.homeServices) },
+  ];
+}
+
+// ─── "Jobs em Andamento" × "Turno acabou · falta confirmar" (lote de 01/12, item 1) ───
+// Com a chave `ADMIN_VACANCY_OPS_ENABLED` a API separa o serviço iniciado com o turno correndo do
+// com o turno já acabado (esperando a empresa ou o suporte confirmar). Os dois cards dizem que a
+// soma é o número de antes. Sem o campo novo, o card de sempre.
+
+const TURNO_ACABOU_TITULO = "Turno acabou · falta confirmar";
+
+type CardDetalhado = { value: string; breakdown?: { label: string; value: string }[]; meta: string };
+
+function cardsEmAndamento(
+  m: AdminMetrics,
+  detalhado: (split: ModuleSplit | undefined, fallback: number, janela: string) => CardDetalhado,
+) {
+  const bm = m.byModule;
+  const emAndamento = {
+    title: "Jobs em Andamento",
+    icon: Clock,
+    ...detalhado(bm?.inProgressJobs, m.inProgressJobs, "agora"),
+    help: "Serviços acontecendo AGORA: o freelancer fez check-in e ainda não fez check-out.",
+  };
+  const acabouPorModulo = bm?.inProgressShiftEndedJobs;
+  const acabouEmpresa = m.inProgressShiftEndedJobs;
+  if (acabouPorModulo === undefined && acabouEmpresa === undefined) return [emAndamento];
+
+  // A conta usa sempre o mesmo recorte nos dois lados: Empresa + Casa quando a quebra veio,
+  // senão só Empresa (o campo de topo).
+  const correndoPorModulo = bm?.inProgressJobs;
+  const porModulo = acabouPorModulo !== undefined && correndoPorModulo !== undefined;
+  const correndo = porModulo ? correndoPorModulo.total : m.inProgressJobs;
+  const acabou = porModulo ? acabouPorModulo.total : (acabouEmpresa ?? 0);
+  const recorte = porModulo ? "Empresa + Casa" : "Empresa";
+  const conta = `${correndo} com o turno correndo + ${acabou} com o turno acabado = ${correndo + acabou} serviços iniciados e não encerrados (${recorte}): o número que o card "Jobs em Andamento" mostrava antes da separação.`;
+  const fonte =
+    "serviços com check-in e sem encerramento agora, de qualquer dia, com o filtro de cidade e cargo; o fim do turno é o horário de fim da vaga (o turno que vira o dia acaba no dia seguinte).";
+
+  return [
+    {
+      ...emAndamento,
+      ...(porModulo ? {} : detalhado(undefined, m.inProgressJobs, "agora")),
+      help: `Serviços acontecendo AGORA: o freelancer fez check-in e o turno ainda não acabou. Os de turno já acabado estão no card "${TURNO_ACABOU_TITULO}".`,
+      details: { calc: conta, source: fonte },
+    },
+    {
+      title: TURNO_ACABOU_TITULO,
+      icon: Clock,
+      iconColor: "text-amber-600",
+      ...detalhado(porModulo ? acabouPorModulo : undefined, acabou, "agora, inclui dias anteriores"),
+      help: "Serviços iniciados cujo turno já acabou e que ainda não foram encerrados: falta a empresa (ou o suporte) confirmar a presença. Inclui serviços de dias anteriores.",
+      details: { calc: conta, source: fonte },
+    },
   ];
 }
 
@@ -455,12 +509,7 @@ export default function OperacaoPage() {
       ...detalhado(bm?.scheduledJobs, m.scheduledJobs, "agora"),
       help: "Serviços já pagos e confirmados aguardando o dia/horário de início (freelancer contratado, check-in ainda não feito).",
     },
-    {
-      title: "Jobs em Andamento",
-      icon: Clock,
-      ...detalhado(bm?.inProgressJobs, m.inProgressJobs, "agora"),
-      help: "Serviços acontecendo AGORA: o freelancer fez check-in e ainda não fez check-out.",
-    },
+    ...cardsEmAndamento(m, detalhado),
     {
       title: "Serviços Concluídos",
       icon: ListChecks,

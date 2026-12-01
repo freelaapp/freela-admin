@@ -33,6 +33,12 @@ export interface MapVacancy {
   startTime: string;
   endTime: string;
   state: MapVacancyState;
+  /**
+   * Em andamento com o turno já acabado, esperando a empresa (ou o suporte) confirmar a presença.
+   * Só vem com a chave `ADMIN_VACANCY_OPS_ENABLED` da API (lote de 01/12, item 1); o `state`
+   * continua `IN_PROGRESS`. Ausente = o mapa de antes.
+   */
+  awaitingConfirmation?: boolean;
   latitude: number | null;
   longitude: number | null;
   titulars: MapPerson[];

@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -180,3 +180,46 @@ describe("sub-estado da presença na tabela", () => {
     expect(screen.getAllByTestId("presence-stage")[0]).toHaveTextContent("Falta confirmada");
   });
 });
+
+// Lote de 01/12, item 1: a aba "Em andamento (N)" deixa de contar o turno acabado.
+describe("aba 'Turno acabou · falta confirmar'", () => {
+  const FIM = "2026-10-21T03:00:00.000Z";
+  const emAndamento = (id: string, presence: VacancyItem["ops"] | undefined) =>
+    vaga({ id, job: { id: `job-${id}`, status: "IN_PROGRESS" } as VacancyItem["job"], ...(presence ? { ops: presence } : {}) });
+
+  it("chave desligada (sem ops): sem a aba nova, e 'Em andamento' conta como hoje", () => {
+    state.vacancies = [emAndamento("vac-1", undefined), emAndamento("vac-2", undefined)];
+    renderPage();
+    abrirTabela();
+    expect(screen.getByRole("button", { name: "Em andamento (2)" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Turno acabou · falta confirmar/ })).toBeNull();
+  });
+
+  it("com ops: o turno acabado sai de 'Em andamento' e vai para a aba nova, que filtra", () => {
+    state.vacancies = [
+      emAndamento(
+        "vac-1",
+        opsCom({
+          presence: presencaCom("SHIFT_ENDED_AWAITING_CONTRACTOR", "Turno acabou · falta a empresa confirmar", {
+            shiftEndedAt: FIM,
+          }),
+        }),
+      ),
+      emAndamento(
+        "vac-2",
+        opsCom({ presence: presencaCom("STARTED", "Iniciado pelo freelancer, 18h02", { startedBy: "PROVIDER" }) }),
+      ),
+    ];
+    renderPage();
+    abrirTabela();
+    expect(screen.getByRole("button", { name: "Em andamento (1)" })).toBeInTheDocument();
+    const aba = screen.getByRole("button", { name: "Turno acabou · falta confirmar (1)" });
+    fireEvent.click(aba);
+    // Só a vaga do turno acabado fica (linha + cartão do celular), com o selo da presença.
+    const selos = screen.getAllByTestId("presence-stage");
+    expect(selos.length).toBeGreaterThan(0);
+    for (const selo of selos) expect(selo).toHaveTextContent("Turno acabou · falta a empresa confirmar");
+    expect(screen.queryByText(/Iniciado pelo freelancer, 18h02/)).toBeNull();
+  });
+});
+
