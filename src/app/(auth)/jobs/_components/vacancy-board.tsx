@@ -506,7 +506,7 @@ function formatarQuando(iso: string): string {
  * A situação da vaga numa frase (o mesmo "Agora" do detalhe), para a gaveta. Só com o bloco
  * operacional e com titular; sem ele, a gaveta fica como era.
  */
-function situacaoDaVaga(v: BoardVacancy, agora: number): string | null {
+export function situacaoDaVaga(v: BoardVacancy, agora: number): string | null {
   const ops = v.raw.ops;
   if (!ops || !v.raw.startTime || !v.raw.endTime || (!v.raw.job && v.raw.status !== "CLOSED")) return null;
   const frase = agoraFrase({
@@ -518,8 +518,9 @@ function situacaoDaVaga(v: BoardVacancy, agora: number): string | null {
     confirmedAt: ops.providerConfirmedAt,
     paymentStatus: v.raw.paymentStatus,
     reviewHref: "/verificacao-servicos",
-    // Aberta com serviço = o titular saiu depois do pagamento (revisão ADM-2).
-    semTitular: v.raw.status !== "CLOSED",
+    // Aberta com serviço = o titular saiu depois do pagamento (revisão ADM-2). Só OPEN: a vaga
+    // cancelada que teve titular não é "sem titular".
+    semTitular: v.raw.status === "OPEN",
   });
   return `${frase.icon} ${frase.text}`;
 }

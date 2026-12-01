@@ -239,6 +239,12 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
           </p>
           <p className="mt-0.5 pl-5 text-xs text-[#525252]">Ninguém está escolhido para este serviço agora.</p>
           <AvisosDoSuporte ctx={ctx} />
+          {/* O pagamento de quem saiu continua visível para o Financeiro (ele saiu do bloco fechado). */}
+          {props.payment ? (
+            <div data-testid="linha-pagamento" className="mt-2 text-xs">
+              <span className="font-semibold text-[#1d1d1b]">Pagamento:</span> {props.payment}
+            </div>
+          ) : null}
         </article>
       ) : (
         <article data-testid="cartao-titular" className="mt-2">

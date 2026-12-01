@@ -499,7 +499,7 @@ export default function JobsPage() {
           // Vaga aberta com serviço e sem candidatura aceita: o titular saiu depois do pagamento
           // (a remoção reabre a vaga e não cancela o serviço). Revisão ADM-2.
           semTitular:
-            modalDetalhes.raw.status !== "CLOSED" && !titularAceito && !detalheOperacional?.principal,
+            modalDetalhes.raw.status === "OPEN" && !titularAceito && !detalheOperacional?.principal,
         }
       : null;
 

@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { VacancyBoard, type BoardVacancy } from "./vacancy-board";
+import { VacancyBoard, situacaoDaVaga, type BoardVacancy } from "./vacancy-board";
 import { opsCom, presencaCom } from "@/modules/admin/application/vacancy-ops.test-fixtures";
 import type { VacancyOps } from "@/modules/admin/infrastructure/vacancy-ops-api";
 import type { ChecklistTickDto } from "@/modules/admin/infrastructure/support-checklist-api";
@@ -275,6 +275,13 @@ describe("painel com as ações revistas", () => {
     expect(within(gaveta).getByTestId("gaveta-situacao")).toHaveTextContent("A vaga está sem titular.");
     expect(gaveta).toHaveTextContent("Repor o freelancer");
     expect(gaveta).not.toHaveTextContent("ainda não iniciou");
+  });
+
+  it("vaga cancelada com serviço não é 'sem titular' na frase da gaveta", () => {
+    const cancelada = vaga({ status: "CANCELLED", startTime: emHoras(2) }, { providerConfirmedAt: emHoras(-3) }, { bucket: "cancelled" });
+    expect(situacaoDaVaga(cancelada, Date.now())).not.toMatch(/sem titular/);
+    const reaberta = vaga({ status: "OPEN", providerName: null, startTime: emHoras(2) }, {}, { freelancer: null });
+    expect(situacaoDaVaga(reaberta, Date.now())).toMatch(/A vaga está sem titular\./);
   });
 
   it("com o bloco, a coluna Em andamento diz 'serviço iniciado'", () => {

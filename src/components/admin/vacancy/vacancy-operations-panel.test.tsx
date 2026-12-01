@@ -206,6 +206,11 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
     expect(screen.getAllByTestId("linha-suplente")).toHaveLength(1);
   });
 
+  it("vaga sem titular com Financeiro: a linha 'Pagamento:' continua no cartão", () => {
+    renderBlock({ ctx: ctx({ nome: null, semTitular: true }), titular: null, payment: <span>retido</span> });
+    expect(screen.getByTestId("linha-pagamento")).toHaveTextContent("Pagamento: retido");
+  });
+
   // Revisão ADM-5 (telas.md a.5): "Caso no suporte" e "Contestação da empresa" no cartão.
   it("caso aberto na Fila e contestação da empresa: linhas com link no cartão", () => {
     renderBlock({
