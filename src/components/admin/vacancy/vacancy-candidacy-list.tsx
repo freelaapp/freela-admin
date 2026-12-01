@@ -125,7 +125,14 @@ export interface VacancyCandidacyListProps {
    * N candidatos" (os suplentes nunca ficam escondidos). Antes do aceite nada muda.
    * Ausente (Vagas — Casa, ou reservas carregando/sem resposta) ⇒ a lista de sempre.
    */
-  allocation?: { reserves: readonly ReserveRef[] };
+  allocation?: {
+    reserves: readonly ReserveRef[];
+    /**
+     * Modo operacional do detalhe da vaga (lote de 30/11, telas.md a.8): titular e suplentes já
+     * aparecem no bloco "Quem vai trabalhar"; aqui ficam só os OUTROS candidatos, atrás do botão.
+     */
+    hideAllocated?: boolean;
+  };
 }
 
 /** Quem o "Recolocar" atende — aprovado e desalocado. */
@@ -555,7 +562,9 @@ export function VacancyCandidacyList({
           ) : effectiveOrder === "distance" ? (
             <span className="text-xs text-[#a3a3a3]">Quem não tem distância fica no fim da lista.</span>
           ) : null}
-          {split && <span className="text-xs text-[#a3a3a3]">Os alocados ficam no topo.</span>}
+          {split && !allocation?.hideAllocated && (
+            <span className="text-xs text-[#a3a3a3]">Os alocados ficam no topo.</span>
+          )}
         </div>
       )}
       {loading && (
@@ -576,13 +585,25 @@ export function VacancyCandidacyList({
         >
           {split ? (
             <>
-              <p data-testid="alocados-titulo" className="text-xs font-semibold text-[#1d1d1b]">
-                Alocados na vaga: titular
-                {reservesCount > 0
-                  ? ` e ${reservesCount} ${reservesCount === 1 ? "suplente" : "suplentes"}, na ordem de chamada`
-                  : ""}
-              </p>
-              {split.allocated.map((a) => renderCard(a.candidacy, a.slot))}
+              {allocation?.hideAllocated ? (
+                split.others.length === 0 ? (
+                  <p className="text-xs text-[#737373]">Nenhum outro candidato.</p>
+                ) : showOthers ? (
+                  <p data-testid="outros-titulo" className="text-xs font-semibold text-[#1d1d1b]">
+                    Outros candidatos ({split.others.length})
+                  </p>
+                ) : null
+              ) : (
+                <>
+                  <p data-testid="alocados-titulo" className="text-xs font-semibold text-[#1d1d1b]">
+                    Alocados na vaga: titular
+                    {reservesCount > 0
+                      ? ` e ${reservesCount} ${reservesCount === 1 ? "suplente" : "suplentes"}, na ordem de chamada`
+                      : ""}
+                  </p>
+                  {split.allocated.map((a) => renderCard(a.candidacy, a.slot))}
+                </>
+              )}
               {split.others.length > 0 && (
                 <button
                   type="button"

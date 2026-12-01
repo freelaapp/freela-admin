@@ -1,0 +1,432 @@
+import type {
+  VacancyOperations,
+  VacancyOps,
+  VacancyOpsSupportCase,
+} from "../infrastructure/vacancy-ops-api";
+
+/**
+ * Textos do modo operacional do detalhe da vaga (lote da reunião de 30/11; telas.md a.6 e a.7):
+ * o bloco "Agora" (uma frase) e os passos do Titular (confirmou, chegou, iniciou, compareceu?).
+ * Puro (sem React): cada frase sai dos FATOS que a API manda (`ops` e `/operations`), nunca do
+ * relógio sozinho.
+ *
+ * Onde o contrato da API não tem o fato, a parte da frase sai (ver o ledger da frente):
+ * - a hora em que a empresa disse NÃO no "Compareceu?" e o prazo do freelancer (o fluxo só tem a
+ *   abertura);
+ * - "pelo site" × "pelo app" sem localização (sem localização não dá para saber de onde veio);
+ * - o prazo do suplente chamado.
+ */
+
+export type OpsIcon = "✓" | "○" | "▶" | "✕" | "⚠" | "—";
+export type OpsTone = "ok" | "wait" | "progress" | "bad" | "alert" | "none";
+
+export interface OpsLine {
+  icon: OpsIcon;
+  text: string;
+  tone: OpsTone;
+  /** Atalho que a linha oferece (ex.: decidir a presença na Verificação de serviços). */
+  link?: { href: string; label: string };
+}
+
+const SP_TZ = "America/Sao_Paulo";
+const MIN = 60_000;
+
+const ms = (iso: string | null | undefined): number | null => {
+  if (!iso) return null;
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? null : t;
+};
+
+/** "18h02" / "18h" (Brasília). */
+export function horaBr(iso: string): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: SP_TZ,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(iso));
+  const hour = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
+  const minute = parts.find((p) => p.type === "minute")?.value ?? "00";
+  return minute === "00" ? `${hour}h` : `${hour}h${minute}`;
+}
+
+function diaBr(d: Date): string {
+  return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: SP_TZ,
+    day: "2-digit",
+    month: "2-digit",
+  }).format(d);
+}
+
+/** "às 18h02" no mesmo dia de `now`; "em 29/11, às 18h02" em outro dia. */
+export function aHora(iso: string, now: Date): string {
+  const d = new Date(iso);
+  return diaBr(d) === diaBr(now) ? `às ${horaBr(iso)}` : `em ${diaBr(d)}, às ${horaBr(iso)}`;
+}
+
+/** Duração como se fala: "12 min", "2h10", "3h", "2 dias". */
+export function tempoFalado(duracaoMs: number): string {
+  const totalMin = Math.max(1, Math.round(Math.abs(duracaoMs) / MIN));
+  if (totalMin < 60) return `${totalMin} min`;
+  if (totalMin < 48 * 60) {
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    return m === 0 ? `${h}h` : `${h}h${String(m).padStart(2, "0")}`;
+  }
+  return `${Math.floor(totalMin / (24 * 60))} dias`;
+}
+
+/** "80 m" / "2,3 km". */
+export function distanciaFalada(metros: number): string {
+  if (metros < 1000) return `${Math.round(metros)} m`;
+  return `${(Math.round(metros / 100) / 10).toFixed(1).replace(".", ",")} km`;
+}
+
+/** Primeiro nome para as frases ("Ana"); sem nome, "o freelancer". */
+export function primeiroNome(nome: string | null | undefined): string {
+  const n = nome?.trim().split(/\s+/)[0];
+  return n || "o freelancer";
+}
+
+export interface OpsContext {
+  now: Date;
+  shift: { startTime: string; endTime: string };
+  /** Nome do titular (o cartão usa o inteiro; as frases, o primeiro nome). */
+  nome: string | null;
+  /** O bloco da lista ou o detalhe (que estende o bloco). */
+  ops: VacancyOps;
+  /** Detalhe `/operations`; ausente = ainda não chegou ou falhou (as linhas caem no "enquanto isso"). */
+  operations?: VacancyOperations | null;
+  /** Quando o titular confirmou (candidatura, detalhe ou bloco). */
+  confirmedAt: string | null;
+  /** Situação do pagamento da empresa (lista de vagas). */
+  paymentStatus?: "PAID" | "PENDING" | "NONE";
+  /** Link da Verificação de serviços (com `?job=` quando há serviço). */
+  reviewHref: string;
+}
+
+/** Caso de contestação de presença aberto na Fila (o mais antigo). */
+export function disputeCase(ops: VacancyOps): VacancyOpsSupportCase | null {
+  return ops.openSupportCases.find((c) => c.reason === "ATTENDANCE_DISPUTE") ?? null;
+}
+
+/** Presença em disputa: o fluxo está com o freelancer/suporte ou há caso de contestação aberto. */
+export function presencaEmDisputa(ops: VacancyOps): boolean {
+  const s = ops.attendance?.status;
+  return (
+    s === "PENDING_PROVIDER_CONFIRMATION" ||
+    s === "SUPPORT_TICKET_REQUESTED" ||
+    disputeCase(ops) !== null
+  );
+}
+
+function fimDoTurno(ctx: OpsContext): number {
+  const end = ms(ctx.shift.endTime) ?? 0;
+  const start = ms(ctx.shift.startTime) ?? end;
+  // Turno que vira o dia (fim ≤ início no relógio): o fim é no dia seguinte.
+  return end > start ? end : end + 24 * 60 * MIN;
+}
+
+const DECIDIR = (href: string) => ({ href, label: "Decidir em Verificação de serviços" });
+
+// ─── Passo 1: confirmou ─────────────────────────────────────────────────────
+
+export function passoConfirmou(confirmedAt: string | null, now: Date): OpsLine {
+  return confirmedAt
+    ? { icon: "✓", text: `Confirmou ${aHora(confirmedAt, now)}`, tone: "ok" }
+    : { icon: "○", text: "Ainda não confirmou", tone: "wait" };
+}
+
+// ─── Passo 3: chegou ────────────────────────────────────────────────────────
+
+export function passoChegada(ctx: OpsContext): OpsLine {
+  const check = ctx.ops.arrivalCheck;
+  const signal = ctx.operations?.arrivalSignal ?? null;
+  if (check?.answer === "NOT_ARRIVED") {
+    const at = check.answeredAt ? `, ${aHora(check.answeredAt, ctx.now)}` : "";
+    return { icon: "✕", text: `O contratante disse que não chegou${at}`, tone: "bad" };
+  }
+  if (signal?.text?.trim() && signal.status === "INSIDE") {
+    return { icon: "✓", text: signal.text.trim(), tone: "ok" };
+  }
+  if (check?.answer === "ARRIVED") {
+    const at = check.answeredAt ? `, ${aHora(check.answeredAt, ctx.now)}` : "";
+    return { icon: "✓", text: `O contratante marcou que chegou${at}`, tone: "ok" };
+  }
+  if (signal?.text?.trim()) return { icon: "○", text: signal.text.trim(), tone: "wait" };
+  return { icon: "○", text: "Sem sinal de chegada", tone: "wait" };
+}
+
+// ─── Passo 4: iniciou ───────────────────────────────────────────────────────
+
+export function passoInicio(ctx: OpsContext): OpsLine {
+  const nome = primeiroNome(ctx.nome);
+  const start = ctx.operations?.start ?? null;
+  const startedAt = start?.startedAt ?? ctx.ops.presence?.startedAt ?? null;
+  const startedBy = start?.startedBy ?? ctx.ops.presence?.startedBy ?? null;
+  const auto = start?.autoStart ?? null;
+
+  if (!startedAt) {
+    const undoneAt = auto?.undoneAt ?? ctx.ops.arrivalCheck?.autoStartUndoneAt ?? null;
+    if (undoneAt) {
+      return {
+        icon: "✕",
+        text: `Início automático desfeito: o contratante disse ${aHora(undoneAt, ctx.now)} que ${nome} não estava lá`,
+        tone: "bad",
+      };
+    }
+    const inicio = ms(ctx.shift.startTime);
+    if (inicio !== null && ctx.now.getTime() < inicio) {
+      return {
+        icon: "○",
+        text: `Começa em ${tempoFalado(inicio - ctx.now.getTime())} (${horaBr(ctx.shift.startTime)})`,
+        tone: "none",
+      };
+    }
+    const desde = inicio === null ? "" : ` · o turno começou há ${tempoFalado(ctx.now.getTime() - inicio)}`;
+    return { icon: "○", text: `Ainda não iniciou${desde}`, tone: "wait" };
+  }
+
+  const hora = horaBr(startedAt);
+  if (startedBy === "SYSTEM_GEO") {
+    const signal = ctx.operations?.arrivalSignal;
+    const chegada =
+      signal?.status === "INSIDE" && signal.capturedAt
+        ? ` (o app marcou a chegada às ${horaBr(signal.capturedAt)})`
+        : "";
+    return {
+      icon: "▶",
+      text: `Iniciado automaticamente pela localização às ${hora}${chegada}`,
+      tone: "progress",
+    };
+  }
+  if (startedBy === "CONTRACTOR") {
+    return { icon: "▶", text: `Iniciado pelo contratante às ${hora}`, tone: "progress" };
+  }
+  if (startedBy === "PROVIDER" && start) {
+    const d = start.distanceMeters;
+    if (start.locationStatus === "OUTSIDE" && d !== null) {
+      return { icon: "⚠", text: `Iniciou às ${hora}, pelo app, a ${distanciaFalada(d)} do local`, tone: "alert" };
+    }
+    if (start.locationStatus === "INSIDE" && d !== null) {
+      return { icon: "▶", text: `Iniciou às ${hora}, pelo app, a ${distanciaFalada(d)} do local`, tone: "progress" };
+    }
+    return { icon: "▶", text: `Iniciou às ${hora}, sem localização`, tone: "progress" };
+  }
+  // Sem o detalhe (ou origem desconhecida): o horário, sem dizer como.
+  return { icon: "▶", text: `Iniciou às ${hora}`, tone: "progress" };
+}
+
+// ─── Passo 5: compareceu? ───────────────────────────────────────────────────
+
+export function passoCompareceu(ctx: OpsContext): OpsLine {
+  const nome = primeiroNome(ctx.nome);
+  const att = ctx.ops.attendance;
+  const caso = disputeCase(ctx.ops);
+  const status = att?.status ?? null;
+  const fim = fimDoTurno(ctx);
+
+  if (status === "REFUND_REQUESTED") {
+    if (att?.adminOutcome === "NO_SHOW") return { icon: "✕", text: "Falta confirmada pelo suporte", tone: "bad" };
+    if (att?.providerDecision === false) {
+      return { icon: "✕", text: `Falta confirmada: ${nome} disse que não foi`, tone: "bad" };
+    }
+    return { icon: "✕", text: "Falta confirmada", tone: "bad" };
+  }
+  if (status === "REPASSE_RELEASED" || status === "EVALUATED_AWAITING_END") {
+    if (att?.adminOutcome === "ATTENDED") return { icon: "✓", text: "O suporte confirmou a presença", tone: "ok" };
+    if (att?.contractorDecision === true) {
+      return { icon: "✓", text: "O contratante confirmou a presença", tone: "ok" };
+    }
+    return { icon: "✓", text: "Presença confirmada", tone: "ok" };
+  }
+  if (status === "PENDING_PROVIDER_CONFIRMATION") {
+    return {
+      icon: "✕",
+      text: `O contratante disse que não foi · esperando ${nome} responder`,
+      tone: "bad",
+      link: DECIDIR(ctx.reviewHref),
+    };
+  }
+  if (status === "SUPPORT_TICKET_REQUESTED") {
+    return { icon: "⚠", text: "Com o suporte: decidir a presença", tone: "alert", link: DECIDIR(ctx.reviewHref) };
+  }
+  if (caso) {
+    // Contestação aberta no meio do turno ("Não está aqui" depois de o freelancer iniciar).
+    const duranteTurno = ms(caso.openedAt) !== null && (ms(caso.openedAt) as number) < fim;
+    const text = duranteTurno
+      ? `Com o suporte: o contratante disse ${aHora(caso.openedAt, ctx.now)} que ${nome} não está lá`
+      : "Com o suporte: decidir a presença";
+    return { icon: "⚠", text, tone: "alert", link: DECIDIR(ctx.reviewHref) };
+  }
+  if (status === "PENDING_CONTRACTOR_CONFIRMATION") {
+    return {
+      icon: "○",
+      text: `O contratante ainda não respondeu (perguntado ${aHora(att!.openedAt, ctx.now)})`,
+      tone: "wait",
+    };
+  }
+  if (ctx.ops.presence?.stage === "ATTENDED") return { icon: "✓", text: "Serviço concluído", tone: "ok" };
+  if (ctx.now.getTime() < fim) {
+    return {
+      icon: "○",
+      text: `Compareceu? Pergunta ao contratante depois do fim do turno (${horaBr(ctx.shift.endTime)})`,
+      tone: "none",
+    };
+  }
+  return { icon: "○", text: "Compareceu? Ainda não perguntado ao contratante", tone: "wait" };
+}
+
+// ─── Bloco "Agora" ──────────────────────────────────────────────────────────
+
+/**
+ * A frase do bloco "Agora" (telas.md a.7). Precedência: disputa aberta vence tudo (R5), depois o
+ * desfecho, o fim do turno, o andamento, o "não chegou", o atraso e o antes do turno.
+ */
+export function agoraFrase(ctx: OpsContext): OpsLine {
+  const nome = primeiroNome(ctx.nome);
+  const ops = ctx.ops;
+  const now = ctx.now.getTime();
+  const inicio = ms(ctx.shift.startTime);
+  const fim = fimDoTurno(ctx);
+  const termina = now < fim ? ` Termina em ${tempoFalado(fim - now)} (${horaBr(ctx.shift.endTime)}).` : "";
+  const stage = ops.presence?.stage ?? null;
+  const status = ops.attendance?.status ?? null;
+  const caso = disputeCase(ops);
+
+  if (status === "PENDING_PROVIDER_CONFIRMATION") {
+    return {
+      icon: "⚠",
+      text: `O contratante disse que ${nome} não foi. Esperando ${nome} responder.`,
+      tone: "alert",
+    };
+  }
+  if (status === "SUPPORT_TICKET_REQUESTED") {
+    return {
+      icon: "⚠",
+      text: `Com o suporte. ${nome} diz que foi; o contratante diz que não.`,
+      tone: "alert",
+    };
+  }
+  if (caso) {
+    const aberto = ms(caso.openedAt);
+    if (aberto !== null && aberto < fim) {
+      return {
+        icon: "⚠",
+        text: `Com o suporte. O contratante disse ${aHora(caso.openedAt, ctx.now)} que ${nome} não está lá. O pagamento de ${nome} fica retido até a decisão.`,
+        tone: "alert",
+      };
+    }
+    return { icon: "⚠", text: `Com o suporte: decidir a presença de ${nome}.`, tone: "alert" };
+  }
+  if (stage === "NO_SHOW_CONFIRMED") return { icon: "✕", text: "Falta confirmada.", tone: "bad" };
+  if (stage === "ATTENDED") {
+    return {
+      icon: "✓",
+      text: ops.attendance?.contractorDecision === true
+        ? "Concluída. O contratante confirmou a presença."
+        : "Concluída.",
+      tone: "ok",
+    };
+  }
+  if (stage === "SHIFT_ENDED_AWAITING_CONTRACTOR") {
+    return {
+      icon: "⚠",
+      text: `O turno acabou há ${tempoFalado(now - fim)} (${horaBr(ctx.shift.endTime)}). Falta o contratante confirmar se ${nome} foi.`,
+      tone: "alert",
+    };
+  }
+  if (stage === "STARTED") {
+    const passo = passoInicio(ctx);
+    const by = ctx.operations?.start?.startedBy ?? ops.presence?.startedBy ?? null;
+    const startedAt = ctx.operations?.start?.startedAt ?? ops.presence?.startedAt ?? null;
+    let como: string;
+    if (by === "SYSTEM_GEO" && startedAt) {
+      como = `Iniciado automaticamente pela localização às ${horaBr(startedAt)}.`;
+    } else if (by === "CONTRACTOR" && startedAt) {
+      como = `O contratante marcou que ${nome} chegou, às ${horaBr(startedAt)}.`;
+    } else {
+      // "Iniciou às 18h02, pelo app, a 80 m do local" → "Ana iniciou às 18h02, pelo app, a 80 m do local."
+      como = `${nome} ${passo.text.charAt(0).toLowerCase()}${passo.text.slice(1)}.`;
+    }
+    return { icon: "▶", text: `Em andamento. ${como}${termina}`, tone: "progress" };
+  }
+  if (stage === "NOT_ARRIVED_REPORTED") {
+    const check = ops.arrivalCheck;
+    const quando = check?.answeredAt ? `, ${horaBr(check.answeredAt)}` : "";
+    const chamado = ctx.operations?.reserves.find((r) => r.status === "OFFERED");
+    const suplente =
+      check?.outcome === "CALLED"
+        ? chamado
+          ? ` ${primeiroNome(chamado.name)}, suplente ${chamado.position}, foi chamado.`
+          : " O suplente foi chamado."
+        : "";
+    return { icon: "⚠", text: `${nome} não chegou (contratante${quando}).${suplente}`, tone: "alert" };
+  }
+  if (stage === "AWAITING_START" && inicio !== null) {
+    const check = ops.arrivalCheck;
+    if (check?.askedAt && !check.answer) {
+      return {
+        icon: "⚠",
+        text: `O turno começou há ${tempoFalado(now - inicio)}. O contratante foi perguntado às ${horaBr(check.askedAt)} se ${nome} chegou.`,
+        tone: "alert",
+      };
+    }
+    return {
+      icon: "⚠",
+      text: `O turno começou há ${tempoFalado(now - inicio)} (${horaBr(ctx.shift.startTime)}). ${nome} ainda não iniciou.`,
+      tone: "alert",
+    };
+  }
+  if (inicio !== null && now < inicio) {
+    const comeca = `Começa em ${tempoFalado(inicio - now)} (${horaBr(ctx.shift.startTime)}).`;
+    if (!ops.presence && ctx.paymentStatus && ctx.paymentStatus !== "PAID") {
+      return { icon: "⚠", text: `${comeca} Falta o pagamento do contratante.`, tone: "alert" };
+    }
+    if (ctx.confirmedAt) {
+      return { icon: "○", text: `${comeca} ${nome} confirmou ${aHora(ctx.confirmedAt, ctx.now)}.`, tone: "none" };
+    }
+    return { icon: "⚠", text: `${comeca} ${nome} ainda não confirmou.`, tone: "alert" };
+  }
+  return { icon: "○", text: `${nome} é o titular desta vaga.`, tone: "none" };
+}
+
+// ─── Cartão do Titular e dos suplentes: números e distância ────────────────
+
+const decimal = (n: number) => (Math.round(n * 10) / 10).toFixed(1).replace(".", ",");
+
+/** "★ 4,8 (23) · Score 92 · Ouro"; sem avaliação: "Sem avaliações ainda · Score 92 · Ouro". */
+export function numerosDoFreelancer(p: {
+  averageRating: number | null;
+  totalRatings: number;
+  reputationScore?: number | null;
+  tierLabel?: string | null;
+}): string {
+  const nota =
+    p.averageRating !== null && p.totalRatings > 0
+      ? `★ ${decimal(p.averageRating)} (${p.totalRatings})`
+      : "Sem avaliações ainda";
+  const score = typeof p.reputationScore === "number" ? `Score ${Math.round(p.reputationScore)}` : null;
+  return [nota, score, p.tierLabel?.trim() || null].filter(Boolean).join(" · ");
+}
+
+/** "Casa a 4,2 km da vaga" · aproximada: "Casa a ~4,2 km da vaga (aprox.)" · sem dado. */
+export function casaDaVaga(p: {
+  distanceInKm: number | null;
+  distanceApprox: boolean;
+  distance?: { km: number; approx: boolean } | null;
+}): string {
+  const km = p.distance ? p.distance.km : p.distanceInKm;
+  const approx = p.distance ? p.distance.approx : p.distanceApprox;
+  if (km === null || km === undefined || !Number.isFinite(km) || km < 0) {
+    return "Distância de casa indisponível";
+  }
+  return approx ? `Casa a ~${decimal(km)} km da vaga (aprox.)` : `Casa a ${decimal(km)} km da vaga`;
+}
+
+/** Situação do suplente: "Em espera" (`HELD`) · "Chamado: esperando o aceite" (`OFFERED`). */
+export function situacaoDoSuplente(status: string): string {
+  if (status === "OFFERED") return "Chamado: esperando o aceite";
+  if (status === "HELD") return "Em espera";
+  return status;
+}

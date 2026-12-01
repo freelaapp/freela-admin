@@ -5,6 +5,14 @@ import { Plus, Eye, LayoutGrid, Table2, Clock, Check, CheckCircle2, Loader2, Pho
 import { PageHeader } from "@/components/shared/page-header";
 import { AccelerateVacancyBar } from "@/components/admin/vacancy/accelerate-vacancy-bar";
 import { VacancyCandidacyList } from "@/components/admin/vacancy/vacancy-candidacy-list";
+import {
+  VacancyNowBlock,
+  VacancyWhoWorksBlock,
+  type WhoWorksProps,
+} from "@/components/admin/vacancy/vacancy-operations-panel";
+import { useVacancyOperations } from "@/modules/admin/application/use-vacancy-operations";
+import type { OpsContext } from "@/modules/admin/application/vacancy-operations-presentation";
+import { attendanceReviewHref } from "@/modules/admin/application/support-queue-presentation";
 import { VacancyReservesSection } from "@/components/admin/vacancy/vacancy-reserves-section";
 import { VacancySelectionRoundSection } from "@/components/admin/vacancy/vacancy-selection-round-section";
 import { VacancyLotLine } from "@/components/admin/vacancy/vacancy-lot-line";
@@ -250,7 +258,12 @@ export default function JobsPage() {
   const [modalBuscarId, setModalBuscarId] = useState(false);
   const [buscaIdInput, setBuscaIdInput] = useState("");
 
-  const { data: candidacies, isLoading: loadingCandidacies } = useVacancyCandidacies(modalDetalhesId);
+  const {
+    data: candidacies,
+    isLoading: loadingCandidacies,
+    isError: erroCandidatos,
+    refetch: recarregarCandidatos,
+  } = useVacancyCandidacies(modalDetalhesId);
   const confirmCandidacy = useConfirmCandidacy(modalDetalhesId);
   const reinstateCandidacy = useReinstateCandidacy(modalDetalhesId);
   const acceptCandidacy = useAcceptCandidacy(modalDetalhesId);
@@ -265,7 +278,11 @@ export default function JobsPage() {
   const chooseFlow = useChooseFlow(modalDetalhesId);
   // Os suplentes da vaga aberta (mesma consulta do bloco "Suplentes" e do "Escolher": o cache é
   // o mesmo, não sai pedido a mais). Com titular aceito, a lista de candidatos abre por eles.
-  const { data: reservasDaVaga } = useVacancyReserves(modalDetalhesId);
+  const {
+    data: reservasDaVaga,
+    isError: erroReservas,
+    refetch: recarregarReservas,
+  } = useVacancyReserves(modalDetalhesId);
 
   /** "Confirmar por telefone" da confirmação do dia (3 h antes). */
   async function handleConfirmPrestart(candidacyId: string, nome: string) {
@@ -444,6 +461,42 @@ export default function JobsPage() {
   useEffect(() => {
     if (vagaDoModalSumiu) setModalDetalhesId(null);
   }, [vagaDoModalSumiu]);
+
+  // Modo operacional do detalhe (lote da reunião de 30/11, telas.md a.1): só quando a lista trouxe
+  // o bloco `ops` (chave ADMIN_VACANCY_OPS_ENABLED na API), a vaga não está cancelada e já tem
+  // titular aceito ou serviço. Sem o bloco, o modal é o de hoje e nenhum pedido novo sai.
+  const opsDaVaga = modalDetalhes?.raw.ops ?? null;
+  const titularAceito = candidacies?.find((c) => c.status === "ACCEPTED") ?? null;
+  const modoOperacional =
+    !!modalDetalhes &&
+    !!opsDaVaga &&
+    modalDetalhes.bucket !== "cancelled" &&
+    (modalDetalhes.raw.status === "CLOSED" || !!titularAceito || !!modalDetalhes.raw.job);
+  const operacoes = useVacancyOperations(modalDetalhesId, modoOperacional);
+  const detalheOperacional = operacoes.data ?? null;
+  const opsCtx: OpsContext | null =
+    modoOperacional && modalDetalhes && opsDaVaga
+      ? {
+          now: new Date(),
+          shift: { startTime: modalDetalhes.raw.startTime, endTime: modalDetalhes.raw.endTime },
+          nome:
+            titularAceito?.providerName ??
+            detalheOperacional?.principal?.name ??
+            modalDetalhes.providerName ??
+            null,
+          ops: detalheOperacional ?? opsDaVaga,
+          operations: detalheOperacional,
+          confirmedAt:
+            titularAceito?.confirmedAt ??
+            detalheOperacional?.principal?.confirmedAt ??
+            opsDaVaga.providerConfirmedAt ??
+            null,
+          paymentStatus: modalDetalhes.raw.paymentStatus,
+          reviewHref: attendanceReviewHref({
+            jobId: detalheOperacional?.jobId ?? modalDetalhes.raw.job?.id ?? null,
+          }),
+        }
+      : null;
 
   // Recorte por DIA DO SERVIÇO. Vem antes do filtro de etapa de propósito: com
   // uma data escolhida, os contadores dos chips passam a ser os daquele dia —
@@ -852,6 +905,164 @@ export default function JobsPage() {
     </div>
   );
 
+  // "Quem vai trabalhar" (modo operacional, telas.md a.5): o Titular com os 5 passos e os
+  // contatos, e os suplentes. "Pagamento:" só para quem tem Financeiro (a rota do repasse exige).
+  const podeVerPagamento = modoOperacional && hasPermission?.("FINANCE") === true;
+  const quemVaiTrabalharProps: WhoWorksProps | null =
+    opsCtx && modalDetalhes
+      ? {
+          ctx: opsCtx,
+          titular: titularAceito,
+          candidacies,
+          candidaciesLoading: loadingCandidacies,
+          candidaciesError: !!erroCandidatos,
+          onRetryCandidacies: () => void recarregarCandidatos?.(),
+          reserves: reservasDaVaga
+            ? (reservasDaVaga.chosen ?? reservasDaVaga.reserves ?? [])
+            : undefined,
+          reservesError: !!erroReservas,
+          onRetryReserves: () => void recarregarReservas?.(),
+          operationsError: operacoes.isError,
+          onRetryOperations: () => void operacoes.refetch(),
+          payment: podeVerPagamento ? (
+            opsCtx.ops.payout ? (
+              <VacancyPayoutBlock
+                vacancyId={modalDetalhes.raw.id}
+                vacancyTitle={modalDetalhes.raw.title}
+                serviceDay={modalDetalhes.data}
+                companyName={modalDetalhes.empresa}
+                freelancerName={modalDetalhes.providerName}
+              />
+            ) : (
+              <span className="text-[#525252]">nenhum pagamento ao freelancer gerado ainda.</span>
+            )
+          ) : undefined,
+          onConfirm: handleConfirmCandidacy,
+          confirming: confirmCandidacy.isPending,
+          onPrestartConfirm: handleConfirmPrestart,
+          prestartConfirming: confirmPrestart.isPending,
+          onUnlink: ({ candidacyId, providerName }) =>
+            setRemoveTarget({ vacancyId: modalDetalhes.raw.id, candidacyId, providerName }),
+          vacancy: {
+            role: modalDetalhes.cargo,
+            company: modalDetalhes.empresa,
+            when: `${modalDetalhes.data} · ${modalDetalhes.horario}`,
+            address: modalDetalhes.cidade !== "N/A" ? modalDetalhes.cidade : null,
+            value: modalDetalhes.valor,
+            valueLabel: modalDetalhes.valorTitulo,
+          },
+        }
+      : null;
+
+  // A lista de candidatos (a de sempre). No modo operacional ela desce para baixo do grid e
+  // mostra só os outros candidatos; fora dele fica na coluna da esquerda, como antes.
+  const listaDeCandidatos = modalDetalhes ? (
+    <VacancyCandidacyList
+      // Uma lista por vaga: "Mostrar os outros", a ordem e o perfil aberto não passam para outra vaga.
+      key={`candidatos-${modalDetalhes.id}`}
+      candidacies={candidacies}
+      loading={loadingCandidacies}
+      scrollable={false}
+      // Reunião de 30/11: com titular aceito, os alocados (titular, suplente 1 e 2) vêm no
+      // topo e os demais ficam atrás de "Mostrar os outros N candidatos". Sem a lista de
+      // suplentes (carregando ou sem resposta), a lista fica como sempre — nunca esconde
+      // um suplente por não saber quem é.
+      allocation={
+        reservasDaVaga
+          ? {
+              reserves: reservasDaVaga.chosen ?? reservasDaVaga.reserves ?? [],
+              // Modo operacional (lote de 30/11, a.8): titular e suplentes sobem para
+              // "Quem vai trabalhar"; aqui ficam só os outros, atrás do botão.
+              ...(modoOperacional ? { hideAllocated: true } : {}),
+            }
+          : undefined
+      }
+      // O "zoom" do candidato (foto clicada) mostra o trabalho junto com a pessoa.
+      vacancy={{
+        role: modalDetalhes.cargo,
+        company: modalDetalhes.empresa,
+        when: `${modalDetalhes.data} · ${modalDetalhes.horario}`,
+        address: modalDetalhes.cidade !== "N/A" ? modalDetalhes.cidade : null,
+        value: modalDetalhes.valor,
+        valueLabel: modalDetalhes.valorTitulo,
+      }}
+      actions={
+        modalDetalhes.raw?.id ? (
+          <AccelerateVacancyBar
+            key={`acelerar-${modalDetalhes.raw.id}`}
+            vacancyId={modalDetalhes.raw.id}
+            vacancyOpen={modalDetalhes.raw.status === "OPEN"}
+            startTime={modalDetalhes.raw.startTime}
+            candidacies={candidacies}
+            loadingCandidacies={loadingCandidacies}
+            company={modalDetalhes.empresa}
+            billingMode={contractorMap.get(modalDetalhes.raw.contractorId)?.billingMode}
+            valueLabel={modalDetalhes.valor}
+            subtitle={`${modalDetalhes.cargo} · ${modalDetalhes.data}, ${modalDetalhes.horario}`}
+            choose={chooseFlow}
+          />
+        ) : undefined
+      }
+      chooseMode={
+        chooseFlow.active
+          ? {
+              selection: chooseFlow.selection,
+              onToggle: chooseFlow.toggle,
+              reserveEligibleIds: chooseFlow.reserveEligibleIds,
+              maxReserves: chooseFlow.maxReserves,
+              onReview: chooseFlow.openReview,
+              busy: chooseFlow.isPending,
+            }
+          : undefined
+      }
+      onConfirm={handleConfirmCandidacy}
+      confirming={confirmCandidacy.isPending}
+      onReinstate={handleReinstateCandidacy}
+      reinstating={reinstateCandidacy.isPending}
+      onAccept={handleAcceptCandidacy}
+      accepting={acceptCandidacy.isPending}
+      onRotationRelease={(candidacy) => {
+        const target = releaseTargetOfRow({
+          providerName: candidacy.providerName,
+          providerGlobalId: candidacy.provider?.providerGlobalId,
+          rotation: candidacy.rotation,
+        });
+        if (!target) return;
+        // A liberação precisa cobrir o DIA DA VAGA (vale até `validUntil`, inclusive): o
+        // diálogo abre com ele. Candidato pendente: "Liberar e colocar" refaz o aceite.
+        const nome = candidacy.providerName ?? "Freelancer";
+        setRotationRelease(
+          rowReleaseRequest({
+            target,
+            initialValidUntil: vacancyDayISO(modalDetalhes?.raw.date) ?? undefined,
+            pending: candidacy.status === "PENDING",
+            choosing: chooseFlow.active,
+            confirmPlace: acceptConfirmText(nome),
+            place: async () => {
+              await acceptCandidacy.mutateAsync(candidacy.id);
+              toast.success(`${nome} foi colocado(a) na vaga. O contratante foi avisado.`);
+            },
+          }),
+        );
+      }}
+      onRestore={handleRestoreCandidacy}
+      restoring={restoreCandidacy.isPending}
+      onPrestartConfirm={handleConfirmPrestart}
+      prestartConfirming={confirmPrestart.isPending}
+      vacancyOpen={modalDetalhes?.raw.status === "OPEN"}
+      onUnlink={
+        modalDetalhes?.raw.id
+          ? ({ candidacyId, providerName }) =>
+              setRemoveTarget({
+                vacancyId: modalDetalhes.raw.id,
+                candidacyId,
+                providerName,
+              })
+          : undefined
+      }
+    />
+  ) : null;
+
   return (
     <div>
       <PageHeader
@@ -1238,13 +1449,16 @@ export default function JobsPage() {
                   <span className="text-[#737373]">{modalDetalhes.valorTitulo}: </span>
                   <span className="font-semibold">{modalDetalhes.valor}</span>
                 </p>
-                {modalDetalhes.status === "filled" && modalDetalhes.providerName && (
+                {/* Modo operacional: o titular e o sinal de chegada sobem para "Quem vai trabalhar". */}
+                {!modoOperacional && modalDetalhes.status === "filled" && modalDetalhes.providerName && (
                   <p className="text-green-900">
                     <span className="text-green-700">Freelancer alocado: </span>
                     <span className="font-semibold">{modalDetalhes.providerName}</span>
                   </p>
                 )}
-                <ArrivalSignalLine signal={modalDetalhes.raw?.arrivalSignal} className="sm:basis-full" />
+                {!modoOperacional && (
+                  <ArrivalSignalLine signal={modalDetalhes.raw?.arrivalSignal} className="sm:basis-full" />
+                )}
                 {(() => {
                   const contato = modalDetalhes.raw?.contractorId
                     ? contractorMap.get(modalDetalhes.raw.contractorId)
@@ -1275,107 +1489,16 @@ export default function JobsPage() {
                 })()}
               </div>
 
+              {/* Bloco "Agora" (modo operacional, telas.md a.7): a situação numa frase. */}
+              {opsCtx ? <VacancyNowBlock ctx={opsCtx} /> : null}
+
               <div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-start">
                 <div className="min-w-0 space-y-3">
-              <VacancyCandidacyList
-                // Uma lista por vaga: "Mostrar os outros", a ordem e o perfil aberto não passam para outra vaga.
-                key={`candidatos-${modalDetalhes.id}`}
-                candidacies={candidacies}
-                loading={loadingCandidacies}
-                scrollable={false}
-                // Reunião de 30/11: com titular aceito, os alocados (titular, suplente 1 e 2) vêm no
-                // topo e os demais ficam atrás de "Mostrar os outros N candidatos". Sem a lista de
-                // suplentes (carregando ou sem resposta), a lista fica como sempre — nunca esconde
-                // um suplente por não saber quem é.
-                allocation={
-                  reservasDaVaga
-                    ? { reserves: reservasDaVaga.chosen ?? reservasDaVaga.reserves ?? [] }
-                    : undefined
-                }
-                // O "zoom" do candidato (foto clicada) mostra o trabalho junto com a pessoa.
-                vacancy={{
-                  role: modalDetalhes.cargo,
-                  company: modalDetalhes.empresa,
-                  when: `${modalDetalhes.data} · ${modalDetalhes.horario}`,
-                  address: modalDetalhes.cidade !== "N/A" ? modalDetalhes.cidade : null,
-                  value: modalDetalhes.valor,
-                  valueLabel: modalDetalhes.valorTitulo,
-                }}
-                actions={
-                  modalDetalhes.raw?.id ? (
-                    <AccelerateVacancyBar
-                      key={`acelerar-${modalDetalhes.raw.id}`}
-                      vacancyId={modalDetalhes.raw.id}
-                      vacancyOpen={modalDetalhes.raw.status === "OPEN"}
-                      startTime={modalDetalhes.raw.startTime}
-                      candidacies={candidacies}
-                      loadingCandidacies={loadingCandidacies}
-                      company={modalDetalhes.empresa}
-                      billingMode={contractorMap.get(modalDetalhes.raw.contractorId)?.billingMode}
-                      valueLabel={modalDetalhes.valor}
-                      subtitle={`${modalDetalhes.cargo} · ${modalDetalhes.data}, ${modalDetalhes.horario}`}
-                      choose={chooseFlow}
-                    />
-                  ) : undefined
-                }
-                chooseMode={
-                  chooseFlow.active
-                    ? {
-                        selection: chooseFlow.selection,
-                        onToggle: chooseFlow.toggle,
-                        reserveEligibleIds: chooseFlow.reserveEligibleIds,
-                        maxReserves: chooseFlow.maxReserves,
-                        onReview: chooseFlow.openReview,
-                        busy: chooseFlow.isPending,
-                      }
-                    : undefined
-                }
-                onConfirm={handleConfirmCandidacy}
-                confirming={confirmCandidacy.isPending}
-                onReinstate={handleReinstateCandidacy}
-                reinstating={reinstateCandidacy.isPending}
-                onAccept={handleAcceptCandidacy}
-                accepting={acceptCandidacy.isPending}
-                onRotationRelease={(candidacy) => {
-                  const target = releaseTargetOfRow({
-                    providerName: candidacy.providerName,
-                    providerGlobalId: candidacy.provider?.providerGlobalId,
-                    rotation: candidacy.rotation,
-                  });
-                  if (!target) return;
-                  // A liberação precisa cobrir o DIA DA VAGA (vale até `validUntil`, inclusive): o
-                  // diálogo abre com ele. Candidato pendente: "Liberar e colocar" refaz o aceite.
-                  const nome = candidacy.providerName ?? "Freelancer";
-                  setRotationRelease(
-                    rowReleaseRequest({
-                      target,
-                      initialValidUntil: vacancyDayISO(modalDetalhes?.raw.date) ?? undefined,
-                      pending: candidacy.status === "PENDING",
-                      choosing: chooseFlow.active,
-                      confirmPlace: acceptConfirmText(nome),
-                      place: async () => {
-                        await acceptCandidacy.mutateAsync(candidacy.id);
-                        toast.success(`${nome} foi colocado(a) na vaga. O contratante foi avisado.`);
-                      },
-                    }),
-                  );
-                }}
-                onRestore={handleRestoreCandidacy}
-                restoring={restoreCandidacy.isPending}
-                onPrestartConfirm={handleConfirmPrestart}
-                prestartConfirming={confirmPrestart.isPending}
-                vacancyOpen={modalDetalhes?.raw.status === "OPEN"}
-                onUnlink={
-                  modalDetalhes?.raw.id
-                    ? ({ candidacyId, providerName }) =>
-                        setRemoveTarget({
-                          vacancyId: modalDetalhes.raw.id,
-                          candidacyId,
-                          providerName,
-                        })
-                    : undefined
-                }
-              />
+              {modoOperacional && quemVaiTrabalharProps ? (
+                <VacancyWhoWorksBlock key={`operacional-${modalDetalhes.id}`} {...quemVaiTrabalharProps} />
+              ) : (
+                listaDeCandidatos
+              )}
 
                 </div>
                 <div className="min-w-0 space-y-3">
@@ -1398,15 +1521,20 @@ export default function JobsPage() {
 
               {/* Reservas: quem está guardado, "Chamar reserva" e o histórico de trocas. */}
               {modalDetalhes.raw?.id && (
-                <VacancyReservesSection
-                  key={`reservas-${modalDetalhes.raw.id}`}
-                  vacancyId={modalDetalhes.raw.id}
-                  candidacies={candidacies}
-                />
+                <div id="suplentes-da-vaga">
+                  <VacancyReservesSection
+                    key={`reservas-${modalDetalhes.raw.id}`}
+                    vacancyId={modalDetalhes.raw.id}
+                    candidacies={candidacies}
+                  />
+                </div>
               )}
 
                 </div>
               </div>
+
+              {/* Modo operacional (telas.md a.8): os outros candidatos, atrás do botão. */}
+              {modoOperacional && quemVaiTrabalharProps ? listaDeCandidatos : null}
 
               <details data-testid="detalhes-vaga" className="group rounded-lg border border-[#e5e5e5]">
                 <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-semibold text-[#1d1d1b] [&::-webkit-details-marker]:hidden">
@@ -1512,14 +1640,17 @@ export default function JobsPage() {
                     </p>
                   )}
                 </div>
-                {/* Situação do repasse e o "Marcar como pago por fora" (23/11/2026). */}
-                <VacancyPayoutBlock
-                  vacancyId={modalDetalhes.raw.id}
-                  vacancyTitle={modalDetalhes.raw.title}
-                  serviceDay={modalDetalhes.data}
-                  companyName={modalDetalhes.empresa}
-                  freelancerName={modalDetalhes.providerName}
-                />
+                {/* Situação do repasse e o "Marcar como pago por fora" (23/11/2026). No modo
+                    operacional ele sobe para a linha "Pagamento:" do Titular (só Financeiro). */}
+                {!quemVaiTrabalharProps?.payment && (
+                  <VacancyPayoutBlock
+                    vacancyId={modalDetalhes.raw.id}
+                    vacancyTitle={modalDetalhes.raw.title}
+                    serviceDay={modalDetalhes.data}
+                    companyName={modalDetalhes.empresa}
+                    freelancerName={modalDetalhes.providerName}
+                  />
+                )}
                 <div className="bg-[#f7f7f7] rounded-lg p-3">
                   <p className="text-[#737373]">Data</p>
                   <p className="font-semibold text-[#1d1d1b]">{modalDetalhes.data}</p>

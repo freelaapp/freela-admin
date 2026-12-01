@@ -1,0 +1,370 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import Link from "next/link";
+import { CalendarCheck, Loader2, MessageCircle, MoreHorizontal, Phone, UserRound, XCircle } from "lucide-react";
+
+import {
+  agoraFrase,
+  casaDaVaga,
+  numerosDoFreelancer,
+  passoChegada,
+  passoCompareceu,
+  passoConfirmou,
+  passoInicio,
+  situacaoDoSuplente,
+  type OpsContext,
+  type OpsLine,
+  type OpsTone,
+} from "@/modules/admin/application/vacancy-operations-presentation";
+import type { VacancyCandidacyItem, VacancyReserveItem } from "@/modules/admin/infrastructure/admin-api";
+import { CandidateAvatar } from "./candidate-summary";
+import { CandidateProfileDialog, type CandidateVacancySummary } from "./candidate-profile-dialog";
+import { PrestartCheckStatus } from "./prestart-check-status";
+
+/**
+ * Modo operacional do detalhe da vaga (lote da reunião de 30/11; telas.md a.2, a.5, a.6 e a.7).
+ * Dois blocos: "Agora" (uma frase com a situação, o relógio e quem deve a próxima resposta) e
+ * "Quem vai trabalhar" (Titular com os 5 passos e os contatos; Suplente 1 e 2 compactos).
+ *
+ * Só aparece quando a lista de vagas trouxe o bloco `ops` (chave `ADMIN_VACANCY_OPS_ENABLED` na
+ * API) e a vaga tem titular aceito ou serviço. Os textos saem de
+ * `vacancy-operations-presentation.ts`; aqui só se desenha.
+ */
+
+const TONE_CLASS: Record<OpsTone, string> = {
+  ok: "text-emerald-800",
+  wait: "text-amber-900",
+  progress: "text-teal-900",
+  bad: "text-red-800",
+  alert: "text-red-800",
+  none: "text-[#525252]",
+};
+
+/** Link de conversa no WhatsApp: só dígitos, com DDI 55 quando faltar. */
+export function whatsappHref(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  return `https://wa.me/${digits.length <= 11 ? `55${digits}` : digits}`;
+}
+
+const BTN =
+  "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-[#e5e5e5] bg-white px-3 text-xs font-semibold text-[#1d1d1b] transition-colors hover:bg-[#f7f7f7] sm:min-h-9";
+
+function Linha({ line, children }: { line: OpsLine; children?: ReactNode }) {
+  return (
+    <li className={`flex flex-wrap items-start gap-x-1.5 gap-y-1 text-xs ${TONE_CLASS[line.tone]}`}>
+      <span aria-hidden className="w-4 shrink-0 text-center font-bold">
+        {line.icon}
+      </span>
+      <span className="min-w-0 flex-1 break-words">
+        {line.text}
+        {line.link ? (
+          <>
+            {" · "}
+            <Link href={line.link.href} className="font-semibold underline underline-offset-2">
+              {line.link.label}
+            </Link>
+          </>
+        ) : null}
+      </span>
+      {children}
+    </li>
+  );
+}
+
+/** Bloco 4 "Agora": uma frase. Releitura de 60 s anuncia com `aria-live`. */
+export function VacancyNowBlock({ ctx }: { ctx: OpsContext }) {
+  const frase = agoraFrase(ctx);
+  return (
+    <section
+      data-testid="bloco-agora"
+      aria-labelledby="bloco-agora-titulo"
+      className="rounded-lg border border-[#e5e5e5] bg-white p-3"
+    >
+      <h3 id="bloco-agora-titulo" className="text-xs font-semibold uppercase tracking-wide text-[#737373]">
+        Agora
+      </h3>
+      <p aria-live="polite" className={`mt-1 text-sm font-medium ${TONE_CLASS[frase.tone]}`}>
+        <span aria-hidden className="mr-1.5 font-bold">
+          {frase.icon}
+        </span>
+        {frase.text}
+      </p>
+    </section>
+  );
+}
+
+function Contatos({
+  nome,
+  phone,
+  onPerfil,
+}: {
+  nome: string;
+  phone: string | null;
+  onPerfil?: () => void;
+}) {
+  return (
+    <div className="mt-2 flex flex-wrap gap-2">
+      {phone ? (
+        <>
+          <a
+            href={whatsappHref(phone)}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Abrir o WhatsApp de ${nome}`}
+            className={`${BTN} border-green-200 text-green-800 hover:bg-green-50`}
+          >
+            <MessageCircle className="h-3.5 w-3.5" aria-hidden />
+            WhatsApp
+          </a>
+          <a href={`tel:${phone}`} aria-label={`Ligar para ${nome}`} className={BTN}>
+            <Phone className="h-3.5 w-3.5" aria-hidden />
+            Ligar
+          </a>
+        </>
+      ) : (
+        <span className="self-center text-xs text-[#a3a3a3]">Sem telefone no cadastro</span>
+      )}
+      {onPerfil ? (
+        <button type="button" onClick={onPerfil} className={BTN}>
+          <UserRound className="h-3.5 w-3.5" aria-hidden />
+          Ver perfil
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+export interface WhoWorksProps {
+  ctx: OpsContext;
+  /** `null` enquanto carrega ou sem resposta. */
+  titular: VacancyCandidacyItem | null;
+  candidacies: VacancyCandidacyItem[] | undefined;
+  candidaciesLoading: boolean;
+  candidaciesError: boolean;
+  onRetryCandidacies: () => void;
+  /** Suplentes escolhidos (`/reserves`); `undefined` = carregando. */
+  reserves: VacancyReserveItem[] | undefined;
+  reservesError: boolean;
+  onRetryReserves: () => void;
+  /** Erro no detalhe `/operations`: os passos 3 e 5 dizem "Sem dado de presença agora". */
+  operationsError: boolean;
+  onRetryOperations: () => void;
+  /** Linha "Pagamento:" — só para quem tem Financeiro (ausente = a linha não aparece). */
+  payment?: ReactNode;
+  onConfirm?: (candidacyId: string, nome: string) => void;
+  confirming?: boolean;
+  onPrestartConfirm?: (candidacyId: string, nome: string) => void;
+  prestartConfirming?: boolean;
+  onUnlink?: (input: { candidacyId: string; providerName: string }) => void;
+  vacancy?: CandidateVacancySummary;
+}
+
+/** Bloco 5 "Quem vai trabalhar": Titular (5 passos e contatos) e Suplente 1 e 2. */
+export function VacancyWhoWorksBlock(props: WhoWorksProps) {
+  const { ctx, titular } = props;
+  const [perfil, setPerfil] = useState<VacancyCandidacyItem | null>(null);
+  const [menuAberto, setMenuAberto] = useState(false);
+
+  const nomeTitular = titular?.providerName ?? ctx.operations?.principal?.name ?? ctx.nome ?? "Titular";
+  const phone = titular?.providerPhone ?? ctx.operations?.principal?.phone ?? null;
+  const p = titular?.provider;
+  const semDado: OpsLine = { icon: "—", text: "Sem dado de presença agora", tone: "none" };
+  const tentar = (
+    <button
+      type="button"
+      onClick={props.onRetryOperations}
+      className="text-xs font-semibold text-[#2563EB] underline underline-offset-2"
+    >
+      Tentar de novo
+    </button>
+  );
+
+  const porCandidatura = new Map((props.candidacies ?? []).map((c) => [c.id, c]));
+  const suplentes = [...(props.reserves ?? [])].sort((a, b) => a.position - b.position);
+
+  return (
+    <section
+      data-testid="quem-vai-trabalhar"
+      aria-labelledby="quem-vai-trabalhar-titulo"
+      className="rounded-lg border border-[#e5e5e5] bg-white p-3"
+    >
+      <h3 id="quem-vai-trabalhar-titulo" className="text-xs font-semibold uppercase tracking-wide text-[#737373]">
+        Quem vai trabalhar
+      </h3>
+
+      {props.candidaciesError ? (
+        <div className="mt-2 text-xs text-red-800" role="alert">
+          Não foi possível carregar quem vai trabalhar. Verifique a conexão e tente de novo.{" "}
+          <button
+            type="button"
+            onClick={props.onRetryCandidacies}
+            className="font-semibold text-[#2563EB] underline underline-offset-2"
+          >
+            Tentar de novo
+          </button>
+        </div>
+      ) : props.candidaciesLoading && !titular ? (
+        <div data-testid="titular-esqueleto" className="mt-2 flex animate-pulse gap-3" aria-busy="true">
+          <div className="h-12 w-12 rounded-full bg-[#f0f0f0]" />
+          <div className="flex-1 space-y-2">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-3 rounded bg-[#f0f0f0]" />
+            ))}
+          </div>
+        </div>
+      ) : (
+        <article data-testid="cartao-titular" className="mt-2">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-[#737373]">Titular</p>
+          <div className="mt-1 flex items-start gap-3">
+            <CandidateAvatar name={nomeTitular} src={p?.profileImage ?? null} size={48} />
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-sm font-semibold text-[#1d1d1b]">{nomeTitular}</p>
+              {p ? (
+                <>
+                  <p className="text-xs text-[#525252]">{numerosDoFreelancer(p)}</p>
+                  <p className="text-xs text-[#525252]">{casaDaVaga(p)}</p>
+                </>
+              ) : null}
+            </div>
+            {titular && props.onUnlink ? (
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-label={`Mais ações para ${nomeTitular}`}
+                  aria-expanded={menuAberto}
+                  onClick={() => setMenuAberto((v) => !v)}
+                  className={BTN}
+                >
+                  <MoreHorizontal className="h-4 w-4" aria-hidden />
+                </button>
+                {menuAberto ? (
+                  <div className="absolute right-0 z-10 mt-1 w-48 rounded-md border border-[#e5e5e5] bg-white p-1 shadow-lg">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuAberto(false);
+                        props.onUnlink?.({ candidacyId: titular.id, providerName: nomeTitular });
+                      }}
+                      className="flex min-h-11 w-full items-center gap-1.5 rounded px-2 text-left text-xs font-medium text-red-600 hover:bg-red-50 sm:min-h-9"
+                    >
+                      <XCircle className="h-3.5 w-3.5" aria-hidden />
+                      Desvincular da vaga
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+
+          <ol className="mt-2 space-y-1.5" aria-label={`Passos de ${nomeTitular}`}>
+            <Linha line={passoConfirmou(ctx.confirmedAt, ctx.now)}>
+              {!ctx.confirmedAt && titular && props.onConfirm ? (
+                <button
+                  type="button"
+                  disabled={props.confirming}
+                  onClick={() => props.onConfirm?.(titular.id, nomeTitular)}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-emerald-600 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 sm:min-h-8"
+                >
+                  {props.confirming ? (
+                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
+                  ) : (
+                    <CalendarCheck className="h-3 w-3" aria-hidden />
+                  )}
+                  Confirmar presença por ele
+                </button>
+              ) : null}
+            </Linha>
+            <li className="text-xs">
+              {titular?.prestartCheck ? (
+                <PrestartCheckStatus
+                  check={titular.prestartCheck}
+                  confirming={props.prestartConfirming}
+                  onConfirm={
+                    props.onPrestartConfirm
+                      ? () => props.onPrestartConfirm?.(titular.id, nomeTitular)
+                      : undefined
+                  }
+                />
+              ) : (
+                <span className="flex items-start gap-1.5 text-[#525252]">
+                  <span aria-hidden className="w-4 shrink-0 text-center font-bold">
+                    ○
+                  </span>
+                  Confirmação do dia: ainda não perguntada
+                </span>
+              )}
+            </li>
+            {props.operationsError ? <Linha line={semDado}>{tentar}</Linha> : <Linha line={passoChegada(ctx)} />}
+            <Linha line={passoInicio(ctx)} />
+            {props.operationsError ? <Linha line={semDado}>{tentar}</Linha> : <Linha line={passoCompareceu(ctx)} />}
+          </ol>
+
+          {props.payment ? (
+            <div data-testid="linha-pagamento" className="mt-2 text-xs">
+              <span className="font-semibold text-[#1d1d1b]">Pagamento:</span> {props.payment}
+            </div>
+          ) : null}
+
+          <Contatos nome={nomeTitular} phone={phone} onPerfil={titular?.provider ? () => setPerfil(titular) : undefined} />
+        </article>
+      )}
+
+      <div className="mt-3 space-y-2 border-t border-[#f0f0f0] pt-2">
+        {props.reservesError ? (
+          <p className="text-xs text-red-800" role="alert">
+            Não foi possível carregar os suplentes.{" "}
+            <button
+              type="button"
+              onClick={props.onRetryReserves}
+              className="font-semibold text-[#2563EB] underline underline-offset-2"
+            >
+              Tentar de novo
+            </button>
+          </p>
+        ) : props.reserves === undefined ? (
+          <div className="h-10 animate-pulse rounded bg-[#f0f0f0]" aria-busy="true" />
+        ) : suplentes.length === 0 ? (
+          <p className="text-xs text-[#737373]">
+            Sem suplente. A empresa não escolheu suplentes.{" "}
+            <a href="#suplentes-da-vaga" className="font-semibold underline underline-offset-2">
+              Ver a seção Suplentes
+            </a>
+          </p>
+        ) : (
+          suplentes.map((s) => {
+            const c = porCandidatura.get(s.candidacyId);
+            const nome = c?.providerName ?? s.name ?? "Suplente";
+            return (
+              <article key={s.reserveId ?? s.candidacyId} data-testid="linha-suplente" className="text-xs">
+                <p className="font-semibold text-[#1d1d1b]">
+                  <span className="mr-1.5 text-[10px] font-bold uppercase tracking-wide text-[#737373]">
+                    Suplente {s.position}
+                  </span>
+                  {nome}
+                  {c?.provider ? (
+                    <span className="ml-1.5 font-normal text-[#525252]">
+                      {numerosDoFreelancer({ ...c.provider, reputationScore: null, tierLabel: null })}
+                    </span>
+                  ) : null}
+                </p>
+                <p className="text-[#525252]">
+                  {[c?.provider ? casaDaVaga(c.provider) : null, situacaoDoSuplente(s.status)]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                <Contatos
+                  nome={nome}
+                  phone={c?.providerPhone ?? null}
+                  onPerfil={c?.provider ? () => setPerfil(c) : undefined}
+                />
+              </article>
+            );
+          })
+        )}
+      </div>
+
+      <CandidateProfileDialog candidacy={perfil} vacancy={props.vacancy} onClose={() => setPerfil(null)} />
+    </section>
+  );
+}

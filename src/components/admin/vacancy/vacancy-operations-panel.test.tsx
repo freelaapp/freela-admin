@@ -1,0 +1,208 @@
+import "@testing-library/jest-dom";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { describe, expect, it, vi } from "vitest";
+
+import { opsCom } from "@/modules/admin/application/vacancy-ops.test-fixtures";
+import type { OpsContext } from "@/modules/admin/application/vacancy-operations-presentation";
+import type { VacancyCandidacyItem, VacancyReserveItem } from "@/modules/admin/infrastructure/admin-api";
+import { VacancyNowBlock, VacancyWhoWorksBlock, type WhoWorksProps } from "./vacancy-operations-panel";
+
+vi.mock("@/modules/admin/infrastructure/admin-api", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getProviderHistory: vi.fn(async () => []),
+}));
+
+const brt = (hhmm: string) => new Date(`2026-11-29T${hhmm}:00-03:00`);
+
+const ctx = (over: Partial<OpsContext> = {}): OpsContext => ({
+  now: brt("15:50"),
+  shift: { startTime: brt("18:00").toISOString(), endTime: brt("23:00").toISOString() },
+  nome: "Ana Souza",
+  ops: opsCom(),
+  operations: null,
+  confirmedAt: null,
+  reviewHref: "/verificacao-servicos?job=job-1",
+  ...over,
+});
+
+const provider = {
+  profileImage: null,
+  jobTitle: "Garçom",
+  bio: null,
+  tier: "OURO",
+  tierLabel: "Ouro",
+  averageRating: 4.8,
+  totalRatings: 23,
+  completedServices: 10,
+  totalCompletedServices: 40,
+  age: 30,
+  reputationScore: 92,
+  lowPriority: false,
+  distanceInKm: 4.2,
+  distanceApprox: false,
+  neighborhood: null,
+  city: "Campinas",
+  uf: "SP",
+  curriculum: null,
+  presentationVideoUrl: null,
+  providerGlobalId: null,
+};
+
+const ana: VacancyCandidacyItem = {
+  id: "cand-ana",
+  providerId: "p-ana",
+  providerName: "Ana Souza",
+  providerPhone: "11987654321",
+  providerEmail: "ana@x.com",
+  provider,
+  status: "ACCEPTED",
+  createdAt: "2026-11-20T12:00:00.000Z",
+  confirmedAt: null,
+};
+const joao: VacancyCandidacyItem = {
+  ...ana,
+  id: "cand-joao",
+  providerId: "p-joao",
+  providerName: "João Lima",
+  providerPhone: null,
+  status: "PENDING",
+  provider: { ...provider, averageRating: 4.6, totalRatings: 12, distanceInKm: 6.1 },
+};
+const reserva: VacancyReserveItem = {
+  reserveId: "r1",
+  candidacyId: "cand-joao",
+  name: "João Lima",
+  position: 1,
+  status: "HELD",
+  designatedBy: "CONTRACTOR",
+};
+
+function renderBlock(over: Partial<WhoWorksProps> = {}) {
+  const props: WhoWorksProps = {
+    ctx: ctx(),
+    titular: ana,
+    candidacies: [ana, joao],
+    candidaciesLoading: false,
+    candidaciesError: false,
+    onRetryCandidacies: vi.fn(),
+    reserves: [reserva],
+    reservesError: false,
+    onRetryReserves: vi.fn(),
+    operationsError: false,
+    onRetryOperations: vi.fn(),
+    onConfirm: vi.fn(),
+    onUnlink: vi.fn(),
+    ...over,
+  };
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <VacancyWhoWorksBlock {...props} />
+    </QueryClientProvider>,
+  );
+  return props;
+}
+
+describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
+  it("Titular com números, distância, passos em lista ordenada e contatos", () => {
+    renderBlock();
+    const cartao = screen.getByTestId("cartao-titular");
+    expect(cartao).toHaveTextContent("Titular");
+    expect(cartao).toHaveTextContent("★ 4,8 (23) · Score 92 · Ouro");
+    expect(cartao).toHaveTextContent("Casa a 4,2 km da vaga");
+    const passos = within(cartao).getByRole("list", { name: "Passos de Ana Souza" });
+    expect(passos.tagName).toBe("OL");
+    expect(within(passos).getAllByRole("listitem")).toHaveLength(5);
+    expect(passos).toHaveTextContent("Ainda não confirmou");
+    expect(passos).toHaveTextContent("Começa em 2h10 (18h)");
+    const wa = within(cartao).getByRole("link", { name: "Abrir o WhatsApp de Ana Souza" });
+    expect(wa).toHaveAttribute("href", "https://wa.me/5511987654321");
+    expect(wa).toHaveAttribute("target", "_blank");
+    expect(wa).toHaveAttribute("rel", "noopener noreferrer");
+    expect(within(cartao).getByRole("link", { name: "Ligar para Ana Souza" })).toHaveAttribute("href", "tel:11987654321");
+  });
+
+  it("'Confirmar presença por ele' à vista quando não confirmou; some quando confirmou", () => {
+    const props = renderBlock();
+    fireEvent.click(screen.getByRole("button", { name: /Confirmar presença por ele/ }));
+    expect(props.onConfirm).toHaveBeenCalledWith("cand-ana", "Ana Souza");
+  });
+
+  it("titular que confirmou: sem o botão", () => {
+    renderBlock({ ctx: ctx({ confirmedAt: brt("14:10").toISOString() }) });
+    expect(screen.queryByRole("button", { name: /Confirmar presença por ele/ })).toBeNull();
+    expect(screen.getByTestId("cartao-titular")).toHaveTextContent("Confirmou às 14h10");
+  });
+
+  it("'Desvincular da vaga' mora no menu ⋯", () => {
+    const props = renderBlock();
+    expect(screen.queryByRole("button", { name: /Desvincular da vaga/ })).toBeNull();
+    const mais = screen.getByRole("button", { name: "Mais ações para Ana Souza" });
+    expect(mais).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(mais);
+    fireEvent.click(screen.getByRole("button", { name: /Desvincular da vaga/ }));
+    expect(props.onUnlink).toHaveBeenCalledWith({ candidacyId: "cand-ana", providerName: "Ana Souza" });
+  });
+
+  it("sem telefone: 'Sem telefone no cadastro' e sem os botões", () => {
+    renderBlock({ titular: { ...ana, providerPhone: null } });
+    const cartao = screen.getByTestId("cartao-titular");
+    expect(cartao).toHaveTextContent("Sem telefone no cadastro");
+    expect(within(cartao).queryByRole("link", { name: /WhatsApp|Ligar/ })).toBeNull();
+  });
+
+  it("'Pagamento:' só quando a tela manda (Financeiro)", () => {
+    renderBlock();
+    expect(screen.queryByTestId("linha-pagamento")).toBeNull();
+  });
+
+  it("suplente compacto com posição, números, situação e contato", () => {
+    renderBlock();
+    const linha = screen.getByTestId("linha-suplente");
+    expect(linha).toHaveTextContent("Suplente 1");
+    expect(linha).toHaveTextContent("João Lima");
+    expect(linha).toHaveTextContent("★ 4,6 (12)");
+    expect(linha).toHaveTextContent("Casa a 6,1 km da vaga · Em espera");
+    expect(linha).toHaveTextContent("Sem telefone no cadastro");
+  });
+
+  it("sem suplente / erro nos suplentes", () => {
+    renderBlock({ reserves: [] });
+    expect(screen.getByText(/Sem suplente. A empresa não escolheu suplentes./)).toBeInTheDocument();
+  });
+
+  it("erro nos suplentes: aviso e Tentar de novo", () => {
+    const props = renderBlock({ reserves: undefined, reservesError: true });
+    expect(screen.getByText(/Não foi possível carregar os suplentes./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(props.onRetryReserves).toHaveBeenCalled();
+  });
+
+  it("erro no detalhe de presença: passos 3 e 5 dizem 'Sem dado de presença agora'", () => {
+    const props = renderBlock({ operationsError: true });
+    expect(screen.getAllByText("Sem dado de presença agora")).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("button", { name: "Tentar de novo" })[0]);
+    expect(props.onRetryOperations).toHaveBeenCalled();
+  });
+
+  it("erro nos candidatos: mensagem no lugar do cartão", () => {
+    renderBlock({ titular: null, candidaciesError: true });
+    expect(screen.getByText(/Não foi possível carregar quem vai trabalhar/)).toBeInTheDocument();
+    expect(screen.queryByTestId("cartao-titular")).toBeNull();
+  });
+
+  it("carregando: esqueleto do titular", () => {
+    renderBlock({ titular: null, candidaciesLoading: true });
+    expect(screen.getByTestId("titular-esqueleto")).toBeInTheDocument();
+  });
+});
+
+describe("bloco Agora", () => {
+  it("frase com ícone e aria-live", () => {
+    render(<VacancyNowBlock ctx={ctx({ confirmedAt: brt("14:10").toISOString() })} />);
+    const bloco = screen.getByTestId("bloco-agora");
+    expect(within(bloco).getByRole("heading", { name: "Agora" })).toBeInTheDocument();
+    expect(bloco).toHaveTextContent("Começa em 2h10 (18h). Ana confirmou às 14h10.");
+    expect(bloco.querySelector("[aria-live='polite']")).not.toBeNull();
+  });
+});
