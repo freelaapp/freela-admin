@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, Mail, MessageCircle, Navigation, Phone, Star } from "lucide-react";
@@ -41,7 +42,22 @@ export interface CandidateVacancySummary {
   valueLabel?: string;
 }
 
-interface Props {
+/**
+ * Perfil aberto fora da lista de candidatos (mapa em modo reposição, lote de 30/11): o telefone não
+ * vem junto — só no clique, com registro de quem viu (`load`). Ausente = o perfil de sempre.
+ */
+export interface ProfileExtras {
+  /** Título do diálogo ("Perfil do freelancer"); padrão "Perfil do candidato". */
+  title?: string;
+  /** Busca o telefone no clique; `null` = sem telefone no cadastro. */
+  loadPhone?: () => Promise<string | null>;
+  /** Linha a mais abaixo dos números ("Cargos: Garçom, Cumim"). */
+  rolesLine?: string;
+  /** Mostra "Últimas vagas" (até 5) a partir do histórico. */
+  showRecentJobs?: boolean;
+}
+
+interface Props extends ProfileExtras {
   /** `null` = fechado. Só abre para candidato que veio com os dados (`provider`). */
   candidacy: VacancyCandidacyItem | null;
   /** A vaga, para o "zoom" mostrar o trabalho junto com a pessoa. */
@@ -69,7 +85,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
  * serviços, score, distância), o que ele escreveu (sobre, currículo), o vídeo
  * de apresentação e as avaliações que já recebeu das empresas.
  */
-export function CandidateProfileDialog({ candidacy, vacancy, onClose }: Props) {
+export function CandidateProfileDialog({ candidacy, vacancy, onClose, ...extras }: Props) {
   // Fechado não monta nada: a busca das avaliações (e a exigência do provedor de
   // consultas) só existe enquanto um perfil está aberto.
   if (!candidacy?.provider) return null;
@@ -81,8 +97,69 @@ export function CandidateProfileDialog({ candidacy, vacancy, onClose }: Props) {
       provider={candidacy.provider}
       vacancy={vacancy}
       onClose={onClose}
+      extras={extras}
     />,
     document.body,
+  );
+}
+
+/** "WhatsApp" e "Ligar" que só buscam o telefone no clique (perfil aberto do mapa). */
+function PhoneOnClick({ load }: { load: () => Promise<string | null> }) {
+  const [phone, setPhone] = useState<string | null | undefined>(undefined);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const fetchPhone = async () => {
+    setLoading(true);
+    setFailed(false);
+    try {
+      setPhone(await load());
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+  if (phone === null) return <span className="text-[#a3a3a3]">Sem telefone no cadastro.</span>;
+  if (phone) {
+    return (
+      <span className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="telefone-revelado">
+        <a href={`tel:${phone}`} className="inline-flex items-center gap-1.5 text-[#1d1d1b] hover:text-[#eca826]">
+          <Phone className="h-3.5 w-3.5 text-[#737373]" />
+          {phone}
+        </a>
+        <a
+          href={waLink(phone)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 text-[#1a9e4b] hover:underline"
+        >
+          <MessageCircle className="h-3.5 w-3.5" />
+          Abrir no WhatsApp
+        </a>
+      </span>
+    );
+  }
+  return (
+    <span className="flex flex-col gap-1">
+      <span className="flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" disabled={loading} onClick={fetchPhone}>
+          <MessageCircle className="h-3.5 w-3.5" />
+          {loading ? "Buscando telefone…" : "WhatsApp"}
+        </Button>
+        <Button size="sm" variant="outline" disabled={loading} onClick={fetchPhone}>
+          <Phone className="h-3.5 w-3.5" />
+          Ligar
+        </Button>
+      </span>
+      {failed && (
+        <span className="text-xs text-red-700">
+          Não foi possível buscar o telefone deste freelancer.{" "}
+          <button type="button" onClick={fetchPhone} className="font-semibold underline">
+            Tentar de novo
+          </button>
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -91,11 +168,13 @@ function OpenProfile({
   provider,
   vacancy,
   onClose,
+  extras = {},
 }: {
   candidacy: VacancyCandidacyItem;
   provider: VacancyCandidacyProvider;
   vacancy?: CandidateVacancySummary;
   onClose: () => void;
+  extras?: ProfileExtras;
 }) {
   // Avaliações recebidas: são por freelancer, não por vaga, e a lista de
   // candidatos pode ter dezenas de pessoas — busca só de quem foi aberto.
@@ -116,7 +195,7 @@ function OpenProfile({
       <DialogContent role="dialog" aria-label={`Perfil de ${name}`}>
         <DialogClose onClick={onClose} />
         <DialogHeader>
-          <DialogTitle>Perfil do candidato</DialogTitle>
+          <DialogTitle>{extras.title ?? "Perfil do candidato"}</DialogTitle>
         </DialogHeader>
 
         {/* O Dialog do admin não limita a altura: sem isto o rodapé some em tela baixa. */}
@@ -147,6 +226,7 @@ function OpenProfile({
               <div className="flex justify-center sm:justify-start">
                 <CandidateFacts provider={provider} large hideDistance />
               </div>
+              {extras.rolesLine && <p className="text-sm text-[#525252]">{extras.rolesLine}</p>}
               {candidacy.matchScore !== undefined && (
                 <div>
                   <MatchBadge score={candidacy.matchScore} />
@@ -176,7 +256,9 @@ function OpenProfile({
 
           <Section title="Contato">
             <div className="flex flex-col gap-1.5 text-sm">
-              {candidacy.providerPhone ? (
+              {extras.loadPhone ? (
+                <PhoneOnClick load={extras.loadPhone} />
+              ) : candidacy.providerPhone ? (
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <a
                     href={`tel:${candidacy.providerPhone}`}
@@ -291,6 +373,37 @@ function OpenProfile({
               <p className="text-sm text-[#a3a3a3]">Sem vídeo de apresentação.</p>
             )}
           </Section>
+
+          {extras.showRecentJobs && (
+            <Section title="Últimas vagas">
+              {history.isLoading ? (
+                <p className="flex items-center gap-2 text-sm text-[#737373]">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando…
+                </p>
+              ) : (history.data ?? []).length === 0 ? (
+                <p className="text-sm text-[#a3a3a3]">Nenhuma vaga feita pelo Freela ainda.</p>
+              ) : (
+                <ul className="space-y-1 text-sm text-[#1d1d1b]" data-testid="ultimas-vagas">
+                  {(history.data ?? []).slice(0, 5).map((job) => (
+                    <li key={`${job.vacancyId}-${job.date}`}>
+                      {[
+                        formatInstantDate(job.date),
+                        job.title,
+                        job.authorCompanyName ?? null,
+                        job.status?.toUpperCase().startsWith("CANCELLED")
+                          ? "cancelada"
+                          : job.rating !== null
+                            ? `★ ${job.rating.toFixed(1).replace(".", ",")}`
+                            : "sem nota",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+          )}
 
           <Section title="Avaliações recebidas">
             {history.isLoading ? (

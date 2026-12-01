@@ -261,3 +261,72 @@ describe("LeafletMap — reunião de 30/11 (A3): enquadrar, redimensionar e vaga
     expect((window as unknown as { __xss?: number }).__xss).toBeUndefined();
   });
 });
+
+describe("LeafletMap — mapa v2 (lote de 30/11): reposição e canceladas", () => {
+  afterEach(() => {
+    delete (window as unknown as { L?: unknown }).L;
+    document.body.innerHTML = "";
+    vi.unstubAllGlobals();
+    FakeResizeObserver.last = null;
+  });
+
+  const textos = (L: ReturnType<typeof installFakeLeaflet>["L"]) =>
+    L.divIcon.mock.calls.map((c) => ((c[0] as { html: HTMLElement }).html as HTMLElement).textContent);
+
+  it("reposição: freelancers numerados na ordem da lista, quem saiu com ×, e a vaga vira a casa", async () => {
+    const { L, tooltips } = installFakeLeaflet();
+    render(
+      <LeafletMap
+        vacancies={[vacancy({})]}
+        nearby={[
+          person({ role: "NEARBY", userId: "a", name: "Carla" }),
+          { ...person({ role: "NEARBY", userId: "b", name: PAYLOAD }), relation: "WITHDREW" } as MapPerson,
+        ]}
+        selectedId="v1"
+        fitKey="k"
+        numbered
+        houseId="v1"
+        onSelectVacancy={() => {}}
+        onSelectPerson={() => {}}
+      />,
+    );
+    await waitFor(() => expect(L.divIcon).toHaveBeenCalledTimes(3));
+    expect(textos(L)).toEqual(["1", "×", "⌂"]);
+    expect(tooltips.some((t) => t.textContent === "1. Carla, 1,0 km")).toBe(true);
+    // Nome do banco continua texto (sem HTML).
+    expect(document.querySelectorAll("img")).toHaveLength(0);
+  });
+
+  it("vaga cancelada: pino cinza com × e 'Cancelada' no balão", async () => {
+    const { L, tooltips } = installFakeLeaflet();
+    render(
+      <LeafletMap
+        vacancies={[vacancy({ id: "vc", state: "CANCELLED" })]}
+        nearby={[]}
+        selectedId={null}
+        fitKey="k"
+        onSelectVacancy={() => {}}
+        onSelectPerson={() => {}}
+      />,
+    );
+    await waitFor(() => expect(L.divIcon).toHaveBeenCalledTimes(1));
+    expect(textos(L)).toEqual(["×"]);
+    expect(tooltips.some((t) => t.textContent?.endsWith("· Cancelada"))).toBe(true);
+  });
+
+  it("sem reposição, os freelancers em volta seguem os círculos de antes", async () => {
+    const { L } = installFakeLeaflet();
+    render(
+      <LeafletMap
+        vacancies={[vacancy({})]}
+        nearby={[person({ role: "NEARBY", userId: "a" })]}
+        selectedId="v1"
+        fitKey="k"
+        onSelectVacancy={() => {}}
+        onSelectPerson={() => {}}
+      />,
+    );
+    await waitFor(() => expect(L.circleMarker).toHaveBeenCalled());
+    expect(L.divIcon).not.toHaveBeenCalled();
+  });
+});

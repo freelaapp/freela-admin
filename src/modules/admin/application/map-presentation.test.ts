@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { STATE_COLOR, STATE_LABEL, brtTime, buildMessage, dayPhrase, formatKm, stackOffsets, todayBrt } from "./map-presentation";
 import type { MapPerson, MapVacancy } from "../infrastructure/map-api";
+import {
+  buildReplacementMessage,
+  countsLine,
+  groupReplacement,
+  profileAsCandidacy,
+  relationBadge,
+  replacementFacts,
+  replacementTitle,
+  rolesLine,
+  tierLabel,
+} from "./map-presentation";
+import type { MapFreelancerProfile, MapNearbyPerson } from "../infrastructure/map-api";
+
 
 const p = { name: "Ana Souza", distanceKm: 3.24, distanceApprox: false, role: "NEARBY" } as MapPerson;
 const v = { title: "Garçom", startTime: "2026-11-28T22:30:00Z", neighborhood: "Centro", city: "Valinhos" } as MapVacancy;
@@ -88,5 +101,121 @@ describe("stackOffsets (vagas no mesmo local)", () => {
     expect(out.has("sem")).toBe(false);
     const raio = Math.hypot(out.get("v0")!.dx, out.get("v0")!.dy);
     expect(raio).toBeGreaterThan(40);
+  });
+});
+
+// ─── Mapa v2 (lote da reunião de 30/11) ─────────────────────────────────────
+
+
+const pessoa = (over: Partial<MapNearbyPerson>): MapNearbyPerson => ({
+  role: "NEARBY",
+  position: null,
+  userId: "u",
+  name: "Carla Dias",
+  phone: null,
+  avatarUrl: null,
+  averageRating: 4.9,
+  totalRatings: 31,
+  city: "Campinas",
+  neighborhood: null,
+  latitude: -22.9,
+  longitude: -47.06,
+  distanceKm: 2.1,
+  distanceApprox: false,
+  providerId: "p",
+  jobTitle: "Garçom",
+  tier: "OURO",
+  reputationScore: 95,
+  totalCompletedServices: 40,
+  hasVideo: true,
+  roleMatch: "SAME_ROLE",
+  relation: null,
+  relationLabel: null,
+  relationAt: null,
+  ...over,
+});
+
+describe("mapa v2: contador do dia", () => {
+  it("a conta fecha e fala no singular e plural", () => {
+    expect(countsLine({ total: 7, onMap: 2, withoutLocation: 0, cancelled: 5 })).toBe(
+      "7 vagas no dia: 2 no mapa, 5 canceladas, 0 sem localização",
+    );
+    expect(countsLine({ total: 1, onMap: 1, withoutLocation: 0, cancelled: 0 })).toBe(
+      "1 vaga no dia: 1 no mapa, 0 canceladas, 0 sem localização",
+    );
+    expect(countsLine({ total: 1, onMap: 1, withoutLocation: 0, cancelled: 0 }, "Campinas")).toBe(
+      "Em Campinas: 1 vaga no dia: 1 no mapa, 0 canceladas, 0 sem localização",
+    );
+    expect(countsLine({ total: 0, onMap: 0, withoutLocation: 0, cancelled: 0 })).toBe("Nenhuma vaga neste dia.");
+  });
+});
+
+describe("mapa v2: modo reposição", () => {
+  it("três grupos: candidatos, outros (sem cargo no fim) e quem saiu desta vaga", () => {
+    const g = groupReplacement(
+      [
+        pessoa({ userId: "longe", distanceKm: 9 }),
+        pessoa({ userId: "saiu", relation: "WITHDREW", relationLabel: "Desistiu desta vaga", distanceKm: 1 }),
+        pessoa({ userId: "semcargo", roleMatch: "NO_ROLE_REGISTERED", distanceKm: 0.5 }),
+        pessoa({ userId: "cand", relation: "CANDIDATE", relationLabel: "Candidato a esta vaga", distanceKm: 5 }),
+        pessoa({ userId: "perto", distanceKm: 3 }),
+        pessoa({ userId: "recusado", relation: "REJECTED", relationLabel: "Recusado pelo contratante nesta vaga" }),
+      ],
+      "near",
+    );
+    expect(g.candidates.map((p) => p.userId)).toEqual(["cand"]);
+    expect(g.others.map((p) => p.userId)).toEqual(["perto", "longe", "semcargo"]);
+    expect(g.gone.map((p) => p.userId)).toEqual(["saiu", "recusado"]);
+    expect(g.ordered.map((p) => p.userId)).toEqual(["cand", "perto", "longe", "semcargo", "saiu", "recusado"]);
+  });
+
+  it("'Melhor nota' ordena pela nota, sem avaliação no fim", () => {
+    const g = groupReplacement(
+      [pessoa({ userId: "a", averageRating: 4.1 }), pessoa({ userId: "b", averageRating: null, totalRatings: 0 }), pessoa({ userId: "c", averageRating: 4.9 })],
+      "rating",
+    );
+    expect(g.others.map((p) => p.userId)).toEqual(["c", "a", "b"]);
+  });
+
+  it("números da linha, selo da relação e título", () => {
+    expect(replacementFacts(pessoa({}))).toBe("2,1 km · ★ 4,9 (31) · Score 95 · 40 serviços · Ouro");
+    expect(replacementFacts(pessoa({ averageRating: null, totalRatings: 0, reputationScore: null, distanceApprox: true }))).toBe(
+      "~2,1 km (aprox.) · Sem avaliações · 40 serviços · Ouro",
+    );
+    expect(
+      relationBadge({ relation: "WITHDREW", relationLabel: "Desistiu desta vaga", relationAt: "2026-11-29T20:40:00Z" }),
+    ).toBe("Desistiu desta vaga às 17h40");
+    expect(relationBadge({ relation: "CANDIDATE", relationLabel: "Candidato a esta vaga", relationAt: "2026-11-29T20:40:00Z" })).toBe(
+      "Candidato a esta vaga",
+    );
+    expect(replacementTitle(23, "Garçom", 15, true)).toBe("23 freelancers de Garçom a até 15 km");
+    expect(replacementTitle(1, "Garçom", 30, false)).toBe("1 freelancer a até 30 km, de todos os cargos");
+    expect(tierLabel("PRATA")).toBe("Prata");
+  });
+
+  it("mensagem pronta: sem prometer colocar na vaga e sem valor", () => {
+    const vaga = {
+      title: "Garçom", startTime: "2026-11-29T21:00:00Z", endTime: "2026-11-30T02:00:00Z",
+      contractorName: "Coco Bambu Campinas", neighborhood: "Cambuí", city: "Campinas",
+    } as MapVacancy;
+    const msg = buildReplacementMessage(pessoa({}), vaga, new Date("2026-11-29T15:00:00Z"));
+    expect(msg).toBe(
+      "Oi, Carla! Aqui é do suporte do Freela. Abriu uma vaga de Garçom hoje, das 18h às 23h, no Coco Bambu Campinas (Cambuí), a 2,1 km de você. Consegue ir? Me responda aqui.",
+    );
+    expect(msg).not.toMatch(/colocar|R\$/);
+  });
+
+  it("perfil do mapa no formato do diálogo de hoje, sem telefone", () => {
+    const perfil: MapFreelancerProfile = {
+      userId: "u1", providerId: "p1", name: "Carla Dias", avatarUrl: null, presentationVideoUrl: null, curriculum: null,
+      bio: "Oi", jobTitle: "Garçom", specialties: ["Cumim", "Garçom"], city: "Campinas", neighborhood: null, uf: "SP", age: 30,
+      distanceKm: 2.1, distanceApprox: false, averageRating: 4.9, totalRatings: 31, completedServices: 5, totalCompletedServices: 40,
+      tier: "OURO", tierLabel: "Ouro", reputationScore: 95, lowPriority: false, relation: null, relationLabel: null, relationAt: null,
+    };
+    const c = profileAsCandidacy(perfil);
+    expect(c).toMatchObject({ id: "u1", providerId: "p1", providerName: "Carla Dias", providerPhone: null });
+    expect(c.provider?.reputationScore).toBe(95);
+    expect(rolesLine(perfil)).toBe("Cargos: Garçom, Cumim");
+    expect(rolesLine({ jobTitle: null, specialties: [] })).toBe("Cargo não informado");
   });
 });

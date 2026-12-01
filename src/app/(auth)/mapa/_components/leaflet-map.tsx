@@ -79,6 +79,35 @@ function stackedPinIcon(L: any, color: string, diameter: number, dx: number, dy:
   });
 }
 
+/**
+ * Pino com um texto curto dentro (número da lista na reposição, "×" da cancelada, "⌂" da empresa).
+ * Mesmo cuidado do `stackedPinIcon`: nó DOM com `textContent`, nunca string HTML.
+ */
+function labelPinIcon(L: any, text: string, color: string, diameter: number): any {
+  const pin = document.createElement("div");
+  pin.textContent = text;
+  Object.assign(pin.style, {
+    width: `${diameter}px`,
+    height: `${diameter}px`,
+    borderRadius: "50%",
+    background: color,
+    color: "#fff",
+    border: "2px solid #fff",
+    boxSizing: "border-box",
+    boxShadow: "0 0 0 1px rgba(15, 23, 42, 0.35)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: `${Math.round(diameter * 0.5)}px`,
+    fontWeight: "700",
+    lineHeight: "1",
+  });
+  return L.divIcon({ className: "", html: pin, iconSize: [diameter, diameter], iconAnchor: [diameter / 2, diameter / 2] });
+}
+
+/** Saiu desta vaga (desistiu, saiu ou recusado): pino cinza com "×" na reposição. */
+const GONE = new Set(["WITHDREW", "REMOVED", "REJECTED"]);
+
 export function LeafletMap({
   vacancies,
   nearby,
@@ -86,6 +115,8 @@ export function LeafletMap({
   fitKey,
   onSelectVacancy,
   onSelectPerson,
+  numbered = false,
+  houseId = null,
 }: {
   vacancies: MapVacancy[];
   /** Freelancers em volta da vaga selecionada (carregados à parte, sob demanda). */
@@ -99,6 +130,10 @@ export function LeafletMap({
   fitKey: string;
   onSelectVacancy: (id: string) => void;
   onSelectPerson: (person: MapPerson, vacancy: MapVacancy) => void;
+  /** Modo reposição (mapa v2): os freelancers em volta numerados na ordem da lista. */
+  numbered?: boolean;
+  /** Modo reposição: a vaga escolhida vira um pino de casa (a empresa). */
+  houseId?: string | null;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
@@ -164,7 +199,19 @@ export function LeafletMap({
     for (const v of vacancies) {
       if (v.latitude === null || v.longitude === null) continue;
       const selected = v.id === selectedId;
-      const people = [...v.titulars, ...v.reserves, ...(selected ? nearby : [])];
+      const people = [...v.titulars, ...v.reserves, ...(selected && !numbered ? nearby : [])];
+      if (selected && numbered) {
+        nearby.forEach((p, i) => {
+          if (p.latitude === null || p.longitude === null) return;
+          const gone = GONE.has(String((p as { relation?: string | null }).relation ?? ""));
+          L.marker([p.latitude, p.longitude], {
+            icon: labelPinIcon(L, gone ? "×" : String(i + 1), gone ? "#9ca3af" : "#475569", 24),
+          })
+            .bindTooltip(textTip(`${i + 1}. ${p.name ?? "Freelancer"}, ${formatKm(p)}`))
+            .on("click", () => onSelectPerson(p, v))
+            .addTo(layer);
+        });
+      }
       for (const p of people) {
         if (p.latitude === null || p.longitude === null) continue;
         if (p.role !== "NEARBY") {
@@ -184,6 +231,21 @@ export function LeafletMap({
       }
       const tip = `${v.title} · ${v.contractorName ?? ""}`;
       const stack = stacks.get(v.id);
+      // Mapa v2: a cancelada é um pino cinza com "×" (abre só os detalhes, pela lista).
+      if (v.state === "CANCELLED") {
+        L.marker([v.latitude, v.longitude], { icon: labelPinIcon(L, "×", STATE_COLOR.CANCELLED, 20) })
+          .bindTooltip(textTip(`${tip} · Cancelada`))
+          .addTo(layer);
+        continue;
+      }
+      // Modo reposição: a vaga é a casa (a empresa), na cor da situação.
+      if (houseId && v.id === houseId) {
+        L.marker([v.latitude, v.longitude], { icon: labelPinIcon(L, "⌂", STATE_COLOR[v.state], 32) })
+          .bindTooltip(textTip(tip))
+          .on("click", () => onSelectVacancy(v.id))
+          .addTo(layer);
+        continue;
+      }
       if (!stack) {
         dot(v.latitude, v.longitude, STATE_COLOR[v.state], selected ? 15 : 12, tip).on("click", () =>
           onSelectVacancy(v.id),
@@ -211,7 +273,7 @@ export function LeafletMap({
         .on("click", () => onSelectVacancy(v.id))
         .addTo(layer);
     }
-  }, [ready, vacancies, nearby, selectedId, onSelectPerson, onSelectVacancy]);
+  }, [ready, vacancies, nearby, selectedId, onSelectPerson, onSelectVacancy, numbered, houseId]);
 
   // Enquadra todas as vagas quando está pendente, há pinos e nenhuma vaga escolhida. Fora disso
   // (a recarga de 60 s) o mapa não se mexe sozinho.
