@@ -39,6 +39,10 @@ describe("cartão da Fila: contestação de presença", () => {
   it("não oferece 'Fechar caso' (fecha sozinho depois da decisão) e diz por quê", () => {
     renderCard({ reason: "ATTENDANCE_DISPUTE", jobId: "job-77" });
     expect(screen.queryByRole("button", { name: "Fechar caso" })).toBeNull();
+    // As ferramentas de resgate ("estou procurando alguém") não servem para a contestação.
+    expect(screen.queryByRole("button", { name: /Mensagens prontas/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Ações da vaga/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Registrar contato/ })).toBeInTheDocument();
     expect(
       screen.getByText("Decida a presença em Verificação de serviços. O caso fecha sozinho depois da decisão."),
     ).toBeInTheDocument();
@@ -82,6 +86,8 @@ describe("cartão da Fila: contestação de presença", () => {
   it("outros motivos ficam como hoje: 'Fechar caso' e nenhum link novo", () => {
     renderCard({ reason: "ALL_FAILED" });
     expect(screen.getByRole("button", { name: "Fechar caso" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Mensagens prontas/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Ações da vaga/ })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Decidir em Verificação de serviços/ })).toBeNull();
     expect(screen.queryByTestId("caso-escalado")).toBeNull();
   });

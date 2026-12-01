@@ -25,6 +25,7 @@ import {
   type MapNearbyV2,
   type MapVacancy,
 } from "@/modules/admin/infrastructure/map-api";
+import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import { SupportSendDialog } from "../../jobs/_components/support-send-dialog";
 import { whatsappLink } from "../../jobs/_components/support-messages";
 
@@ -79,9 +80,17 @@ export function ReplacementPanel(props: ReplacementPanelProps) {
 
   const phoneOf = async (userId: string, context: "MAP_NEARBY" | "MAP_PROFILE"): Promise<string | null> => {
     if (phones.current.has(userId)) return phones.current.get(userId) ?? null;
-    const phone = await getMapContact(v.id, userId, context);
-    phones.current.set(userId, phone || null);
-    return phone || null;
+    let phone: string | null;
+    try {
+      phone = (await getMapContact(v.id, userId, context)) || null;
+    } catch (error) {
+      // 404 MAP_CONTACT_NOT_FOUND = a pessoa não tem telefone válido no cadastro (não é falha).
+      const e = apiErrorOf(error);
+      if (e.status !== 404 || e.code !== "MAP_CONTACT_NOT_FOUND") throw error;
+      phone = null;
+    }
+    phones.current.set(userId, phone);
+    return phone;
   };
 
   const withPhone = async (p: MapNearbyPerson, then: (phone: string | null) => void) => {
@@ -326,7 +335,7 @@ export function ReplacementPanel(props: ReplacementPanelProps) {
       ) : (
         <div data-testid="lista-reposicao">
           <p className="text-sm font-semibold text-[#0F172A]">
-            {replacementTitle(people.length, cargo, props.radiusKm, roleFiltered)}
+            {replacementTitle(people.length, cargo, props.radiusKm, roleFiltered, people.length >= (q.data?.limit ?? Infinity))}
           </p>
           {groups.candidates.length > 0 && (
             <>

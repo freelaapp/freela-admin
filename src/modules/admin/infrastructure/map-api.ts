@@ -184,7 +184,8 @@ export async function getMapNearbyV2(
     `/map/vacancies/${encodeURIComponent(vacancyId)}/nearby`,
     {
       signal,
-      params: { radiusKm: params.radiusKm, ...(params.sameRole ? { sameRole: "true" } : {}) },
+      // O limite máximo da API (100): a lista da reposição quer todos os do raio, não os 30 de antes.
+      params: { radiusKm: params.radiusKm, limit: 100, ...(params.sameRole ? { sameRole: "true" } : {}) },
     },
   );
   return res.data.data;

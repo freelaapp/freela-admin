@@ -190,6 +190,8 @@ describe("mapa v2: modo reposição", () => {
     );
     expect(replacementTitle(23, "Garçom", 15, true)).toBe("23 freelancers de Garçom a até 15 km");
     expect(replacementTitle(1, "Garçom", 30, false)).toBe("1 freelancer a até 30 km, de todos os cargos");
+    // No limite da API o número não é o total do raio.
+    expect(replacementTitle(100, "Garçom", 30, true, true)).toBe("Os 100 freelancers de Garçom mais perto, a até 30 km");
     expect(tierLabel("PRATA")).toBe("Prata");
   });
 

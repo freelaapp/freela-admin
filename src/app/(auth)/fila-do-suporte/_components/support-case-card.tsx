@@ -196,22 +196,28 @@ export function SupportCaseCard({
         )}
         {active && (
           <>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => onOpenDialog("messages")}
-            >
-              <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
-              Mensagens prontas
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => onOpenDialog("tools")}
-            >
-              <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
-              Ações da vaga
-            </Button>
+            {/* As mensagens prontas e as ações da vaga são de resgate ("estou procurando
+                alguém"): não servem para a contestação de presença. */}
+            {!openDispute && (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onOpenDialog("messages")}
+                >
+                  <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
+                  Mensagens prontas
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onOpenDialog("tools")}
+                >
+                  <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
+                  Ações da vaga
+                </Button>
+              </>
+            )}
             <Button
               size="sm"
               variant="outline"

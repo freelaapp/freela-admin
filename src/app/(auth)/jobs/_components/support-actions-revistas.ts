@@ -217,17 +217,16 @@ export function acoesRevistas(v: VagaRevista, agora: number, opts: OpcoesRevista
   // ── Começo e durante o turno ─────────────────────────────────────────────
   if (durante && v.job) {
     if (disputa) {
-      if (caso) {
-        // B24: "Não está aqui" depois do início pelo freelancer — decide o suporte.
-        acoes.push(
-          dado("decidir_presenca_turno", "urgente", "Some sozinha quando o suporte decidir.", {
-            label: `Decidir a presença: o contratante diz que ${nome} não está lá`,
-            hint: `Fale com os dois antes de decidir. Até a decisão, o pagamento de ${nome} fica retido.`,
-            atalho: "decidirPresenca",
-            rotuloAtalho: "Decidir a presença",
-          }),
-        );
-      }
+      // B24: "Não está aqui" depois do início pelo freelancer — decide o suporte. Vale com o caso na
+      // Fila ou só com o fluxo em disputa (a chave do caso pode estar desligada).
+      acoes.push(
+        dado("decidir_presenca_turno", "urgente", "Some sozinha quando o suporte decidir.", {
+          label: `Decidir a presença: o contratante diz que ${nome} não está lá`,
+          hint: `Fale com os dois antes de decidir. Até a decisão, o pagamento de ${nome} fica retido.`,
+          atalho: "decidirPresenca",
+          rotuloAtalho: "Decidir a presença",
+        }),
+      );
     } else {
       const check = ops.arrivalCheck;
       if (jobStatus === "SCHEDULED" && !iniciado && !check?.answer) {

@@ -153,6 +153,14 @@ describe("começo e durante o turno", () => {
     expect(lista).toEqual(["decidir_presenca_turno"]);
     expect(acao(v, brt("19:00"), "decidir_presenca_turno")?.href).toBe("/verificacao-servicos?job=job-1");
   });
+
+  it("disputa no turno sem o caso na Fila (chave do caso desligada): B24 pelo fluxo", () => {
+    const v = vaga({ job: { id: "job-1", status: "IN_PROGRESS" } }, {
+      presence: presencaCom("IN_SUPPORT_REVIEW", "Em verificação pelo suporte", { startedBy: "PROVIDER", startedAt: iso("18:02") }),
+      attendance: { status: "PENDING_PROVIDER_CONFIRMATION", autoReleaseStage: null, contractorDecision: false, providerDecision: null, adminOutcome: null, openedAt: iso("18:40") },
+    });
+    expect(ids(v, brt("19:00"))).toEqual(["decidir_presenca_turno"]);
+  });
 });
 
 describe("depois do turno", () => {

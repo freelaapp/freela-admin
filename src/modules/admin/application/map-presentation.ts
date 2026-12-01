@@ -228,8 +228,23 @@ export function relationBadge(p: Pick<MapNearbyPerson, "relation" | "relationLab
   return p.relationLabel;
 }
 
-/** Título da lista: "23 freelancers de Garçom a até 15 km" / "… a até 15 km, de todos os cargos". */
-export function replacementTitle(count: number, role: string, radiusKm: number, roleFiltered: boolean): string {
+/**
+ * Título da lista: "23 freelancers de Garçom a até 15 km" / "… a até 15 km, de todos os cargos".
+ * Com a lista no limite da API (`capped`), o número não é o total do raio: "Os 100 freelancers de
+ * Garçom mais perto, a até 15 km".
+ */
+export function replacementTitle(
+  count: number,
+  role: string,
+  radiusKm: number,
+  roleFiltered: boolean,
+  capped = false,
+): string {
+  if (capped) {
+    return roleFiltered
+      ? `Os ${count} freelancers de ${role} mais perto, a até ${radiusKm} km`
+      : `Os ${count} freelancers mais perto, a até ${radiusKm} km, de todos os cargos`;
+  }
   const quem = plural(count, "freelancer", "freelancers");
   return roleFiltered ? `${quem} de ${role} a até ${radiusKm} km` : `${quem} a até ${radiusKm} km, de todos os cargos`;
 }

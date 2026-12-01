@@ -230,6 +230,21 @@ describe("mapa v2: modo reposição", () => {
     expect(await screen.findByText(/Não foi possível buscar o telefone deste freelancer/)).toBeInTheDocument();
   });
 
+  it("sem telefone válido (404 MAP_CONTACT_NOT_FOUND): 'Sem telefone no cadastro.', não erro", async () => {
+    api.getMapContact.mockRejectedValueOnce(
+      Object.assign(new Error("Not Found"), {
+        isAxiosError: true,
+        response: { status: 404, data: { error: { code: "MAP_CONTACT_NOT_FOUND", message: "Contato não disponível para esta vaga." } } },
+      }),
+    );
+    await abrirReposicao();
+    await screen.findByTestId("lista-reposicao");
+    fireEvent.click(screen.getByRole("button", { name: "Ligar para Carla Dias" }));
+    expect(await screen.findByText("Sem telefone no cadastro.")).toBeInTheDocument();
+    expect(screen.queryByText(/Não foi possível buscar o telefone/)).toBeNull();
+    expect(screen.queryByTestId("caixa-ligar")).toBeNull();
+  });
+
   it("Perfil abre o diálogo de hoje como 'Perfil do freelancer', sem telefone até o clique", async () => {
     await abrirReposicao();
     await screen.findByTestId("lista-reposicao");
