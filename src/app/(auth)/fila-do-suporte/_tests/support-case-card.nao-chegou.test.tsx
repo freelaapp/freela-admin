@@ -220,7 +220,7 @@ describe("cartão da Fila: Não chegou · conferir a falta", () => {
     );
     expect(screen.getByText("Falta confirmada")).toBeInTheDocument();
     expect(screen.getByTestId("nao-chegou-desfecho")).toHaveTextContent(
-      "Falta confirmada por Júlia Lima hoje às 18h55. A falta tirou 5 do score de reputação de Ana. Nota: Liguei para os dois.",
+      "Falta confirmada por Júlia Lima hoje às 18h55. A falta de Ana tirou 5 do score de reputação (em vigor). Nota: Liguei para os dois.",
     );
   });
 

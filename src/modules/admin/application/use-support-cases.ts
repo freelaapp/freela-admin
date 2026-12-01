@@ -127,7 +127,8 @@ export function useNotArrivedVacancyOperations(vacancyId: string, enabled: boole
     queryFn: ({ signal }) => getVacancyOperations(vacancyId, signal),
     enabled,
     retry: false,
-    staleTime: 15_000,
+    // `null` = a chave do detalhe está desligada: não pede de novo nem ao remontar o cartão.
+    staleTime: (query) => (query.state.data === null ? Infinity : 15_000),
     refetchInterval: (query) => (query.state.data === null || query.state.error ? false : 60_000),
   });
 }

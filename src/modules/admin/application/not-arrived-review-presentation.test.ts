@@ -156,7 +156,7 @@ describe("o que o suporte precisa para decidir", () => {
       NOW,
     );
     expect(texts(deste)).toContain(
-      "Falta deste “Não chegou” já registrada: tirou 5 do score de reputação (em vigor).",
+      "Falta deste “Não chegou” já registrada, que tirou 5 do score de reputação (em vigor).",
     );
     const outra = notArrivedFacts(
       notArrivedReview({
@@ -245,7 +245,28 @@ describe("como terminou", () => {
         NOW,
       ),
     ).toBe(
-      "Falta confirmada por Júlia Lima hoje às 18h55. A falta tirou 5 do score de reputação de Ana. Nota: Liguei para os dois: ela não foi.",
+      "Falta confirmada por Júlia Lima hoje às 18h55. A falta de Ana tirou 5 do score de reputação (em vigor). Nota: Liguei para os dois: ela não foi.",
+    );
+    // Anulada depois (contestação aceita): nunca "tirou".
+    expect(
+      notArrivedOutcomeText(
+        notArrivedReview({
+          ...decided,
+          state: "CONFIRMED",
+          noShowAppliedAt: brt("2026-11-07T18:55:01").toISOString(),
+          infraction: {
+            id: "fi-1",
+            type: "NO_SHOW",
+            status: "ANNULLED",
+            createdBy: "contractor_not_arrived",
+            pointsLost: 5,
+            fromThisReport: true,
+          },
+        }),
+        NOW,
+      ),
+    ).toBe(
+      "Falta confirmada por Júlia Lima hoje às 18h55. A falta de Ana foi anulada depois, e o score de reputação voltou. Nota: Liguei para os dois: ela não foi.",
     );
     expect(notArrivedOutcomeText(notArrivedReview({ ...decided, state: "CONFIRMED" }), NOW)).toContain(
       "O registro da falta ainda está saindo (o sistema refaz sozinho em até 3 min).",

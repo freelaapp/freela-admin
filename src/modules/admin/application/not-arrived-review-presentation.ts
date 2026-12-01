@@ -57,13 +57,22 @@ function originOf(createdBy: string): string {
 const INFRACTION_STATUS: Record<string, string> = {
   PENDING: "em vigor",
   CONTESTED: "contestada pelo freelancer",
-  RESOLVED: "mantida depois da contestação",
+  RESOLVED: "mantida pelo suporte",
   ANNULLED: "anulada",
 };
 
 /** "tirou 5 do score de reputação" (o número é o que a API registrou na falta). */
 function lossText(points: number): string {
   return `tirou ${points} do score de reputação`;
+}
+
+/**
+ * O efeito de uma falta que existe: "tirou 5 do score de reputação (em vigor)"; anulada, o score
+ * voltou (a anulação devolve o que a falta tirou) — nunca "tirou" de uma falta anulada.
+ */
+function infractionEffect(fi: { status: string; pointsLost: number }): string {
+  if (fi.status === "ANNULLED") return "foi anulada depois, e o score de reputação voltou";
+  return `${lossText(fi.pointsLost)} (${INFRACTION_STATUS[fi.status] ?? fi.status})`;
 }
 
 /** O nome do titular perguntado (a falta, se confirmada, é dele). */
@@ -155,12 +164,11 @@ export function notArrivedFacts(
 
   const fi = review.infraction;
   if (fi) {
-    const status = INFRACTION_STATUS[fi.status] ?? fi.status;
     facts.push({
       key: "infraction",
       text: fi.fromThisReport
-        ? `Falta deste “Não chegou” já registrada: ${lossText(fi.pointsLost)} (${status}).`
-        : `${first} já tem uma falta deste serviço (origem: ${originOf(fi.createdBy)}), que ${lossText(fi.pointsLost)} (${status}). A “Falta confirmada” não soma outra.`,
+        ? `Falta deste “Não chegou” já registrada, que ${infractionEffect(fi)}.`
+        : `${first} já tem uma falta deste serviço (origem: ${originOf(fi.createdBy)}), que ${infractionEffect(fi)}. A “Falta confirmada” não soma outra.`,
       tone: "alert",
     });
   }
@@ -207,7 +215,7 @@ export function notArrivedOutcomeText(
   if (!review.noShowAppliedAt) {
     effect = "O registro da falta ainda está saindo (o sistema refaz sozinho em até 3 min).";
   } else if (fi?.fromThisReport) {
-    effect = `A falta ${lossText(fi.pointsLost)} de ${first}.`;
+    effect = `A falta de ${first} ${infractionEffect(fi)}.`;
   } else if (fi) {
     effect = `Nada a mais: ${first} já tinha uma falta deste serviço (origem: ${originOf(fi.createdBy)}).`;
   } else {
