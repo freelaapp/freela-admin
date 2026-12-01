@@ -52,9 +52,11 @@ import {
   UserX,
   Gavel,
   Gauge,
+  MapPinHouse,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMapEnabled } from "@/modules/admin/application/use-map-enabled";
+import { useAddressReviewEnabled } from "@/modules/admin/application/use-address-review";
 import { useNewVacancyChime } from "@/modules/admin/application/use-new-vacancy-chime";
 import { useAuth } from "@/modules/auth/application/use-auth";
 import {
@@ -90,6 +92,9 @@ const navItems: NavItem[] = [
   { label: "Contratantes — Casa", icon: Building, path: "/contratantes-casa", hidden: true },
   { label: "Vagas Empresa", icon: Briefcase, path: "/jobs", permission: "JOBS" },
   { label: "Mapa", icon: MapPin, path: "/mapa", permission: "JOBS" },
+  // Lote de 01/12, item 7: empresas sem endereço exato no mapa (sem início automático). Mesma
+  // chave do "Editar Empresa" (COMPANIES); só aparece com ADMIN_ADDRESS_FIX_ENABLED ligada na API.
+  { label: "Endereços a conferir", icon: MapPinHouse, path: "/enderecos-a-conferir", permission: "COMPANIES" },
   // Quem não respondeu ao "Você vai mesmo?" (3 h antes): o suporte liga.
   { label: "Confirmação do dia", icon: PhoneCall, path: "/confirmacao-do-dia", permission: "JOBS" },
   // Fluxo v2, fatia C2: as vagas que o sistema não resolveu sozinho (mesma chave de Vagas).
@@ -203,6 +208,8 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   const chime = useNewVacancyChime();
   // O "Mapa" só aparece com a chave MAP_ADMIN_ENABLED ligada na API.
   const { enabled: mapEnabled } = useMapEnabled(hasPermission("JOBS"));
+  // "Endereços a conferir" só aparece com ADMIN_ADDRESS_FIX_ENABLED ligada na API (lote 01/12, item 7).
+  const { enabled: addressReviewEnabled } = useAddressReviewEnabled(hasPermission("COMPANIES"));
 
   // A vertical vem da URL (não de estado guardado): link compartilhado e refresh
   // caem sempre na mesma tela.
@@ -218,6 +225,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
       !item.hidden &&
       (!item.superAdminOnly || isSuperAdmin) &&
       (item.path !== "/mapa" || mapEnabled) &&
+      (item.path !== "/enderecos-a-conferir" || addressReviewEnabled) &&
       (!item.permission || hasPermission(item.permission)) &&
       (!item.permissionAny || item.permissionAny.some((p) => hasPermission(p))),
   );

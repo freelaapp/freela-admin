@@ -7,11 +7,13 @@ import {
   type UpdateAdminContractorPayload,
 } from "../infrastructure/admin-api";
 
-export function useAdminContractors() {
+/** `enabled = false` não consulta (ex.: "Endereços a conferir" só pede ao abrir o "Editar"). */
+export function useAdminContractors(enabled: boolean = true) {
   return useQuery({
     queryKey: ["admin", "contractors"],
     queryFn: getAdminContractors,
     staleTime: 30000,
+    enabled,
   });
 }
 
@@ -27,6 +29,8 @@ export function useAdminUpdateContractor() {
     }) => updateAdminContractor(id, payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin", "contractors"] });
+      // "Endereços a conferir": salvar o endereço pode tirar a empresa da lista.
+      qc.invalidateQueries({ queryKey: ["admin", "location-issues"] });
     },
   });
 }

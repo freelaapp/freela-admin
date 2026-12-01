@@ -10,6 +10,10 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard" }));
 vi.mock("@/modules/admin/application/use-map-enabled", () => ({
   useMapEnabled: () => ({ enabled: false, isLoading: false }),
 }));
+// Lote 01/12, item 7: o menu também lê a chave de "Endereços a conferir" por useQuery; aqui desligada.
+vi.mock("@/modules/admin/application/use-address-review", () => ({
+  useAddressReviewEnabled: () => ({ enabled: false, isLoading: false }),
+}));
 vi.mock("@/modules/admin/application/use-new-vacancy-chime", () => ({
   useNewVacancyChime: () => ({ ativo: false, alternar: () => {}, bloqueado: false }),
 }));

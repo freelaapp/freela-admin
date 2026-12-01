@@ -2,11 +2,23 @@ import "@testing-library/jest-dom";
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({ permissions: [] as string[], mapEnabled: false, superAdmin: false }));
+const auth = vi.hoisted(() => ({
+  permissions: [] as string[],
+  mapEnabled: false,
+  superAdmin: false,
+  addressReviewEnabled: false,
+  addressReviewAskedWith: [] as boolean[],
+}));
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard" }));
 vi.mock("@/modules/admin/application/use-map-enabled", () => ({
   useMapEnabled: () => ({ enabled: auth.mapEnabled, isLoading: false }),
+}));
+vi.mock("@/modules/admin/application/use-address-review", () => ({
+  useAddressReviewEnabled: (enabled: boolean) => {
+    auth.addressReviewAskedWith.push(enabled);
+    return { enabled: auth.addressReviewEnabled, isLoading: false };
+  },
 }));
 vi.mock("@/modules/admin/application/use-new-vacancy-chime", () => ({
   useNewVacancyChime: () => ({
@@ -233,5 +245,53 @@ describe("menu do painel: Freela em Casa fora do menu (reunião de 30/11)", () =
     expect(labels).not.toContain("Vagas — Casa");
     expect(labels).not.toContain("Contratantes — Casa");
     expect(labels).toContain("Vagas Empresa");
+  });
+});
+
+describe("menu do painel: Endereços a conferir (lote 01/12, item 7)", () => {
+  beforeEach(() => {
+    auth.permissions = [];
+    auth.superAdmin = false;
+    auth.mapEnabled = true;
+    auth.addressReviewEnabled = false;
+    auth.addressReviewAskedWith = [];
+  });
+
+  it("chave da API desligada: o item não aparece, nem para quem tem Empresas", () => {
+    auth.permissions = ["COMPANIES", "JOBS"];
+    render(
+      <AdminLayout>
+        <div />
+      </AdminLayout>,
+    );
+    expect(screen.queryByRole("link", { name: /Endereços a conferir/ })).not.toBeInTheDocument();
+    // Quem tem Empresas pergunta à API se está ligado.
+    expect(auth.addressReviewAskedWith).toContain(true);
+  });
+
+  it("ligada: aparece para quem tem Empresas, logo depois do Mapa (bloco da Operação)", () => {
+    auth.permissions = ["COMPANIES", "JOBS"];
+    auth.addressReviewEnabled = true;
+    render(
+      <AdminLayout>
+        <div />
+      </AdminLayout>,
+    );
+    const link = screen.getAllByRole("link", { name: /Endereços a conferir/ })[0];
+    expect(link).toHaveAttribute("href", "/enderecos-a-conferir");
+    const labels = menuLinks();
+    expect(labels.indexOf("Endereços a conferir")).toBe(labels.indexOf("Mapa") + 1);
+  });
+
+  it("ligada, mas sem a permissão de Empresas: não aparece e nem pergunta à API", () => {
+    auth.permissions = ["JOBS"];
+    auth.addressReviewEnabled = true;
+    render(
+      <AdminLayout>
+        <div />
+      </AdminLayout>,
+    );
+    expect(screen.queryByRole("link", { name: /Endereços a conferir/ })).not.toBeInTheDocument();
+    expect(auth.addressReviewAskedWith.every((v) => v === false)).toBe(true);
   });
 });

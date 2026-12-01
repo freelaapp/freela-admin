@@ -214,6 +214,57 @@ describe("Empresas — Editar Empresa, CEP", () => {
   });
 });
 
+describe("Empresas — Editar Empresa, local no mapa (lote 01/12, item 7)", () => {
+  const cidade = {
+    latitude: -23.0,
+    longitude: -46.9,
+    precision: "CITY" as const,
+    level: "CITY" as const,
+    label: "Só a cidade",
+    exact: false,
+    checked: false,
+    basis: null,
+  };
+
+  it("sem o local na resposta (chave desligada): fecha como hoje", async () => {
+    const mutateAsync = vi.fn().mockResolvedValue({ data: barDoZe, location: null });
+    vi.mocked(useAdminUpdateContractor).mockReturnValue({ mutateAsync, isPending: false } as never);
+    render(<EmpresasPage />);
+    fireEvent.click(within(rowOf("Bar do Zé")).getByRole("button", { name: "Editar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    await vi.waitFor(() => expect(screen.queryByText("Editar Empresa")).not.toBeInTheDocument());
+    expect(screen.queryByTestId("resultado-local")).not.toBeInTheDocument();
+  });
+
+  it("com o local: fica aberto com antes e depois, o próximo passo e o caminho para fixar no mapa", async () => {
+    const mutateAsync = vi.fn().mockResolvedValue({
+      data: barDoZe,
+      location: { before: cidade, after: cidade, changed: false, upcomingVacancies: null },
+    });
+    vi.mocked(useAdminUpdateContractor).mockReturnValue({ mutateAsync, isPending: false } as never);
+    render(<EmpresasPage />);
+    fireEvent.click(within(rowOf("Bar do Zé")).getByRole("button", { name: "Editar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+
+    const result = await screen.findByTestId("resultado-local");
+    expect(result).toHaveTextContent("O local no mapa não mudou: Só a cidade");
+    expect(result).toHaveTextContent("Antes: Só a cidade");
+    expect(result).toHaveTextContent("Depois: Só a cidade");
+    expect(result).toHaveTextContent("Confira o CEP e o número da empresa, ou fixe o local no mapa.");
+    expect(within(result).getByRole("link", { name: "Endereços a conferir" })).toHaveAttribute(
+      "href",
+      "/enderecos-a-conferir",
+    );
+    // O e-mail de contato continua indo no salvar (vazio apagaria).
+    expect(mutateAsync).toHaveBeenCalledWith({
+      id: "contractor-1",
+      payload: expect.objectContaining({ contactEmail: "contato@bardoze.com.br" }),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(screen.queryByTestId("resultado-local")).not.toBeInTheDocument();
+  });
+});
+
 describe("Empresas — modal no celular", () => {
   it("'Detalhes da Empresa' rola por dentro (o X e os botões não somem)", () => {
     render(<EmpresasPage />);

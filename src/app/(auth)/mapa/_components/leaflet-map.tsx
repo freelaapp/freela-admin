@@ -20,8 +20,11 @@ const JS_HASH = "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=";
 
 let loading: Promise<any> | null = null;
 
-/** Leaflet 1.9.4 por CDN (unpkg, com integrity): o admin não tem biblioteca de mapa. */
-function loadLeaflet(): Promise<any> {
+/**
+ * Leaflet 1.9.4 por CDN (unpkg, com integrity): o admin não tem biblioteca de mapa. Exportado para
+ * o "Fixar no mapa" (Endereços a conferir) usar o mesmo carregamento.
+ */
+export function loadLeaflet(): Promise<any> {
   const w = window as any;
   if (w.L) return Promise.resolve(w.L);
   if (loading) return loading;

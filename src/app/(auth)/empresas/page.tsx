@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, Pencil, Star, MapPin, Phone, User, Briefcase, TrendingUp, Loader2, Trash2, ShieldAlert, UserCog, FileText, Download, CalendarDays, CalendarPlus, ShieldOff, Search, Receipt, Wallet } from "lucide-react";
 import { toast } from "sonner";
@@ -19,10 +20,7 @@ import {
   DialogFooter,
   DialogClose,
 } from "@/components/ui/dialog";
-import {
-  useAdminContractors,
-  useAdminUpdateContractor,
-} from "@/modules/admin/application/use-admin-contractors";
+import { useAdminContractors } from "@/modules/admin/application/use-admin-contractors";
 import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-cancel-vacancy";
 import type { ContractorItem } from "@/modules/admin/infrastructure/admin-api";
 import { getContractorReport } from "@/modules/admin/infrastructure/admin-api";
@@ -34,15 +32,12 @@ import {
   useAdminContractorEmployeeMutations,
 } from "@/modules/admin/application/use-admin-contractor-employee";
 import { AbrirVagaDialog } from "@/components/admin/vacancy/abrir-vaga-dialog";
-import { formatPhoneMask } from "@/modules/consultant/application/phone-mask";
-import { resolveContactPhoneForSave } from "./_lib/contact-phone";
 import {
   companyPhoneLines,
   companyPhoneSearchText,
   companyPhoneSummary,
   formatCompanyPhone,
 } from "./_lib/phone-display";
-import { cepError as cepErrorOf, formatCepMask } from "./_lib/cep";
 import { useAdminProviders } from "@/modules/admin/application/use-admin-providers";
 import {
   adminBlockProvider,
@@ -54,6 +49,7 @@ import { downloadCsv } from "@/lib/csv";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
 import { ExcluirUsuarioPanel } from "@/components/admin/excluir-usuario-dialog";
 import { PreferencesDialog } from "./_components/preferences-dialog";
+import { EditContractorPanel } from "./_components/edit-contractor-panel";
 import { BillingModeSummary, PaperworkSummary } from "./_components/paperwork-summary";
 import { BillingBadge } from "./_components/billing-badge";
 import { WhenQueryClient } from "@/components/shared/when-query-client";
@@ -133,24 +129,6 @@ export default function EmpresasPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [modalType, setModalType] = useState<ModalType>(null);
   const [selectedItem, setSelectedItem] = useState<Row | null>(null);
-  const updateContractor = useAdminUpdateContractor();
-  const [editForm, setEditForm] = useState({
-    companyName: "",
-    segment: "",
-    contactName: "",
-    contactPhone: "",
-    contactEmail: "",
-    document: "",
-    city: "",
-    uf: "",
-    cep: "",
-    street: "",
-    number: "",
-    neighborhood: "",
-    complement: "",
-  });
-  const [contactPhoneError, setContactPhoneError] = useState<string | null>(null);
-  const [cepError, setCepError] = useState<string | null>(null);
   const [reportFrom, setReportFrom] = useState("");
   const [reportTo, setReportTo] = useState("");
   const [generating, setGenerating] = useState(false);
@@ -177,29 +155,6 @@ export default function EmpresasPage() {
     setModalType(type);
     setSelectedItem(item);
     setModalOpen(true);
-    if (type === "edit") {
-      setContactPhoneError(null);
-      setCepError(null);
-      setEditForm({
-        companyName: item.raw.companyName ?? "",
-        segment: item.raw.segment ?? "",
-        contactName: item.raw.contactName ?? "",
-        contactPhone: formatPhoneMask(item.raw.contactPhone ?? ""),
-        contactEmail: item.raw.contactEmail ?? "",
-        // CNPJ e CPF são o MESMO campo no banco (`document`) — o back devolve
-        // separado só para exibir. Mandar de volta num campo só evita gravar um
-        // e apagar o outro.
-        document: item.raw.cnpj ?? item.raw.cpf ?? "",
-        city: item.raw.city ?? "",
-        uf: item.raw.uf ?? "",
-        // Endereço completo: o faturado exige (CEP, rua, número, bairro, cidade, UF).
-        cep: formatCepMask(item.raw.cep ?? ""),
-        street: item.raw.street ?? "",
-        number: item.raw.number ?? "",
-        neighborhood: item.raw.neighborhood ?? "",
-        complement: item.raw.complement ?? "",
-      });
-    }
     if (type === "report") {
       // Dia de Brasília (slice de ISO-UTC troca o dia após as 21h locais).
       const spDay = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
@@ -288,50 +243,6 @@ export default function EmpresasPage() {
     downloadCsv(`empresas-${today}.csv`, header, body);
     toast.success(`${contractors.length} empresa(s) exportada(s).`);
   };
-
-  const handleSaveEdit = async () => {
-    if (!selectedItem) return;
-    // Contato só vai quando mudou — e aí precisa passar na régua BR (fixo aceito).
-    const contactPhone = resolveContactPhoneForSave(editForm.contactPhone, selectedItem.raw.contactPhone);
-    if (!contactPhone.ok) {
-      setContactPhoneError(contactPhone.error);
-      toast.error(contactPhone.error);
-      return;
-    }
-    // CEP incompleto não sai: iria para a fatura e a NFS-e.
-    const cepProblem = cepErrorOf(editForm.cep);
-    if (cepProblem) {
-      setCepError(cepProblem);
-      return;
-    }
-    try {
-      await updateContractor.mutateAsync({
-        id: selectedItem.id,
-        payload: {
-          companyName: editForm.companyName.trim() || undefined,
-          segment: editForm.segment.trim() || undefined,
-          contactName: editForm.contactName.trim() || undefined,
-          contactPhone: contactPhone.value,
-          // String vazia é intencional aqui: apagar o e-mail de contato é um
-          // estado válido. Nos outros, vazio significa "não mexer".
-          contactEmail: editForm.contactEmail.trim(),
-          document: editForm.document.trim() || undefined,
-          city: editForm.city.trim() || undefined,
-          uf: editForm.uf.trim().toUpperCase() || undefined,
-          cep: formatCepMask(editForm.cep) || undefined,
-          street: editForm.street.trim() || undefined,
-          number: editForm.number.trim() || undefined,
-          neighborhood: editForm.neighborhood.trim() || undefined,
-          complement: editForm.complement.trim() || undefined,
-        },
-      });
-      toast.success("Empresa atualizada com sucesso.");
-      closeModal();
-    } catch (err) {
-      toast.error(getAxiosErrorMessage(err, "Não foi possível atualizar a empresa."));
-    }
-  };
-
 
   if (isLoading) {
     return (
@@ -588,121 +499,23 @@ export default function EmpresasPage() {
           </>
         );
       case "edit":
+        // "Editar Empresa" (componente próprio desde o lote de 01/12, item 7: também abre em
+        // "Endereços a conferir"). Com a chave da API ligada, mostra o local no mapa depois de salvar.
         return (
-          <>
-            <DialogHeader>
-              <DialogTitle>Editar Empresa</DialogTitle>
-              <DialogDescription>
-                Corrige o cadastro da empresa. O e-mail de <strong>login</strong> não se muda
-                aqui — use &quot;Alterar e-mail de acesso&quot;.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="nome-emp">Nome da empresa</Label>
-                <Input id="nome-emp" value={editForm.companyName} onChange={(e) => setEditForm((f) => ({ ...f, companyName: e.target.value }))} />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="responsavel">Responsável</Label>
-                <Input id="responsavel" value={editForm.contactName} onChange={(e) => setEditForm((f) => ({ ...f, contactName: e.target.value }))} />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="telefone-emp">Contato do responsável</Label>
-                  <Input
-                    id="telefone-emp"
-                    type="tel"
-                    inputMode="tel"
-                    placeholder="(11) 98765-4321"
-                    value={editForm.contactPhone}
-                    aria-invalid={!!contactPhoneError}
-                    onChange={(e) => {
-                      setContactPhoneError(null);
-                      setEditForm((f) => ({ ...f, contactPhone: formatPhoneMask(e.target.value) }));
-                    }}
-                  />
-                  {contactPhoneError && <p className="text-xs text-red-600">{contactPhoneError}</p>}
-                  <p className="text-xs text-[#737373]">Para mudar o telefone de login, use a tela Usuários.</p>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="email-contato">E-mail de contato</Label>
-                  <Input id="email-contato" value={editForm.contactEmail} onChange={(e) => setEditForm((f) => ({ ...f, contactEmail: e.target.value }))} placeholder="recibo e aviso de vaga" />
-                </div>
-              </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div className="space-y-1.5 col-span-2">
-                  <Label htmlFor="cidade-emp">Cidade</Label>
-                  <Input id="cidade-emp" value={editForm.city} onChange={(e) => setEditForm((f) => ({ ...f, city: e.target.value }))} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="uf-emp">UF</Label>
-                  <Input id="uf-emp" value={editForm.uf} maxLength={2} onChange={(e) => setEditForm((f) => ({ ...f, uf: e.target.value.toUpperCase() }))} />
-                </div>
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="cep-emp">CEP</Label>
-                  <Input
-                    id="cep-emp"
-                    inputMode="numeric"
-                    placeholder="36000-000"
-                    value={editForm.cep}
-                    aria-invalid={cepError ? true : undefined}
-                    aria-describedby={cepError ? "cep-emp-erro" : undefined}
-                    onChange={(e) => {
-                      setCepError(null);
-                      setEditForm((f) => ({ ...f, cep: formatCepMask(e.target.value) }));
-                    }}
-                  />
-                  {cepError && (
-                    <p id="cep-emp-erro" role="alert" className="text-xs text-red-600">
-                      {cepError}
-                    </p>
-                  )}
-                </div>
-                <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="rua-emp">Rua</Label>
-                  <Input id="rua-emp" value={editForm.street} onChange={(e) => setEditForm((f) => ({ ...f, street: e.target.value }))} />
-                </div>
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="numero-emp">Número</Label>
-                  <Input id="numero-emp" value={editForm.number} onChange={(e) => setEditForm((f) => ({ ...f, number: e.target.value }))} />
-                </div>
-                <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="bairro-emp">Bairro</Label>
-                  <Input id="bairro-emp" value={editForm.neighborhood} onChange={(e) => setEditForm((f) => ({ ...f, neighborhood: e.target.value }))} />
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="complemento-emp">Complemento</Label>
-                <Input id="complemento-emp" value={editForm.complement} onChange={(e) => setEditForm((f) => ({ ...f, complement: e.target.value }))} />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="doc-emp">CNPJ / CPF</Label>
-                <Input id="doc-emp" value={editForm.document} onChange={(e) => setEditForm((f) => ({ ...f, document: e.target.value }))} />
-                <p className="text-[11px] text-[#737373]">
-                  É o mesmo campo que os gates fiscais leem — corrigir aqui destrava a
-                  emissão de contrato e recibo.
-                </p>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="segmento">Segmento</Label>
-                  <Input id="segmento" value={editForm.segment} onChange={(e) => setEditForm((f) => ({ ...f, segment: e.target.value }))} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="ticket">Ticket Médio</Label>
-                  <Input id="ticket" defaultValue={selectedItem.ticket} disabled />
-                </div>
-              </div>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={closeModal} className="border-[#e5e5e5] text-[#737373] hover:bg-[#f7f7f7]">Cancelar</Button>
-              <Button onClick={handleSaveEdit} disabled={updateContractor.isPending} className="bg-[#eca826] text-white hover:bg-[#d4951e]">{updateContractor.isPending ? "Salvando..." : "Salvar alterações"}</Button>
-            </DialogFooter>
-          </>
+          <EditContractorPanel
+            key={selectedItem.id}
+            contractor={selectedItem.raw}
+            onClose={closeModal}
+            locationExtra={() => (
+              <p className="text-xs text-[#737373]">
+                Para fixar o local à mão, abra{" "}
+                <Link href="/enderecos-a-conferir" className="font-medium text-[#8a5300] underline">
+                  Endereços a conferir
+                </Link>{" "}
+                (no menu, quando a função estiver ligada).
+              </p>
+            )}
+          />
         );
       case "delete":
         // Exclusão pelo painel (29/09/2026): a API apaga quem não tem histórico e

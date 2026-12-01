@@ -1,4 +1,5 @@
 import type { AdminArrivalSignal } from "./arrival-signal.types";
+import type { ContractorSaveLocation } from "./address-review-api";
 import type { TermsAcceptanceAdminView } from "./contractor-terms-api";
 import { isAxiosError } from "axios";
 
@@ -336,12 +337,26 @@ export interface UpdateAdminContractorPayload {
   complement?: string;
 }
 
+/**
+ * Resposta do salvar: a empresa (`data`) e, só com `ADMIN_ADDRESS_FIX_ENABLED` ligada na API, o
+ * local no mapa antes e depois e as vagas próximas (`location`, ao lado de `data`). Sem a chave
+ * (ou API anterior), `location` é nulo e a tela segue a de hoje.
+ */
+export interface UpdateAdminContractorResult {
+  data: ContractorItem;
+  location: ContractorSaveLocation | null;
+}
+
 export async function updateAdminContractor(
   id: string,
   payload: UpdateAdminContractorPayload,
-): Promise<ContractorItem> {
+): Promise<UpdateAdminContractorResult> {
   const res = await adminApi.patch(`/contractors/${id}`, payload);
-  return res.data.data;
+  const location = res.data?.location;
+  return {
+    data: res.data?.data,
+    location: location && typeof location === "object" && location.after ? location : null,
+  };
 }
 
 // ─── Relatório do contratante (vagas + freelancers) ──────────────────────────
