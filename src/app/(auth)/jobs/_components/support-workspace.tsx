@@ -77,6 +77,11 @@ export interface WorkspaceHandlers {
     actionId: string,
     recipient: SupportRecipient,
     text: string,
+    /**
+     * `substituirTique`: a ação tem o tique de um titular anterior (P8). Ele sai antes do envio,
+     * para o envio gravar um tique novo com a hora de agora (revisão ADM-1).
+     */
+    opts?: { substituirTique?: boolean },
   ) => Promise<void>;
   /** Abre o modal de detalhes da vaga (candidatos, dinheiro, documentos). */
   onAbrirDetalhes?: (vacancyId: string) => void;
@@ -129,11 +134,14 @@ function AtalhoDaAcao({
   vaga,
   handlers,
   ocupado,
+  tiqueAntigo = false,
 }: {
   acao: SupportAction;
   vaga: WorkspaceVaga;
   handlers: WorkspaceHandlers;
   ocupado: boolean;
+  /** A ação tem o tique de um titular anterior: o envio troca por um tique novo. */
+  tiqueAntigo?: boolean;
 }) {
   const contexto = useMemo(
     () => ({
@@ -224,7 +232,11 @@ function AtalhoDaAcao({
             telefone={telefone ?? null}
             // Ação revista (tem nível) usa o texto revisto quando há (B30 sem a frase do pagamento).
             textoInicial={montarMensagem(acao.id, contexto, { revista: acao.nivel !== undefined })}
-            onEnviar={(texto) => enviar(vaga.id, acao.id, recipient, texto)}
+            onEnviar={(texto) =>
+              tiqueAntigo
+                ? enviar(vaga.id, acao.id, recipient, texto, { substituirTique: true })
+                : enviar(vaga.id, acao.id, recipient, texto)
+            }
             onClose={() => setDialogAberto(false)}
           />
         ) : null}
@@ -327,7 +339,10 @@ function LinhaDeAcao({
           // O rótulo da caixa é a AÇÃO, não "marcar": quem navega por leitor de
           // tela ouviria sete "marcar como feita" seguidos sem saber qual é qual.
           aria-label={acao.label}
-          onClick={() => checklist.alternar(vaga.id, acao.id)}
+          // Tique de um titular anterior: marcar troca pelo tique de agora (apagar só o apagaria).
+          onClick={() =>
+            deOutroTitular ? checklist.reticar(vaga.id, acao.id) : checklist.alternar(vaga.id, acao.id)
+          }
           title={feita ? "Desmarcar" : "Marcar como feita"}
           className={`mt-0.5 flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded-[5px] border transition-colors ${
             feita
@@ -376,13 +391,14 @@ function LinhaDeAcao({
           ) : null}
 
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            <AtalhoDaAcao acao={acao} vaga={vaga} handlers={handlers} ocupado={ocupado} />
+            <AtalhoDaAcao acao={acao} vaga={vaga} handlers={handlers} ocupado={ocupado} tiqueAntigo={deOutroTitular} />
             {acao.atalhoExtra ? (
               <AtalhoDaAcao
                 acao={{ ...acao, atalho: acao.atalhoExtra, rotuloAtalho: undefined }}
                 vaga={vaga}
                 handlers={handlers}
                 ocupado={ocupado}
+                tiqueAntigo={deOutroTitular}
               />
             ) : null}
             {tique && feita && !semTique ? (
@@ -441,6 +457,16 @@ export function SupportWorkspace({
     pendenciasProntas?.ticaveisPendentes ??
     pendencias.acoes.filter((a) => !feitas.has(a.id)).map((a) => a.id);
   const revista = pendenciasProntas?.ticaveisPendentes !== undefined;
+  // Pendentes com o tique de um titular anterior (P8): "Ticar" troca esses tiques pelos de agora.
+  const tiquesAntigos = revista
+    ? pendencias.acoes
+        .filter(
+          (a) =>
+            pendentesIds.includes(a.id) &&
+            tiqueDeOutroTitular(a, checklist.tique(vaga.id, a.id), vaga.titularDesde),
+        )
+        .map((a) => a.id)
+    : [];
   const progresso = pendencias.total === 0 ? 100 : (pendencias.feitas / pendencias.total) * 100;
 
   return (
@@ -569,7 +595,7 @@ export function SupportWorkspace({
           <button
             type="button"
             disabled={pendentesIds.length === 0}
-            onClick={() => checklist.ticarTodas(vaga.id, pendentesIds)}
+            onClick={() => checklist.ticarTodas(vaga.id, pendentesIds, tiquesAntigos)}
             className="cursor-pointer rounded-lg border border-[#E2E8F0] px-3 py-2 text-[12px] font-semibold text-[#334155] transition-colors hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-50"
             title="Para quem resolveu a vaga inteira no telefone"
           >

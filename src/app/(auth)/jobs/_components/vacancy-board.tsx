@@ -10,6 +10,7 @@ import { useSupportChecklist } from "@/modules/admin/application/use-support-che
 import type { OutreachStage } from "@/modules/admin/infrastructure/vacancy-outreach-api";
 import {
   sendSupportAction,
+  untickSupportAction,
   type SupportRecipient,
   type VacancyModule,
 } from "@/modules/admin/infrastructure/support-checklist-api";
@@ -575,13 +576,23 @@ export function VacancyBoard({
   /**
    * Envia a mensagem da ação pela plataforma (o backend resolve o telefone e
    * TICA a ação) e recarrega o checklist para o tique aparecer na hora.
+   *
+   * `substituirTique` (ações revistas, P8): a ação tem o tique de um titular anterior. Ele sai
+   * ANTES do envio, para o registro do envio criar um tique novo com a hora de agora (o upsert
+   * da API não troca a hora de um tique que já existe — revisão ADM-1). Apagar depois do envio
+   * perderia o "enviado para".
    */
   const enviarWhatsapp = async (
     vacancyId: string,
     actionId: string,
     recipient: SupportRecipient,
     text: string,
+    opts?: { substituirTique?: boolean },
   ) => {
+    if (opts?.substituirTique) {
+      // Falhar aqui não impede a mensagem: o pior caso é o tique antigo continuar, como antes.
+      await untickSupportAction(vacancyId, actionId).catch(() => undefined);
+    }
     try {
       const { phone } = await sendSupportAction(vacancyId, {
         actionId,
@@ -596,6 +607,10 @@ export function VacancyBoard({
       const msg =
         (e as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error
           ?.message ?? "Não foi possível enviar pela plataforma.";
+      // O tique antigo pode já ter saído: relê o checklist para a gaveta não mostrar o que não há.
+      if (opts?.substituirTique) {
+        void queryClient.invalidateQueries({ queryKey: ["admin", "support-checklist"] });
+      }
       // O erro aparece dentro do diálogo (onde está o foco), que mantém o wa.me
       // como saída — sem toast duplicado.
       throw new Error(msg);

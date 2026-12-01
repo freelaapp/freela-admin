@@ -18,7 +18,8 @@ import type { ChecklistTickDto } from "@/modules/admin/infrastructure/support-ch
 const backend = vi.hoisted(() => ({ store: [] as ChecklistTickDto[] }));
 
 vi.mock("@/modules/admin/infrastructure/support-checklist-api", () => ({
-  getSupportChecklist: vi.fn(async () => backend.store),
+  // Cópia: o cache do react-query não pode segurar o mesmo array que o "servidor" muda.
+  getSupportChecklist: vi.fn(async () => backend.store.map((t) => ({ ...t }))),
   tickSupportAction: vi.fn(async (vacancyId: string, actionId: string, _m: string, by?: string) => {
     if (!backend.store.some((t) => t.vacancyId === vacancyId && t.actionId === actionId)) {
       backend.store.push({
@@ -52,7 +53,29 @@ vi.mock("@/modules/admin/infrastructure/support-checklist-api", () => ({
       }
     },
   ),
-  sendSupportAction: vi.fn(async () => ({ phone: "5511987654321", sentAt: new Date().toISOString() })),
+  // Como a API (`support-checklist.service.ts` send): upsert — cria o tique com a hora do envio, ou
+  // só registra o envio num tique que já existe (sem trocar a hora dele).
+  sendSupportAction: vi.fn(
+    async (vacancyId: string, input: { actionId: string; recipient: string; by?: string | null }) => {
+      const now = new Date().toISOString();
+      const linha = backend.store.find((t) => t.vacancyId === vacancyId && t.actionId === input.actionId);
+      if (linha) {
+        linha.sentTo = input.recipient;
+        linha.sentWhatsappAt = now;
+        linha.by = input.by ?? null;
+      } else {
+        backend.store.push({
+          vacancyId,
+          actionId: input.actionId,
+          checkedAt: now,
+          by: input.by ?? null,
+          sentTo: input.recipient,
+          sentWhatsappAt: now,
+        });
+      }
+      return { phone: "5511987654321", sentAt: now };
+    },
+  ),
 }));
 
 const H = 3_600_000;
@@ -151,6 +174,58 @@ describe("painel com as ações revistas", () => {
     const gaveta = screen.getByRole("dialog");
     await waitFor(() => expect(gaveta).toHaveTextContent("Feito antes da troca de freelancer"));
     expect(within(gaveta).getByRole("checkbox", { name: "Passar as regras da vaga" })).toHaveAttribute("aria-checked", "false");
+  });
+
+  // Revisão ADM-1: o tique antigo não pode travar a ação. A API mantém a hora de um tique que já
+  // existe (upsert com `update: {}`), então marcar, "Ticar as N restantes" e o envio trocam o tique
+  // antigo por um novo (apagar e marcar de novo).
+  describe("tique de um titular anterior: os três caminhos marcam a ação como feita", () => {
+    const hiredAt = () => Date.parse(emHoras(-40));
+    const tiqueNovo = () =>
+      backend.store.find((t) => t.vacancyId === "vaga-0001-aaaa" && t.actionId === "passar_regras");
+    async function abrirGaveta() {
+      backend.store = [
+        { vacancyId: "vaga-0001-aaaa", actionId: "passar_regras", checkedAt: emHoras(-45), by: "Rebeca", sentTo: null, sentWhatsappAt: null },
+      ];
+      renderBoard([vaga({ startTime: emHoras(10) }, { providerConfirmedAt: emHoras(-30) })]);
+      fireEvent.click(screen.getByTitle(/Abrir a área de trabalho|urgente/));
+      const gaveta = screen.getByRole("dialog");
+      await waitFor(() => expect(gaveta).toHaveTextContent("Feito antes da troca de freelancer"));
+      return gaveta;
+    }
+
+    it("um clique na caixa marca (não só apaga o tique antigo)", async () => {
+      const gaveta = await abrirGaveta();
+      fireEvent.click(within(gaveta).getByRole("checkbox", { name: "Passar as regras da vaga" }));
+      await waitFor(() => expect(Date.parse(tiqueNovo()?.checkedAt ?? "")).toBeGreaterThan(hiredAt()));
+      await waitFor(() =>
+        expect(within(gaveta).getByRole("checkbox", { name: "Passar as regras da vaga" })).toHaveAttribute("aria-checked", "true"),
+      );
+      expect(gaveta).not.toHaveTextContent("Feito antes da troca de freelancer");
+    });
+
+    it("\"Ticar as N restantes\" marca também a de tique antigo", async () => {
+      const gaveta = await abrirGaveta();
+      fireEvent.click(within(gaveta).getByRole("button", { name: /Ticar as 2 restantes/ }));
+      await waitFor(() => expect(Date.parse(tiqueNovo()?.checkedAt ?? "")).toBeGreaterThan(hiredAt()));
+      await waitFor(() =>
+        expect(within(gaveta).getByRole("checkbox", { name: "Passar as regras da vaga" })).toHaveAttribute("aria-checked", "true"),
+      );
+      expect(within(gaveta).getByRole("button", { name: /Ticar as 0 restantes/ })).toBeDisabled();
+    });
+
+    it("enviar pela plataforma marca a ação, com o envio registrado", async () => {
+      const gaveta = await abrirGaveta();
+      const linha = within(gaveta).getByRole("checkbox", { name: "Passar as regras da vaga" }).closest("li") as HTMLElement;
+      fireEvent.click(within(linha).getByRole("button", { name: /WhatsApp freela/ }));
+      const envio = await screen.findByRole("dialog", { name: /Enviar mensagem — Passar as regras/ });
+      fireEvent.click(within(envio).getByRole("button", { name: /Enviar pela plataforma/ }));
+      await waitFor(() => expect(tiqueNovo()?.sentTo).toBe("freelancer"));
+      expect(Date.parse(tiqueNovo()?.checkedAt ?? "")).toBeGreaterThan(hiredAt());
+      await waitFor(() =>
+        expect(within(gaveta).getByRole("checkbox", { name: "Passar as regras da vaga" })).toHaveAttribute("aria-checked", "true"),
+      );
+    });
   });
 
   it("vaga de ontem com o contratante devendo a presença continua no painel, fora do potencial do dia", () => {

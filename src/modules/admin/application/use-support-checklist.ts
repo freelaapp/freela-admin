@@ -32,8 +32,17 @@ export interface SupportChecklist {
   tique: (vacancyId: string, actionId: string) => ChecklistTick | undefined;
   /** Liga/desliga o tique. Desligar existe porque ticar errado é comum. */
   alternar: (vacancyId: string, actionId: string) => void;
-  /** Tica tudo que falta de uma vez, para quem resolveu a vaga no telefone. */
-  ticarTodas: (vacancyId: string, actionIds: string[]) => void;
+  /**
+   * Troca o tique antigo de uma ação por um novo, com a hora de agora: apaga e marca de novo.
+   * É o tique de um titular anterior (ações revistas, P8): a API não regrava a hora de um tique
+   * que já existe, então "marcar" de novo manteria a hora antiga (revisão ADM-1).
+   */
+  reticar: (vacancyId: string, actionId: string) => void;
+  /**
+   * Tica tudo que falta de uma vez, para quem resolveu a vaga no telefone. `substituir`: ids com
+   * tique antigo (de outro titular), apagados antes para o tique novo levar a hora de agora.
+   */
+  ticarTodas: (vacancyId: string, actionIds: string[], substituir?: string[]) => void;
 }
 
 const QUERY_KEY = ["admin", "support-checklist"] as const;
@@ -122,11 +131,38 @@ export function useSupportChecklist(
     onSettled: reconciliar,
   });
 
-  const bulkMut = useMutation({
-    mutationFn: (v: { vacancyId: string; actionIds: string[] }) =>
-      tickSupportActions(v.vacancyId, v.actionIds, module, quemTicou),
+  // Apagar e marcar de novo numa mutação só: em duas, o tique poderia chegar antes do apagar.
+  const reticarMut = useMutation({
+    mutationFn: async (v: { vacancyId: string; actionId: string }) => {
+      await untickSupportAction(v.vacancyId, v.actionId);
+      await tickSupportAction(v.vacancyId, v.actionId, module, quemTicou);
+    },
     onMutate: (v) =>
-      patch((linhas) => {
+      patch((linhas) => [
+        {
+          vacancyId: v.vacancyId,
+          actionId: v.actionId,
+          checkedAt: new Date().toISOString(),
+          by: quemTicou ?? null,
+          sentTo: null,
+          sentWhatsappAt: null,
+        },
+        ...linhas.filter((l) => !(l.vacancyId === v.vacancyId && l.actionId === v.actionId)),
+      ]),
+    onError: (_e, _v, anterior) => restaurar(anterior),
+    onSettled: reconciliar,
+  });
+
+  const bulkMut = useMutation({
+    mutationFn: async (v: { vacancyId: string; actionIds: string[]; substituir: string[] }) => {
+      // Os tiques antigos saem antes: o upsert da API não troca a hora de quem já existe.
+      await Promise.all(v.substituir.map((actionId) => untickSupportAction(v.vacancyId, actionId)));
+      await tickSupportActions(v.vacancyId, v.actionIds, module, quemTicou);
+    },
+    onMutate: (v) =>
+      patch((linhasAntes) => {
+        const sai = new Set(v.substituir);
+        const linhas = linhasAntes.filter((l) => !(l.vacancyId === v.vacancyId && sai.has(l.actionId)));
         const jaTem = new Set(
           linhas.filter((l) => l.vacancyId === v.vacancyId).map((l) => l.actionId),
         );
@@ -166,12 +202,19 @@ export function useSupportChecklist(
     [porVaga, tickMut, untickMut],
   );
 
+  const reticar = useCallback(
+    (vacancyId: string, actionId: string) => reticarMut.mutate({ vacancyId, actionId }),
+    [reticarMut],
+  );
+
   const ticarTodas = useCallback(
-    (vacancyId: string, actionIds: string[]) => {
-      if (actionIds.length > 0) bulkMut.mutate({ vacancyId, actionIds });
+    (vacancyId: string, actionIds: string[], substituir: string[] = []) => {
+      if (actionIds.length === 0) return;
+      const ids = new Set(actionIds);
+      bulkMut.mutate({ vacancyId, actionIds, substituir: substituir.filter((id) => ids.has(id)) });
     },
     [bulkMut],
   );
 
-  return { feitasDaVaga, tique, alternar, ticarTodas };
+  return { feitasDaVaga, tique, alternar, reticar, ticarTodas };
 }
