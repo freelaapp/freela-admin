@@ -1,0 +1,182 @@
+import "@testing-library/jest-dom";
+import * as React from "react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { VacancyBoard, type BoardVacancy } from "./vacancy-board";
+import { opsCom, presencaCom } from "@/modules/admin/application/vacancy-ops.test-fixtures";
+import type { VacancyOps } from "@/modules/admin/infrastructure/vacancy-ops-api";
+import type { ChecklistTickDto } from "@/modules/admin/infrastructure/support-checklist-api";
+
+/**
+ * Ações críticas revistas no painel (lote da reunião de 30/11, telas.md §b): com o bloco `ops` da
+ * API a vaga segue os FATOS — banner só com Urgente, ações de dado sem caixa de marcar, tique do
+ * titular de agora, vaga de dia anterior com pendência continua (fora do potencial do dia).
+ */
+
+const backend = vi.hoisted(() => ({ store: [] as ChecklistTickDto[] }));
+
+vi.mock("@/modules/admin/infrastructure/support-checklist-api", () => ({
+  getSupportChecklist: vi.fn(async () => backend.store),
+  tickSupportAction: vi.fn(async (vacancyId: string, actionId: string, _m: string, by?: string) => {
+    if (!backend.store.some((t) => t.vacancyId === vacancyId && t.actionId === actionId)) {
+      backend.store.push({
+        vacancyId,
+        actionId,
+        checkedAt: new Date().toISOString(),
+        by: by ?? null,
+        sentTo: null,
+        sentWhatsappAt: null,
+      });
+    }
+  }),
+  untickSupportAction: vi.fn(async (vacancyId: string, actionId: string) => {
+    backend.store = backend.store.filter(
+      (t) => !(t.vacancyId === vacancyId && t.actionId === actionId),
+    );
+  }),
+  tickSupportActions: vi.fn(
+    async (vacancyId: string, actionIds: string[], _m: string, by?: string) => {
+      for (const actionId of actionIds) {
+        if (!backend.store.some((t) => t.vacancyId === vacancyId && t.actionId === actionId)) {
+          backend.store.push({
+            vacancyId,
+            actionId,
+            checkedAt: new Date().toISOString(),
+            by: by ?? null,
+            sentTo: null,
+            sentWhatsappAt: null,
+          });
+        }
+      }
+    },
+  ),
+  sendSupportAction: vi.fn(async () => ({ phone: "5511987654321", sentAt: new Date().toISOString() })),
+}));
+
+const H = 3_600_000;
+const emHoras = (h: number) => new Date(Date.now() + h * H).toISOString();
+
+function vaga(raw: Partial<BoardVacancy["raw"]>, ops: Partial<VacancyOps> | null, over: Partial<BoardVacancy> = {}): BoardVacancy {
+  const startTime = raw.startTime ?? emHoras(5);
+  return {
+    id: "vaga-0001-aaaa",
+    bucket: "confirmed",
+    empresa: "Coco Bambu",
+    cargo: "Garçom",
+    cidade: "Campinas",
+    candidatos: 1,
+    valor: "R$ 180,00",
+    valorCents: 18_000,
+    residuoCents: 3_600,
+    data: "29/11",
+    turno: "18:00 - 23:00",
+    freelancer: "Ana Souza",
+    freelancerTelefone: "11987654321",
+    contratanteContato: "Marcos",
+    contratanteTelefone: "11912345678",
+    raw: {
+      id: "vaga-0001-aaaa",
+      status: "CLOSED",
+      date: startTime.slice(0, 10),
+      startTime,
+      endTime: raw.endTime ?? new Date(Date.parse(startTime) + 5 * H).toISOString(),
+      createdAt: emHoras(-48),
+      providerName: "Ana Souza",
+      job: { id: "job-1", status: "SCHEDULED" },
+      paymentStatus: "PAID",
+      timeline: { createdAt: emHoras(-48), firstCandidacyAt: null, hiredAt: emHoras(-40), scheduledAt: null, startedAt: null, endedAt: null, reviewedAt: null },
+      ...(ops ? { ops: opsCom(ops) } : {}),
+      ...raw,
+    } as BoardVacancy["raw"],
+    ...over,
+  };
+}
+
+function renderBoard(vagas: BoardVacancy[]) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <VacancyBoard vacancies={vagas} isFetching={false} onSelect={() => {}} areaDeTrabalho quemTicou="Rebeca" />
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  backend.store = [];
+});
+afterEach(() => {
+  backend.store = [];
+});
+
+describe("painel com as ações revistas", () => {
+  it("titular sem confirmar: banner com o título novo e só a ação urgente; card com 'feitas · urgente'", async () => {
+    renderBoard([vaga({}, { providerConfirmedAt: null })]);
+    const banner = await screen.findByRole("alert");
+    expect(banner).toHaveTextContent("1 ação crítica em 1 vaga");
+    expect(banner).toHaveTextContent("Garantir a confirmação do freelancer");
+    expect(screen.getByTitle("1 ação(ões) urgente(s) pendente(s)")).toHaveTextContent("0/1 feitas · 1 urgente");
+  });
+
+  it("gaveta: ação de dado sem caixa de marcar, com 'Some sozinha quando…', e 'Ticar' só as de conversa", async () => {
+    renderBoard([vaga({}, { providerConfirmedAt: null })]);
+    fireEvent.click(within(await screen.findByRole("alert")).getByText(/Garçom · Coco Bambu/));
+    const gaveta = screen.getByRole("dialog");
+    expect(within(gaveta).queryByRole("checkbox", { name: "Garantir a confirmação do freelancer" })).toBeNull();
+    expect(gaveta).toHaveTextContent("Some sozinha quando Ana confirmar.");
+    expect(gaveta).toHaveTextContent("urgente");
+    expect(within(gaveta).getByRole("button", { name: /Ticar as 0 restantes/ })).toBeDisabled();
+    // A situação numa frase, a mesma do detalhe da vaga.
+    expect(within(gaveta).getByTestId("gaveta-situacao")).toHaveTextContent("Ana ainda não confirmou.");
+  });
+
+  it("vaga concluída, avaliada e com presença confirmada: nada no banner (P1)", () => {
+    renderBoard([
+      vaga(
+        { startTime: emHoras(-8), job: { id: "job-1", status: "COMPLETED" } },
+        { presence: presencaCom("ATTENDED", "Concluída"), feedback: { contractor: true, provider: true } },
+        { bucket: "completedReviewed" },
+      ),
+    ]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("tique de um titular anterior não vale para a ação pessoal (P8)", async () => {
+    backend.store = [
+      { vacancyId: "vaga-0001-aaaa", actionId: "passar_regras", checkedAt: emHoras(-45), by: "Rebeca", sentTo: null, sentWhatsappAt: null },
+    ];
+    renderBoard([vaga({ startTime: emHoras(10) }, { providerConfirmedAt: emHoras(-30) })]);
+    fireEvent.click(screen.getByTitle(/Abrir a área de trabalho|urgente/));
+    const gaveta = screen.getByRole("dialog");
+    await waitFor(() => expect(gaveta).toHaveTextContent("Feito antes da troca de freelancer"));
+    expect(within(gaveta).getByRole("checkbox", { name: "Passar as regras da vaga" })).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("vaga de ontem com o contratante devendo a presença continua no painel, fora do potencial do dia", () => {
+    const ontem = vaga(
+      { startTime: emHoras(-30), date: emHoras(-30).slice(0, 10) },
+      { presence: presencaCom("SHIFT_ENDED_AWAITING_CONTRACTOR", "Turno acabou · falta a empresa confirmar") },
+    );
+    renderBoard([ontem]);
+    expect(screen.getByText("Garçom")).toBeInTheDocument();
+    expect(screen.getByTestId("trazidas")).toHaveTextContent("1 vaga(s) de dias anteriores com ação pendente");
+    expect(screen.getByText("Potencial do dia").nextSibling).toHaveTextContent("R$ 0");
+  });
+
+  it("a mesma vaga de ontem SEM o bloco segue a régua de hoje: sai do painel", () => {
+    renderBoard([vaga({ startTime: emHoras(-30), date: emHoras(-30).slice(0, 10) }, null)]);
+    expect(screen.queryByText("Garçom")).toBeNull();
+    expect(screen.queryByTestId("trazidas")).toBeNull();
+  });
+
+  it("com o bloco, a coluna Em andamento diz 'serviço iniciado'", () => {
+    renderBoard([vaga({}, {})]);
+    expect(screen.getByTitle("serviço iniciado")).toBeInTheDocument();
+  });
+
+  it("sem o bloco, a coluna continua 'freelancer no local agora'", () => {
+    renderBoard([vaga({}, null)]);
+    expect(screen.getByTitle("freelancer no local agora")).toBeInTheDocument();
+  });
+});

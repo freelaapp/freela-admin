@@ -31,6 +31,7 @@ import { VacancyFeedbacksSection } from "@/components/admin/vacancy/vacancy-feed
 import { VacancyPriceHistorySection } from "@/components/admin/vacancy/vacancy-price-history-section";
 import { DataTable } from "@/components/shared/data-table";
 import { VacancyBoard } from "./_components/vacancy-board";
+import { VacancyActionsBlock } from "./_components/vacancy-actions-block";
 import { whatsappLink } from "./_components/support-messages";
 import { ArrivalSignalLine } from "@/components/admin/arrival-signal-line";
 import { SupportAutoSettingsDialog } from "./_components/support-auto-settings-dialog";
@@ -1190,6 +1191,8 @@ export default function JobsPage() {
           // Vagas Empresa é onde o time de suporte trabalha: o painel aqui não
           // é só o quadro da TV, é a fila de atendimento.
           areaDeTrabalho
+          // Ações revistas (lote de 30/11): "Pagamento falhou" só para quem tem Financeiro.
+          financeiro={hasPermission?.("FINANCE") === true}
           quemTicou={user?.name ?? null}
           onReenviarGrupo={async (vacancyId) => {
             setAvisandoId(vacancyId);
@@ -1491,6 +1494,34 @@ export default function JobsPage() {
 
               {/* Bloco "Agora" (modo operacional, telas.md a.7): a situação numa frase. */}
               {opsCtx ? <VacancyNowBlock ctx={opsCtx} /> : null}
+
+              {/* "O que fazer agora" (a.2 bloco 6, P10): as mesmas ações do painel, antes das
+                  informações (largura toda, no celular e no computador). */}
+              {modoOperacional && quemVaiTrabalharProps ? (
+                <VacancyActionsBlock
+                  vacancy={modalDetalhes.raw}
+                  bucket={modalDetalhes.bucket}
+                  financeiro={podeVerPagamento}
+                  quemTicou={user?.name ?? null}
+                  dia={vacancyDayISO(modalDetalhes.raw.date)}
+                  freelancerTelefone={
+                    titularAceito?.providerPhone ?? detalheOperacional?.principal?.phone ?? modalDetalhes.raw.providerPhone ?? null
+                  }
+                  contratanteTelefone={
+                    detalheOperacional?.contractor.contactPhone ??
+                    contractorMap.get(modalDetalhes.raw.contractorId)?.contactPhone ??
+                    null
+                  }
+                  contexto={{
+                    cargo: modalDetalhes.cargo,
+                    empresa: modalDetalhes.empresa,
+                    data: modalDetalhes.data,
+                    turno: modalDetalhes.horario,
+                    freelancer: modalDetalhes.providerName ?? "",
+                    contato: contractorMap.get(modalDetalhes.raw.contractorId)?.contactName ?? "",
+                  }}
+                />
+              ) : null}
 
               <div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-start">
                 <div className="min-w-0 space-y-3">

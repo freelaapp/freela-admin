@@ -33,6 +33,13 @@ vi.mock("@/modules/admin/application/use-vacancy-operations", () => ({
     return { data: enabled ? ops.data : undefined, isError: false, refetch: vi.fn() };
   },
 }));
+vi.mock("@/modules/admin/infrastructure/support-checklist-api", () => ({
+  getSupportChecklist: vi.fn(async () => []),
+  tickSupportAction: vi.fn(),
+  untickSupportAction: vi.fn(),
+  tickSupportActions: vi.fn(),
+  sendSupportAction: vi.fn(),
+}));
 vi.mock("../_components/vacancy-payout-block", () => ({
   VacancyPayoutBlock: () => <div data-testid="bloco-pagamento" />,
 }));
@@ -272,5 +279,48 @@ describe("detalhe da vaga: modo operacional", () => {
     abrirModal();
     expect(screen.getByTestId("linha-pagamento")).toHaveTextContent("nenhum pagamento ao freelancer gerado ainda.");
     expect(screen.queryByTestId("bloco-pagamento")).toBeNull();
+  });
+
+  it("'O que fazer agora': as mesmas ações do painel, com o botão (P10)", () => {
+    state.vacancies = [
+      {
+        ...vagaFechada(),
+        providerPhone: "11987654321",
+        job: { id: "job-1", status: "SCHEDULED" },
+        ops: opsCom({ providerConfirmedAt: null }),
+      },
+    ];
+    abrirModal();
+    const bloco = screen.getByTestId("o-que-fazer-agora");
+    expect(bloco).toHaveTextContent("urgente");
+    expect(bloco).toHaveTextContent("Garantir a confirmação do freelancer");
+    const wa = screen.getByRole("link", { name: /WhatsApp do freelancer/ });
+    expect(wa.getAttribute("href")).toMatch(/^https:\/\/wa\.me\/5511987654321/);
+    // Ação antes de informação: o bloco vem antes de "Quem vai trabalhar".
+    expect(bloco.compareDocumentPosition(screen.getByTestId("quem-vai-trabalhar")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("'O que fazer agora' sem pendência: 'Nada pendente agora.'", () => {
+    const anteontem = new Date(Date.now() - 2 * 24 * 3600_000).toISOString();
+    state.vacancies = [
+      {
+        ...vagaFechada(),
+        startTime: anteontem,
+        endTime: anteontem,
+        job: { id: "job-1", status: "COMPLETED" },
+        ops: opsCom({
+          presence: presencaCom("ATTENDED", "Concluída · compareceu"),
+          feedback: { contractor: true, provider: true },
+          providerConfirmedAt: anteontem,
+        }),
+      },
+    ];
+    abrirModal();
+    expect(screen.getByTestId("o-que-fazer-agora")).toHaveTextContent("Nada pendente agora.");
+  });
+
+  it("sem ops: sem o bloco 'O que fazer agora'", () => {
+    abrirModal();
+    expect(screen.queryByTestId("o-que-fazer-agora")).toBeNull();
   });
 });

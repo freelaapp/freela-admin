@@ -32,13 +32,21 @@ export interface AlertaDeVaga {
  *  sem empurrar as colunas para baixo da dobra, que é onde o painel vive. */
 const MAX_LINHAS = 5;
 
+/** "1 ação crítica em 1 vaga" / "5 ações críticas em 3 vagas" (telas.md b.3). */
+export function tituloRevisto(acoes: number, vagas: number): string {
+  return `${acoes} ${acoes === 1 ? "ação crítica" : "ações críticas"} em ${vagas} ${vagas === 1 ? "vaga" : "vagas"}`;
+}
+
 export function SupportAlertBanner({
   alertas,
   onAbrir,
+  textoRevisto = false,
 }: {
   /** Já ordenados por urgência — o banner não reordena. */
   alertas: AlertaDeVaga[];
   onAbrir: (vacancyId: string) => void;
+  /** Ações revistas (bloco operacional da API): o título no plural certo, sem "(ões)". */
+  textoRevisto?: boolean;
 }) {
   const [expandido, setExpandido] = useState(false);
 
@@ -58,7 +66,9 @@ export function SupportAlertBanner({
       <div className="flex items-center gap-2.5 border-b border-[#FECACA] bg-[#DC2626] px-4 py-2.5 text-white">
         <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
         <p className="flex-1 text-[13.5px] font-bold leading-tight">
-          {totalAcoes} ação(ões) crítica(s) pendente(s) em {alertas.length} vaga(s)
+          {textoRevisto
+            ? tituloRevisto(totalAcoes, alertas.length)
+            : `${totalAcoes} ação(ões) crítica(s) pendente(s) em ${alertas.length} vaga(s)`}
         </p>
         {alertas.length > MAX_LINHAS ? (
           <button

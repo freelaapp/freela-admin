@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ExternalLink, Loader2, MessageCircle, Send, X } from "lucide-react";
+import Link from "next/link";
+import { Check, ExternalLink, Loader2, MapPin, MessageCircle, Phone, Send, X } from "lucide-react";
 
 import type { SupportChecklist } from "@/modules/admin/application/use-support-checklist";
 import type { OutreachStage } from "@/modules/admin/infrastructure/vacancy-outreach-api";
@@ -15,8 +16,10 @@ import {
   resolverPendencias,
   tempoDeReferencia,
   type JanelaDaVaga,
+  type PendenciasDaVaga,
   type SupportAction,
 } from "./support-actions";
+import { tiqueConta, tiqueDeOutroTitular } from "./support-actions-revistas";
 import { montarMensagem } from "./support-messages";
 import { SupportSendDialog } from "./support-send-dialog";
 import type { VacancyBucket } from "./vacancy-bucket";
@@ -51,6 +54,13 @@ export interface WorkspaceVaga {
   freelancerTelefone?: string | null;
   contratanteContato?: string | null;
   contratanteTelefone?: string | null;
+  /**
+   * Ações revistas (lote de 30/11): quando o titular de agora foi escolhido — o tique das ações
+   * ligadas à pessoa só vale se for depois disto (P8).
+   */
+  titularDesde?: string | null;
+  /** A situação numa frase (o mesmo "Agora" do detalhe da vaga), quando há o bloco operacional. */
+  situacao?: string | null;
 }
 
 export interface WorkspaceHandlers {
@@ -139,9 +149,50 @@ function AtalhoDaAcao({
   const [dialogAberto, setDialogAberto] = useState(false);
 
   if (!acao.atalho) return null;
+  const atalho = acao.atalho;
 
   const classe =
     "inline-flex shrink-0 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 py-1 text-[11px] font-semibold text-[#334155] transition-colors hover:bg-[#F1F5F9] disabled:cursor-wait disabled:opacity-60";
+
+  // ── Atalhos das ações revistas (lote de 30/11) ──
+  if (atalho === "ligarFreelancer" || atalho === "ligarContratante") {
+    const paraFreela = atalho === "ligarFreelancer";
+    const telefone = paraFreela ? vaga.freelancerTelefone : vaga.contratanteTelefone;
+    const rotulo = paraFreela ? "Ligar para o freelancer" : "Ligar para o contratante";
+    if (!telefone) return <span className="text-[11px] text-[#94A3B8]">{rotulo}: sem telefone</span>;
+    return (
+      <a href={`tel:${telefone}`} className={`${classe} cursor-pointer`}>
+        <Phone className="h-3 w-3" aria-hidden />
+        {rotulo}
+      </a>
+    );
+  }
+  if (atalho === "acharNoMapa" || atalho === "decidirPresenca") {
+    if (!acao.href) return null;
+    return (
+      <Link href={acao.href} className={`${classe} cursor-pointer`}>
+        {atalho === "acharNoMapa" ? (
+          <MapPin className="h-3 w-3" aria-hidden />
+        ) : (
+          <ExternalLink className="h-3 w-3" aria-hidden />
+        )}
+        {acao.rotuloAtalho ?? (atalho === "acharNoMapa" ? "Achar freelancers no mapa" : "Decidir a presença")}
+      </Link>
+    );
+  }
+  if (atalho === "abrirVaga" || atalho === "abrirPagamento") {
+    if (!handlers.onAbrirDetalhes) return null;
+    return (
+      <button
+        type="button"
+        onClick={() => handlers.onAbrirDetalhes?.(vaga.id)}
+        className={`${classe} cursor-pointer`}
+      >
+        <ExternalLink className="h-3 w-3" aria-hidden />
+        {atalho === "abrirPagamento" ? "Abrir o pagamento" : "Abrir a vaga"}
+      </button>
+    );
+  }
 
   if (acao.atalho === "whatsappContratante" || acao.atalho === "whatsappFreelancer") {
     const paraFreela = acao.atalho === "whatsappFreelancer";
@@ -235,8 +286,14 @@ function LinhaDeAcao({
   ocupado: boolean;
 }) {
   const tique = checklist.tique(vaga.id, acao.id);
-  const feita = Boolean(tique);
+  // Ação revista de DADO: sem caixa de marcar; some sozinha quando o dado chega (`someQuando`).
+  const semTique = acao.tique === false;
+  // O tique das ações ligadas à pessoa só vale para o titular de agora (P8).
+  const feita = tiqueConta(acao, tique, vaga.titularDesde);
+  const deOutroTitular = tiqueDeOutroTitular(acao, tique, vaga.titularDesde);
   const critica = !feita && acaoEstaCritica(acao, janela);
+  const atencao = !feita && acao.nivel === "atencao";
+  const revista = acao.nivel !== undefined;
 
   return (
     <li
@@ -252,6 +309,16 @@ function LinhaDeAcao({
         {/* O tique é o próprio botão, não um checkbox decorativo ao lado de um
             label clicável: alvo grande é o que se acerta com uma mão no
             telefone e a outra no mouse. */}
+        {semTique ? (
+          <span
+            aria-hidden
+            className={`mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+              critica ? "bg-[#FEE2E2] text-[#DC2626]" : "bg-[#F1F5F9] text-[#64748B]"
+            }`}
+          >
+            !
+          </span>
+        ) : (
         <button
           type="button"
           role="checkbox"
@@ -271,6 +338,7 @@ function LinhaDeAcao({
         >
           {feita ? <Check className="h-3 w-3 text-white" aria-hidden /> : null}
         </button>
+        )}
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -283,7 +351,11 @@ function LinhaDeAcao({
             </span>
             {critica ? (
               <span className="rounded-full bg-[#DC2626] px-1.5 py-px text-[9.5px] font-bold uppercase tracking-wide text-white">
-                crítica
+                {revista ? "urgente" : "crítica"}
+              </span>
+            ) : atencao ? (
+              <span className="rounded-full bg-[#D97706] px-1.5 py-px text-[9.5px] font-bold uppercase tracking-wide text-white">
+                atenção
               </span>
             ) : null}
           </div>
@@ -292,9 +364,27 @@ function LinhaDeAcao({
             {acao.hint}
           </p>
 
+          {semTique && acao.someQuando ? (
+            <p className="mt-0.5 text-[11px] font-medium text-[#475569]">{acao.someQuando}</p>
+          ) : null}
+          {deOutroTitular && tique ? (
+            <p className="mt-0.5 text-[11px] font-medium text-[#B45309]">
+              Feito antes da troca de freelancer ({tique.by ? `${tique.by} · ` : ""}
+              {formatarTique(tique.at)}).
+            </p>
+          ) : null}
+
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
             <AtalhoDaAcao acao={acao} vaga={vaga} handlers={handlers} ocupado={ocupado} />
-            {tique ? (
+            {acao.atalhoExtra ? (
+              <AtalhoDaAcao
+                acao={{ ...acao, atalho: acao.atalhoExtra, rotuloAtalho: undefined }}
+                vaga={vaga}
+                handlers={handlers}
+                ocupado={ocupado}
+              />
+            ) : null}
+            {tique && feita && !semTique ? (
               <span className="text-[10.5px] font-medium text-[#16A34A]">
                 ✓ {tique.by ? `${tique.by} · ` : ""}
                 {formatarTique(tique.at)}
@@ -313,6 +403,7 @@ export function SupportWorkspace({
   checklist,
   handlers,
   ocupado = false,
+  pendencias: pendenciasProntas,
   onClose,
 }: {
   vaga: WorkspaceVaga;
@@ -321,6 +412,11 @@ export function SupportWorkspace({
   handlers: WorkspaceHandlers;
   /** Um disparo (grupo/cobrança) em curso nesta vaga. */
   ocupado?: boolean;
+  /**
+   * Pendências já resolvidas pelo painel (ações revistas, lote de 30/11). Ausente = a gaveta
+   * calcula a régua de hoje pela etapa.
+   */
+  pendencias?: PendenciasDaVaga & { ticaveisPendentes?: string[] };
   onClose: () => void;
 }) {
   const fecharRef = useRef<HTMLButtonElement>(null);
@@ -337,9 +433,13 @@ export function SupportWorkspace({
   }, [onClose]);
 
   const feitas = checklist.feitasDaVaga(vaga.id);
-  const pendencias = resolverPendencias(vaga.bucket, janela, feitas);
+  const pendencias = pendenciasProntas ?? resolverPendencias(vaga.bucket, janela, feitas);
   const { cor, corFundo } = PRIORIDADE_COR[pendencias.prioridade];
-  const pendentesIds = pendencias.acoes.filter((a) => !feitas.has(a.id)).map((a) => a.id);
+  // Revistas: "Ticar" só marca as ações de conversa (P11); as de dado só somem com o dado.
+  const pendentesIds =
+    pendenciasProntas?.ticaveisPendentes ??
+    pendencias.acoes.filter((a) => !feitas.has(a.id)).map((a) => a.id);
+  const revista = pendenciasProntas?.ticaveisPendentes !== undefined;
   const progresso = pendencias.total === 0 ? 100 : (pendencias.feitas / pendencias.total) * 100;
 
   return (
@@ -393,6 +493,11 @@ export function SupportWorkspace({
               {vaga.id.slice(0, 8)}
             </span>
           </div>
+          {vaga.situacao ? (
+            <p data-testid="gaveta-situacao" className="mt-2 text-[12.5px] font-medium text-[#334155]">
+              {vaga.situacao}
+            </p>
+          ) : null}
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
@@ -432,7 +537,8 @@ export function SupportWorkspace({
 
           {pendencias.criticasPendentes.length > 0 ? (
             <p className="mt-2.5 rounded-[10px] border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-[12px] font-semibold text-[#991B1B]">
-              {pendencias.criticasPendentes.length} ação(ões) crítica(s) ainda não feita(s) nesta
+              {pendencias.criticasPendentes.length}{" "}
+              {revista ? "ação(ões) urgente(s) pendente(s)" : "ação(ões) crítica(s) ainda não feita(s)"} nesta
               vaga.
             </p>
           ) : null}

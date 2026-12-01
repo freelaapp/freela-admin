@@ -15,6 +15,16 @@ export type ClassifiableVacancy = {
     hasContractorFeedback?: boolean;
     hasProviderFeedback?: boolean;
   } | null;
+  /**
+   * Bloco operacional (lote da reunião de 30/11, API `ADMIN_VACANCY_OPS_ENABLED`). Só quando vem
+   * como objeto a etapa passa a olhar os fatos: candidatos PENDENTES (P3), avaliações também nas
+   * abertas (P12) e a falta confirmada, que vai para "Concluída" (P13). Ausente/`null` = régua de hoje.
+   */
+  ops?: {
+    presence?: { stage: string } | null;
+    pendingCandidacyCount?: number;
+    feedback?: { contractor: boolean; provider: boolean } | null;
+  } | null;
 };
 
 /**
@@ -55,9 +65,17 @@ export function resolveVacancyBucket(
     return "cancelled";
   }
 
+  const ops = v.ops ?? null;
+  // P13: falta confirmada (estornada) não é "aguardando avaliação" — vai para "Concluída", com o
+  // selo "Falta confirmada" do sub-estado.
+  if (ops?.presence?.stage === "NO_SHOW_CONFIRMED") return "completedReviewed";
+
   if (jobStatus === "COMPLETED") {
-    const reviewedBoth =
-      Boolean(v.job?.hasContractorFeedback) && Boolean(v.job?.hasProviderFeedback);
+    // P12: com o bloco, as avaliações vêm também na lista de abertas (vaga reaberta pelo suporte).
+    const fb = ops?.feedback ?? null;
+    const reviewedBoth = fb
+      ? fb.contractor && fb.provider
+      : Boolean(v.job?.hasContractorFeedback) && Boolean(v.job?.hasProviderFeedback);
     return reviewedBoth ? "completedReviewed" : "completedAwaitingReview";
   }
 
@@ -90,5 +108,8 @@ export function resolveVacancyBucket(
   // Aberta e no prazo. Ter ou não candidato muda quem está devendo a ação:
   // sem candidato o problema é de alcance (divulgação, preço, cidade); com
   // candidato o problema é o contratante que não escolheu. São filas diferentes.
-  return (v.candidacyCount ?? 0) > 0 ? "awaitingSelection" : "open";
+  // P3: com o bloco, só candidato PENDENTE conta (retirado, recusado e desvinculado não).
+  const candidatos =
+    ops && typeof ops.pendingCandidacyCount === "number" ? ops.pendingCandidacyCount : (v.candidacyCount ?? 0);
+  return candidatos > 0 ? "awaitingSelection" : "open";
 }
