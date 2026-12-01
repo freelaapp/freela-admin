@@ -6,6 +6,7 @@ import { CalendarCheck, Loader2, MessageCircle, MoreHorizontal, Phone, UserRound
 
 import {
   agoraFrase,
+  avisosDoSuporte,
   casaDaVaga,
   numerosDoFreelancer,
   passoChegada,
@@ -69,6 +70,19 @@ function Linha({ line, children }: { line: OpsLine; children?: ReactNode }) {
       </span>
       {children}
     </li>
+  );
+}
+
+/** "Caso no suporte" e "Contestação da empresa" (telas.md a.5); sem nenhum, nada aparece. */
+function AvisosDoSuporte({ ctx }: { ctx: OpsContext }) {
+  const avisos = avisosDoSuporte(ctx);
+  if (avisos.length === 0) return null;
+  return (
+    <ul data-testid="avisos-do-suporte" aria-label="Avisos do suporte" className="mt-2 space-y-1.5">
+      {avisos.map((line) => (
+        <Linha key={line.text} line={line} />
+      ))}
+    </ul>
   );
 }
 
@@ -224,6 +238,7 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
             Vaga sem titular
           </p>
           <p className="mt-0.5 pl-5 text-xs text-[#525252]">Ninguém está escolhido para este serviço agora.</p>
+          <AvisosDoSuporte ctx={ctx} />
         </article>
       ) : (
         <article data-testid="cartao-titular" className="mt-2">
@@ -311,6 +326,8 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
             <Linha line={passoInicio(ctx)} />
             {props.operationsError ? <Linha line={semDado}>{tentar}</Linha> : <Linha line={passoCompareceu(ctx)} />}
           </ol>
+
+          <AvisosDoSuporte ctx={ctx} />
 
           {props.payment ? (
             <div data-testid="linha-pagamento" className="mt-2 text-xs">

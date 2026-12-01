@@ -206,6 +206,41 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
     expect(screen.getAllByTestId("linha-suplente")).toHaveLength(1);
   });
 
+  // Revisão ADM-5 (telas.md a.5): "Caso no suporte" e "Contestação da empresa" no cartão.
+  it("caso aberto na Fila e contestação da empresa: linhas com link no cartão", () => {
+    renderBlock({
+      ctx: ctx({
+        now: brt("19:00"),
+        ops: opsCom({
+          openSupportCases: [{ id: "c1", reason: "NO_SHOW", status: "OPEN", openedAt: brt("18:20").toISOString(), escalatedAt: null }],
+          openContestation: true,
+        }),
+      }),
+    });
+    const avisos = within(screen.getByTestId("cartao-titular")).getByRole("list", { name: "Avisos do suporte" });
+    expect(avisos).toHaveTextContent("Caso no suporte: Não chegou desde 18h20");
+    expect(within(avisos).getByRole("link", { name: "Abrir o caso" })).toHaveAttribute("href", "/fila-do-suporte");
+    expect(avisos).toHaveTextContent("O contratante contestou este serviço");
+    expect(within(avisos).getByRole("link", { name: "Abrir a contestação" })).toHaveAttribute("href", "/contestacoes");
+  });
+
+  it("sem caso e sem contestação: nenhuma linha de aviso", () => {
+    renderBlock();
+    expect(screen.queryByRole("list", { name: "Avisos do suporte" })).toBeNull();
+  });
+
+  it("vaga sem titular com caso de resgate: o aviso aparece também", () => {
+    renderBlock({
+      ctx: ctx({
+        nome: null,
+        semTitular: true,
+        ops: opsCom({ openSupportCases: [{ id: "c1", reason: "ALL_FAILED", status: "OPEN", openedAt: brt("15:00").toISOString(), escalatedAt: null }] }),
+      }),
+      titular: null,
+    });
+    expect(screen.getByRole("list", { name: "Avisos do suporte" })).toHaveTextContent("Caso no suporte: Ninguém aceitou o chamado desde 15h");
+  });
+
   it("carregando: esqueleto do titular", () => {
     renderBlock({ titular: null, candidaciesLoading: true });
     expect(screen.getByTestId("titular-esqueleto")).toBeInTheDocument();

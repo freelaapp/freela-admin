@@ -1,8 +1,10 @@
+import type { SupportCaseReason } from "../infrastructure/support-cases-api";
 import type {
   VacancyOperations,
   VacancyOps,
   VacancyOpsSupportCase,
 } from "../infrastructure/vacancy-ops-api";
+import { reasonLabel } from "./support-queue-presentation";
 
 /**
  * Textos do modo operacional do detalhe da vaga (lote da reunião de 30/11; telas.md a.6 e a.7):
@@ -349,11 +351,21 @@ export function agoraFrase(ctx: OpsContext): OpsLine {
     };
   }
   if (stage === "ATTENDED") {
+    const confirmou = ops.attendance?.contractorDecision === true;
+    if (ops.openContestation) {
+      // A empresa contestou o serviço (até 48 h depois do fim): não some atrás do "Concluída"
+      // (revisão ADM-5). A contestação não muda o pagamento; quem confere é o suporte.
+      return {
+        icon: "⚠",
+        text: confirmou
+          ? "Concluída. O contratante confirmou a presença, mas há uma contestação da empresa aberta."
+          : "Concluída, mas há uma contestação da empresa aberta.",
+        tone: "alert",
+      };
+    }
     return {
       icon: "✓",
-      text: ops.attendance?.contractorDecision === true
-        ? "Concluída. O contratante confirmou a presença."
-        : "Concluída.",
+      text: confirmou ? "Concluída. O contratante confirmou a presença." : "Concluída.",
       tone: "ok",
     };
   }
@@ -417,6 +429,43 @@ export function agoraFrase(ctx: OpsContext): OpsLine {
     return { icon: "⚠", text: `${comeca} ${nome} ainda não confirmou.`, tone: "alert" };
   }
   return { icon: "○", text: `${nome} é o titular desta vaga.`, tone: "none" };
+}
+
+// ─── Cartão do Titular: avisos do suporte (telas.md a.5) ────────────────────
+
+/** "desde 18h20" no mesmo dia de `now`; "desde 28/11, 16h30" em outro dia. */
+function desde(iso: string, now: Date): string {
+  const d = new Date(iso);
+  return diaBr(d) === diaBr(now) ? `desde ${horaBr(iso)}` : `desde ${diaBr(d)}, ${horaBr(iso)}`;
+}
+
+/**
+ * As linhas "Caso no suporte" e "Contestação da empresa" do cartão do Titular (telas.md a.5;
+ * revisão ADM-5), com os dados que o bloco `ops` já traz:
+ * - um caso aberto na Fila por linha, menos a contestação de presença (`ATTENDANCE_DISPUTE`), que
+ *   já aparece no passo 5 com o link para decidir;
+ * - a contestação da empresa (até 48 h depois do fim). O bloco só diz que há uma aberta: a hora
+ *   e o motivo ficam na página Contestações.
+ * Sem caso e sem contestação: nenhuma linha.
+ */
+export function avisosDoSuporte(ctx: OpsContext): OpsLine[] {
+  const linhas: OpsLine[] = ctx.ops.openSupportCases
+    .filter((c) => c.reason !== "ATTENDANCE_DISPUTE")
+    .map((c): OpsLine => ({
+      icon: "⚠",
+      text: `Caso no suporte: ${reasonLabel({ reason: c.reason as SupportCaseReason, risk: null }, "")} ${desde(c.openedAt, ctx.now)}`,
+      tone: "alert",
+      link: { href: "/fila-do-suporte", label: "Abrir o caso" },
+    }));
+  if (ctx.ops.openContestation) {
+    linhas.push({
+      icon: "⚠",
+      text: "O contratante contestou este serviço",
+      tone: "alert",
+      link: { href: "/contestacoes", label: "Abrir a contestação" },
+    });
+  }
+  return linhas;
 }
 
 // ─── Cartão do Titular e dos suplentes: números e distância ────────────────

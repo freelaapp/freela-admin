@@ -4,6 +4,7 @@ import type { VacancyOperations } from "../infrastructure/vacancy-ops-api";
 import { opsCom, presencaCom } from "./vacancy-ops.test-fixtures";
 import {
   agoraFrase,
+  avisosDoSuporte,
   casaDaVaga,
   distanciaFalada,
   numerosDoFreelancer,
@@ -277,9 +278,55 @@ describe("bloco Agora (telas.md a.7)", () => {
     expect(depois).not.toMatch(/Falta o contratante confirmar/);
   });
 
+  // Revisão ADM-5: a contestação da empresa (até 48 h depois) não some atrás do "Concluída".
+  it("concluída com contestação da empresa aberta: o Agora avisa", () => {
+    const contestada = opsCom({
+      presence: presencaCom("ATTENDED", "x"),
+      attendance: { status: "REPASSE_RELEASED", autoReleaseStage: null, contractorDecision: true, providerDecision: null, adminOutcome: null, openedAt: iso("23:30") },
+      openContestation: true,
+    });
+    expect(agoraFrase(ctx({ now: brt("10:00", "30"), ops: contestada }))).toMatchObject({
+      icon: "⚠",
+      text: "Concluída. O contratante confirmou a presença, mas há uma contestação da empresa aberta.",
+      tone: "alert",
+    });
+  });
+
   it("turno que vira o dia: o fim é no dia seguinte", () => {
     const ops = opsCom({ presence: presencaCom("STARTED", "x", { startedBy: "PROVIDER", startedAt: iso("22:00") }) });
     const c = ctx({ now: brt("23:00"), ops, shift: { startTime: iso("22:00"), endTime: iso("04:00") } });
     expect(agoraFrase(c).text).toBe("Em andamento. Ana iniciou às 22h. Termina em 5h (4h).");
+  });
+});
+
+// Revisão ADM-5 (telas.md a.5): as linhas "Caso no suporte" e "Contestação da empresa" do cartão.
+describe("avisos do suporte no cartão do Titular", () => {
+  it("sem caso e sem contestação: nenhuma linha", () => {
+    expect(avisosDoSuporte(ctx())).toEqual([]);
+  });
+
+  it("caso aberto na Fila (menos a contestação de presença, que já está no passo 5) e contestação", () => {
+    const ops = opsCom({
+      openSupportCases: [
+        { id: "c1", reason: "NO_SHOW", status: "OPEN", openedAt: iso("18:20"), escalatedAt: null },
+        { id: "c2", reason: "ATTENDANCE_DISPUTE", status: "OPEN", openedAt: iso("18:40"), escalatedAt: null },
+        { id: "c3", reason: "DAILY_CUTOFF", status: "IN_PROGRESS", openedAt: iso("16:30", "28"), escalatedAt: null },
+      ],
+      openContestation: true,
+    });
+    const linhas = avisosDoSuporte(ctx({ now: brt("19:00"), ops }));
+    expect(linhas.map((l) => l.text)).toEqual([
+      "Caso no suporte: Não chegou desde 18h20",
+      "Caso no suporte: Corte diário desde 28/11, 16h30",
+      "O contratante contestou este serviço",
+    ]);
+    expect(linhas.every((l) => l.icon === "⚠" && l.tone === "alert")).toBe(true);
+    expect(linhas[0].link).toEqual({ href: "/fila-do-suporte", label: "Abrir o caso" });
+    expect(linhas[2].link).toEqual({ href: "/contestacoes", label: "Abrir a contestação" });
+  });
+
+  it("motivo que o Admin não conhece: o código, nunca vazio", () => {
+    const ops = opsCom({ openSupportCases: [{ id: "c1", reason: "OUTRO_MOTIVO", status: "OPEN", openedAt: iso("18:20"), escalatedAt: null }] });
+    expect(avisosDoSuporte(ctx({ now: brt("19:00"), ops }))[0].text).toBe("Caso no suporte: OUTRO_MOTIVO desde 18h20");
   });
 });
