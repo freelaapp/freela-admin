@@ -236,6 +236,25 @@ describe("pagamento (B33) e permissão", () => {
     const pago = vaga({ job: { id: "job-1", status: "COMPLETED" } }, { presence: presencaCom("ATTENDED", "x"), payout: { status: "COMPLETED" } });
     expect(ids(pago, brt("23:30"), true)).not.toContain("pagamento_falhou");
   });
+
+  // Revisão ADM-3: o crédito saiu (repasse COMPLETED) mas o saque falhou na conta (caso de 17/10,
+  // Woovi TOO_MANY_REQUESTS). Só aparece quando a API mandar `withdrawalStatus`; sem o campo,
+  // como antes.
+  it("saque que falhou (repasse COMPLETED com withdrawalStatus FAILED) também é B33", () => {
+    const saque = vaga({ job: { id: "job-1", status: "COMPLETED" } }, {
+      presence: presencaCom("ATTENDED", "x"),
+      payout: { status: "COMPLETED", withdrawalStatus: "FAILED" },
+    });
+    expect(acao(saque, brt("23:30"), "pagamento_falhou", true)).toMatchObject({ nivel: "urgente", label: "Pagamento de Ana falhou" });
+    expect(ids(saque, brt("23:30"), false)).not.toContain("pagamento_falhou");
+    const sacou = vaga({ job: { id: "job-1", status: "COMPLETED" } }, {
+      presence: presencaCom("ATTENDED", "x"),
+      payout: { status: "COMPLETED", withdrawalStatus: "COMPLETED" },
+    });
+    expect(ids(sacou, brt("23:30"), true)).not.toContain("pagamento_falhou");
+    const semCampo = vaga({ job: { id: "job-1", status: "COMPLETED" } }, { presence: presencaCom("ATTENDED", "x"), payout: { status: "COMPLETED", withdrawalStatus: null } });
+    expect(ids(semCampo, brt("23:30"), true)).not.toContain("pagamento_falhou");
+  });
 });
 
 describe("tiques (P8, P11) e pendências", () => {

@@ -81,8 +81,12 @@ export interface VacancyOps {
   /** Casos abertos na Fila do suporte, do mais antigo ao mais novo. */
   openSupportCases: VacancyOpsSupportCase[];
   openContestation: boolean;
-  /** Último repasse da vaga: só o status. */
-  payout: { status: string } | null;
+  /**
+   * Último repasse da vaga: só os status (sem valor, D13). `withdrawalStatus` é o saque do
+   * crédito para a conta do freelancer (`repasses.withdrawal_status`): o repasse pode ficar
+   * `COMPLETED` com o saque `FAILED` (caso de 17/10). Ausente = a API ainda não manda o campo.
+   */
+  payout: { status: string; withdrawalStatus?: string | null } | null;
   /** Avaliações das duas partes; `null` = sem serviço. */
   feedback: { contractor: boolean; provider: boolean } | null;
   /** Só candidaturas PENDENTES (o `candidacyCount` conta todas). */

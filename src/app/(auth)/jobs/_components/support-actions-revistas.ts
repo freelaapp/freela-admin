@@ -340,8 +340,10 @@ export function acoesRevistas(v: VagaRevista, agora: number, opts: OpcoesRevista
     }
   }
 
-  // B33: pagamento ao freelancer falhou (só quem tem Financeiro).
-  if (opts.financeiro && ops.payout?.status === "FAILED") {
+  // B33: pagamento ao freelancer falhou (só quem tem Financeiro): o crédito (`status`) ou o saque
+  // para a conta dele (`withdrawalStatus`, repasse COMPLETED com o saque FAILED — revisão ADM-3).
+  const pagamentoFalhou = ops.payout?.status === "FAILED" || ops.payout?.withdrawalStatus === "FAILED";
+  if (opts.financeiro && pagamentoFalhou) {
     acoes.push(
       dado("pagamento_falhou", "urgente", "Some sozinha quando o pagamento sair ou for marcado como pago por fora.", {
         label: `Pagamento de ${nome} falhou`,
