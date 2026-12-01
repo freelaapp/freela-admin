@@ -190,6 +190,19 @@ describe("prazo de 24 h", () => {
     );
   });
 
+  it("prazo vencido e a API ainda não marcou a subida (confere a cada minuto): 'em instantes', nunca a hora passada", () => {
+    const vencido =
+      "Sobe na fila em instantes se ninguém decidir: o prazo de 24 h depois do “Não chegou” já passou (prazo em Configurações; o sistema confere a cada minuto). A falta nunca é registrada sozinha.";
+    // no minuto exato do prazo
+    expect(notArrivedDueLabel(notArrivedReview(), brt("2026-11-08T18:20:00"))).toBe(vencido);
+    // 10 min depois, ainda sem `escalatedAt`
+    expect(notArrivedDueLabel(notArrivedReview(), brt("2026-11-08T18:30:00"))).toBe(vencido);
+    // 1 min antes: a hora do prazo, como antes
+    expect(notArrivedDueLabel(notArrivedReview(), brt("2026-11-08T18:19:00"))).toBe(
+      "Sobe na fila hoje às 18h20 se ninguém decidir: 24 h depois do “Não chegou” (prazo em Configurações). A falta nunca é registrada sozinha.",
+    );
+  });
+
   it("já subiu, decidido ou sem prazo: nada (o selo vermelho cuida do escalado)", () => {
     expect(
       notArrivedDueLabel(notArrivedReview({ escalatedAt: NOW.toISOString(), escalationDueAt: null }), NOW),

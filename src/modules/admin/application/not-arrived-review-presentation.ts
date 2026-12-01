@@ -178,10 +178,16 @@ export function notArrivedFacts(
 /**
  * Até quando o caso fica sem subir: "Sobe na fila amanhã… se ninguém decidir". Só com a
  * conferência pendente e ainda sem escalar (o escalado é o selo vermelho, `escalatedLabel`).
+ * Com o prazo já vencido e a subida ainda não marcada (a API confere a cada minuto, `reviewDue`
+ * com `answered_at <= agora − prazo`), "em instantes", nunca a hora que já passou no futuro.
  */
 export function notArrivedDueLabel(review: SupportCaseNotArrivedReview, now: Date): string | null {
   if (review.state !== "PENDING" || review.escalatedAt || !review.escalationDueAt) return null;
-  return `Sobe na fila ${dayHourLabel(new Date(review.escalationDueAt), now)} se ninguém decidir: ${review.escalationHours} h depois do “Não chegou” (prazo em Configurações). A falta nunca é registrada sozinha.`;
+  const due = new Date(review.escalationDueAt);
+  if (!Number.isNaN(due.getTime()) && due.getTime() <= now.getTime()) {
+    return `Sobe na fila em instantes se ninguém decidir: o prazo de ${review.escalationHours} h depois do “Não chegou” já passou (prazo em Configurações; o sistema confere a cada minuto). A falta nunca é registrada sozinha.`;
+  }
+  return `Sobe na fila ${dayHourLabel(due, now)} se ninguém decidir: ${review.escalationHours} h depois do “Não chegou” (prazo em Configurações). A falta nunca é registrada sozinha.`;
 }
 
 const AUTO_CLOSE: Record<string, string> = {
