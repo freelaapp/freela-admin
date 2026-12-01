@@ -64,7 +64,10 @@ export function PinMap({
   const onMoveRef = useRef(onMove);
   onMoveRef.current = onMove;
   // Os valores do primeiro desenho; os seguintes chegam pelo efeito de `point`.
-  const initialRef = useRef({ start, zoom, point, oldPoint });
+  const initialRef = useRef({ start, zoom, oldPoint });
+  // O pino de agora (colado antes de o mapa terminar de carregar já nasce no lugar certo).
+  const pointRef = useRef(point);
+  pointRef.current = point;
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -94,7 +97,7 @@ export function PinMap({
             .addTo(map)
             .bindTooltip(textTip("Local de hoje"));
         }
-        const marker = L.marker([init.point.latitude, init.point.longitude], {
+        const marker = L.marker([pointRef.current.latitude, pointRef.current.longitude], {
           draggable: true,
           autoPan: true,
           icon: pinIcon(L),
