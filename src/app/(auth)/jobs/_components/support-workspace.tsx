@@ -222,7 +222,8 @@ function AtalhoDaAcao({
             // O telefone é só para exibir/abrir o wa.me: o envio pela plataforma
             // resolve o número no servidor, então mesmo em branco aqui vale tentar.
             telefone={telefone ?? null}
-            textoInicial={montarMensagem(acao.id, contexto)}
+            // Ação revista (tem nível) usa o texto revisto quando há (B30 sem a frase do pagamento).
+            textoInicial={montarMensagem(acao.id, contexto, { revista: acao.nivel !== undefined })}
             onEnviar={(texto) => enviar(vaga.id, acao.id, recipient, texto)}
             onClose={() => setDialogAberto(false)}
           />

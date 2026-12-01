@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MENSAGENS, montarMensagem, whatsappLink } from "./support-messages";
+import { MENSAGENS, MENSAGENS_REVISTAS, montarMensagem, whatsappLink } from "./support-messages";
 
 describe("montarMensagem", () => {
   it("preenche os marcadores do template da ação", () => {
@@ -29,11 +29,28 @@ describe("montarMensagem", () => {
 
   it("nenhum template deixa marcador desconhecido para trás", () => {
     const conhecidos = new Set(["cargo", "empresa", "data", "turno", "freelancer", "contato"]);
-    for (const [id, template] of Object.entries(MENSAGENS)) {
+    for (const [id, template] of Object.entries({ ...MENSAGENS, ...MENSAGENS_REVISTAS })) {
       for (const [, chave] of template.matchAll(/\{(\w+)\}/g)) {
         expect(conhecidos, `${id} usa {${chave}}`).toContain(chave);
       }
     }
+  });
+
+  // Revisão ADM-4 (telas.md PR5): a ação revista B30 não promete que a avaliação libera o
+  // pagamento (a régua de produção paga pelo "Compareceu? SIM"). Sem as ações revistas (chave
+  // da API desligada), o texto é o de hoje.
+  it("B30 revista: a mensagem pronta não fala de pagamento; a de hoje continua igual", () => {
+    const ctx = { contato: "Marcos", cargo: "Garçom", data: "29/11", freelancer: "Ana" };
+    const revista = montarMensagem("pedir_avaliacao_contratante", ctx, { revista: true });
+    expect(revista).toContain("Pode avaliar o Ana no app?");
+    expect(revista).not.toMatch(/pagamento|libera|repasse/i);
+    const deHoje = montarMensagem("pedir_avaliacao_contratante", ctx);
+    expect(deHoje).toContain("A avaliação é o que libera o pagamento dele");
+  });
+
+  it("revista sem texto próprio usa o texto de hoje da ação", () => {
+    const ctx = { freelancer: "Ana", empresa: "Coco Bambu" };
+    expect(montarMensagem("checar_chegada", ctx, { revista: true })).toBe(montarMensagem("checar_chegada", ctx));
   });
 });
 

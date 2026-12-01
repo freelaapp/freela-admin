@@ -170,6 +170,23 @@ describe("painel com as ações revistas", () => {
     expect(screen.queryByTestId("trazidas")).toBeNull();
   });
 
+  it("B30 na gaveta: a mensagem pronta ao contratante não fala de pagamento (revisão ADM-4)", async () => {
+    renderBoard([
+      vaga(
+        { startTime: emHoras(-7), endTime: emHoras(-2), job: { id: "job-1", status: "COMPLETED" } },
+        { presence: presencaCom("ATTENDED", "Concluída"), feedback: { contractor: false, provider: true } },
+        { bucket: "completedAwaitingReview" },
+      ),
+    ]);
+    fireEvent.click(screen.getByTitle(/Abrir a área de trabalho|urgente/));
+    const gaveta = screen.getByRole("dialog");
+    fireEvent.click(within(gaveta).getByRole("button", { name: /WhatsApp contratante/ }));
+    const envio = await screen.findByRole("dialog", { name: /Enviar mensagem/ });
+    const texto = (within(envio).getByRole("textbox") as HTMLTextAreaElement).value;
+    expect(texto).toContain("Pode avaliar o Ana Souza no app?");
+    expect(texto).not.toMatch(/pagamento|libera/i);
+  });
+
   it("com o bloco, a coluna Em andamento diz 'serviço iniciado'", () => {
     renderBoard([vaga({}, {})]);
     expect(screen.getByTitle("serviço iniciado")).toBeInTheDocument();

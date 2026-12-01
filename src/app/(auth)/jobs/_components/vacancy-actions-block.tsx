@@ -34,7 +34,11 @@ function Botao({
   const a = acao.atalho;
   if (a === "whatsappFreelancer" || a === "whatsappContratante") {
     const paraFreela = a === "whatsappFreelancer";
-    const link = whatsappLink(paraFreela ? freelancerTelefone : contratanteTelefone, montarMensagem(acao.id, contexto));
+    // O bloco só existe com as ações revistas: usa o texto revisto quando há.
+    const link = whatsappLink(
+      paraFreela ? freelancerTelefone : contratanteTelefone,
+      montarMensagem(acao.id, contexto, { revista: true }),
+    );
     if (!link) return null;
     return (
       <a href={link} target="_blank" rel="noopener noreferrer" className={BTN}>
