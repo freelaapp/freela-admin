@@ -28,15 +28,42 @@ function installFakeLeaflet() {
     };
     return o;
   };
-  const map = { setView: () => map, fitBounds: () => map, remove: () => {} };
-  (window as unknown as { L: unknown }).L = {
+  const map: Record<string, ReturnType<typeof vi.fn>> = {};
+  map.setView = vi.fn(() => map);
+  map.fitBounds = vi.fn(() => map);
+  map.invalidateSize = vi.fn();
+  map.remove = vi.fn();
+  const L = {
     map: vi.fn(() => map),
     tileLayer: () => chain(),
     layerGroup: () => chain(),
-    circleMarker: () => chain(),
+    // Os parâmetros só dão tipo a `mock.calls` (o teste lê o raio de cada círculo).
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    circleMarker: vi.fn((_latlng: unknown, _opts: { radius: number }) => chain()),
     polyline: () => chain(),
+    marker: vi.fn(() => chain()),
+    // Devolve as opções: o teste confere o que o mapa pediu ao Leaflet.
+    divIcon: vi.fn((opts: Record<string, unknown>) => opts),
   };
-  return { tooltips, map };
+  (window as unknown as { L: unknown }).L = L;
+  return { tooltips, map, L };
+}
+
+/** ResizeObserver falso (o jsdom não tem): guarda o callback para o teste "redimensionar". */
+class FakeResizeObserver {
+  static last: FakeResizeObserver | null = null;
+  observed: Element[] = [];
+  disconnected = false;
+  constructor(public cb: () => void) {
+    FakeResizeObserver.last = this;
+  }
+  observe(el: Element) {
+    this.observed.push(el);
+  }
+  unobserve() {}
+  disconnect() {
+    this.disconnected = true;
+  }
 }
 
 const person = (over: Partial<MapPerson>): MapPerson => ({
@@ -57,6 +84,8 @@ describe("LeafletMap", () => {
   afterEach(() => {
     delete (window as unknown as { L?: unknown }).L;
     document.body.innerHTML = "";
+    vi.unstubAllGlobals();
+    FakeResizeObserver.last = null;
   });
 
   // Achado 1 (grave): nome de empresa, título e nome do freelancer vêm do banco e entravam no tooltip como HTML.
@@ -73,6 +102,7 @@ describe("LeafletMap", () => {
         ]}
         nearby={[person({ role: "NEARBY", userId: "u2", name: PAYLOAD })]}
         selectedId="v1"
+        fitKey="k"
         onSelectVacancy={() => {}}
         onSelectPerson={() => {}}
       />,
@@ -90,9 +120,144 @@ describe("LeafletMap", () => {
   it("o contêiner do mapa isola as camadas (isolation: isolate) para não passar por cima de diálogos", async () => {
     installFakeLeaflet();
     const { getByTestId } = render(
-      <LeafletMap vacancies={[]} nearby={[]} selectedId={null} onSelectVacancy={() => {}} onSelectPerson={() => {}} />,
+      <LeafletMap vacancies={[]} nearby={[]} selectedId={null} fitKey="k" onSelectVacancy={() => {}} onSelectPerson={() => {}} />,
     );
     await waitFor(() => expect(getByTestId("leaflet-map")).toBeInTheDocument());
     expect(getByTestId("leaflet-map").className).toMatch(/\bisolate\b/);
+  });
+});
+
+describe("LeafletMap — reunião de 30/11 (A3): enquadrar, redimensionar e vagas no mesmo local", () => {
+  afterEach(() => {
+    delete (window as unknown as { L?: unknown }).L;
+    document.body.innerHTML = "";
+    vi.unstubAllGlobals();
+    FakeResizeObserver.last = null;
+  });
+
+  const props = {
+    nearby: [] as MapPerson[],
+    onSelectVacancy: () => {},
+    onSelectPerson: () => {},
+  };
+  /** Quantas vezes o mapa centralizou numa vaga (o `setView` do nascimento é zoom 10). */
+  const centralizou = (map: Record<string, ReturnType<typeof vi.fn>>) =>
+    map.setView.mock.calls.filter((c) => c[1] === 13).length;
+  const tick = () => new Promise((r) => setTimeout(r, 20));
+
+  it("enquadra todos os pinos na primeira carga e não pula de novo na recarga de 60 s", async () => {
+    const { map } = installFakeLeaflet();
+    const { rerender } = render(
+      <LeafletMap {...props} vacancies={[vacancy({ id: "v1" })]} selectedId={null} fitKey="2026-11-30||0" />,
+    );
+    await waitFor(() => expect(map.fitBounds).toHaveBeenCalledTimes(1));
+    // A recarga traz uma lista NOVA (outro array, uma vaga a mais), com a mesma chave.
+    rerender(
+      <LeafletMap
+        {...props}
+        vacancies={[vacancy({ id: "v1" }), vacancy({ id: "v2", latitude: -23.2 })]}
+        selectedId={null}
+        fitKey="2026-11-30||0"
+      />,
+    );
+    await tick();
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+  });
+
+  it("dia novo: espera os pinos do dia chegarem e enquadra de novo; \"Ver todas\" (chave nova) também", async () => {
+    const { map } = installFakeLeaflet();
+    const um = [vacancy({ id: "v1" })];
+    const { rerender } = render(<LeafletMap {...props} vacancies={um} selectedId={null} fitKey="2026-11-30||0" />);
+    await waitFor(() => expect(map.fitBounds).toHaveBeenCalledTimes(1));
+    // Trocou o dia: a lista some enquanto carrega — nada a enquadrar ainda.
+    rerender(<LeafletMap {...props} vacancies={[]} selectedId={null} fitKey="2026-12-01||0" />);
+    await tick();
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    // Os pinos do dia novo chegaram: enquadra neles.
+    const novo = [vacancy({ id: "v9", latitude: -22.5, longitude: -47.1 })];
+    rerender(<LeafletMap {...props} vacancies={novo} selectedId={null} fitKey="2026-12-01||0" />);
+    await waitFor(() => expect(map.fitBounds).toHaveBeenCalledTimes(2));
+    expect(map.fitBounds.mock.calls[1][0]).toEqual([[-22.5, -47.1]]);
+    // "Ver todas" com nada escolhido: só a chave muda, e o mapa enquadra de novo.
+    rerender(<LeafletMap {...props} vacancies={novo} selectedId={null} fitKey="2026-12-01||1" />);
+    await waitFor(() => expect(map.fitBounds).toHaveBeenCalledTimes(3));
+  });
+
+  it("escolher uma vaga centraliza uma vez; a recarga não puxa o mapa de volta; \"Ver todas\" enquadra tudo", async () => {
+    const { map } = installFakeLeaflet();
+    const lista = () => [vacancy({ id: "v1" }), vacancy({ id: "v2", latitude: -23.3, longitude: -47 })];
+    const { rerender } = render(<LeafletMap {...props} vacancies={lista()} selectedId={null} fitKey="d||0" />);
+    await waitFor(() => expect(map.fitBounds).toHaveBeenCalledTimes(1));
+
+    rerender(<LeafletMap {...props} vacancies={lista()} selectedId="v2" fitKey="d||0" />);
+    await waitFor(() => expect(centralizou(map)).toBe(1));
+    expect(map.setView).toHaveBeenLastCalledWith([-23.3, -47], 13);
+    // Recarga de 60 s com a vaga escolhida: lista nova, mesma escolha — não centraliza de novo.
+    rerender(<LeafletMap {...props} vacancies={lista()} selectedId="v2" fitKey="d||0" />);
+    await tick();
+    expect(centralizou(map)).toBe(1);
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+
+    // "Ver todas": a página tira a escolha e muda a chave.
+    rerender(<LeafletMap {...props} vacancies={lista()} selectedId={null} fitKey="d||1" />);
+    await waitFor(() => expect(map.fitBounds).toHaveBeenCalledTimes(2));
+    expect(map.fitBounds.mock.calls[1][0]).toEqual([
+      [-23, -46.9],
+      [-23.3, -47],
+    ]);
+  });
+
+  it("avisa o Leaflet quando o quadro muda de tamanho e para de observar ao sair da tela", async () => {
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    const { map } = installFakeLeaflet();
+    const { getByTestId, unmount } = render(
+      <LeafletMap {...props} vacancies={[]} selectedId={null} fitKey="k" />,
+    );
+    await waitFor(() => expect(FakeResizeObserver.last).not.toBeNull());
+    const observer = FakeResizeObserver.last!;
+    expect(observer.observed).toEqual([getByTestId("leaflet-map")]);
+    observer.cb();
+    expect(map.invalidateSize).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(observer.disconnected).toBe(true);
+    expect(map.remove).toHaveBeenCalled();
+  });
+
+  it("sem ResizeObserver no navegador o mapa abre do mesmo jeito", async () => {
+    vi.stubGlobal("ResizeObserver", undefined);
+    const { map } = installFakeLeaflet();
+    render(<LeafletMap {...props} vacancies={[vacancy({ id: "v1" })]} selectedId={null} fitKey="k" />);
+    await waitFor(() => expect(map.fitBounds).toHaveBeenCalledTimes(1));
+  });
+
+  it("vagas no mesmo local viram pinos deslocados (nó DOM, sem HTML em texto); vaga sozinha segue círculo", async () => {
+    const { L, tooltips } = installFakeLeaflet();
+    render(
+      <LeafletMap
+        {...props}
+        vacancies={[
+          vacancy({ id: "a", title: PAYLOAD, startTime: "2026-11-28T20:00:00Z" }),
+          vacancy({ id: "b", startTime: "2026-11-28T22:00:00Z" }),
+          vacancy({ id: "sozinha", latitude: -23.5, longitude: -46.6 }),
+        ]}
+        selectedId={null}
+        fitKey="k"
+      />,
+    );
+    await waitFor(() => expect(L.marker).toHaveBeenCalledTimes(2));
+    // Os dois pinos do mesmo local: divIcon com nó DOM, sem a caixa branca padrão, âncoras diferentes.
+    const icons = L.divIcon.mock.calls.map((c) => c[0] as { html: unknown; className: string; iconAnchor: number[] });
+    expect(icons).toHaveLength(2);
+    expect(icons.every((i) => i.html instanceof HTMLElement && i.className === "")).toBe(true);
+    expect(icons[0].iconAnchor).not.toEqual(icons[1].iconAnchor);
+    // O de cima tapava o de baixo: agora os dois ficam fora do centro (âncora ≠ metade do pino).
+    expect(icons.every((i) => i.iconAnchor[0] !== 12 || i.iconAnchor[1] !== 12)).toBe(true);
+    // Círculos: a vaga sozinha (12 px) e o pontinho do local de verdade (3 px).
+    const raios = L.circleMarker.mock.calls.map((c) => c[1].radius).sort((x, y) => x - y);
+    expect(raios).toEqual([3, 12]);
+    // O tooltip diz quantas vagas há no local, e o título do banco continua sendo só texto.
+    expect(tooltips.some((t) => t.textContent?.includes("2 vagas no mesmo local"))).toBe(true);
+    expect(document.querySelectorAll("img")).toHaveLength(0);
+    expect((window as unknown as { __xss?: number }).__xss).toBeUndefined();
   });
 });

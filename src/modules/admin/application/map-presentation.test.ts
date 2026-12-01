@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STATE_COLOR, STATE_LABEL, brtTime, buildMessage, dayPhrase, formatKm, todayBrt } from "./map-presentation";
+import { STATE_COLOR, STATE_LABEL, brtTime, buildMessage, dayPhrase, formatKm, stackOffsets, todayBrt } from "./map-presentation";
 import type { MapPerson, MapVacancy } from "../infrastructure/map-api";
 
 const p = { name: "Ana Souza", distanceKm: 3.24, distanceApprox: false, role: "NEARBY" } as MapPerson;
@@ -46,5 +46,47 @@ describe("map-presentation", () => {
   it("usa o horário de Brasília", () => {
     expect(brtTime("2026-11-28T02:10:00Z")).toBe("23:10");
     expect(todayBrt(new Date("2026-11-28T02:10:00Z"))).toBe("2026-11-27");
+  });
+});
+
+describe("stackOffsets (vagas no mesmo local)", () => {
+  const at = (id: string, lat: number | null, lng: number | null, startTime = "2026-11-30T21:00:00Z") => ({
+    id,
+    latitude: lat,
+    longitude: lng,
+    startTime,
+  });
+
+  it("vaga sozinha não é deslocada", () => {
+    const out = stackOffsets([at("a", -23, -46.9), at("b", -23.1, -46.9)]);
+    expect(out.size).toBe(0);
+  });
+
+  it("vagas no mesmo local ganham deslocamentos diferentes, todos com a contagem do grupo", () => {
+    const out = stackOffsets([at("a", -23, -46.9), at("b", -23, -46.9), at("c", -23.000001, -46.900001)]);
+    expect(out.size).toBe(3);
+    const pos = [...out.values()].map((o) => `${o.dx},${o.dy}`);
+    expect(new Set(pos).size).toBe(3);
+    expect([...out.values()].every((o) => o.count === 3)).toBe(true);
+    // Ninguém fica no centro (o pino de cima tapava o de baixo).
+    expect([...out.values()].every((o) => Math.hypot(o.dx, o.dy) >= 16)).toBe(true);
+  });
+
+  it("a posição no círculo segue o horário de início, não a ordem da lista (não pula a cada recarga)", () => {
+    const cedo = at("z", -23, -46.9, "2026-11-30T18:00:00Z");
+    const tarde = at("a", -23, -46.9, "2026-11-30T22:00:00Z");
+    const ida = stackOffsets([cedo, tarde]);
+    const volta = stackOffsets([tarde, cedo]);
+    expect(ida.get("z")).toEqual(volta.get("z"));
+    // A primeira do dia fica em cima.
+    expect(ida.get("z")).toEqual({ dx: 0, dy: -16, count: 2 });
+  });
+
+  it("vaga sem local fica de fora; grupos grandes abrem um círculo maior", () => {
+    const muitas = Array.from({ length: 10 }, (_, i) => at(`v${i}`, -23, -46.9));
+    const out = stackOffsets([...muitas, at("sem", null, null)]);
+    expect(out.has("sem")).toBe(false);
+    const raio = Math.hypot(out.get("v0")!.dx, out.get("v0")!.dy);
+    expect(raio).toBeGreaterThan(40);
   });
 });

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, MessageCircle, RefreshCw, Star, UserRound } from "lucide-react";
+import { Loader2, Maximize2, MessageCircle, RefreshCw, Star, UserRound } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
@@ -45,6 +45,8 @@ export default function MapaPage() {
   const [radiusKm, setRadiusKm] = useState(15);
   const [radiusApplied, setRadiusApplied] = useState(15);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Cada "Ver todas" muda a chave e o mapa volta a enquadrar todos os pinos (ver `fitKey`).
+  const [fitRound, setFitRound] = useState(0);
   const [picked, setPicked] = useState<{ person: MapPerson; vacancy: MapVacancy } | null>(null);
   const [messaging, setMessaging] = useState(false);
   const [phone, setPhone] = useState<string | null>(null);
@@ -91,6 +93,11 @@ export default function MapaPage() {
     },
     [resetSelection],
   );
+  // "Ver todas": tira a vaga escolhida (e o cartão da pessoa) e enquadra todos os pinos do dia.
+  const showAll = useCallback(() => {
+    resetSelection();
+    setFitRound((n) => n + 1);
+  }, [resetSelection]);
   const onSelectVacancy = useCallback((id: string) => {
     setSelectedId(id);
     setPicked(null);
@@ -218,7 +225,24 @@ export default function MapaPage() {
       {data?.truncated && <p className="mb-2 text-xs text-amber-700">Há mais vagas neste dia do que o mapa mostra.</p>}
       <div className="grid gap-3 lg:grid-cols-[1fr_360px]">
         <div data-testid="map-frame" className="relative isolate z-0 h-[60vh] overflow-hidden rounded-xl border border-[#E2E8F0] lg:h-[72vh]">
-          <LeafletMap vacancies={vacancies} nearby={nearby} selectedId={selectedId} onSelectVacancy={onSelectVacancy} onSelectPerson={onSelectPerson} />
+          <LeafletMap
+            vacancies={vacancies}
+            nearby={nearby}
+            selectedId={selectedId}
+            // Novo dia, nova cidade ou "Ver todas" = enquadrar de novo. A recarga de 60 s não muda a chave.
+            fitKey={`${date}|${city}|${fitRound}`}
+            onSelectVacancy={onSelectVacancy}
+            onSelectPerson={onSelectPerson}
+          />
+          <button
+            type="button"
+            onClick={showAll}
+            className="absolute right-3 top-3 z-[500] inline-flex min-h-9 items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#1d1d1b] shadow-sm hover:bg-[#f7f7f7]"
+            title="Tira a vaga escolhida e mostra todas as vagas do dia no mapa"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+            Ver todas
+          </button>
           {p && picked && (
             <div className="absolute bottom-3 left-3 right-3 z-[500] rounded-xl border border-[#E2E8F0] bg-white p-3 text-sm shadow-lg sm:right-auto sm:w-80" data-testid="person-card">
               <div className="flex items-center gap-3">

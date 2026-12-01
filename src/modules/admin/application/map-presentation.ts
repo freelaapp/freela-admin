@@ -61,3 +61,58 @@ export function buildMessage(p: MapPerson, v: MapVacancy, now: Date = new Date()
       : "";
   return `Oi ${nome}, temos uma vaga de ${v.title} ${dayPhrase(v.startTime, now)} às ${brtTime(v.startTime)}${onde ? ` em ${onde}` : ""}${km}. Topa?`;
 }
+
+/** Deslocamento, em pixels, de uma vaga que divide o local com outras (ver `stackOffsets`). */
+export interface StackOffset {
+  dx: number;
+  dy: number;
+  /** Quantas vagas estão nesse mesmo local (2 ou mais). */
+  count: number;
+}
+
+/** Distância entre os centros de dois pinos vizinhos no círculo (o pino tem ~24 px). */
+const STACK_GAP_PX = 28;
+const STACK_MIN_RADIUS_PX = 16;
+
+/**
+ * Vagas no MESMO local (mesma latitude/longitude até a 5ª casa, ~1 m) — o caso de toda vaga de
+ * uma empresa sem local próprio, que cai no endereço da empresa. Sem isto o pino de cima tapava os
+ * outros, e o mapa parecia ter uma vaga só.
+ *
+ * Cada vaga do grupo ganha um deslocamento em pixels num círculo em volta do local (fica igual em
+ * qualquer zoom). Vaga sozinha não entra no mapa devolvido: continua exatamente no lugar dela.
+ * A ordem no círculo é a do horário de início (depois o id), para o pino não trocar de lugar a
+ * cada recarga.
+ */
+export function stackOffsets(
+  vacancies: readonly Pick<MapVacancy, "id" | "latitude" | "longitude" | "startTime">[],
+): Map<string, StackOffset> {
+  const groups = new Map<string, Pick<MapVacancy, "id" | "startTime">[]>();
+  for (const v of vacancies) {
+    if (v.latitude === null || v.longitude === null) continue;
+    const key = `${v.latitude.toFixed(5)},${v.longitude.toFixed(5)}`;
+    const list = groups.get(key) ?? [];
+    list.push(v);
+    groups.set(key, list);
+  }
+  const out = new Map<string, StackOffset>();
+  for (const list of groups.values()) {
+    const count = list.length;
+    if (count < 2) continue;
+    const sorted = [...list].sort(
+      (a, b) => a.startTime.localeCompare(b.startTime) || a.id.localeCompare(b.id),
+    );
+    const radius = Math.max(STACK_MIN_RADIUS_PX, Math.round((count * STACK_GAP_PX) / (2 * Math.PI)));
+    sorted.forEach((v, i) => {
+      // Começa em cima (−90°) e anda no sentido do relógio.
+      const angle = -Math.PI / 2 + (2 * Math.PI * i) / count;
+      out.set(v.id, {
+        // `|| 0` troca o −0 do arredondamento por 0.
+        dx: Math.round(radius * Math.cos(angle)) || 0,
+        dy: Math.round(radius * Math.sin(angle)) || 0,
+        count,
+      });
+    });
+  }
+  return out;
+}
