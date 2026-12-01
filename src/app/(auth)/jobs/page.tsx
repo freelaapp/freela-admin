@@ -937,6 +937,7 @@ export default function JobsPage() {
                 serviceDay={modalDetalhes.data}
                 companyName={modalDetalhes.empresa}
                 freelancerName={modalDetalhes.providerName}
+                withdrawalFailed={opsCtx.ops.payout.withdrawalStatus === "FAILED"}
               />
             ) : (
               <span className="text-[#525252]">nenhum pagamento ao freelancer gerado ainda.</span>
@@ -1684,6 +1685,7 @@ export default function JobsPage() {
                     serviceDay={modalDetalhes.data}
                     companyName={modalDetalhes.empresa}
                     freelancerName={modalDetalhes.providerName}
+                    withdrawalFailed={modalDetalhes.raw.ops?.payout?.withdrawalStatus === "FAILED"}
                   />
                 )}
                 <div className="bg-[#f7f7f7] rounded-lg p-3">

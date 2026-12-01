@@ -84,9 +84,19 @@ export interface VacancyOps {
   /**
    * Último repasse da vaga: só os status (sem valor, D13). `withdrawalStatus` é o saque do
    * crédito para a conta do freelancer (`repasses.withdrawal_status`): o repasse pode ficar
-   * `COMPLETED` com o saque `FAILED` (caso de 17/10). Ausente = a API ainda não manda o campo.
+   * `COMPLETED` com o saque `FAILED` (caso de 17/10). Ausente = API de antes do residual ADM-3
+   * (`6c88f199`); `null` = saque ainda não pedido; `PAID_MANUALLY` = falhou, mas foi pago à mão
+   * com a marca antiga (não é falha, como na fila do "Reenviar saque").
    */
-  payout: { status: string; withdrawalStatus?: string | null } | null;
+  payout: {
+    status: string;
+    withdrawalStatus?: "PENDING" | "COMPLETED" | "FAILED" | "PAID_MANUALLY" | (string & {}) | null;
+    /**
+     * Só com o saque `FAILED`: QUANDO O SAQUE FOI PEDIDO (a API não tem a hora da falha). O motivo
+     * não vem (pode trazer a chave Pix); fica na fila do "Reenviar saque" (Financeiro).
+     */
+    withdrawalFailure?: { requestedAt: string | null } | null;
+  } | null;
   /** Avaliações das duas partes; `null` = sem serviço. */
   feedback: { contractor: boolean; provider: boolean } | null;
   /** Só candidaturas PENDENTES (o `candidacyCount` conta todas). */

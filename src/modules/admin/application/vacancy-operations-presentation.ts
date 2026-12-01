@@ -468,6 +468,38 @@ export function avisosDoSuporte(ctx: OpsContext): OpsLine[] {
   return linhas;
 }
 
+// ─── Linha "Pagamento:" (só Financeiro): o pagamento que falhou ────────────
+
+/** Onde o Financeiro reenvia o saque que falhou ("Saques que falharam"). */
+const REENVIAR_SAQUE = { href: "/financeiro?aba=pagamentos-aos-freelancers", label: "Reenviar no Financeiro" };
+
+/**
+ * "Pagamento falhou" (residual ADM-3; API `6c88f199`): o crédito do repasse falhou (`status`) ou o
+ * saque do crédito para a conta do freelancer falhou (`withdrawalStatus`, repasse `COMPLETED`, caso
+ * de 17/10). O bloco do repasse (`by-vacancy`) não tem o saque: sem esta linha ele dizia
+ * "Concluído". A hora é a do PEDIDO do saque (a API não tem a da falha), e o texto diz isso. O pago
+ * à mão com a marca antiga (`PAID_MANUALLY`) não é falha. `null` = nada a avisar.
+ */
+export function pagamentoFalhou(ctx: OpsContext): OpsLine | null {
+  const payout = ctx.ops.payout;
+  if (!payout) return null;
+  const de = ctx.nome?.trim() ? `de ${primeiroNome(ctx.nome)}` : "do freelancer";
+  if (payout.withdrawalStatus === "FAILED") {
+    const pedido = payout.withdrawalFailure?.requestedAt ?? null;
+    const quando = pedido && ms(pedido) !== null ? ` (saque pedido ${aHora(pedido, ctx.now)})` : "";
+    return {
+      icon: "⚠",
+      text: `Pagamento falhou: o Pix para a conta ${de} não saiu${quando}`,
+      tone: "alert",
+      link: REENVIAR_SAQUE,
+    };
+  }
+  if (payout.status === "FAILED") {
+    return { icon: "⚠", text: `Pagamento falhou: o Pix ${de} não saiu`, tone: "alert" };
+  }
+  return null;
+}
+
 // ─── Cartão do Titular e dos suplentes: números e distância ────────────────
 
 const decimal = (n: number) => (Math.round(n * 10) / 10).toFixed(1).replace(".", ",");

@@ -8,6 +8,7 @@ import {
   casaDaVaga,
   distanciaFalada,
   numerosDoFreelancer,
+  pagamentoFalhou,
   passoChegada,
   passoCompareceu,
   passoConfirmou,
@@ -328,5 +329,52 @@ describe("avisos do suporte no cartão do Titular", () => {
   it("motivo que o Admin não conhece: o código, nunca vazio", () => {
     const ops = opsCom({ openSupportCases: [{ id: "c1", reason: "OUTRO_MOTIVO", status: "OPEN", openedAt: iso("18:20"), escalatedAt: null }] });
     expect(avisosDoSuporte(ctx({ now: brt("19:00"), ops }))[0].text).toBe("Caso no suporte: OUTRO_MOTIVO desde 18h20");
+  });
+});
+
+// Residual ADM-3 (API 6c88f199): o `ops.payout` traz o status do saque e a hora do pedido.
+describe("pagamento falhou (residual ADM-3)", () => {
+  const payout = (over: Partial<NonNullable<ReturnType<typeof opsCom>["payout"]>>) =>
+    opsCom({ payout: { status: "COMPLETED", withdrawalStatus: null, withdrawalFailure: null, ...over } });
+  const FINANCEIRO = { href: "/financeiro?aba=pagamentos-aos-freelancers", label: "Reenviar no Financeiro" };
+
+  it("saque FAILED: diz que o Pix para a conta não saiu e quando o saque foi pedido", () => {
+    const ops = payout({ withdrawalStatus: "FAILED", withdrawalFailure: { requestedAt: iso("23:50") } });
+    expect(pagamentoFalhou(ctx({ now: brt("23:55"), ops }))).toEqual({
+      icon: "⚠",
+      text: "Pagamento falhou: o Pix para a conta de Ana não saiu (saque pedido às 23h50)",
+      tone: "alert",
+      link: FINANCEIRO,
+    });
+    // Saque parado há dias: o dia aparece.
+    expect(pagamentoFalhou(ctx({ now: brt("10:00", "30"), ops }))?.text).toBe(
+      "Pagamento falhou: o Pix para a conta de Ana não saiu (saque pedido em 29/11, às 23h50)",
+    );
+    // Sem a hora do pedido: a frase sem o parêntese.
+    const semHora = payout({ withdrawalStatus: "FAILED", withdrawalFailure: { requestedAt: null } });
+    expect(pagamentoFalhou(ctx({ ops: semHora }))?.text).toBe("Pagamento falhou: o Pix para a conta de Ana não saiu");
+  });
+
+  it("crédito FAILED (o repasse não saiu): a mesma linha, sem o link do saque", () => {
+    expect(pagamentoFalhou(ctx({ ops: payout({ status: "FAILED" }) }))).toEqual({
+      icon: "⚠",
+      text: "Pagamento falhou: o Pix de Ana não saiu",
+      tone: "alert",
+    });
+  });
+
+  it("pago à mão (PAID_MANUALLY), saque feito, pendente, não pedido, campo ausente ou sem repasse: nada", () => {
+    for (const withdrawalStatus of ["PAID_MANUALLY", "COMPLETED", "PENDING", null]) {
+      expect(pagamentoFalhou(ctx({ ops: payout({ withdrawalStatus }) }))).toBeNull();
+    }
+    expect(pagamentoFalhou(ctx({ ops: opsCom({ payout: { status: "COMPLETED" } }) }))).toBeNull();
+    expect(pagamentoFalhou(ctx({ ops: opsCom({ payout: null }) }))).toBeNull();
+  });
+
+  it("vaga sem titular: 'do freelancer' no lugar do nome", () => {
+    const ops = payout({ withdrawalStatus: "FAILED", withdrawalFailure: { requestedAt: null } });
+    expect(pagamentoFalhou(ctx({ nome: null, semTitular: true, ops }))?.text).toBe(
+      "Pagamento falhou: o Pix para a conta do freelancer não saiu",
+    );
   });
 });

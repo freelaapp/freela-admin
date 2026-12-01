@@ -156,6 +156,48 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
     expect(screen.queryByTestId("linha-pagamento")).toBeNull();
   });
 
+  // Residual ADM-3: o bloco do repasse (`by-vacancy`) não tem o saque; o `ops.payout` tem.
+  it("'Pagamento falhou' na linha 'Pagamento:' quando o saque falhou (só com Financeiro)", () => {
+    const ops = opsCom({
+      payout: {
+        status: "COMPLETED",
+        withdrawalStatus: "FAILED",
+        withdrawalFailure: { requestedAt: brt("14:30").toISOString() },
+      },
+    });
+    renderBlock({ ctx: ctx({ ops }), payment: <span>Concluído</span> });
+    const linha = screen.getByTestId("linha-pagamento");
+    expect(linha).toHaveTextContent("Pagamento falhou: o Pix para a conta de Ana não saiu (saque pedido às 14h30)");
+    expect(within(linha).getByRole("link", { name: "Reenviar no Financeiro" })).toHaveAttribute(
+      "href",
+      "/financeiro?aba=pagamentos-aos-freelancers",
+    );
+  });
+
+  it("sem Financeiro (sem a linha 'Pagamento:'), o saque que falhou não aparece; pago à mão também não", () => {
+    const falhou = opsCom({
+      payout: { status: "COMPLETED", withdrawalStatus: "FAILED", withdrawalFailure: { requestedAt: null } },
+    });
+    renderBlock({ ctx: ctx({ ops: falhou }) });
+    expect(screen.queryByText(/Pagamento falhou/)).toBeNull();
+  });
+
+  it("pago à mão (marca antiga): a linha 'Pagamento:' sem o aviso", () => {
+    const manual = opsCom({
+      payout: { status: "COMPLETED", withdrawalStatus: "PAID_MANUALLY", withdrawalFailure: null },
+    });
+    renderBlock({ ctx: ctx({ ops: manual }), payment: <span>Concluído</span> });
+    expect(screen.getByTestId("linha-pagamento")).not.toHaveTextContent("Pagamento falhou");
+  });
+
+  it("vaga sem titular: o aviso também aparece no cartão 'Vaga sem titular'", () => {
+    const ops = opsCom({
+      payout: { status: "COMPLETED", withdrawalStatus: "FAILED", withdrawalFailure: { requestedAt: null } },
+    });
+    renderBlock({ ctx: ctx({ nome: null, semTitular: true, ops }), titular: null, payment: <span>Concluído</span> });
+    expect(screen.getByTestId("linha-pagamento")).toHaveTextContent("Pagamento falhou: o Pix para a conta do freelancer não saiu");
+  });
+
   it("suplente compacto com posição, números, situação e contato", () => {
     renderBlock();
     const linha = screen.getByTestId("linha-suplente");
