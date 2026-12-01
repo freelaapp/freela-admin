@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Eye, LayoutGrid, Clock, Check, CheckCircle2, Loader2, Phone, Mail, XCircle, Link2, Copy, KeyRound, Search, Users, Bot, ChevronRight } from "lucide-react";
+import { Plus, Eye, LayoutGrid, Table2, Clock, Check, CheckCircle2, Loader2, Phone, Mail, XCircle, Link2, Copy, KeyRound, Search, Users, Bot, ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { AccelerateVacancyBar } from "@/components/admin/vacancy/accelerate-vacancy-bar";
 import { VacancyCandidacyList } from "@/components/admin/vacancy/vacancy-candidacy-list";
@@ -203,7 +203,9 @@ export default function JobsPage() {
   // Modo Painel: as vagas em colunas por etapa, para acompanhar na TV. Fica na
   // mesma tela porque é a MESMA lista, só desenhada de outro jeito — separar em
   // outra rota duplicaria a classificação por etapa.
-  const [modoPainel, setModoPainel] = useState(false);
+  // Reunião de 30/11: a tela ABRE no painel; a tabela fica no botão "Ver tabela".
+  // A escolha não é guardada: recarregar volta ao painel.
+  const [modoPainel, setModoPainel] = useState(true);
   const [autoSettingsOpen, setAutoSettingsOpen] = useState(false);
   // Avisos já enviados + disparo. Uma consulta para o painel inteiro.
   const { enviados: avisosEnviados, registros: registrosDisparo } = useVacancyOutreach();
@@ -817,21 +819,55 @@ export default function JobsPage() {
   // "Consultor" (só super-admin), "Aberta em" e "Candidatos".
   const dataDoServicoIndex = columns.findIndex((c) => c.header === "Data do serviço");
 
+  // O filtro de consultor (só super-admin) é o MESMO estado na tabela e no painel: a lista
+  // carregada já vem filtrada. Por isso ele aparece nos dois modos, com aviso no painel.
+  const consultorEscolhido = selectedConsultantId
+    ? (consultants?.find((c) => c.id === selectedConsultantId) ?? null)
+    : null;
+  const filtroConsultor = (id: string) => (
+    <div className="flex items-center gap-2">
+      <label htmlFor={id} className="text-xs font-medium text-[#737373]">
+        Consultor:
+      </label>
+      <select
+        id={id}
+        value={selectedConsultantId}
+        onChange={(e) => setSelectedConsultantId(e.target.value)}
+        className="rounded-lg border border-[#e5e5e5] bg-white px-3 py-1.5 text-xs font-medium text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-[#eca826]/30"
+      >
+        <option value="">Todos os consultores</option>
+        {consultants?.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name} ({c.code})
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+
   return (
     <div>
       <PageHeader
         title="Vagas Empresa"
         description="Gerencie as vagas e solicitações de freelancers"
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
               onClick={() => setModoPainel((v) => !v)}
               className="border-[#e5e5e5] text-[#1d1d1b] hover:bg-[#f7f7f7] font-medium"
-              title="Vagas em colunas por etapa, para acompanhar na TV"
+              title={
+                modoPainel
+                  ? "Todas as vagas em tabela, com filtro por data do serviço e por etapa e o histórico completo"
+                  : "Vagas em colunas por etapa, de hoje em diante, para acompanhar na TV"
+              }
             >
-              <LayoutGrid className="w-4 h-4 mr-2" />
-              {modoPainel ? "Ver tabela" : "Modo painel"}
+              {modoPainel ? (
+                <Table2 className="w-4 h-4 mr-2" />
+              ) : (
+                <LayoutGrid className="w-4 h-4 mr-2" />
+              )}
+              {modoPainel ? "Ver tabela" : "Ver painel"}
             </Button>
             {modoPainel ? (
               <Button
@@ -866,6 +902,42 @@ export default function JobsPage() {
         reports={openReports?.filter((r) => r.module !== "FREELA_EM_CASA")}
         onOpen={openVacancyById}
       />
+
+      {modoPainel && isSuperAdmin ? (
+        // O filtro de consultor também vale no painel (a lista já vem filtrada): sem esta
+        // faixa, quem escolhia um consultor na tabela voltava ao painel com vagas a menos
+        // e nenhum aviso.
+        <div
+          data-testid="painel-filtro-consultor"
+          className={`mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 ${
+            selectedConsultantId
+              ? "border-amber-300 bg-amber-50"
+              : "border-[#e5e5e5] bg-white"
+          }`}
+        >
+          {filtroConsultor("consultor-filter-painel")}
+          {selectedConsultantId ? (
+            <>
+              <span className="text-xs text-amber-900">
+                O painel mostra só as vagas das empresas de{" "}
+                <strong>
+                  {consultorEscolhido
+                    ? `${consultorEscolhido.name} (${consultorEscolhido.code})`
+                    : "um consultor"}
+                </strong>
+                .
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedConsultantId("")}
+                className="cursor-pointer rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100"
+              >
+                Mostrar todos os consultores
+              </button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
 
       {modoPainel ? (
         <VacancyBoard
@@ -993,26 +1065,7 @@ export default function JobsPage() {
                   </span>
                 )}
               </div>
-              {isSuperAdmin && (
-                <div className="flex items-center gap-2">
-                  <label htmlFor="consultor-filter" className="text-xs font-medium text-[#737373]">
-                    Consultor:
-                  </label>
-                  <select
-                    id="consultor-filter"
-                    value={selectedConsultantId}
-                    onChange={(e) => setSelectedConsultantId(e.target.value)}
-                    className="rounded-lg border border-[#e5e5e5] bg-white px-3 py-1.5 text-xs font-medium text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-[#eca826]/30"
-                  >
-                    <option value="">Todos os consultores</option>
-                    {consultants?.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({c.code})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              {isSuperAdmin && filtroConsultor("consultor-filter")}
               <div className="flex gap-2 flex-wrap">
               {(
                 [

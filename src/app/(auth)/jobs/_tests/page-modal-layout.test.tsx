@@ -102,6 +102,7 @@ function rejectWith404() {
 }
 
 import JobsPage from "../page";
+import { abrirTabela } from "./abrir-tabela";
 
 const EM_UMA_SEMANA = new Date(Date.now() + 7 * 24 * 3600_000).toISOString();
 
@@ -156,6 +157,7 @@ beforeEach(() => {
 
 function abrirModal() {
   render(ui());
+  abrirTabela();
   fireEvent.click(screen.getAllByTitle("Ver")[0]);
   return screen.getByTestId("modal-vaga-corpo");
 }
@@ -218,6 +220,7 @@ describe("Vagas Empresa — modal 'Detalhes da vaga': sinal de chegada (Cheguei)
   it("sem o campo (API antiga) ou com null: nada aparece", () => {
     state.vacancies = [vagaFechada()];
     const { unmount } = render(ui());
+    abrirTabela();
     fireEvent.click(screen.getAllByTitle("Ver")[0]);
     expect(screen.queryByTestId("arrival-signal")).not.toBeInTheDocument();
     unmount();

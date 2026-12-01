@@ -121,6 +121,7 @@ vi.mock("@/modules/admin/infrastructure/lots-api", () => ({
 }));
 
 import JobsPage from "../page";
+import { abrirTabela } from "./abrir-tabela";
 
 const EM_UMA_SEMANA = new Date(Date.now() + 7 * 24 * 3600_000).toISOString();
 const vaga = (over: Partial<VacancyItem> = {}): VacancyItem =>
@@ -186,6 +187,7 @@ beforeEach(() => {
 
 function abrirCancelar() {
   renderPage();
+  abrirTabela();
   fireEvent.click(screen.getAllByTitle("Ver")[0]);
   fireEvent.click(screen.getByRole("button", { name: "Cancelar Vaga" }));
 }
@@ -299,6 +301,7 @@ describe("Painel do acerto no detalhe da vaga cancelada", () => {
   it("vaga cancelada com acerto: mostra o painel e 'pagar de novo' chama a ação", async () => {
     state.vacancies = [vaga({ status: "CANCELLED_BY_CONTRACTOR", cancellationSettlement: acerto })];
     renderPage();
+    abrirTabela();
     fireEvent.click(screen.getAllByTitle("Ver")[0]);
     expect(screen.getByTestId("settlement-panel")).toBeInTheDocument();
     expect(screen.getByTestId("payout-state")).toHaveTextContent("O Pix falhou");
@@ -312,6 +315,7 @@ describe("Painel do acerto no detalhe da vaga cancelada", () => {
     state.permissions = ["JOBS"];
     state.vacancies = [vaga({ status: "CANCELLED_BY_CONTRACTOR", cancellationSettlement: acerto })];
     renderPage();
+    abrirTabela();
     fireEvent.click(screen.getAllByTitle("Ver")[0]);
     expect(screen.getByTestId("settlement-panel")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Pagar de novo" })).not.toBeInTheDocument();
@@ -323,6 +327,7 @@ describe("Painel do acerto no detalhe da vaga cancelada", () => {
   it("sem o campo (chave desligada) ou malformado: nenhum painel", () => {
     state.vacancies = [vaga({ status: "CANCELLED_BY_CONTRACTOR" })];
     renderPage();
+    abrirTabela();
     fireEvent.click(screen.getAllByTitle("Ver")[0]);
     expect(screen.queryByTestId("settlement-panel")).not.toBeInTheDocument();
   });
