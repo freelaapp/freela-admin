@@ -949,6 +949,8 @@ export default function JobsPage() {
           prestartConfirming: confirmPrestart.isPending,
           onUnlink: ({ candidacyId, providerName }) =>
             setRemoveTarget({ vacancyId: modalDetalhes.raw.id, candidacyId, providerName }),
+          // Residual API-6: "Desfazer início automático" (a rota exige JOBS, como esta tela).
+          undoAutoStartVacancyId: hasPermission?.("JOBS") === true ? modalDetalhes.raw.id : undefined,
           vacancy: {
             role: modalDetalhes.cargo,
             company: modalDetalhes.empresa,

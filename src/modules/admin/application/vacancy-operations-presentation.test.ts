@@ -6,6 +6,9 @@ import {
   agoraFrase,
   avisosDoSuporte,
   casaDaVaga,
+  desfazerConfirmacao,
+  desfazerErro,
+  desfazerResultado,
   distanciaFalada,
   numerosDoFreelancer,
   pagamentoFalhou,
@@ -13,6 +16,7 @@ import {
   passoCompareceu,
   passoConfirmou,
   passoInicio,
+  podeDesfazerInicioAutomatico,
   tempoFalado,
   type OpsContext,
 } from "./vacancy-operations-presentation";
@@ -125,8 +129,9 @@ describe("os 5 passos do Titular (telas.md a.6)", () => {
     const desfeito = detalhe({
       start: { startedAt: null, startedBy: null, locationStatus: null, distanceMeters: null, autoStart: { at: iso("18:15"), distanceMeters: 80, undoneAt: iso("18:40"), undoneByUserId: "u1" } },
     });
+    // Residual API-6: o suporte também desfaz (o `ops` não diz quem): frase sem autor.
     expect(passoInicio(ctx({ now: brt("19:00"), operations: desfeito })).text).toBe(
-      "Início automático desfeito: o contratante disse às 18h40 que Ana não estava lá",
+      "Início automático desfeito às 18h40: avisaram que Ana não estava lá",
     );
   });
 
@@ -376,5 +381,157 @@ describe("pagamento falhou (residual ADM-3)", () => {
     expect(pagamentoFalhou(ctx({ nome: null, semTitular: true, ops }))?.text).toBe(
       "Pagamento falhou: o Pix para a conta do freelancer não saiu",
     );
+  });
+});
+
+// Residual API-6 (API fbd1c873): o suporte desfaz o início automático pela localização.
+describe("desfazer o início automático (residual API-6)", () => {
+  const PRINCIPAL = {
+    candidacyId: "cand-ana",
+    providerId: "p-ana",
+    userId: "u-ana",
+    name: "Ana Souza",
+    phone: null,
+    confirmedAt: null,
+    prestart: null,
+  };
+  const autoStart = (over: { undoneAt?: string | null; startedBy?: "SYSTEM_GEO" | "PROVIDER" } = {}) =>
+    detalhe({
+      principal: PRINCIPAL,
+      arrivalSignal: { text: "Chegou às 17h52, a 80 m (app)", status: "INSIDE", capturedAt: iso("17:52") },
+      start: {
+        startedAt: over.undoneAt ? null : iso("18:15"),
+        startedBy: over.undoneAt ? null : (over.startedBy ?? "SYSTEM_GEO"),
+        locationStatus: null,
+        distanceMeters: null,
+        autoStart: { at: iso("18:15"), distanceMeters: 80, undoneAt: over.undoneAt ?? null, undoneByUserId: null },
+      },
+    });
+
+  it("só com o serviço iniciado pelo sistema, não desfeito, no turno, sem fluxo e com titular", () => {
+    const ok = autoStart();
+    expect(podeDesfazerInicioAutomatico(ctx({ now: brt("18:30"), operations: ok, ops: ok }))).toBe(true);
+    // O freelancer tocou "Iniciar" depois (adoção): o início é dele.
+    const adotado = autoStart({ startedBy: "PROVIDER" });
+    expect(podeDesfazerInicioAutomatico(ctx({ now: brt("18:30"), operations: adotado, ops: adotado }))).toBe(false);
+    // Já desfeito.
+    const desfeito = autoStart({ undoneAt: iso("18:40") });
+    expect(podeDesfazerInicioAutomatico(ctx({ now: brt("18:50"), operations: desfeito, ops: desfeito }))).toBe(false);
+    // O turno acabou (a API responde 422).
+    expect(podeDesfazerInicioAutomatico(ctx({ now: brt("23:00"), operations: ok, ops: ok }))).toBe(false);
+    // Fluxo do "Compareceu?" aberto (a API responde 409).
+    const comFluxo = { ...ok, attendance: { status: "PENDING_CONTRACTOR_CONFIRMATION", autoReleaseStage: null, contractorDecision: null, providerDecision: null, adminOutcome: null, openedAt: iso("18:20") } };
+    expect(podeDesfazerInicioAutomatico(ctx({ now: brt("18:30"), operations: comFluxo, ops: comFluxo }))).toBe(false);
+    // Só o bloco da lista (sem o detalhe /operations, que é da versão da API com a rota).
+    const lista = opsCom({ presence: presencaCom("STARTED", "Iniciado automaticamente", { startedBy: "SYSTEM_GEO", startedAt: iso("18:15") }) });
+    expect(podeDesfazerInicioAutomatico(ctx({ now: brt("18:30"), ops: lista, operations: null }))).toBe(false);
+    // Sem titular.
+    const semPrincipal = { ...ok, principal: null };
+    expect(podeDesfazerInicioAutomatico(ctx({ now: brt("18:30"), operations: semPrincipal, ops: semPrincipal }))).toBe(false);
+    expect(podeDesfazerInicioAutomatico(ctx({ now: brt("18:30"), operations: ok, ops: ok, semTitular: true }))).toBe(false);
+  });
+
+  it("depois do desfazer, nenhuma frase diz que foi o contratante (pode ter sido o suporte)", () => {
+    const check = { askedAt: null, answer: "NOT_ARRIVED" as const, answeredAt: iso("18:40"), outcome: "CALLED", autoStartedAt: iso("18:15"), autoStartUndoneAt: iso("18:40") };
+    const ops = detalhe({
+      ...autoStart({ undoneAt: iso("18:40") }),
+      presence: presencaCom("NOT_ARRIVED_REPORTED", "Empresa avisou: não chegou"),
+      arrivalCheck: check,
+      reserves: [{ position: 1, candidacyId: "c-joao", name: "João Lima", status: "OFFERED" }],
+    });
+    const c = ctx({ now: brt("18:45"), ops, operations: ops });
+    expect(passoChegada(c).text).toBe("Avisaram que não chegou, às 18h40 (início automático desfeito)");
+    expect(passoInicio(c).text).toBe("Início automático desfeito às 18h40: avisaram que Ana não estava lá");
+    expect(agoraFrase(c).text).toBe("Ana não chegou (início automático desfeito, 18h40). João, suplente 1, foi chamado.");
+    for (const t of [passoChegada(c).text, passoInicio(c).text, agoraFrase(c).text]) expect(t).not.toMatch(/contratante/);
+    // Sem o desfazer, o "Não chegou" da empresa continua como hoje.
+    const empresa = opsCom({ arrivalCheck: { ...check, autoStartedAt: null, autoStartUndoneAt: null } });
+    expect(passoChegada(ctx({ now: brt("18:45"), ops: empresa })).text).toBe("O contratante disse que não chegou, às 18h40");
+  });
+
+  it("confirmação: a prova do início e o que acontece", () => {
+    const ok = autoStart();
+    const conf = desfazerConfirmacao(ctx({ now: brt("18:30"), operations: ok, ops: ok }));
+    expect(conf.titulo).toBe("Desfazer o início automático de Ana?");
+    expect(conf.prova).toBe(
+      "O sistema iniciou o serviço às 18h15 pela localização do app de Ana (o app marcou a chegada às 17h52). Use só quando o contratante avisar que Ana não está lá: confira com ele antes.",
+    );
+    expect(conf.consequencias).toEqual([
+      "o serviço volta a agendado (o início das 18h15 é desfeito);",
+      'segue o caminho do "Não chegou": registramos uma falta para Ana, que pode contestar;',
+      "se a vaga tiver suplente, ele é chamado como no \"Não chegou\" de hoje; sem suplente, a vaga entra na Fila do suporte;",
+      "se Ana tocar em Iniciar depois, o serviço volta a andar e a falta sai sozinha.",
+    ]);
+    // Sem o sinal dentro do raio: a prova sem o parêntese.
+    const semSinal = { ...ok, arrivalSignal: null };
+    expect(desfazerConfirmacao(ctx({ now: brt("18:30"), operations: semSinal, ops: semSinal })).prova).toBe(
+      "O sistema iniciou o serviço às 18h15 pela localização do app de Ana. Use só quando o contratante avisar que Ana não está lá: confira com ele antes.",
+    );
+  });
+
+  it("resultado: suplente chamado, à espera do OK, sem suplente, cron, já avisado e Iniciar no meio", () => {
+    const now = brt("18:40");
+    expect(
+      desfazerResultado("Ana Souza", { outcome: "UNDONE_NOT_ARRIVED", consequence: { kind: "CALLED", reserveFirstName: "João", position: 1, expiresAt: iso("18:55") }, reportedAt: iso("18:40") }, now),
+    ).toBe("Início desfeito. Registramos que Ana não chegou e chamamos João (suplente 1), que tem até 18h55 para aceitar.");
+    expect(
+      desfazerResultado("Ana Souza", { outcome: "UNDONE_NOT_ARRIVED", consequence: { kind: "CALLED", reserveFirstName: null, position: null, expiresAt: null, approvalRequestId: "ap-1" }, reportedAt: iso("18:40") }, now),
+    ).toBe("Início desfeito. Registramos que Ana não chegou. A chamada do suplente espera o OK do contratante.");
+    expect(
+      desfazerResultado("Ana Souza", { outcome: "UNDONE_NOT_ARRIVED", consequence: { kind: "CALLED", reserveFirstName: null, position: null, expiresAt: null }, reportedAt: iso("18:40") }, now),
+    ).toBe("Início desfeito. Registramos que Ana não chegou e abrimos a chamada do suplente.");
+    expect(
+      desfazerResultado("Ana Souza", { outcome: "UNDONE_NOT_ARRIVED", consequence: { kind: "NO_RESERVE", supportNewsBy: iso("19:10"), canCallAnother: false }, reportedAt: iso("18:40") }, now),
+    ).toBe("Início desfeito. Registramos que Ana não chegou. A vaga não tem suplente agora: o caso está na Fila do suporte (o contratante espera notícia até 19h10).");
+    expect(
+      desfazerResultado("Ana Souza", { outcome: "UNDONE_NOT_ARRIVED", consequence: { kind: "NO_RESERVE", supportNewsBy: null, canCallAnother: false }, reportedAt: iso("18:40") }, now),
+    ).toBe("Início desfeito. Registramos que Ana não chegou. A vaga não tem suplente agora.");
+    expect(desfazerResultado("Ana Souza", { outcome: "UNDONE_NOT_ARRIVED", consequence: null, reportedAt: iso("18:40") }, now)).toBe(
+      "Início desfeito. Registramos que Ana não chegou. O suplente ou o caso na Fila saem no próximo minuto.",
+    );
+    expect(desfazerResultado("Ana Souza", { outcome: "ALREADY_REPORTED", consequence: null, reportedAt: iso("18:38") }, now)).toBe(
+      "Alguém já tinha avisado às 18h38 que Ana não chegou. Nada mudou agora.",
+    );
+    expect(desfazerResultado("Ana Souza", { outcome: "JOB_STARTED", consequence: null, reportedAt: iso("18:40") }, now)).toBe(
+      "Ana tocou em Iniciar enquanto você desfazia: o serviço segue, iniciado pelo freelancer.",
+    );
+  });
+
+  it("erros: chave desligada e API de antes escondem o botão; 409 e 422 com texto do suporte", () => {
+    expect(desfazerErro({ status: 404, code: "FEATURE_DISABLED", message: "x" })).toEqual({
+      text: "O desfazer do início automático está desligado agora.",
+      indisponivel: true,
+      tentarDeNovo: false,
+    });
+    expect(desfazerErro({ status: 404, code: null, message: "Cannot POST" })).toEqual({
+      text: "Esta versão da API ainda não tem o desfazer do início automático.",
+      indisponivel: true,
+      tentarDeNovo: false,
+    });
+    expect(desfazerErro({ status: 409, code: "NOT_HERE_REPLACED", message: "A vaga mudou enquanto você respondia." }).text).toBe(
+      "A vaga mudou: outra pessoa é a titular agora. Veja como ela está.",
+    );
+    expect(desfazerErro({ status: 409, code: "NOT_HERE_NOT_AUTO_START", message: null }).text).toBe(
+      "A vaga mudou: o serviço não está mais iniciado pelo sistema. Veja como ela está.",
+    );
+    expect(desfazerErro({ status: 409, code: "NOT_HERE_ALREADY_DECIDED", message: null }).text).toBe(
+      "A vaga mudou: a presença já foi decidida. Veja como ela está.",
+    );
+    expect(desfazerErro({ status: 409, code: "NOT_HERE_CANCELLED", message: null }).text).toBe(
+      "A vaga mudou: ela foi cancelada. Veja como ela está.",
+    );
+    // A mensagem da API do 422 fala com o contratante; o suporte lê outra.
+    const fim = desfazerErro({ status: 422, code: "NOT_HERE_SHIFT_ENDED", message: 'O turno já acabou. Responda na pergunta "O freelancer compareceu?", na vaga.' });
+    expect(fim.text).toBe('O turno já acabou: a presença agora se decide pelo "Compareceu?" e, se houver dúvida, na Verificação de serviços.');
+    expect(fim.text).not.toMatch(/Responda/);
+    expect(desfazerErro({ status: 403, code: "FORBIDDEN", message: null }).text).toBe(
+      "Você não tem a permissão de Vagas para desfazer o início.",
+    );
+    expect(desfazerErro({ status: null, code: null, message: null })).toEqual({
+      text: "Não foi possível desfazer agora. Verifique a conexão e tente de novo.",
+      indisponivel: false,
+      tentarDeNovo: true,
+    });
+    expect(desfazerErro({ status: 503, code: null, message: null }).tentarDeNovo).toBe(true);
   });
 });

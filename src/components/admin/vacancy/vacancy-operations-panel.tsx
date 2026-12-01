@@ -14,6 +14,7 @@ import {
   passoCompareceu,
   passoConfirmou,
   passoInicio,
+  podeDesfazerInicioAutomatico,
   situacaoDoSuplente,
   type OpsContext,
   type OpsLine,
@@ -23,6 +24,7 @@ import type { VacancyCandidacyItem, VacancyReserveItem } from "@/modules/admin/i
 import { CandidateAvatar } from "./candidate-summary";
 import { CandidateProfileDialog, type CandidateVacancySummary } from "./candidate-profile-dialog";
 import { PrestartCheckStatus } from "./prestart-check-status";
+import { UndoAutoStartAction } from "./undo-auto-start-action";
 
 /**
  * Modo operacional do detalhe da vaga (lote da reunião de 30/11; telas.md a.2, a.5, a.6 e a.7).
@@ -191,6 +193,12 @@ export interface WhoWorksProps {
   prestartConfirming?: boolean;
   onUnlink?: (input: { candidacyId: string; providerName: string }) => void;
   vacancy?: CandidateVacancySummary;
+  /**
+   * Residual API-6: a vaga para o "Desfazer início automático" no passo "Iniciou". A página só
+   * manda com a permissão JOBS (a da rota); ausente = o botão não aparece. O painel ainda confere
+   * os fatos (`podeDesfazerInicioAutomatico`).
+   */
+  undoAutoStartVacancyId?: string;
 }
 
 /** Bloco 5 "Quem vai trabalhar": Titular (5 passos e contatos) e Suplente 1 e 2. */
@@ -344,7 +352,11 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
               )}
             </li>
             {props.operationsError ? <Linha line={semDado}>{tentar}</Linha> : <Linha line={passoChegada(ctx)} />}
-            <Linha line={passoInicio(ctx)} />
+            <Linha line={passoInicio(ctx)}>
+              {props.undoAutoStartVacancyId && !props.operationsError && podeDesfazerInicioAutomatico(ctx) ? (
+                <UndoAutoStartAction vacancyId={props.undoAutoStartVacancyId} ctx={ctx} />
+              ) : null}
+            </Linha>
             {props.operationsError ? <Linha line={semDado}>{tentar}</Linha> : <Linha line={passoCompareceu(ctx)} />}
           </ol>
 

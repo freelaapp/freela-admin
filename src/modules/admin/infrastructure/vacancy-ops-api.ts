@@ -165,3 +165,44 @@ export async function getVacancyOperations(
     throw error;
   }
 }
+
+/**
+ * O que veio depois do "Não chegou" (API `NotArrivedConsequence`): o suplente chamado (ou à espera
+ * do OK da empresa, `approvalRequestId`) ou a vaga sem suplente (caso na Fila do suporte).
+ */
+export type NotArrivedConsequence =
+  | {
+      kind: "CALLED";
+      reserveFirstName: string | null;
+      position: number | null;
+      expiresAt: string | null;
+      approvalRequestId?: string;
+    }
+  | { kind: "NO_RESERVE"; supportNewsBy: string | null; canCallAnother: boolean };
+
+/**
+ * Resposta do desfazer (API `NotHereResponse`):
+ * - `UNDONE_NOT_ARRIVED`: o início foi desfeito e o "Não chegou" de hoje foi gravado; `consequence`
+ *   `null` = o suplente ou o caso saem no próximo minuto (cron);
+ * - `ALREADY_REPORTED`: alguém já tinha avisado (`reportedAt` = a hora do aviso anterior);
+ * - `JOB_STARTED`: o freelancer tocou "Iniciar" no meio (a falta sai sozinha).
+ */
+export interface UndoAutoStartResult {
+  outcome: "UNDONE_NOT_ARRIVED" | "ALREADY_REPORTED" | "JOB_STARTED";
+  consequence: NotArrivedConsequence | null;
+  reportedAt: string | null;
+}
+
+/**
+ * Residual API-6 (lote da reunião de 30/11): o suporte desfaz o início automático pela localização
+ * (`POST /v1/bars-restaurants/admin/vacancies/:id/auto-start/undo`, permissão JOBS, API
+ * `fbd1c873`). O mesmo caminho do "Não está aqui" da empresa: o serviço volta a agendado e segue o
+ * "Não chegou". Erros: 404 `FEATURE_DISABLED` (sem `AUTO_CHECKIN_GEO_ENABLED`) ou sem código (API de
+ * antes, sem a rota); 409 `NOT_HERE_*` (a vaga mudou); 422 `NOT_HERE_SHIFT_ENDED`.
+ */
+export async function undoAutoStart(vacancyId: string): Promise<UndoAutoStartResult> {
+  const res = await adminApi.post<{ data: UndoAutoStartResult }>(
+    `/vacancies/${encodeURIComponent(vacancyId)}/auto-start/undo`,
+  );
+  return res.data.data;
+}

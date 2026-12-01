@@ -198,6 +198,47 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
     expect(screen.getByTestId("linha-pagamento")).toHaveTextContent("Pagamento falhou: o Pix para a conta do freelancer não saiu");
   });
 
+  // Residual API-6: o suporte desfaz o início automático pela localização (permissão JOBS).
+  describe("Desfazer início automático no passo 'Iniciou'", () => {
+    const iniciado = (startedBy: "SYSTEM_GEO" | "PROVIDER") => {
+      const operations = {
+        ...opsCom(),
+        vacancyId: "vac-1",
+        jobId: "job-1",
+        shift: { startTime: brt("18:00").toISOString(), endTime: brt("23:00").toISOString(), relation: "DURING" as const },
+        principal: { candidacyId: "cand-ana", providerId: "p-ana", userId: "u-ana", name: "Ana Souza", phone: null, confirmedAt: null, prestart: null },
+        contractor: { name: "Coco Bambu", contactPhone: null },
+        arrivalSignal: null,
+        start: {
+          startedAt: brt("18:15").toISOString(),
+          startedBy,
+          locationStatus: null,
+          distanceMeters: null,
+          autoStart: { at: brt("18:15").toISOString(), distanceMeters: 80, undoneAt: null, undoneByUserId: null },
+        },
+        attendanceDetail: null,
+        reserves: [],
+      };
+      return ctx({ now: brt("18:30"), ops: operations, operations });
+    };
+
+    it("aparece no passo 'Iniciou' quando o sistema iniciou e a tela manda a vaga (JOBS)", () => {
+      renderBlock({ ctx: iniciado("SYSTEM_GEO"), undoAutoStartVacancyId: "vac-1" });
+      const passos = screen.getByRole("list", { name: "Passos de Ana Souza" });
+      expect(within(passos).getByRole("button", { name: "Desfazer início automático" })).toBeInTheDocument();
+    });
+
+    it("não aparece sem a permissão (a tela não manda a vaga) nem quando o início foi do freelancer", () => {
+      renderBlock({ ctx: iniciado("SYSTEM_GEO") });
+      expect(screen.queryByRole("button", { name: "Desfazer início automático" })).toBeNull();
+    });
+
+    it("início do freelancer (ele tocou Iniciar): sem o botão", () => {
+      renderBlock({ ctx: iniciado("PROVIDER"), undoAutoStartVacancyId: "vac-1" });
+      expect(screen.queryByRole("button", { name: "Desfazer início automático" })).toBeNull();
+    });
+  });
+
   it("suplente compacto com posição, números, situação e contato", () => {
     renderBlock();
     const linha = screen.getByTestId("linha-suplente");

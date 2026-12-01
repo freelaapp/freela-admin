@@ -1,5 +1,6 @@
 import type { SupportCaseReason } from "../infrastructure/support-cases-api";
 import type {
+  UndoAutoStartResult,
   VacancyOperations,
   VacancyOps,
   VacancyOpsSupportCase,
@@ -152,6 +153,11 @@ export function passoChegada(ctx: OpsContext): OpsLine {
   const signal = ctx.operations?.arrivalSignal ?? null;
   if (check?.answer === "NOT_ARRIVED") {
     const at = check.answeredAt ? `, ${aHora(check.answeredAt, ctx.now)}` : "";
+    // Residual API-6: o desfazer do início automático grava o "Não chegou" também quando é o
+    // suporte quem desfaz, e o `ops` não diz quem foi: frase sem autor.
+    if (check.autoStartUndoneAt) {
+      return { icon: "✕", text: `Avisaram que não chegou${at} (início automático desfeito)`, tone: "bad" };
+    }
     return { icon: "✕", text: `O contratante disse que não chegou${at}`, tone: "bad" };
   }
   if (signal?.text?.trim() && signal.status === "INSIDE") {
@@ -177,9 +183,10 @@ export function passoInicio(ctx: OpsContext): OpsLine {
   if (!startedAt) {
     const undoneAt = auto?.undoneAt ?? ctx.ops.arrivalCheck?.autoStartUndoneAt ?? null;
     if (undoneAt) {
+      // Quem desfez pode ser a empresa ("Não está aqui") ou o suporte (residual API-6): sem autor.
       return {
         icon: "✕",
-        text: `Início automático desfeito: o contratante disse ${aHora(undoneAt, ctx.now)} que ${nome} não estava lá`,
+        text: `Início automático desfeito ${aHora(undoneAt, ctx.now)}: avisaram que ${nome} não estava lá`,
         tone: "bad",
       };
     }
@@ -223,6 +230,121 @@ export function passoInicio(ctx: OpsContext): OpsLine {
   }
   // Sem o detalhe (ou origem desconhecida): o horário, sem dizer como.
   return { icon: "▶", text: `Iniciou às ${hora}`, tone: "progress" };
+}
+
+// ─── Desfazer o início automático (residual API-6) ─────────────────────────
+
+/**
+ * O suporte pode desfazer o início automático pela localização (`POST .../auto-start/undo`, API
+ * `fbd1c873`)? As mesmas condições que a API confere, para o botão não prometer o que ela recusa:
+ * - o detalhe `/operations` chegou (ele é da mesma versão da API que a rota; só o bloco da lista
+ *   não basta) e o serviço está iniciado pelo sistema (`SYSTEM_GEO`): depois do "Iniciar" do
+ *   freelancer (adoção) o início é dele;
+ * - o início automático existe e não foi desfeito;
+ * - há titular (a API recusa com outra pessoa no lugar) e não há fluxo do "Compareceu?" (409);
+ * - o turno não acabou (422).
+ * A permissão (JOBS) é da tela: o painel só mostra o botão quando a página manda a vaga.
+ */
+export function podeDesfazerInicioAutomatico(ctx: OpsContext): boolean {
+  const op = ctx.operations;
+  const start = op?.start ?? null;
+  if (!op || !start || ctx.semTitular || !op.principal) return false;
+  if (start.startedBy !== "SYSTEM_GEO" || !start.startedAt) return false;
+  if (!start.autoStart || start.autoStart.undoneAt) return false;
+  if (ctx.ops.attendance || op.attendance) return false;
+  return ctx.now.getTime() < fimDoTurno(ctx);
+}
+
+/** Textos da confirmação do desfazer (título, a prova do início e o que acontece). */
+export function desfazerConfirmacao(ctx: OpsContext): {
+  titulo: string;
+  prova: string;
+  consequencias: string[];
+} {
+  const nome = primeiroNome(ctx.nome);
+  const start = ctx.operations?.start ?? null;
+  const inicio = start?.autoStart?.at ?? start?.startedAt ?? null;
+  const hora = inicio ? horaBr(inicio) : null;
+  const signal = ctx.operations?.arrivalSignal ?? null;
+  const chegada =
+    signal?.status === "INSIDE" && signal.capturedAt ? ` (o app marcou a chegada às ${horaBr(signal.capturedAt)})` : "";
+  const quando = hora ? ` às ${hora}` : "";
+  return {
+    titulo: `Desfazer o início automático de ${nome}?`,
+    prova: `O sistema iniciou o serviço${quando} pela localização do app de ${nome}${chegada}. Use só quando o contratante avisar que ${nome} não está lá: confira com ele antes.`,
+    consequencias: [
+      hora ? `o serviço volta a agendado (o início das ${hora} é desfeito);` : "o serviço volta a agendado (o início é desfeito);",
+      `segue o caminho do "Não chegou": registramos uma falta para ${nome}, que pode contestar;`,
+      'se a vaga tiver suplente, ele é chamado como no "Não chegou" de hoje; sem suplente, a vaga entra na Fila do suporte;',
+      `se ${nome} tocar em Iniciar depois, o serviço volta a andar e a falta sai sozinha.`,
+    ],
+  };
+}
+
+/** O aviso depois do desfazer, pelo que a API respondeu. */
+export function desfazerResultado(nomeCompleto: string | null, r: UndoAutoStartResult, now: Date): string {
+  const nome = primeiroNome(nomeCompleto);
+  if (r.outcome === "ALREADY_REPORTED") {
+    const quando = r.reportedAt ? ` ${aHora(r.reportedAt, now)}` : "";
+    return `Alguém já tinha avisado${quando} que ${nome} não chegou. Nada mudou agora.`;
+  }
+  if (r.outcome === "JOB_STARTED") {
+    return `${nome} tocou em Iniciar enquanto você desfazia: o serviço segue, iniciado pelo freelancer.`;
+  }
+  const base = `Início desfeito. Registramos que ${nome} não chegou`;
+  const c = r.consequence;
+  if (!c) return `${base}. O suplente ou o caso na Fila saem no próximo minuto.`;
+  if (c.kind === "CALLED") {
+    if (c.approvalRequestId) return `${base}. A chamada do suplente espera o OK do contratante.`;
+    if (c.reserveFirstName) {
+      const posicao = c.position ? ` (suplente ${c.position})` : "";
+      const prazo = c.expiresAt ? `, que tem até ${horaBr(c.expiresAt)} para aceitar` : "";
+      return `${base} e chamamos ${c.reserveFirstName}${posicao}${prazo}.`;
+    }
+    return `${base} e abrimos a chamada do suplente.`;
+  }
+  const noticia = c.supportNewsBy
+    ? `: o caso está na Fila do suporte (o contratante espera notícia até ${horaBr(c.supportNewsBy)})`
+    : "";
+  return `${base}. A vaga não tem suplente agora${noticia}.`;
+}
+
+const MUDOU: Record<string, string> = {
+  NOT_HERE_CANCELLED: "ela foi cancelada",
+  NOT_HERE_REPLACED: "outra pessoa é a titular agora",
+  NOT_HERE_NOT_AUTO_START: "o serviço não está mais iniciado pelo sistema",
+  NOT_HERE_ALREADY_DECIDED: "a presença já foi decidida",
+};
+
+/**
+ * O erro do desfazer, em texto do suporte. `indisponivel` = a rota não serve agora (chave
+ * desligada ou API de antes): o botão sai. `tentarDeNovo` = falha de rede ou do servidor: o
+ * diálogo continua aberto.
+ */
+export function desfazerErro(e: { status: number | null; code: string | null; message: string | null }): {
+  text: string;
+  indisponivel: boolean;
+  tentarDeNovo: boolean;
+} {
+  const fim = (text: string, indisponivel = false) => ({ text, indisponivel, tentarDeNovo: false });
+  if (e.status === 404 && e.code === "FEATURE_DISABLED") {
+    return fim("O desfazer do início automático está desligado agora.", true);
+  }
+  if (e.status === 404 && !e.code) return fim("Esta versão da API ainda não tem o desfazer do início automático.", true);
+  if (e.status === 404 && e.code === "VACANCY_NOT_FOUND") return fim("A vaga não foi encontrada. Ela pode ter sido apagada.");
+  if (e.status === 404) return fim("Esta vaga não tem o registro do início automático. Veja como ela está.");
+  if (e.status === 409) {
+    const detalhe = (e.code && MUDOU[e.code]) || "ela mudou enquanto você confirmava";
+    return fim(`A vaga mudou: ${detalhe}. Veja como ela está.`);
+  }
+  if (e.status === 422 && e.code === "NOT_HERE_SHIFT_ENDED") {
+    return fim('O turno já acabou: a presença agora se decide pelo "Compareceu?" e, se houver dúvida, na Verificação de serviços.');
+  }
+  if (e.status === 403) return fim("Você não tem a permissão de Vagas para desfazer o início.");
+  if (e.status !== null && e.status >= 400 && e.status < 500) {
+    return fim(e.message?.trim() || "A API recusou o desfazer. Veja como a vaga está.");
+  }
+  return { text: "Não foi possível desfazer agora. Verifique a conexão e tente de novo.", indisponivel: false, tentarDeNovo: true };
 }
 
 // ─── Passo 5: compareceu? ───────────────────────────────────────────────────
@@ -401,7 +523,9 @@ export function agoraFrase(ctx: OpsContext): OpsLine {
           ? ` ${primeiroNome(chamado.name)}, suplente ${chamado.position}, foi chamado.`
           : " O suplente foi chamado."
         : "";
-    return { icon: "⚠", text: `${nome} não chegou (contratante${quando}).${suplente}`, tone: "alert" };
+    // Residual API-6: depois do desfazer do início automático, o aviso pode ter sido do suporte.
+    const quem = check?.autoStartUndoneAt ? "início automático desfeito" : "contratante";
+    return { icon: "⚠", text: `${nome} não chegou (${quem}${quando}).${suplente}`, tone: "alert" };
   }
   if (stage === "AWAITING_START" && inicio !== null) {
     const check = ops.arrivalCheck;
