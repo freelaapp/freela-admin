@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -32,7 +32,8 @@ import type {
  * o que acontece (a falta tira 5 do score de reputação, uma vez só; "Não foi falta" não registra
  * nada), a nota obrigatória (10 a 500 caracteres; fica no caso com o nome e a hora) e o botão que
  * envia. Os erros da API aparecem aqui, em português; quando o caso mudou (409), o botão sai e a
- * fila recarrega.
+ * fila recarrega. Durante o envio nada fecha o diálogo (nem o X); se ele saiu da tela mesmo assim
+ * (a pessoa mudou de página), o erro vira aviso (`toast.error`), para nunca sumir sem ninguém ver.
  */
 export function NotArrivedDecisionDialog({
   item,
@@ -48,6 +49,14 @@ export function NotArrivedDecisionDialog({
   const [noteError, setNoteError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [stopped, setStopped] = useState(false);
+  // O diálogo ainda está na tela? A resposta da API pode chegar depois de ele sair.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const review = item.notArrivedReview ?? null;
   const copy = notArrivedDecisionCopy(decision, review);
@@ -82,6 +91,11 @@ export function NotArrivedDecisionDialog({
       onClose();
     } catch (err) {
       const e = notArrivedDecisionError(err);
+      if (!mounted.current) {
+        // Ninguém mais vê o diálogo: o erro (inclusive o da nota) vai para o aviso.
+        toast.error(e.text);
+        return;
+      }
       if (e.field === "note") {
         setNoteError(e.text);
         return;
@@ -91,10 +105,15 @@ export function NotArrivedDecisionDialog({
     }
   }
 
+  // Nada fecha durante o envio (X, fundo e "Voltar"): o resultado e o erro aparecem aqui.
+  const closeIfIdle = () => {
+    if (!decide.isPending) onClose();
+  };
+
   return (
-    <Dialog open onOpenChange={(open) => !decide.isPending && !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && closeIfIdle()}>
       <DialogContent role="dialog" aria-label={copy.title}>
-        <DialogClose onClick={onClose} />
+        <DialogClose onClick={closeIfIdle} />
         <DialogHeader>
           <DialogTitle>{copy.title}</DialogTitle>
         </DialogHeader>

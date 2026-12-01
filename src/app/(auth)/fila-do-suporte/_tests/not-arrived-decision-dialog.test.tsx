@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AxiosError, AxiosHeaders } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -46,12 +46,29 @@ function renderDialog(decision: NotArrivedDecision, item: SupportCaseItem = notA
   const onClose = vi.fn();
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const invalidate = vi.spyOn(qc, "invalidateQueries");
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={qc}>
       <NotArrivedDecisionDialog item={item} decision={decision} onClose={onClose} />
     </QueryClientProvider>,
   );
-  return { onClose, invalidate };
+  return { onClose, invalidate, unmount };
+}
+
+/** A decisão fica "enviando" até o teste responder (`reject`). */
+function pendingDecision() {
+  let reject!: (err: unknown) => void;
+  vi.mocked(decideNotArrivedReview).mockImplementation(
+    () =>
+      new Promise((_resolve, rej) => {
+        reject = rej;
+      }),
+  );
+  return (err: unknown) => reject(err);
+}
+
+/** O X do canto (o `DialogClose` não tem nome acessível; é o primeiro botão do painel). */
+function closeX(): HTMLButtonElement {
+  return screen.getByRole("dialog").querySelector("button") as HTMLButtonElement;
 }
 
 const NOTE = "Liguei para a empresa e para a Ana às 19h.";
@@ -211,5 +228,64 @@ describe("confirmação da decisão do 'Não chegou'", () => {
       notArrivedCaseItem({ notArrivedReview: notArrivedReview({ state: "DISMISSED", canDecide: false }) }),
     );
     expect(screen.getByRole("button", { name: "Confirmar a falta" })).toBeDisabled();
+  });
+
+  it("revisão ADMIN-2: o X não fecha durante o envio, e o 409 que chega depois aparece no diálogo", async () => {
+    const respond = pendingDecision();
+    const { onClose } = renderDialog("NO_SHOW_CONFIRMED");
+    type(NOTE);
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar a falta" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Confirmar a falta" })).toBeDisabled());
+
+    fireEvent.click(closeX());
+    expect(onClose).not.toHaveBeenCalled();
+
+    await act(async () => {
+      respond(apiError(409, { code: "NOT_ARRIVED_REVIEW_DECIDED", message: "x", review: "CONFIRMED" }));
+    });
+    expect(
+      await screen.findByText(
+        "Outra pessoa do suporte já decidiu este caso: “Falta confirmada”. A sua decisão não foi gravada.",
+      ),
+    ).toBeInTheDocument();
+    // O diálogo segue aberto e mostra o erro: nada de aviso repetido.
+    expect(toast.error).not.toHaveBeenCalled();
+
+    // Depois da resposta, o X fecha.
+    fireEvent.click(closeX());
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("revisão ADMIN-2: se o diálogo saiu da tela durante o envio, o erro vira aviso (409 e 400 da nota)", async () => {
+    const respond = pendingDecision();
+    const first = renderDialog("NO_SHOW_CONFIRMED");
+    type(NOTE);
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar a falta" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Confirmar a falta" })).toBeDisabled());
+    first.unmount();
+    await act(async () => {
+      respond(apiError(409, { code: "NOT_ARRIVED_REVIEW_DECIDED", message: "x", review: "DISMISSED" }));
+    });
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Outra pessoa do suporte já decidiu este caso: “Não foi falta”. A sua decisão não foi gravada.",
+      ),
+    );
+
+    vi.mocked(toast.error).mockClear();
+    const respondNote = pendingDecision();
+    const second = renderDialog("NOT_A_NO_SHOW");
+    type(NOTE);
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar: não foi falta" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Confirmar: não foi falta" })).toBeDisabled(),
+    );
+    second.unmount();
+    await act(async () => {
+      respondNote(apiError(400, { code: "BAD_REQUEST", message: "note must be longer" }));
+    });
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Conte o que você conferiu: de 10 a 500 caracteres."),
+    );
   });
 });
