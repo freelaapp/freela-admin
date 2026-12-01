@@ -102,6 +102,21 @@ export const MENSAGENS: Record<string, string> = {
     "Pode avaliar o contratante no app? É assim que a gente sabe quais locais valem a pena para os próximos freelas.",
 };
 
+/**
+ * Textos das ações revistas (lote da reunião de 30/11; só com o bloco `ops` da API). Valem por
+ * cima de `MENSAGENS` para a mesma ação; sem texto aqui, vale o de hoje.
+ *
+ * B30 (`pedir_avaliacao_contratante`): sem a frase do pagamento (telas.md PR5) — a régua de
+ * produção paga pelo "Compareceu? SIM", não pela avaliação. O texto de hoje (chave desligada)
+ * não muda.
+ */
+export const MENSAGENS_REVISTAS: Record<string, string> = {
+  pedir_avaliacao_contratante:
+    "Olá, {contato}! O serviço de {cargo} de {data} foi concluído. 🙌\n\n" +
+    "Pode avaliar o {freelancer} no app? A sua avaliação nos ajuda a te mandar sempre os melhores freelas.\n\n" +
+    "Leva menos de um minuto.",
+};
+
 /** Texto de última instância, quando a ação não tem template próprio. */
 const GENERICO =
   "Olá! Aqui é o suporte da Freela, sobre a vaga de {cargo} em {empresa} — {data}, {turno}.";
@@ -113,8 +128,14 @@ const GENERICO =
  * mensagem com chave aparecendo é a que o suporte manda sem revisar e o cliente
  * recebe torta.
  */
-export function montarMensagem(actionId: string, ctx: Partial<MensagemContexto>): string {
-  const template = MENSAGENS[actionId] ?? GENERICO;
+export function montarMensagem(
+  actionId: string,
+  ctx: Partial<MensagemContexto>,
+  /** `revista`: a ação veio das ações revistas (vaga com o bloco `ops`). */
+  opts: { revista?: boolean } = {},
+): string {
+  const template =
+    (opts.revista ? MENSAGENS_REVISTAS[actionId] : undefined) ?? MENSAGENS[actionId] ?? GENERICO;
   return template.replace(/\{(\w+)\}/g, (_, chave: string) => {
     const valor = ctx[chave as keyof MensagemContexto];
     return valor ? valor : "";

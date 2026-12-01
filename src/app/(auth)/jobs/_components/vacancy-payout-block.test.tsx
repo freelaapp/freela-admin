@@ -26,7 +26,7 @@ const HELD: VacancyRepasse = {
   markPaidExternally: { allowed: true, blockedMessage: null },
 };
 
-function renderBlock() {
+function renderBlock(extra: { withdrawalFailed?: boolean } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
@@ -36,6 +36,7 @@ function renderBlock() {
         serviceDay="17/11/2026"
         companyName="Chopp e Espeto"
         freelancerName="Maria Vithorya"
+        {...extra}
       />
     </QueryClientProvider>,
   );
@@ -79,6 +80,30 @@ describe("VacancyPayoutBlock (detalhe da vaga)", () => {
     expect(await screen.findByText("Pago por fora")).toBeInTheDocument();
     expect(screen.getByText("Pago por fora em 23/11 · Diego pagou por fora")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Marcar como pago por fora/ })).not.toBeInTheDocument();
+  });
+
+  // Residual ADM-3: crédito COMPLETED com o saque para a conta FAILED (caso de 17/10). O selo
+  // verde "Concluído" contradizia o aviso "Pagamento falhou" do cartão.
+  it("saque que falhou (dito pelo ops): selo 'Saque falhou' no lugar do 'Concluído'", async () => {
+    vi.mocked(getVacancyRepasse).mockResolvedValue({
+      ...HELD,
+      status: "COMPLETED",
+      markPaidExternally: { allowed: false, blockedMessage: null },
+    });
+    renderBlock({ withdrawalFailed: true });
+
+    expect(await screen.findByText("Saque falhou")).toBeInTheDocument();
+    expect(screen.queryByText("Concluído")).not.toBeInTheDocument();
+  });
+
+  it("sem o aviso do ops (ou pago por fora): o selo de hoje", async () => {
+    vi.mocked(getVacancyRepasse).mockResolvedValue({
+      ...HELD,
+      status: "COMPLETED",
+      markPaidExternally: { allowed: false, blockedMessage: null },
+    });
+    renderBlock();
+    expect(await screen.findByText("Concluído")).toBeInTheDocument();
   });
 
   it("vaga sem repasse: não aparece", async () => {

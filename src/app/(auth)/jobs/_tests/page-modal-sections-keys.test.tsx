@@ -100,6 +100,7 @@ vi.mock("@/modules/admin/infrastructure/lots-api", async () => {
 });
 
 import JobsPage from "../page";
+import { abrirTabela } from "./abrir-tabela";
 
 const EM_UMA_SEMANA = new Date(Date.now() + 7 * 24 * 3600_000).toISOString();
 
@@ -161,6 +162,7 @@ function chavesRepetidas(): string[] {
 describe("Vagas Empresa — modal 'Detalhes da vaga': seções por vaga não se repetem", () => {
   it("a lista muda com o modal aberto (freelancer escolhido, vaga fecha e reabre): cada seção aparece uma vez só", () => {
     const { rerender } = render(ui());
+    abrirTabela();
     fireEvent.click(screen.getAllByTitle("Ver")[0]);
     expect(screen.getByText("Detalhes da Vaga")).toBeInTheDocument();
     expect(screen.getAllByTestId("secao-divulgacao")).toHaveLength(1);

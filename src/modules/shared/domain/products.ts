@@ -44,6 +44,11 @@ export type NavItem = {
   permissionAny?: readonly AdminPermission[];
   /** Tela ainda sem backend — navega, mas avisa que o produto não existe ainda. */
   comingSoon?: boolean;
+  /**
+   * Fora do menu para todos (inclusive super-admin), sem apagar a rota: a página continua
+   * abrindo pela URL, com a mesma guarda de sempre. Para voltar ao menu, é só tirar o campo.
+   */
+  hidden?: boolean;
 };
 
 export type Product = {

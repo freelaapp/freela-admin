@@ -1,0 +1,351 @@
+import "@testing-library/jest-dom";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { VacancyItem } from "@/modules/admin/infrastructure/admin-api";
+import { opsCom, presencaCom } from "@/modules/admin/application/vacancy-ops.test-fixtures";
+
+// Lote da reunião de 30/11 (telas.md a.1–a.5): o detalhe da vaga vira "modo operacional" quando a
+// lista traz o bloco `ops` (chave ADMIN_VACANCY_OPS_ENABLED na API) e a vaga tem titular aceito ou
+// serviço. Sem o bloco, o modal é o de hoje e a rota /operations NÃO é chamada.
+
+const state = vi.hoisted(() => ({ vacancies: undefined as VacancyItem[] | undefined }));
+const { mutation } = vi.hoisted(() => ({
+  mutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
+
+const auth = vi.hoisted(() => ({ finance: false }));
+vi.mock("@/modules/auth/application/use-auth", () => ({
+  useAuth: () => ({
+    user: { name: "Suporte" },
+    isSuperAdmin: false,
+    hasPermission: (p: string) => (p === "FINANCE" ? auth.finance : true),
+  }),
+}));
+const ops = vi.hoisted(() => ({
+  calls: [] as Array<{ id: string | null; enabled: boolean }>,
+  data: null as unknown,
+}));
+vi.mock("@/modules/admin/application/use-vacancy-operations", () => ({
+  useVacancyOperations: (id: string | null, enabled: boolean) => {
+    ops.calls.push({ id, enabled });
+    return { data: enabled ? ops.data : undefined, isError: false, refetch: vi.fn() };
+  },
+}));
+vi.mock("@/modules/admin/infrastructure/support-checklist-api", () => ({
+  getSupportChecklist: vi.fn(async () => []),
+  tickSupportAction: vi.fn(),
+  untickSupportAction: vi.fn(),
+  tickSupportActions: vi.fn(),
+  sendSupportAction: vi.fn(),
+}));
+vi.mock("../_components/vacancy-payout-block", () => ({
+  VacancyPayoutBlock: () => <div data-testid="bloco-pagamento" />,
+}));
+const titular = vi.hoisted(() => ({
+  list: [] as unknown[],
+}));
+vi.mock("@/modules/auth/application/use-area-guard", () => ({
+  useAreaGuard: () => ({ isChecking: false, allowed: true }),
+}));
+vi.mock("@/modules/admin/application/use-admin-vacancies", () => ({
+  useAdminVacancies: () => ({ data: state.vacancies, isLoading: false, isError: false, isFetching: false }),
+}));
+vi.mock("@/modules/admin/application/use-admin-contractors", () => ({ useAdminContractors: () => ({ data: [] }) }));
+vi.mock("@/modules/admin/application/use-admin-consultants", () => ({ useAdminConsultants: () => ({ data: [] }) }));
+vi.mock("@/modules/admin/application/use-issue-reports", () => ({ useOpenIssueReports: () => ({ data: [] }) }));
+vi.mock("@/modules/admin/application/use-vacancy-candidacies", () => ({
+  useConfirmCandidacy: mutation,
+  useReinstateCandidacy: mutation,
+  useAcceptCandidacy: mutation,
+  useRestoreCandidacy: mutation,
+  useConfirmPrestartByPhone: mutation,
+  useVacancyCandidacies: () => ({ data: titular.list, isLoading: false }),
+}));
+// O modo "Escolher titular e suplentes" lê os suplentes da vaga aberta no modal; aqui não vai à rede.
+// Reunião de 30/11: a lista de candidatos também recebe os suplentes (alocados no topo).
+const reservas = vi.hoisted(() => ({ data: undefined as unknown }));
+vi.mock("@/modules/admin/application/use-vacancy-reserves", () => ({
+  useVacancyReserves: () => ({ data: reservas.data }),
+}));
+vi.mock("@/modules/admin/application/use-admin-catalog", () => ({ useCatalogRoles: () => ({ data: [] }) }));
+vi.mock("@/modules/admin/application/use-vacancy-feedbacks", () => ({
+  useVacancyFeedbacks: () => ({ data: [], isLoading: false }),
+}));
+vi.mock("@/modules/admin/application/use-admin-cancel-vacancy", () => ({
+  useAdminCancelVacancy: mutation,
+  useFinalizeVacancy: mutation,
+  getAxiosErrorMessage: () => "erro",
+}));
+vi.mock("@/modules/admin/application/use-admin-remove-candidacy", () => ({ useAdminRemoveCandidacy: mutation }));
+vi.mock("@/modules/admin/application/use-vacancy-outreach", () => ({
+  useVacancyOutreach: () => ({ enviados: new Map(), registros: new Map() }),
+  useSendVacancyStageMessage: mutation,
+  useResendVacancyGroupMessage: mutation,
+}));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
+
+// As três seções por vaga viram marcadores: o que se conta é quantas vezes cada uma aparece.
+vi.mock("../_components/vacancy-group-broadcasts-section", () => ({
+  VacancyGroupBroadcastsSection: () => <section data-testid="secao-divulgacao" />,
+}));
+vi.mock("@/components/admin/vacancy/compatible-invite-section", () => ({
+  CompatibleInviteSection: () => <section data-testid="secao-convite" />,
+}));
+vi.mock("@/components/admin/vacancy/vacancy-reserves-section", () => ({
+  VacancyReservesSection: () => <section data-testid="secao-reservas" />,
+}));
+// Fluxo v2, fatia E: a rodada de seleção é a 4ª seção por vaga (chave `selecao-`).
+vi.mock("@/components/admin/vacancy/vacancy-selection-round-section", () => ({
+  VacancySelectionRoundSection: () => <section data-testid="secao-selecao" />,
+}));
+
+// O resto do modal, com dados próprios, fica fora deste teste.
+const listaProps = vi.hoisted(() => ({ last: undefined as Record<string, unknown> | undefined }));
+vi.mock("@/components/admin/vacancy/vacancy-candidacy-list", () => ({
+  VacancyCandidacyList: (props: Record<string, unknown>) => {
+    listaProps.last = props;
+    return <section data-testid="lista-candidatos" />;
+  },
+}));
+vi.mock("@/components/admin/vacancy/vacancy-feedbacks-section", () => ({ VacancyFeedbacksSection: () => null }));
+vi.mock("@/components/admin/vacancy/vacancy-price-history-section", () => ({ VacancyPriceHistorySection: () => null }));
+vi.mock("@/components/admin/vacancy/issue-report-queue", () => ({ IssueReportQueue: () => null }));
+vi.mock("@/components/admin/vacancy/issue-report-resolution", () => ({ IssueReportResolution: () => null }));
+vi.mock("../_components/vacancy-board", () => ({ VacancyBoard: () => null }));
+vi.mock("../_components/support-auto-settings-dialog", () => ({ SupportAutoSettingsDialog: () => null }));
+vi.mock("../_components/vacancy-dispatch-cell", () => ({ VacancyDispatchCell: () => null }));
+vi.mock("../_components/vacancy-documents-cell", () => ({ VacancyDocumentsCell: () => null }));
+vi.mock("../_components/group-dispatch-badge", () => ({ GroupDispatchBadge: () => null }));
+vi.mock("../_components/vacancy-roadmap", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  VacancyRoadmap: () => null,
+}));
+
+// Vagas em lote, fatia 1 (A1): por padrão a API é a de antes (404); cada teste pode trocar.
+const lotsApi = vi.hoisted(() => ({ byVacancy: vi.fn() }));
+vi.mock("@/modules/admin/infrastructure/lots-api", () => ({ getAdminLotByVacancy: lotsApi.byVacancy }));
+function rejectWith404() {
+  const err = Object.assign(new Error("Not Found"), { isAxiosError: true, response: { status: 404, data: {} } });
+  lotsApi.byVacancy.mockRejectedValue(err);
+}
+
+import JobsPage from "../page";
+import { abrirTabela } from "./abrir-tabela";
+
+const EM_UMA_SEMANA = new Date(Date.now() + 7 * 24 * 3600_000).toISOString();
+
+// Vaga aberta, sem freelancer, com o turno por começar: o convite aparece.
+const vagaAberta = (over: Partial<VacancyItem> = {}): VacancyItem => ({
+  id: "vac-1",
+  contractorId: "c1",
+  title: "Garçom",
+  description: null,
+  serviceType: "Garçom",
+  date: EM_UMA_SEMANA,
+  startTime: EM_UMA_SEMANA,
+  endTime: EM_UMA_SEMANA,
+  payment: 15000,
+  address: "Juiz de Fora",
+  cityId: null,
+  status: "OPEN",
+  createdAt: "2026-10-10T12:00:00.000Z",
+  contractorCompanyName: "Bar do Zé",
+  providerId: null,
+  providerName: null,
+  providerPixKeys: [],
+  candidacyCount: 2,
+  ...over,
+} as VacancyItem);
+
+// A empresa escolheu a Ana: a vaga fecha e o bloco do freelancer aparece no topo do modal.
+const vagaFechada = () =>
+  vagaAberta({
+    status: "CLOSED",
+    providerId: "p-ana",
+    providerName: "Ana Souza",
+    providerPixKeys: [{ keyType: "CPF", keyValue: "111.111.111-11", isDefault: true }],
+  });
+
+let client: QueryClient;
+function ui() {
+  return (
+    <QueryClientProvider client={client}>
+      <JobsPage />
+    </QueryClientProvider>
+  );
+}
+
+const ANA = {
+  id: "cand-ana",
+  providerId: "p-ana",
+  providerName: "Ana Souza",
+  providerPhone: "11987654321",
+  providerEmail: null,
+  status: "ACCEPTED",
+  createdAt: "2026-10-10T12:00:00.000Z",
+  confirmedAt: null,
+};
+
+beforeEach(() => {
+  client = new QueryClient();
+  reservas.data = { chosen: [] };
+  auth.finance = false;
+  ops.calls = [];
+  ops.data = null;
+  titular.list = [ANA];
+  state.vacancies = [vagaFechada()];
+  lotsApi.byVacancy.mockReset();
+  rejectWith404();
+});
+
+function abrirModal() {
+  render(ui());
+  abrirTabela();
+  fireEvent.click(screen.getAllByTitle("Ver")[0]);
+  return screen.getByTestId("modal-vaga-corpo");
+}
+
+describe("detalhe da vaga: modo operacional", () => {
+  it("chave desligada (sem ops): modal de hoje e nenhum pedido a /operations", () => {
+    abrirModal();
+    expect(screen.queryByTestId("bloco-agora")).toBeNull();
+    expect(screen.queryByTestId("quem-vai-trabalhar")).toBeNull();
+    expect(ops.calls.every((c) => c.enabled === false)).toBe(true);
+    expect(listaProps.last?.allocation).toEqual({ reserves: [] });
+    // O "Freelancer alocado" continua no resumo, como hoje.
+    expect(screen.getByTestId("resumo-vaga")).toHaveTextContent("Freelancer alocado");
+  });
+
+  it("vaga antiga (ops nulo): também o modal de hoje", () => {
+    state.vacancies = [{ ...vagaFechada(), ops: null }];
+    abrirModal();
+    expect(screen.queryByTestId("bloco-agora")).toBeNull();
+    expect(ops.calls.every((c) => c.enabled === false)).toBe(true);
+  });
+
+  it("vaga cancelada com ops: modal de hoje", () => {
+    state.vacancies = [{ ...vagaFechada(), status: "CANCELLED", ops: opsCom() }];
+    abrirModal();
+    expect(screen.queryByTestId("quem-vai-trabalhar")).toBeNull();
+  });
+
+  it("com ops e titular: Agora, Quem vai trabalhar e só os outros candidatos embaixo", () => {
+    state.vacancies = [
+      {
+        ...vagaFechada(),
+        job: { id: "job-1", status: "SCHEDULED" },
+        ops: opsCom({ presence: presencaCom("SCHEDULED", "Aguardando início") }),
+      },
+    ];
+    abrirModal();
+    expect(ops.calls.some((c) => c.id === "vac-1" && c.enabled)).toBe(true);
+    expect(screen.getByTestId("bloco-agora")).toHaveTextContent("Começa em");
+    expect(screen.getByTestId("bloco-agora")).toHaveTextContent("Ana ainda não confirmou.");
+    const quem = screen.getByTestId("quem-vai-trabalhar");
+    expect(quem).toHaveTextContent("Ana Souza");
+    expect(quem).toHaveTextContent("Ainda não confirmou");
+    expect(screen.getByRole("button", { name: /Confirmar presença por ele/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ligar para Ana Souza" })).toHaveAttribute("href", "tel:11987654321");
+    expect(listaProps.last?.allocation).toEqual({ reserves: [], hideAllocated: true });
+    // Os outros candidatos vêm depois de "Quem vai trabalhar" e antes do bloco fechado.
+    const lista = screen.getByTestId("lista-candidatos");
+    expect(quem.compareDocumentPosition(lista) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(lista.compareDocumentPosition(screen.getByTestId("detalhes-vaga")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // O titular sai do resumo (subiu para o cartão).
+    expect(screen.getByTestId("resumo-vaga")).not.toHaveTextContent("Freelancer alocado");
+  });
+
+  it("sem Financeiro: a linha Pagamento não aparece", () => {
+    state.vacancies = [{ ...vagaFechada(), job: { id: "job-1", status: "SCHEDULED" }, ops: opsCom({ payout: { status: "FAILED" } }) }];
+    abrirModal();
+    expect(screen.queryByTestId("linha-pagamento")).toBeNull();
+  });
+
+  it("com Financeiro: Pagamento no cartão do titular e não repetido no bloco fechado", () => {
+    auth.finance = true;
+    state.vacancies = [{ ...vagaFechada(), job: { id: "job-1", status: "SCHEDULED" }, ops: opsCom({ payout: { status: "FAILED" } }) }];
+    abrirModal();
+    const linha = screen.getByTestId("linha-pagamento");
+    expect(linha).toHaveTextContent("Pagamento:");
+    expect(screen.getAllByTestId("bloco-pagamento")).toHaveLength(1);
+    expect(linha).toContainElement(screen.getByTestId("bloco-pagamento"));
+  });
+
+  it("com Financeiro e sem pagamento gerado: diz isso, sem pedir a rota do repasse", () => {
+    auth.finance = true;
+    state.vacancies = [{ ...vagaFechada(), job: { id: "job-1", status: "SCHEDULED" }, ops: opsCom() }];
+    abrirModal();
+    expect(screen.getByTestId("linha-pagamento")).toHaveTextContent("nenhum pagamento ao freelancer gerado ainda.");
+    expect(screen.queryByTestId("bloco-pagamento")).toBeNull();
+  });
+
+  it("'O que fazer agora': as mesmas ações do painel, com o botão (P10)", () => {
+    state.vacancies = [
+      {
+        ...vagaFechada(),
+        providerPhone: "11987654321",
+        job: { id: "job-1", status: "SCHEDULED" },
+        ops: opsCom({ providerConfirmedAt: null }),
+      },
+    ];
+    abrirModal();
+    const bloco = screen.getByTestId("o-que-fazer-agora");
+    expect(bloco).toHaveTextContent("urgente");
+    expect(bloco).toHaveTextContent("Garantir a confirmação do freelancer");
+    const wa = screen.getByRole("link", { name: /WhatsApp do freelancer/ });
+    expect(wa.getAttribute("href")).toMatch(/^https:\/\/wa\.me\/5511987654321/);
+    // Ação antes de informação: o bloco vem antes de "Quem vai trabalhar".
+    expect(bloco.compareDocumentPosition(screen.getByTestId("quem-vai-trabalhar")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("'O que fazer agora' sem pendência: 'Nada pendente agora.'", () => {
+    const anteontem = new Date(Date.now() - 2 * 24 * 3600_000).toISOString();
+    state.vacancies = [
+      {
+        ...vagaFechada(),
+        startTime: anteontem,
+        endTime: anteontem,
+        job: { id: "job-1", status: "COMPLETED" },
+        ops: opsCom({
+          presence: presencaCom("ATTENDED", "Concluída · compareceu"),
+          feedback: { contractor: true, provider: true },
+          providerConfirmedAt: anteontem,
+        }),
+      },
+    ];
+    abrirModal();
+    expect(screen.getByTestId("o-que-fazer-agora")).toHaveTextContent("Nada pendente agora.");
+  });
+
+  // Revisão ADM-2: o titular foi desvinculado depois do pagamento — a vaga volta a OPEN e o
+  // serviço continua SCHEDULED. Nada de "Titular" fantasma nem "ligar para o freelancer".
+  it("vaga sem titular (aberta com serviço): 'Vaga sem titular' no cartão e no Agora; só 'Repor'", () => {
+    const daquiAUmaHora = new Date(Date.now() + 3600_000).toISOString();
+    titular.list = [{ ...ANA, id: "cand-joao", providerId: "p-joao", providerName: "João Lima", status: "PENDING" }];
+    state.vacancies = [
+      vagaAberta({
+        startTime: daquiAUmaHora,
+        endTime: new Date(Date.now() + 6 * 3600_000).toISOString(),
+        job: { id: "job-1", status: "SCHEDULED" },
+        ops: opsCom({ presence: presencaCom("SCHEDULED", "Aguardando início"), pendingCandidacyCount: 1 }),
+      }),
+    ];
+    abrirModal();
+    const quem = screen.getByTestId("quem-vai-trabalhar");
+    expect(quem).toHaveTextContent("Vaga sem titular");
+    expect(quem).not.toHaveTextContent("Ainda não confirmou");
+    expect(screen.queryByRole("button", { name: /Confirmar presença por ele/ })).toBeNull();
+    expect(screen.getByTestId("bloco-agora")).toHaveTextContent("A vaga está sem titular.");
+    expect(screen.getByTestId("bloco-agora")).not.toHaveTextContent("ainda não confirmou");
+    const bloco = screen.getByTestId("o-que-fazer-agora");
+    expect(bloco).toHaveTextContent("Repor o freelancer");
+    expect(bloco).not.toHaveTextContent("Garantir a confirmação");
+  });
+
+  it("sem ops: sem o bloco 'O que fazer agora'", () => {
+    abrirModal();
+    expect(screen.queryByTestId("o-que-fazer-agora")).toBeNull();
+  });
+});

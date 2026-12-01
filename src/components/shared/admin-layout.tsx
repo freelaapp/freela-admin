@@ -85,7 +85,9 @@ const navItems: NavItem[] = [
   // até ser concedida em /usuarios-painel. É o default certo — conceder cortesia
   // muda o que se cobra de um cliente.
   { label: "Assinaturas", icon: BadgePercent, path: "/assinaturas", permission: "SUBSCRIPTIONS" },
-  { label: "Contratantes — Casa", icon: Building, path: "/contratantes-casa" },
+  // Reunião de 30/11: o Freela em Casa sai do menu (só os dois itens que são só do Casa; os
+  // itens mistos ficam). As páginas e as rotas continuam no ar — tirar o `hidden` traz de volta.
+  { label: "Contratantes — Casa", icon: Building, path: "/contratantes-casa", hidden: true },
   { label: "Vagas Empresa", icon: Briefcase, path: "/jobs", permission: "JOBS" },
   { label: "Mapa", icon: MapPin, path: "/mapa", permission: "JOBS" },
   // Quem não respondeu ao "Você vai mesmo?" (3 h antes): o suporte liga.
@@ -98,7 +100,7 @@ const navItems: NavItem[] = [
   { label: "Rodízio", icon: Gauge, path: "/rodizio", permission: "JOBS" },
   // Vagas em lote, fatia 1: os lotes dos próximos dias, só leitura (mesma chave de Vagas).
   { label: "Lotes", icon: Layers, path: "/lotes", permission: "JOBS" },
-  { label: "Vagas — Casa", icon: Home, path: "/vagas-casa", permission: "CASA_VACANCIES" },
+  { label: "Vagas — Casa", icon: Home, path: "/vagas-casa", permission: "CASA_VACANCIES", hidden: true },
   { label: "Vagas Fixas / CLT", icon: ClipboardList, path: "/vagas-fixas", permission: "FIXED_JOBS" },
   {
     label: "Freela VIP",
@@ -213,6 +215,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   // logo que a sessão resolve (preferimos "aparecer depois" a "sumir depois").
   const visibleNavItems = activeProduct.nav.filter(
     (item) =>
+      !item.hidden &&
       (!item.superAdminOnly || isSuperAdmin) &&
       (item.path !== "/mapa" || mapEnabled) &&
       (!item.permission || hasPermission(item.permission)) &&

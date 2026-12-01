@@ -19,7 +19,13 @@ export type SupportCaseReason =
   /** Pré-seleção curada (05/11): a janela fechou sem candidato. */
   | "NO_CANDIDATES"
   /** F2 (risco trabalhista): a empresa não respondeu ao pedido de OK do suplente sugerido. */
-  | "RESERVE_APPROVAL";
+  | "RESERVE_APPROVAL"
+  /**
+   * Lote da reunião de 30/11 (presença R5/R6; API `ATTENDANCE_DISPUTE_CASE_ENABLED`): a empresa
+   * disse que o freelancer não foi (ou não está no local). Decide-se em Verificação de serviços; o
+   * caso fecha sozinho depois da decisão (a API recusa o "Fechar caso" à mão).
+   */
+  | "ATTENDANCE_DISPUTE";
 export type SupportCaseRisk =
   | "NO_PRINCIPAL"
   | "PRINCIPAL_UNCONFIRMED"
@@ -100,6 +106,13 @@ export interface SupportCaseItem {
    * pedido vivo. Ausente = o cartão é o de sempre.
    */
   reserveApproval?: SupportCaseReserveApproval | null;
+  /**
+   * Presença R6 (lote da reunião de 30/11), só com `ATTENDANCE_DISPUTE_CASE_ENABLED` na API: quando
+   * o prazo do freelancer para responder venceu e o caso subiu na fila. Ausente = chave desligada.
+   */
+  escalatedAt?: string | null;
+  /** Idem: o serviço da vaga, para abrir a Verificação de serviços (`?job=`). */
+  jobId?: string | null;
 }
 
 export interface SupportCaseContact {

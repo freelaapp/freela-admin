@@ -91,6 +91,7 @@ vi.mock("@/modules/admin/infrastructure/lots-api", async () => {
 });
 
 import JobsPage from "../page";
+import { abrirTabela } from "./abrir-tabela";
 
 const vaga = (over: Partial<VacancyItem> = {}): VacancyItem => ({
   id: "vac-1",
@@ -132,6 +133,7 @@ beforeEach(() => {
 describe("Vagas Empresa — modal 'Detalhes da vaga'", () => {
   it("acompanha a lista: desvincular A e colocar B passa a mostrar B e a chave Pix de B", () => {
     const { rerender } = render(ui());
+    abrirTabela();
     fireEvent.click(screen.getAllByTitle("Ver")[0]);
 
     expect(screen.getByText("Detalhes da Vaga")).toBeInTheDocument();
@@ -157,6 +159,7 @@ describe("Vagas Empresa — modal 'Detalhes da vaga'", () => {
 
   it("não tem mais o botão \"Reiniciar\" (a API responde 422 VACANCY_RESTART_DISABLED desde 05/11)", () => {
     render(ui());
+    abrirTabela();
     fireEvent.click(screen.getAllByTitle("Ver")[0]);
     expect(screen.getByText("Detalhes da Vaga")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Cancelar Vaga/ })).toBeInTheDocument();
@@ -165,6 +168,7 @@ describe("Vagas Empresa — modal 'Detalhes da vaga'", () => {
 
   it("fecha quando a vaga some da lista, e não reabre sozinho quando ela volta", () => {
     const { rerender } = render(ui());
+    abrirTabela();
     fireEvent.click(screen.getAllByTitle("Ver")[0]);
     expect(screen.getByText("Detalhes da Vaga")).toBeInTheDocument();
 
@@ -205,6 +209,7 @@ describe("Vagas Empresa — detalhes: 'pagou' × 'vai pagar' e vaga extra (AD-0b
 
   function abrirDetalhes() {
     render(ui());
+    abrirTabela();
     fireEvent.click(screen.getAllByTitle("Ver")[0]);
     return screen.getByRole("dialog");
   }
@@ -304,6 +309,7 @@ describe("Vagas Empresa — detalhes: fórmula v2 (AD-V2)", () => {
 
   function abrirDetalhes() {
     render(ui());
+    abrirTabela();
     fireEvent.click(screen.getAllByTitle("Ver")[0]);
     return screen.getByRole("dialog");
   }
@@ -330,6 +336,7 @@ describe("Vagas Empresa — detalhes: fórmula v2 (AD-V2)", () => {
 describe("Vagas Empresa — 'Cancelar Vaga' no celular", () => {
   it("o diálogo rola por dentro (motivo, estorno e botões não somem)", () => {
     render(ui());
+    abrirTabela();
     fireEvent.click(screen.getAllByTitle("Ver")[0]);
     fireEvent.click(screen.getByRole("button", { name: "Cancelar Vaga" }));
 
@@ -360,6 +367,7 @@ describe("Vagas Empresa — ordenação inicial", () => {
     state.isSuperAdmin = superAdmin;
     state.vacancies = vagas();
     render(ui());
+    abrirTabela();
 
     expect(screen.getByRole("columnheader", { name: /Data do serviço/ })).toHaveAttribute("aria-sort", "descending");
     expect(screen.getByRole("columnheader", { name: /Candidatos/ })).not.toHaveAttribute("aria-sort");
@@ -370,6 +378,7 @@ describe("Vagas Empresa — ordenação inicial", () => {
 describe("Vagas Empresa — lista: abrir a vaga pela linha", () => {
   it("clicar no nome da empresa (qualquer ponto da linha) abre os Detalhes da Vaga", () => {
     render(ui());
+    abrirTabela();
     const desktop = within(screen.getByTestId("data-table-desktop"));
     fireEvent.click(desktop.getByText("Bar do Zé"));
     expect(screen.getByText("Detalhes da Vaga")).toBeInTheDocument();
@@ -378,6 +387,7 @@ describe("Vagas Empresa — lista: abrir a vaga pela linha", () => {
   it("o endereço vem curto: bairro · cidade/UF e a rua embaixo; o completo fica no title", () => {
     state.vacancies = [vaga({ address: "Rua Prates, 480, Bom Retiro, São Paulo/SP, 01121000" })];
     render(ui());
+    abrirTabela();
     const desktop = within(screen.getByTestId("data-table-desktop"));
     expect(desktop.getByText("Bom Retiro · São Paulo/SP")).toBeInTheDocument();
     expect(desktop.getByText("Rua Prates, 480")).toBeInTheDocument();

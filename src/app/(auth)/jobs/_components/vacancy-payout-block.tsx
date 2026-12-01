@@ -12,6 +12,9 @@ import { useVacancyRepasse } from "@/modules/admin/application/use-held-repasses
 const ddmmBrt = (iso: string) =>
   new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" });
 
+/** O crédito saiu, mas o saque para a conta do freelancer falhou (residual ADM-3). */
+const SAQUE_FALHOU = { label: "Saque falhou", cls: "bg-red-50 text-red-700" };
+
 /**
  * "Pagamento ao freelancer" no detalhe da vaga (23/11/2026): a situação do
  * repasse (inclusive "Pago por fora") e, quando a API deixa, o "Marcar como pago
@@ -24,6 +27,7 @@ export function VacancyPayoutBlock({
   serviceDay,
   companyName,
   freelancerName,
+  withdrawalFailed = false,
 }: {
   vacancyId: string;
   vacancyTitle: string | null;
@@ -31,6 +35,11 @@ export function VacancyPayoutBlock({
   serviceDay: string | null;
   companyName: string | null;
   freelancerName: string | null;
+  /**
+   * Residual ADM-3: o `ops.payout` da vaga diz que o SAQUE para a conta do freelancer falhou. A rota
+   * `by-vacancy` não traz o saque, e o crédito fica `COMPLETED`: sem isto o selo dizia "Concluído".
+   */
+  withdrawalFailed?: boolean;
 }) {
   const query = useVacancyRepasse(vacancyId);
   const [opening, setOpening] = useState(0);
@@ -38,7 +47,10 @@ export function VacancyPayoutBlock({
   const repasse = query.data;
   if (!repasse) return null;
 
-  const badge = repasseRowBadge(repasse);
+  const badge =
+    withdrawalFailed && repasse.status === "COMPLETED" && !repasse.paidExternally
+      ? SAQUE_FALHOU
+      : repasseRowBadge(repasse);
   const paid = repasse.paidExternally;
   const service = [vacancyTitle ?? "Serviço", serviceDay, companyName].filter(Boolean).join(" · ");
   const held = repasse.status === "AWAITING_INVOICE";

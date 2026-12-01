@@ -62,6 +62,7 @@ import {
   type ProviderHealth,
   type SchedulerHealth,
 } from "@/modules/admin/infrastructure/system-health-api";
+import { jobIdFromSearch } from "./job-deep-link";
 
 const PROVIDER_LABEL: Record<string, string> = {
   "whatsapp-bridge": "WhatsApp (bridge)",
@@ -491,6 +492,34 @@ export default function VerificacaoServicosPage() {
   const [decisao, setDecisao] = useState<AttendanceOutcome>("ATTENDED");
   const [nota, setNota] = useState("");
 
+  // Link da Fila do suporte (`?job=`, presença R6): abre a decisão daquele serviço quando a lista de
+  // contestações chega. Lido de `window.location` num efeito (sem `useSearchParams`, que pediria um
+  // <Suspense> em volta da página). Fora da lista = a presença já foi decidida (ou o fluxo não está
+  // mais aberto): avisa em vez de abrir outra coisa.
+  const [jobDoLink, setJobDoLink] = useState<string | null>(null);
+  const [jobForaDaLista, setJobForaDaLista] = useState(false);
+  useEffect(() => {
+    setJobDoLink(jobIdFromSearch(window.location.search));
+  }, []);
+  useEffect(() => {
+    if (!jobDoLink) return;
+    const lista = contestacoes.data;
+    if (!lista) {
+      if (contestacoes.isError) setJobDoLink(null);
+      return;
+    }
+    setJobDoLink(null);
+    window.history.replaceState(null, "", window.location.pathname);
+    const item = lista.find((i) => i.jobId === jobDoLink);
+    if (item) {
+      setDecisao("ATTENDED");
+      setNota("");
+      setEmResolucao(item);
+    } else {
+      setJobForaDaLista(true);
+    }
+  }, [jobDoLink, contestacoes.data, contestacoes.isError]);
+
   // Relógio de 1 s para o "atualizado há Xs" — o dado em si só muda a cada 60 s.
   const [agora, setAgora] = useState(() => Date.now());
   useEffect(() => {
@@ -664,6 +693,20 @@ export default function VerificacaoServicosPage() {
                 O contratante disse que o freelancer não foi. Resolver decide: compareceu (conclui e repassa) ou não compareceu (estorna e aplica a infração).
               </p>
             </div>
+            {jobForaDaLista && (
+              <div
+                role="status"
+                className="mb-3 flex flex-wrap items-start justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+              >
+                <p>
+                  O serviço aberto pela Fila do suporte não está mais nas contestações em aberto: a
+                  presença já foi decidida. O caso da Fila fecha sozinho em até um minuto.
+                </p>
+                <Button size="sm" variant="outline" onClick={() => setJobForaDaLista(false)}>
+                  Entendi
+                </Button>
+              </div>
+            )}
             {contestacoes.isLoading && !dados.attendance.items.length ? (
               <div className="flex h-24 items-center justify-center rounded-xl border border-[#e5e5e5] bg-white">
                 <Loader2 className="h-5 w-5 animate-spin text-[#eca826]" />

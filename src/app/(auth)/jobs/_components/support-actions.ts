@@ -129,7 +129,20 @@ export type SupportAtalho =
   | "reenviarGrupo"
   /** Dispara o aviso de etapa ao contratante (mesma rota do botão do card). */
   | "cobrarEscolha"
-  | "cobrarPagamento";
+  | "cobrarPagamento"
+  // ── Ações críticas revistas (lote da reunião de 30/11, telas.md §b) ──
+  /** Liga para o freelancer (`tel:`). */
+  | "ligarFreelancer"
+  /** Liga para o contratante (`tel:`). */
+  | "ligarContratante"
+  /** Abre a Verificação de serviços no serviço da vaga, onde se decide a presença. */
+  | "decidirPresenca"
+  /** Abre o mapa em modo reposição, na vaga. */
+  | "acharNoMapa"
+  /** Abre o detalhe da vaga. */
+  | "abrirVaga"
+  /** Abre o detalhe da vaga, onde fica o pagamento ao freelancer (só Financeiro). */
+  | "abrirPagamento";
 
 export interface SupportAction {
   id: string;
@@ -144,6 +157,27 @@ export interface SupportAction {
    */
   criticaAbaixoDeHoras: number | null;
   atalho?: SupportAtalho;
+  /** Segundo atalho da mesma ação (B20: ligar E WhatsApp do freelancer). */
+  atalhoExtra?: SupportAtalho;
+  /** Rótulo próprio do botão (ex.: "Achar substituto no mapa"). */
+  rotuloAtalho?: string;
+  /** Destino dos atalhos que são link (mapa em modo reposição, Verificação de serviços). */
+  href?: string;
+  // ── Só nas ações revistas (lote da reunião de 30/11; vagas com o bloco `ops`) ──
+  /**
+   * Nível da ação: `urgente` entra no banner e pinta o cartão; `atencao` só no cartão e na gaveta;
+   * `null` = boa prática (não conta). Ausente = ação de hoje, decidida por `criticaAbaixoDeHoras`.
+   */
+  nivel?: "urgente" | "atencao" | null;
+  /**
+   * `false` = ação de DADO: sem caixa de marcar; some sozinha quando o dado chega (`someQuando`).
+   * Ausente = pode ticar (as de hoje).
+   */
+  tique?: boolean;
+  /** "Some sozinha quando Ana confirmar." — a linha que substitui a caixa de marcar. */
+  someQuando?: string;
+  /** O tique vale só para o titular de agora (regra 3, P8). */
+  pessoal?: boolean;
 }
 
 /**
@@ -378,6 +412,8 @@ export function acoesDaEtapa(bucket: VacancyBucket): SupportAction[] {
  * à toa do que descobrir depois que a vaga sem data era a de hoje à noite.
  */
 export function acaoEstaCritica(acao: SupportAction, janela: JanelaDaVaga): boolean {
+  // Ação revista: o nível já vem resolvido pelos fatos da vaga (urgente = crítica).
+  if (acao.nivel !== undefined) return acao.nivel === "urgente";
   if (acao.criticaAbaixoDeHoras === null) return false;
   if (acao.criticaAbaixoDeHoras === Infinity) return true;
   if (janela.horasAteInicio === null) return true;

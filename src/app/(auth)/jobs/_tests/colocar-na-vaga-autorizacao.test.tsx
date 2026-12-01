@@ -126,6 +126,7 @@ vi.mock("@/modules/admin/infrastructure/lots-api", () => ({
 import { AxiosError, AxiosHeaders } from "axios";
 import { act } from "@testing-library/react";
 import JobsPage from "../page";
+import { abrirTabela } from "./abrir-tabela";
 
 const EM_UMA_SEMANA = new Date(Date.now() + 7 * 24 * 3600_000).toISOString();
 const vaga = {
@@ -173,6 +174,7 @@ async function abrirEColocar() {
       <JobsPage />
     </QueryClientProvider>,
   );
+  abrirTabela();
   fireEvent.click(screen.getAllByTitle("Ver")[0]);
   await waitFor(() => expect(listaProps.last?.onAccept).toBeTruthy());
   await act(async () => {

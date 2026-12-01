@@ -30,12 +30,12 @@ vi.mock("@/modules/admin/infrastructure/map-api", () => api);
 // O mapa de verdade carrega o Leaflet por CDN; aqui só importa o que a página passa para ele.
 vi.mock("./_components/leaflet-map", () => ({
   LeafletMap: ({
-    vacancies, nearby, selectedId, onSelectVacancy, onSelectPerson,
+    vacancies, nearby, selectedId, fitKey, onSelectVacancy, onSelectPerson,
   }: {
-    vacancies: MapVacancy[]; nearby: MapPerson[]; selectedId: string | null;
+    vacancies: MapVacancy[]; nearby: MapPerson[]; selectedId: string | null; fitKey: string;
     onSelectVacancy: (id: string) => void; onSelectPerson: (p: MapPerson, v: MapVacancy) => void;
   }) => (
-    <div data-testid="fake-map">
+    <div data-testid="fake-map" data-fit-key={fitKey} data-selected={selectedId ?? ""}>
       {vacancies.map((v) => (
         <div key={v.id}>
           <button onClick={() => onSelectVacancy(v.id)}>pino vaga {v.id}</button>
@@ -162,5 +162,38 @@ describe("página do Mapa", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Abrir no WhatsApp");
     expect(dialog).not.toHaveTextContent(/pela plataforma/i);
+  });
+
+  // Reunião de 30/11 (A3): o mapa ficava preso numa vaga, sem jeito de voltar à visão geral.
+  it("\"Ver todas\" tira a vaga escolhida e o cartão da pessoa e pede ao mapa para enquadrar tudo de novo", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByText("pino pessoa t1"));
+    expect(screen.getByTestId("person-card")).toBeInTheDocument();
+    const mapa = screen.getByTestId("fake-map");
+    expect(mapa).toHaveAttribute("data-selected", "v1");
+    const chaveAntes = mapa.getAttribute("data-fit-key");
+
+    fireEvent.click(screen.getByRole("button", { name: /Ver todas/ }));
+    expect(screen.queryByTestId("person-card")).not.toBeInTheDocument();
+    expect(screen.getByTestId("fake-map")).toHaveAttribute("data-selected", "");
+    expect(screen.getByTestId("fake-map").getAttribute("data-fit-key")).not.toBe(chaveAntes);
+  });
+
+  it("trocar o dia muda a chave de enquadramento (o mapa enquadra os pinos do dia novo)", async () => {
+    renderPage();
+    const antes = (await screen.findByTestId("fake-map")).getAttribute("data-fit-key");
+    fireEvent.change(screen.getByLabelText(/Dia do serviço/), { target: { value: "2026-11-29" } });
+    const depois = screen.getByTestId("fake-map").getAttribute("data-fit-key");
+    expect(depois).not.toBe(antes);
+    expect(depois).toContain("2026-11-29");
+  });
+
+  it("a recarga de 60 s não muda a chave de enquadramento (o mapa não pula sozinho)", async () => {
+    renderPage();
+    await screen.findByText("pino vaga v1");
+    const antes = screen.getByTestId("fake-map").getAttribute("data-fit-key");
+    fireEvent.click(screen.getByRole("button", { name: /Atualizar/ }));
+    await waitFor(() => expect(api.getAdminMap).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId("fake-map").getAttribute("data-fit-key")).toBe(antes);
   });
 });

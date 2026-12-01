@@ -10,6 +10,7 @@ import { useSupportChecklist } from "@/modules/admin/application/use-support-che
 import type { OutreachStage } from "@/modules/admin/infrastructure/vacancy-outreach-api";
 import {
   sendSupportAction,
+  untickSupportAction,
   type SupportRecipient,
   type VacancyModule,
 } from "@/modules/admin/infrastructure/support-checklist-api";
@@ -22,9 +23,17 @@ import {
   type JanelaDaVaga,
   type PendenciasDaVaga,
 } from "./support-actions";
+import {
+  resolverPendenciasRevistas,
+  temAcaoComNivel,
+  vagaRevistaDe,
+  type PendenciasRevistas,
+} from "./support-actions-revistas";
+import { agoraFrase } from "@/modules/admin/application/vacancy-operations-presentation";
 import { SupportAlertBanner, type AlertaDeVaga } from "./support-alert-banner";
 import { SupportWorkspace } from "./support-workspace";
 import { GrandesRedesBadge } from "@/components/shared/grandes-redes-badge";
+import { PresenceStageBadge } from "@/components/admin/vacancy/presence-stage-badge";
 
 /**
  * Modo Painel: as vagas em colunas por etapa do funil.
@@ -320,6 +329,9 @@ function CardVaga({
   const atencao = precisaDeAtencao(item, agora);
   const jaAvisado = Boolean(avisadoEm);
   const temCritica = (pendencias?.criticasPendentes.length ?? 0) > 0;
+  // Ações revistas (lote de 30/11): "2/5 feitas · 1 urgente".
+  const revista = !!pendencias && "revista" in pendencias;
+  const urgentes = pendencias?.criticasPendentes.length ?? 0;
   // Ordem da cor da borda: ação crítica pendente vence tudo — é o estado que
   // custa dinheiro. Depois "já avisado" (alguém tratou), depois a urgência de
   // horário, e por fim a cor da própria etapa.
@@ -395,6 +407,14 @@ function CardVaga({
         )}
       </div>
 
+      {/* Sub-estado da presença (R7, lote de 30/11): só com o bloco operacional da API
+          e vaga com serviço; sem ele o cartão é o de antes. */}
+      {item.raw.ops?.presence ? (
+        <div className="mt-1.5">
+          <PresenceStageBadge ops={item.raw.ops} />
+        </div>
+      ) : null}
+
       {aviso && onAvisar ? (
         <div className="mt-2 border-t border-[#F1F5F9] pt-2">
           {jaAvisado ? (
@@ -419,7 +439,9 @@ function CardVaga({
               onClick={() => onAbrirAcoes(item.id)}
               title={
                 temCritica
-                  ? `${pendencias.criticasPendentes.length} ação(ões) crítica(s) pendente(s)`
+                  ? revista
+                    ? `${urgentes} ação(ões) urgente(s) pendente(s)`
+                    : `${pendencias.criticasPendentes.length} ação(ões) crítica(s) pendente(s)`
                   : "Abrir a área de trabalho do suporte"
               }
               className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
@@ -432,7 +454,11 @@ function CardVaga({
             >
               <ClipboardCheck className="h-3 w-3" aria-hidden />
               {pendencias.feitas}/{pendencias.total}
-              {temCritica ? ` · ${pendencias.criticasPendentes.length} crítica(s)` : ""}
+              {revista
+                ? ` feitas${urgentes > 0 ? ` · ${urgentes} ${urgentes === 1 ? "urgente" : "urgentes"}` : ""}`
+                : temCritica
+                  ? ` · ${pendencias.criticasPendentes.length} crítica(s)`
+                  : ""}
             </button>
           ) : null}
 
@@ -476,6 +502,29 @@ function formatarQuando(iso: string): string {
   return `${diaDoMes}/${mes}`;
 }
 
+/**
+ * A situação da vaga numa frase (o mesmo "Agora" do detalhe), para a gaveta. Só com o bloco
+ * operacional e com titular; sem ele, a gaveta fica como era.
+ */
+export function situacaoDaVaga(v: BoardVacancy, agora: number): string | null {
+  const ops = v.raw.ops;
+  if (!ops || !v.raw.startTime || !v.raw.endTime || (!v.raw.job && v.raw.status !== "CLOSED")) return null;
+  const frase = agoraFrase({
+    now: new Date(agora),
+    shift: { startTime: v.raw.startTime, endTime: v.raw.endTime },
+    nome: v.raw.providerName ?? null,
+    ops,
+    operations: null,
+    confirmedAt: ops.providerConfirmedAt,
+    paymentStatus: v.raw.paymentStatus,
+    reviewHref: "/verificacao-servicos",
+    // Aberta com serviço = o titular saiu depois do pagamento (revisão ADM-2). Só OPEN: a vaga
+    // cancelada que teve titular não é "sem titular".
+    semTitular: v.raw.status === "OPEN",
+  });
+  return `${frase.icon} ${frase.text}`;
+}
+
 export function VacancyBoard({
   vacancies,
   isFetching,
@@ -487,6 +536,7 @@ export function VacancyBoard({
   quemTicou,
   onReenviarGrupo,
   module = "bars-restaurants",
+  financeiro = false,
 }: {
   vacancies: BoardVacancy[];
   isFetching: boolean;
@@ -514,6 +564,8 @@ export function VacancyBoard({
   /** Módulo das vagas do quadro — grava no tique e resolve o telefone no envio.
    *  Hoje só Empresa liga a área de trabalho, daí o default. */
   module?: VacancyModule;
+  /** Quem tem Financeiro vê a ação "Pagamento falhou" (ações revistas, B33). */
+  financeiro?: boolean;
 }) {
   const queryClient = useQueryClient();
   const [busca, setBusca] = useState("");
@@ -527,13 +579,23 @@ export function VacancyBoard({
   /**
    * Envia a mensagem da ação pela plataforma (o backend resolve o telefone e
    * TICA a ação) e recarrega o checklist para o tique aparecer na hora.
+   *
+   * `substituirTique` (ações revistas, P8): a ação tem o tique de um titular anterior. Ele sai
+   * ANTES do envio, para o registro do envio criar um tique novo com a hora de agora (o upsert
+   * da API não troca a hora de um tique que já existe — revisão ADM-1). Apagar depois do envio
+   * perderia o "enviado para".
    */
   const enviarWhatsapp = async (
     vacancyId: string,
     actionId: string,
     recipient: SupportRecipient,
     text: string,
+    opts?: { substituirTique?: boolean },
   ) => {
+    if (opts?.substituirTique) {
+      // Falhar aqui não impede a mensagem: o pior caso é o tique antigo continuar, como antes.
+      await untickSupportAction(vacancyId, actionId).catch(() => undefined);
+    }
     try {
       const { phone } = await sendSupportAction(vacancyId, {
         actionId,
@@ -548,6 +610,10 @@ export function VacancyBoard({
       const msg =
         (e as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error
           ?.message ?? "Não foi possível enviar pela plataforma.";
+      // O tique antigo pode já ter saído: relê o checklist para a gaveta não mostrar o que não há.
+      if (opts?.substituirTique) {
+        void queryClient.invalidateQueries({ queryKey: ["admin", "support-checklist"] });
+      }
       // O erro aparece dentro do diálogo (onde está o foco), que mantém o wa.me
       // como saída — sem toast duplicado.
       throw new Error(msg);
@@ -562,7 +628,50 @@ export function VacancyBoard({
     return () => clearInterval(t);
   }, []);
 
-  const ativas = useMemo(() => filtrarAtivas(vacancies, agora), [vacancies, agora]);
+  /** Pendências de UMA vaga: as revistas quando ela traz o bloco `ops`; senão a régua de hoje. */
+  const pendenciasDe = useMemo(
+    () =>
+      (v: BoardVacancy, janela: JanelaDaVaga): PendenciasDaVaga | PendenciasRevistas => {
+        const revista = vagaRevistaDe(v.raw);
+        return revista
+          ? resolverPendenciasRevistas(
+              revista,
+              v.bucket,
+              janela,
+              (actionId) => checklist.tique(v.id, actionId),
+              agora,
+              { financeiro, dia: diaDoServico(v.raw) },
+            )
+          : resolverPendencias(v.bucket, janela, checklist.feitasDaVaga(v.id));
+      },
+    [checklist, agora, financeiro],
+  );
+
+  /**
+   * Regra 4 das ações revistas (lote de 30/11, P6/P7): a vaga de um dia que já passou continua no
+   * painel enquanto tiver ação de Atenção ou Urgente pendente, até 7 dias depois do turno. Fica
+   * FORA do potencial e do resíduo "do dia" (não é dinheiro de hoje).
+   */
+  const trazidas = useMemo(() => {
+    const ids = new Set<string>();
+    if (!areaDeTrabalho) return ids;
+    const hoje = diaEmBrasilia(new Date(agora));
+    for (const v of vacancies) {
+      if (v.bucket === "inProgress" || !vagaRevistaDe(v.raw)) continue;
+      const dia = diaDoServico(v.raw);
+      if (dia === null || dia >= hoje) continue;
+      const p = pendenciasDe(v, calcularJanela(v.raw, agora));
+      if ("revista" in p && temAcaoComNivel(p)) ids.add(v.id);
+    }
+    return ids;
+  }, [areaDeTrabalho, vacancies, agora, pendenciasDe]);
+
+  const ativas = useMemo(
+    () => [...filtrarAtivas(vacancies, agora), ...vacancies.filter((v) => trazidas.has(v.id))],
+    [vacancies, agora, trazidas],
+  );
+  /** Alguma vaga do painel veio com o bloco operacional (a chave da API está ligada). */
+  const comBlocoOperacional = useMemo(() => vacancies.some((v) => !!v.raw.ops), [vacancies]);
 
   const visiveis = useMemo(() => {
     const q = busca.trim().toLowerCase();
@@ -587,15 +696,12 @@ export function VacancyBoard({
     if (!areaDeTrabalho) return mapa;
     for (const v of visiveis) {
       const janela = calcularJanela(v.raw, agora);
-      mapa.set(v.id, {
-        janela,
-        pendencias: resolverPendencias(v.bucket, janela, checklist.feitasDaVaga(v.id)),
-      });
+      mapa.set(v.id, { janela, pendencias: pendenciasDe(v, janela) });
     }
     return mapa;
-    // `checklist.feitasDaVaga` muda de identidade a cada tique — é ele que faz
-    // o banner apagar a linha no mesmo clique.
-  }, [areaDeTrabalho, visiveis, agora, checklist]);
+    // `pendenciasDe` muda com o checklist a cada tique — é ele que faz o banner apagar a linha
+    // no mesmo clique.
+  }, [areaDeTrabalho, visiveis, agora, pendenciasDe]);
 
   const porBucket = useMemo(() => {
     const mapa = new Map<BoardBucket, BoardVacancy[]>();
@@ -674,14 +780,14 @@ export function VacancyBoard({
   const potencialPorBucket = useMemo(() => {
     const mapa = new Map<BoardBucket, number>();
     for (const coluna of COLUNAS) {
-      const itens = porBucket.get(coluna.bucket) ?? [];
+      const itens = (porBucket.get(coluna.bucket) ?? []).filter((item) => !trazidas.has(item.id));
       mapa.set(
         coluna.bucket,
         itens.reduce((soma, item) => soma + (item.valorCents || 0), 0),
       );
     }
     return mapa;
-  }, [porBucket]);
+  }, [porBucket, trazidas]);
 
   const potencialTotal = useMemo(
     () => [...potencialPorBucket.values()].reduce((soma, valor) => soma + valor, 0),
@@ -692,14 +798,14 @@ export function VacancyBoard({
   const residuoPorBucket = useMemo(() => {
     const mapa = new Map<BoardBucket, number>();
     for (const coluna of COLUNAS) {
-      const itens = porBucket.get(coluna.bucket) ?? [];
+      const itens = (porBucket.get(coluna.bucket) ?? []).filter((item) => !trazidas.has(item.id));
       mapa.set(
         coluna.bucket,
         itens.reduce((soma, item) => soma + (item.residuoCents || 0), 0),
       );
     }
     return mapa;
-  }, [porBucket]);
+  }, [porBucket, trazidas]);
 
   const residuoTotal = useMemo(
     () => [...residuoPorBucket.values()].reduce((soma, valor) => soma + valor, 0),
@@ -776,11 +882,17 @@ export function VacancyBoard({
 
       {/* Banner vermelho acima de tudo: a vaga que vai ser cancelada por falta
           de pagamento não pode depender de alguém rolar até a coluna certa. */}
-      <SupportAlertBanner alertas={alertas} onAbrir={setAcoesDe} />
+      <SupportAlertBanner alertas={alertas} onAbrir={setAcoesDe} textoRevisto={comBlocoOperacional} />
 
       {/* Colunas: rolagem horizontal só quando a tela for estreita demais. */}
       <div className="flex items-start gap-3 overflow-x-auto pb-2">
-        {COLUNAS.map((coluna) => {
+        {COLUNAS.map((colunaDeHoje) => {
+          // Com o bloco operacional (lote de 30/11, P5): "Em andamento" é serviço iniciado, não
+          // "freelancer no local agora".
+          const coluna =
+            comBlocoOperacional && colunaDeHoje.bucket === "inProgress"
+              ? { ...colunaDeHoje, chamada: "serviço iniciado" }
+              : colunaDeHoje;
           const itens = porBucket.get(coluna.bucket) ?? [];
           const aberta = abertas.has(coluna.bucket);
           const mostrados = aberta ? itens : itens.slice(0, MAX_CARDS);
@@ -920,6 +1032,13 @@ export function VacancyBoard({
       {/* Dizer o que foi escondido, e não só esconder: sem esta linha o painel
           mentiria por omissão, e quem procurasse uma vaga antiga aqui concluiria
           que ela sumiu do sistema. */}
+      {trazidas.size > 0 ? (
+        <p data-testid="trazidas" className="mt-2 text-[11.5px] text-[#B45309]">
+          {trazidas.size} vaga(s) de dias anteriores com ação pendente — ficam no painel até 7 dias
+          depois do turno e fora do potencial e do resíduo do dia.
+        </p>
+      ) : null}
+
       {ocultadas > 0 ? (
         <p className="mt-2 text-[11.5px] text-[#94A3B8]">
           {ocultadas} vaga(s) já encerrada(s) fora do painel — use a tabela para ver o
@@ -937,8 +1056,16 @@ export function VacancyBoard({
 
       {vagaEmFoco ? (
         <SupportWorkspace
-          vaga={vagaEmFoco}
+          vaga={{
+            ...vagaEmFoco,
+            titularDesde: vagaEmFoco.raw.timeline?.hiredAt ?? null,
+            situacao: situacaoDaVaga(vagaEmFoco, agora),
+          }}
           janela={contexto.get(vagaEmFoco.id)?.janela ?? calcularJanela(vagaEmFoco.raw, agora)}
+          pendencias={(() => {
+            const p = contexto.get(vagaEmFoco.id)?.pendencias;
+            return p && "revista" in p ? p : undefined;
+          })()}
           checklist={checklist}
           ocupado={avisando === vagaEmFoco.id}
           handlers={{
