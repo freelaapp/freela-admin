@@ -2,6 +2,7 @@ import type {
   SupportCaseDetail,
   SupportCaseItem,
   SupportCaseList,
+  SupportCaseNotArrivedReview,
 } from "../infrastructure/support-cases-api";
 
 /** Dados de teste da fila do suporte. Brasília = UTC−3; 07/11/2026 é sábado. */
@@ -70,4 +71,56 @@ export function supportCaseList(
     firstNewsMinutes: 30,
     ...over,
   };
+}
+
+/**
+ * Item 4 (01/12): o bloco do "Não chegou" a conferir (contrato da API `2836cff7`). Padrão: Ana
+ * Souza, "Não chegou" às 18h20 de sáb 07/11 pelo WhatsApp, ainda a escolhida, serviço agendado,
+ * sem falta, sobe na fila dom 08/11 18h20 (24 h).
+ */
+export function notArrivedReview(
+  over: Partial<SupportCaseNotArrivedReview> = {},
+): SupportCaseNotArrivedReview {
+  return {
+    checkId: "chk-1",
+    jobId: "job-1",
+    state: "PENDING",
+    canDecide: true,
+    closedBy: null,
+    reportedAt: brt("2026-11-07T18:20:00").toISOString(),
+    reportedVia: "WHATSAPP",
+    afterAutoStart: false,
+    freelancer: {
+      candidacyId: "cand-1",
+      name: "Ana Souza",
+      phone: "5511977776666",
+      stillChosen: true,
+    },
+    job: { status: "SCHEDULED", startedAt: null },
+    decidedAt: null,
+    decidedBy: null,
+    note: null,
+    noShowAppliedAt: null,
+    escalatedAt: null,
+    escalationDueAt: brt("2026-11-08T18:20:00").toISOString(),
+    escalationHours: 24,
+    infraction: null,
+    ...over,
+  };
+}
+
+/** Um caso `NOT_ARRIVED_REVIEW` aberto (a empresa não é avisada: `newsDueAt` nulo). */
+export function notArrivedCaseItem(
+  over: Partial<SupportCaseItem> = {},
+): SupportCaseItem {
+  return supportCaseItem({
+    id: "case-na",
+    vacancyId: "vac-na",
+    reason: "NOT_ARRIVED_REVIEW",
+    openedAt: brt("2026-11-07T18:20:30").toISOString(),
+    notifiedAt: brt("2026-11-07T18:21:00").toISOString(),
+    newsDueAt: null,
+    notArrivedReview: notArrivedReview(),
+    ...over,
+  });
 }

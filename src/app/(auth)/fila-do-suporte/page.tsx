@@ -40,6 +40,7 @@ import { RecordContactDialog } from "./_components/record-contact-dialog";
 import { CloseCaseDialog } from "./_components/close-case-dialog";
 import { CaseToolsDialog } from "./_components/case-tools-dialog";
 import { ApproveOnBehalfDialog } from "./_components/approve-on-behalf-dialog";
+import { NotArrivedDecisionDialog } from "./_components/not-arrived-decision-dialog";
 
 const EMPTY: Record<SupportCaseFilter, string> = {
   open: "Nenhum caso aberto. O sistema está dando conta sozinho.",
@@ -96,7 +97,12 @@ export default function FilaDoSuportePage() {
   async function handleAssume(item: SupportCaseItem) {
     try {
       await assume.mutateAsync(item.id);
-      toast.success("Caso assumido. Mande a mensagem A para a empresa.");
+      // Item 4 (01/12): o "Não chegou" a conferir não é resgate de vaga (sem mensagem A).
+      toast.success(
+        item.reason === "NOT_ARRIVED_REVIEW"
+          ? "Caso assumido. Ligue para o freelancer e para a empresa e decida a falta."
+          : "Caso assumido. Mande a mensagem A para a empresa.",
+      );
     } catch (err) {
       toast.error(
         apiErrorOf(err).message ?? "Não foi possível assumir o caso.",
@@ -377,6 +383,14 @@ export default function FilaDoSuportePage() {
         <ApproveOnBehalfDialog
           vacancyId={dialog.item.vacancyId}
           requestId={dialog.item.reserveApproval?.requestId ?? null}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {(dialog?.kind === "not-arrived-confirm" || dialog?.kind === "not-arrived-dismiss") && (
+        <NotArrivedDecisionDialog
+          // O caso atual da lista (o retrato do clique só se o caso saiu da aba).
+          item={items.find((i) => i.id === dialog.item.id) ?? dialog.item}
+          decision={dialog.kind === "not-arrived-confirm" ? "NO_SHOW_CONFIRMED" : "NOT_A_NO_SHOW"}
           onClose={() => setDialog(null)}
         />
       )}

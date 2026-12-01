@@ -32,6 +32,7 @@ const REASON_LABEL: Record<SupportCaseReason, string> = {
   NO_CANDIDATES: "Ninguém se candidatou",
   RESERVE_APPROVAL: "Empresa não respondeu à sugestão de suplente",
   ATTENDANCE_DISPUTE: "Contestação de presença",
+  NOT_ARRIVED_REVIEW: "Não chegou · conferir a falta",
 };
 
 const RISK_LABEL: Record<SupportCaseRisk, string> = {
@@ -51,6 +52,8 @@ const ACTION_LABEL: Record<SupportCaseReason, string> = {
   NO_CANDIDATES: "Convidar compatíveis; resgate",
   RESERVE_APPROVAL: "Ligar para a empresa e registrar a resposta",
   ATTENDANCE_DISPUTE: "Ligar para o freelancer e para a empresa; decidir em Verificação de serviços",
+  NOT_ARRIVED_REVIEW:
+    "Ligar para o freelancer e para a empresa; decidir: falta confirmada ou não foi falta",
 };
 
 /** Selo do motivo: "Ninguém aceitou o chamado", "Corte das 16h30: sem confirmar". */
@@ -80,13 +83,40 @@ export const ATTENDANCE_DISPUTE_CLOSE_HINT =
   "Decida a presença em Verificação de serviços. O caso fecha sozinho depois da decisão.";
 
 /**
- * Selo de escalado (presença R6): o prazo do freelancer para responder à contestação venceu e o
- * caso subiu na fila. `null` = sem o campo (chave desligada) ou ainda no prazo.
+ * Item 4 (01/12): o "Não chegou" a conferir ainda aberto (decide-se no próprio cartão, com
+ * "Falta confirmada" ou "Não foi falta"; a API recusa o "Fechar caso" comum).
+ */
+export function isOpenNotArrivedReview(item: Pick<SupportCaseItem, "reason" | "status">): boolean {
+  return item.reason === "NOT_ARRIVED_REVIEW" && isActive(item);
+}
+
+/** Por que o caso do "Não chegou" não tem "Fechar caso" (o mesmo recado do 409 da API). */
+export const NOT_ARRIVED_REVIEW_CLOSE_HINT =
+  "Decida a falta neste caso: “Falta confirmada” ou “Não foi falta”. A falta nunca é registrada sozinha e o caso não fecha por prazo.";
+
+/**
+ * Selo de escalado. Presença R6: o prazo do freelancer para responder à contestação venceu e o
+ * caso subiu na fila. Item 4 (01/12), "Não chegou" a conferir: ninguém decidiu no prazo do
+ * parâmetro (a hora vem do bloco do caso; o `escalatedAt` do topo também é marcado pela API, mas o
+ * texto do freelancer não serve). `null` = sem o campo (chave desligada) ou ainda no prazo.
  */
 export function escalatedLabel(
-  item: Pick<SupportCaseItem, "escalatedAt" | "status">,
+  item: Pick<SupportCaseItem, "escalatedAt" | "status"> &
+    Partial<Pick<SupportCaseItem, "reason" | "notArrivedReview">>,
+  now: Date = new Date(),
 ): string | null {
-  if (!item.escalatedAt || !isActive(item)) return null;
+  if (!isActive(item)) return null;
+  if (item.reason === "NOT_ARRIVED_REVIEW") {
+    const review = item.notArrivedReview ?? null;
+    if (review && review.state !== "PENDING") return null;
+    const at = review?.escalatedAt ?? item.escalatedAt ?? null;
+    if (!at) return null;
+    const prazo = review
+      ? `ninguém decidiu em ${review.escalationHours} h (o prazo “Prazo do suporte para conferir um Não chegou”, em Configurações)`
+      : "ninguém decidiu no prazo (em Configurações)";
+    return `Subiu na fila ${dayHourLabel(new Date(at), now)}: ${prazo}. O time foi avisado.`;
+  }
+  if (!item.escalatedAt) return null;
   return `Escalado às ${hourLabel(new Date(item.escalatedAt))}: o prazo do freelancer para responder venceu`;
 }
 
@@ -110,6 +140,12 @@ export function statusLabel(
         return "Comigo";
       return `Com ${firstName(item.assignedTo?.name) ?? "outra pessoa"}`;
     case "SAVED":
+      // Item 4 (01/12): a decisão do "Não chegou" fecha o caso com `SAVED` + `SYSTEM_RESOLVED`
+      // (também a do suporte); o estado de verdade é o da conferência.
+      if (item.reason === "NOT_ARRIVED_REVIEW") {
+        const outcome = notArrivedOutcome(item);
+        if (outcome) return outcome;
+      }
       return item.closeReason === "SYSTEM_RESOLVED"
         ? "O sistema resolveu"
         : "Vaga salva";
@@ -122,6 +158,17 @@ export function statusLabel(
     default:
       return item.status;
   }
+}
+
+/** "Falta confirmada" / "Não foi falta" de um caso do "Não chegou", pelo bloco ou pela nota. */
+function notArrivedOutcome(item: SupportCaseItem): string | null {
+  const state = item.notArrivedReview?.state;
+  if (state === "CONFIRMED") return "Falta confirmada";
+  if (state === "DISMISSED") return "Não foi falta";
+  const note = item.closeNote ?? "";
+  if (note.startsWith("Falta confirmada")) return "Falta confirmada";
+  if (note.startsWith("Não foi falta")) return "Não foi falta";
+  return null;
 }
 
 export function isActive(item: Pick<SupportCaseItem, "status">): boolean {
@@ -186,6 +233,20 @@ export function hourLabel(at: Date): string {
   const hour = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
   const minute = parts.find((p) => p.type === "minute")?.value ?? "00";
   return minute === "00" ? `${hour}h` : `${hour}h${minute}`;
+}
+
+const WEEKDAY = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+
+/** "hoje às 18h20" / "ontem às 18h20" / "amanhã às 18h20" / "ter 01/12 às 18h20" (Brasília). */
+export function dayHourLabel(at: Date, now: Date): string {
+  const key = brasiliaDayKey(at);
+  const hour = hourLabel(at);
+  if (key === brasiliaDayKey(now)) return `hoje às ${hour}`;
+  if (key === brasiliaDayKey(new Date(now.getTime() - 24 * 60 * MINUTE))) return `ontem às ${hour}`;
+  if (key === brasiliaDayKey(new Date(now.getTime() + 24 * 60 * MINUTE))) return `amanhã às ${hour}`;
+  const [y, m, d] = key.split("-").map(Number);
+  const weekday = WEEKDAY[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return `${weekday} ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")} às ${hour}`;
 }
 
 function brasiliaDayKey(at: Date): string {
@@ -442,6 +503,9 @@ export function supportCaseDay(
   item: Pick<SupportCaseItem, "startTime" | "reason" | "openedAt">,
   now: Date,
 ): SupportCaseDay {
+  // Item 4 (01/12): o "Não chegou" a conferir é sempre de hoje — a vaga já passou, mas a decisão
+  // da falta está pendente agora (e o caso sobe na fila em 24 h, já no dia seguinte ao da vaga).
+  if (item.reason === "NOT_ARRIVED_REVIEW") return "today";
   const today = brasiliaDayKey(now);
   if (
     item.reason === "DAILY_CUTOFF" &&

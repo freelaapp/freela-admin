@@ -29,6 +29,12 @@ vi.mock("@/modules/admin/infrastructure/support-cases-api", () => ({
   assumeSupportCase: vi.fn(),
   recordSupportContact: vi.fn(),
   closeSupportCase: vi.fn(),
+  decideNotArrivedReview: vi.fn(),
+}));
+// Item 4 (01/12): o cartão do "Não chegou" lê o detalhe da vaga; aqui, a chave dele desligada.
+vi.mock("@/modules/admin/infrastructure/vacancy-ops-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/modules/admin/infrastructure/vacancy-ops-api")>()),
+  getVacancyOperations: vi.fn().mockResolvedValue(null),
 }));
 // Os painéis do modal da vaga têm testes próprios; aqui só importa que aparecem.
 vi.mock("@/components/admin/vacancy/compatible-invite-section", () => ({
@@ -46,12 +52,15 @@ import { toast } from "sonner";
 import {
   assumeSupportCase,
   closeSupportCase,
+  decideNotArrivedReview,
   getSupportCase,
   listSupportCases,
   recordSupportContact,
 } from "@/modules/admin/infrastructure/support-cases-api";
 import {
   brt,
+  notArrivedCaseItem,
+  notArrivedReview,
   supportCaseDetail,
   supportCaseItem,
   supportCaseList,
@@ -663,5 +672,92 @@ describe("Fila do suporte: pedido de OK do suplente (F2, E6)", () => {
       await screen.findByText("Aprovado pelo suporte (Júlia) em nome de Carla Mendes"),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Aprovar em nome da empresa" })).toBeNull();
+  });
+});
+
+describe("Fila do suporte: Não chegou · conferir a falta (lote 01/12, item 4)", () => {
+  it("o caso aparece em Hoje mesmo no dia seguinte, com os dois botões; a confirmação envia a decisão", async () => {
+    // Hoje é dom 08/11; a vaga foi sáb 07/11 (o caso não vai para "Atrasados").
+    vi.setSystemTime(brt("2026-11-08T10:00:00"));
+    const item = notArrivedCaseItem();
+    vi.mocked(listSupportCases).mockResolvedValue(
+      supportCaseList({ items: [item], counts: { open: 1, mine: 0, closedToday: 0 } }),
+    );
+    vi.mocked(decideNotArrivedReview).mockResolvedValue({
+      ...supportCaseDetail(),
+      decision: { outcome: "DECIDED", review: "DISMISSED", infraction: null },
+    });
+    renderPage();
+    const card = await screen.findByRole("article", { name: "Garçom · Não chegou · conferir a falta" });
+    expect(screen.getByRole("button", { name: "Hoje 1" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(card).getByText("A empresa disse “Não chegou” ontem às 18h20 pelo WhatsApp.")).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Fechar caso" })).toBeNull();
+
+    fireEvent.click(within(card).getByRole("button", { name: /Não foi falta/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Registrar “Não foi falta” para Ana?" });
+    expect(decideNotArrivedReview).not.toHaveBeenCalled();
+    fireEvent.change(within(dialog).getByLabelText("O que você conferiu (obrigatório)"), {
+      target: { value: "Ela estava no local, a empresa confirmou." },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar: não foi falta" }));
+    await waitFor(() =>
+      expect(decideNotArrivedReview).toHaveBeenCalledWith("case-na", {
+        decision: "NOT_A_NO_SHOW",
+        note: "Ela estava no local, a empresa confirmou.",
+      }),
+    );
+    expect(toast.success).toHaveBeenCalledWith(
+      "Registrado: não foi falta. Ana recebe o aviso “Não ficou falta”.",
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("assumir o caso: o aviso fala de ligar e decidir a falta, não da mensagem A", async () => {
+    vi.mocked(listSupportCases).mockResolvedValue(
+      supportCaseList({ items: [notArrivedCaseItem()] }),
+    );
+    vi.mocked(assumeSupportCase).mockResolvedValue(
+      supportCaseDetail({ ...notArrivedCaseItem(), status: "IN_PROGRESS" }),
+    );
+    renderPage();
+    const card = await screen.findByRole("article", { name: "Garçom · Não chegou · conferir a falta" });
+    fireEvent.click(within(card).getByRole("button", { name: "Assumir" }));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Caso assumido. Ligue para o freelancer e para a empresa e decida a falta.",
+      ),
+    );
+  });
+
+  it("fechado sozinho em Fechados hoje: 'Não foi falta' e o motivo", async () => {
+    vi.mocked(listSupportCases).mockResolvedValue(
+      supportCaseList({
+        items: [
+          notArrivedCaseItem({
+            status: "SAVED",
+            closeReason: "SYSTEM_RESOLVED",
+            closedBy: { kind: "SYSTEM", adminId: null, name: null },
+            closeNote: "Não foi falta: a empresa respondeu que o freelancer compareceu",
+            closedAt: brt("2026-11-07T09:00:00").toISOString(),
+            notArrivedReview: notArrivedReview({
+              state: "DISMISSED",
+              canDecide: false,
+              closedBy: "ATTENDED_AT_END",
+              decidedAt: brt("2026-11-07T09:00:00").toISOString(),
+              escalationDueAt: null,
+            }),
+          }),
+        ],
+      }),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("tab", { name: /Fechados hoje/ }));
+    expect(
+      await screen.findByText(
+        "Não foi falta: a empresa respondeu que a pessoa compareceu. Fechado sozinho hoje às 9h.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Não foi falta")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Falta confirmada/ })).toBeNull();
   });
 });

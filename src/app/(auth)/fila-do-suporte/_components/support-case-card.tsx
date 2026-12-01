@@ -12,7 +12,9 @@ import {
   Phone,
   PhoneCall,
   ShieldCheck,
+  ShieldX,
   UserCheck,
+  UserRoundCheck,
   Wrench,
   XCircle,
 } from "lucide-react";
@@ -26,19 +28,25 @@ import {
   escalatedLabel,
   isActive,
   isOpenAttendanceDispute,
+  isOpenNotArrivedReview,
   newsClock,
   reasonLabel,
   reserveApprovalSummary,
   statusLabel,
   whenLabel,
 } from "@/modules/admin/application/support-queue-presentation";
+import { notArrivedCallTarget } from "@/modules/admin/application/not-arrived-review-presentation";
+import { NotArrivedReviewSection } from "./not-arrived-review-section";
 
 export type SupportCaseDialog =
   | "messages"
   | "contact"
   | "close"
   | "tools"
-  | "approve";
+  | "approve"
+  /** Item 4 (01/12): a confirmação de "Falta confirmada" / "Não foi falta". */
+  | "not-arrived-confirm"
+  | "not-arrived-dismiss";
 
 /**
  * Um caso da fila (designer, lote 2 §5.3): quando, motivo (texto + ícone, nunca só cor), vaga e
@@ -74,7 +82,14 @@ export function SupportCaseCard({
   // Presença R5/R6 (lote de 30/11): a contestação decide-se na Verificação de serviços e fecha
   // sozinha depois da decisão — a API recusa o "Fechar caso" à mão.
   const openDispute = isOpenAttendanceDispute(item);
-  const escalated = escalatedLabel(item);
+  // Item 4 (01/12): o "Não chegou" a conferir decide-se no próprio cartão; a API recusa o "Fechar
+  // caso" comum, e as ferramentas de resgate não servem (o resgate da vaga é outro caso).
+  const notArrived = item.reason === "NOT_ARRIVED_REVIEW";
+  const openNotArrived = isOpenNotArrivedReview(item);
+  const canDecideNotArrived = openNotArrived && item.notArrivedReview?.canDecide === true;
+  const callFreelancer = openNotArrived ? notArrivedCallTarget(item) : null;
+  const rescueTools = !openDispute && !openNotArrived;
+  const escalated = escalatedLabel(item, now);
 
   return (
     <article
@@ -125,6 +140,8 @@ export function SupportCaseCard({
         <p className="mt-1 text-xs text-[#737373]">{ATTENDANCE_DISPUTE_CLOSE_HINT}</p>
       )}
 
+      {notArrived && <NotArrivedReviewSection item={item} now={now} />}
+
       {clock && (
         <p
           role={clock.late ? "alert" : undefined}
@@ -143,7 +160,7 @@ export function SupportCaseCard({
         {contactsLabel(item.contactsCount)}
       </p>
 
-      {!active && (
+      {!active && !(notArrived && item.notArrivedReview) && (
         <p className="mt-1 text-xs text-[#737373]">
           {item.closedBy?.kind === "SYSTEM"
             ? "Fechado pelo sistema."
@@ -164,6 +181,26 @@ export function SupportCaseCard({
               <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
             )}
             Assumir
+          </Button>
+        )}
+        {canDecideNotArrived && (
+          <>
+            <Button size="sm" variant="destructive" onClick={() => onOpenDialog("not-arrived-confirm")}>
+              <ShieldX className="h-3.5 w-3.5" aria-hidden="true" />
+              Falta confirmada
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => onOpenDialog("not-arrived-dismiss")}>
+              <UserRoundCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              Não foi falta
+            </Button>
+          </>
+        )}
+        {callFreelancer && (
+          <Button size="sm" variant="outline" asChild>
+            <a href={`tel:${callFreelancer.phone}`}>
+              <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+              {callFreelancer.label}
+            </a>
           </Button>
         )}
         {openDispute && (
@@ -197,8 +234,9 @@ export function SupportCaseCard({
         {active && (
           <>
             {/* As mensagens prontas e as ações da vaga são de resgate ("estou procurando
-                alguém"): não servem para a contestação de presença. */}
-            {!openDispute && (
+                alguém"): não servem para a contestação de presença nem para conferir a falta
+                do "Não chegou". */}
+            {rescueTools && (
               <>
                 <Button
                   size="sm"
@@ -226,7 +264,7 @@ export function SupportCaseCard({
               <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
               Registrar contato
             </Button>
-            {!openDispute && (
+            {rescueTools && (
               <Button
                 size="sm"
                 variant="secondary"

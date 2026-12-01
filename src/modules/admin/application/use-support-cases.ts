@@ -9,11 +9,13 @@ import {
 import {
   assumeSupportCase,
   closeSupportCase,
+  decideNotArrivedReview,
   getSupportCase,
   listSupportCases,
   recordSupportContact,
   type SupportCaseFilter,
 } from "../infrastructure/support-cases-api";
+import { getVacancyOperations } from "../infrastructure/vacancy-ops-api";
 import { isSupportQueueDisabled } from "./support-queue-presentation";
 
 const KEY = ["admin", "support-cases"] as const;
@@ -96,5 +98,36 @@ export function useCloseSupportCase() {
       body: Parameters<typeof closeSupportCase>[1];
     }) => closeSupportCase(input.id, input.body),
     onSettled: refresh,
+  });
+}
+
+/**
+ * Item 4 (01/12): "Falta confirmada" ou "Não foi falta". Em qualquer resposta (inclusive o 409 de
+ * "o sistema já fechou" ou "o suporte já decidiu"), recarrega a fila e o caso.
+ */
+export function useDecideNotArrivedReview() {
+  const refresh = useRefreshSupportCases();
+  return useMutation({
+    mutationFn: (input: {
+      id: string;
+      body: Parameters<typeof decideNotArrivedReview>[1];
+    }) => decideNotArrivedReview(input.id, input.body),
+    onSettled: refresh,
+  });
+}
+
+/**
+ * Item 4 (01/12): o detalhe operacional da vaga de um "Não chegou" a conferir, para o cartão dizer
+ * se o suplente foi chamado e o sinal de chegada. A mesma leitura do modal da vaga
+ * (`/vacancies/:id/operations`); com a chave da API desligada ela vira `null` e não é pedida de novo.
+ */
+export function useNotArrivedVacancyOperations(vacancyId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["admin", "vacancy-operations", vacancyId],
+    queryFn: ({ signal }) => getVacancyOperations(vacancyId, signal),
+    enabled,
+    retry: false,
+    staleTime: 15_000,
+    refetchInterval: (query) => (query.state.data === null || query.state.error ? false : 60_000),
   });
 }

@@ -25,7 +25,13 @@ export type SupportCaseReason =
    * disse que o freelancer não foi (ou não está no local). Decide-se em Verificação de serviços; o
    * caso fecha sozinho depois da decisão (a API recusa o "Fechar caso" à mão).
    */
-  | "ATTENDANCE_DISPUTE";
+  | "ATTENDANCE_DISPUTE"
+  /**
+   * Lote de 01/12, item 4 (API `NOT_ARRIVED_PENALTY_AFTER_REVIEW_ENABLED`): a empresa disse "Não
+   * chegou" e a falta só é registrada depois que o suporte confere. Decide-se no próprio caso
+   * ("Falta confirmada" ou "Não foi falta"); a API recusa o "Fechar caso" comum.
+   */
+  | "NOT_ARRIVED_REVIEW";
 export type SupportCaseRisk =
   | "NO_PRINCIPAL"
   | "PRINCIPAL_UNCONFIRMED"
@@ -39,6 +45,82 @@ export type SupportContactResult =
   "WILL_GO" | "WONT_GO" | "NO_ANSWER" | "THINKING" | "OTHER";
 export type SupportCaseCloseOutcome =
   "SAVED" | "NOT_SAVED" | "CONTRACTOR_CANCELLED" | "SYSTEM_RESOLVED";
+
+/** Estado da conferência do "Não chegou": a conferir, falta confirmada ou não foi falta. */
+export type NotArrivedReviewState = "PENDING" | "CONFIRMED" | "DISMISSED";
+/**
+ * Quem fechou a conferência: o suporte (`SUPPORT`) ou o sistema, sozinho — a pessoa iniciou o
+ * serviço depois do aviso (`STARTED`), a empresa manteve a pessoa (`KEPT`) ou a empresa respondeu
+ * "Compareceu? SIM" no fim (`ATTENDED_AT_END`).
+ */
+export type NotArrivedReviewSource = "SUPPORT" | "STARTED" | "KEPT" | "ATTENDED_AT_END";
+
+/**
+ * O "Não chegou" a conferir (API `2836cff7`, ledger-0112-api-a §A2 "Contrato para o Admin" item 3),
+ * só nos casos `NOT_ARRIVED_REVIEW`. Datas em ISO.
+ */
+export interface SupportCaseNotArrivedReview {
+  checkId: string;
+  jobId: string;
+  state: NotArrivedReviewState;
+  /** `state === "PENDING"`: os botões "Falta confirmada" e "Não foi falta" valem. */
+  canDecide: boolean;
+  /** `null` = ainda a conferir. */
+  closedBy: NotArrivedReviewSource | null;
+  /** Quando a empresa disse "Não chegou" (o prazo da escalada conta daqui). */
+  reportedAt: string | null;
+  /** Por onde: `WHATSAPP` (botão), `PAGE` (link do aviso ou do e-mail), `SITE` (site ou "Não está aqui"). */
+  reportedVia: "WHATSAPP" | "PAGE" | "SITE" | (string & {}) | null;
+  /** Veio do "Não está aqui" depois do início automático pela localização (o início foi desfeito). */
+  afterAutoStart: boolean;
+  /** A pessoa perguntada (a falta, se confirmada, é dela). */
+  freelancer: {
+    candidacyId: string;
+    name: string | null;
+    phone: string | null;
+    /** `false` = o suplente entrou ou a empresa trocou. */
+    stillChosen: boolean;
+  };
+  /** O serviço: `status` (SCHEDULED, IN_PROGRESS, COMPLETED…) e quando alguém tocou "Iniciar". */
+  job: { status: string; startedAt: string | null };
+  decidedAt: string | null;
+  decidedBy: { adminId: string; name: string | null } | null;
+  note: string | null;
+  /** "Falta confirmada": quando a tentativa de registrar a falta terminou. */
+  noShowAppliedAt: string | null;
+  /** Sem decisão no prazo: quando o caso subiu na fila e o suporte foi avisado. */
+  escalatedAt: string | null;
+  /** Quando o caso sobe sem decisão (`reportedAt` + `escalationHours`); null = decidido ou já subiu. */
+  escalationDueAt: string | null;
+  /** O prazo em vigor, em horas (parâmetro `arrival.not_arrived_review_hours`, padrão 24). */
+  escalationHours: number;
+  /**
+   * A falta da pessoa NESTE serviço, de qualquer origem. `fromThisReport` = é a deste "Não chegou";
+   * senão é de outra origem e a "Falta confirmada" não soma outra.
+   */
+  infraction: {
+    id: string;
+    type: string;
+    status: string;
+    createdBy: string;
+    pointsLost: number;
+    fromThisReport: boolean;
+  } | null;
+}
+
+export type NotArrivedDecision = "NO_SHOW_CONFIRMED" | "NOT_A_NO_SHOW";
+
+/** O que a decisão fez (`data.decision` da resposta). */
+export interface NotArrivedDecisionResult {
+  outcome: "DECIDED" | "ALREADY_DECIDED";
+  review: "CONFIRMED" | "DISMISSED";
+  /**
+   * `CREATED` = a falta saiu agora; `LINKED` = já tinha saído; `OTHER_ORIGIN` = já havia falta deste
+   * serviço por outro motivo (nada a mais); `NO_PROVIDER` = cadastro sem pessoa global (nada
+   * registrado); `null` = "Não foi falta", ou a tentativa caiu e o sistema refaz em ~2 min.
+   */
+  infraction: "CREATED" | "LINKED" | "OTHER_ORIGIN" | "NO_PROVIDER" | null;
+}
 
 /** O resumo do pedido de OK no cartão (só nos casos `RESERVE_APPROVAL`, e só com a chave da API). */
 export interface SupportCaseReserveApproval {
@@ -113,6 +195,11 @@ export interface SupportCaseItem {
   escalatedAt?: string | null;
   /** Idem: o serviço da vaga, para abrir a Verificação de serviços (`?job=`). */
   jobId?: string | null;
+  /**
+   * Item 4 (01/12): só nos casos `NOT_ARRIVED_REVIEW`. `null` = a API não achou o "Não chegou" da
+   * vaga. Ausente nos outros motivos (o cartão fica como era).
+   */
+  notArrivedReview?: SupportCaseNotArrivedReview | null;
 }
 
 export interface SupportCaseContact {
@@ -202,5 +289,18 @@ export async function closeSupportCase(
   body: { outcome: SupportCaseCloseOutcome; note?: string },
 ): Promise<SupportCaseDetail> {
   const res = await adminApi.post(`/support-cases/${id}/close`, body);
+  return res.data.data;
+}
+
+/**
+ * Item 4 (01/12): "Falta confirmada" ou "Não foi falta" num caso `NOT_ARRIVED_REVIEW`
+ * (`POST /support-cases/:id/not-arrived-decision`, permissão JOBS como as outras ações da Fila).
+ * Nota obrigatória, 10 a 500 caracteres. A resposta é o caso (como o `GET /:id`) com `decision`.
+ */
+export async function decideNotArrivedReview(
+  id: string,
+  body: { decision: NotArrivedDecision; note: string },
+): Promise<SupportCaseDetail & { decision?: NotArrivedDecisionResult }> {
+  const res = await adminApi.post(`/support-cases/${id}/not-arrived-decision`, body);
   return res.data.data;
 }
