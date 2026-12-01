@@ -3,6 +3,8 @@
 import Link from "next/link";
 import {
   AlertTriangle,
+  CircleArrowUp,
+  ClipboardCheck,
   Clock,
   ExternalLink,
   Loader2,
@@ -17,9 +19,13 @@ import {
 import { Button } from "@/components/ui/button";
 import type { SupportCaseItem } from "@/modules/admin/infrastructure/support-cases-api";
 import {
+  ATTENDANCE_DISPUTE_CLOSE_HINT,
   actionLabel,
+  attendanceReviewHref,
   contactsLabel,
+  escalatedLabel,
   isActive,
+  isOpenAttendanceDispute,
   newsClock,
   reasonLabel,
   reserveApprovalSummary,
@@ -65,6 +71,10 @@ export function SupportCaseCard({
   // F2: só com o pedido vivo no cartão (a API manda `reserveApproval`); sem ele, o cartão é o de sempre.
   const canApproveOnBehalf =
     active && item.reason === "RESERVE_APPROVAL" && !!item.reserveApproval;
+  // Presença R5/R6 (lote de 30/11): a contestação decide-se na Verificação de serviços e fecha
+  // sozinha depois da decisão — a API recusa o "Fechar caso" à mão.
+  const openDispute = isOpenAttendanceDispute(item);
+  const escalated = escalatedLabel(item);
 
   return (
     <article
@@ -99,6 +109,20 @@ export function SupportCaseCard({
 
       {approvalSummary && (
         <p className="mt-1 text-xs text-[#1d1d1b]">{approvalSummary}</p>
+      )}
+
+      {escalated && (
+        <p
+          data-testid="caso-escalado"
+          className="mt-1 inline-flex items-start gap-1 rounded bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-800"
+        >
+          <CircleArrowUp className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          {escalated}
+        </p>
+      )}
+
+      {openDispute && (
+        <p className="mt-1 text-xs text-[#737373]">{ATTENDANCE_DISPUTE_CLOSE_HINT}</p>
       )}
 
       {clock && (
@@ -140,6 +164,14 @@ export function SupportCaseCard({
               <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
             )}
             Assumir
+          </Button>
+        )}
+        {openDispute && (
+          <Button size="sm" asChild>
+            <Link href={attendanceReviewHref(item)}>
+              <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              Decidir em Verificação de serviços
+            </Link>
           </Button>
         )}
         <Button size="sm" variant="outline" asChild>
@@ -188,13 +220,15 @@ export function SupportCaseCard({
               <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
               Registrar contato
             </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => onOpenDialog("close")}
-            >
-              Fechar caso
-            </Button>
+            {!openDispute && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => onOpenDialog("close")}
+              >
+                Fechar caso
+              </Button>
+            )}
           </>
         )}
       </div>

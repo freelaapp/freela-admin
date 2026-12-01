@@ -7,7 +7,10 @@ import {
 } from "./support-queue.test-fixtures";
 import {
   actionLabel,
+  attendanceReviewHref,
   contactsLabel,
+  escalatedLabel,
+  isOpenAttendanceDispute,
   countSupportCasesByDay,
   filterSupportCasesByDay,
   otherDaysNotice,
@@ -482,5 +485,49 @@ describe("fila do suporte: pedido de OK do suplente (F2, E6)", () => {
         now,
       ),
     ).toBeNull();
+  });
+});
+
+describe("contestação de presença (lote da reunião de 30/11, R5/R6)", () => {
+  it("motivo e ação sugerida", () => {
+    expect(reasonLabel(supportCaseItem({ reason: "ATTENDANCE_DISPUTE" }), "16h30")).toBe(
+      "Contestação de presença",
+    );
+    expect(actionLabel("ATTENDANCE_DISPUTE")).toBe(
+      "Ligar para o freelancer e para a empresa; decidir em Verificação de serviços",
+    );
+  });
+
+  it("motivo desconhecido (API mais nova) mostra o código, nunca um selo vazio", () => {
+    const item = supportCaseItem({ reason: "OUTRO_MOTIVO" as never });
+    expect(reasonLabel(item, "16h30")).toBe("OUTRO_MOTIVO");
+    expect(actionLabel("OUTRO_MOTIVO" as never)).toBe("Abrir a vaga e decidir o que fazer");
+  });
+
+  it("selo de escalado só com o campo e com o caso aberto", () => {
+    const at = brt("2026-11-07T09:05:00").toISOString();
+    expect(escalatedLabel(supportCaseItem({ escalatedAt: at }))).toBe(
+      "Escalado às 9h05: o prazo do freelancer para responder venceu",
+    );
+    expect(escalatedLabel(supportCaseItem({ escalatedAt: null }))).toBeNull();
+    expect(escalatedLabel(supportCaseItem({}))).toBeNull();
+    expect(escalatedLabel(supportCaseItem({ escalatedAt: at, status: "SAVED" }))).toBeNull();
+  });
+
+  it("link da Verificação de serviços, com o serviço quando a API manda", () => {
+    expect(attendanceReviewHref({ jobId: "job-1" })).toBe("/verificacao-servicos?job=job-1");
+    expect(attendanceReviewHref({ jobId: null })).toBe("/verificacao-servicos");
+    expect(attendanceReviewHref({})).toBe("/verificacao-servicos");
+  });
+
+  it("contestação aberta × fechada", () => {
+    expect(isOpenAttendanceDispute(supportCaseItem({ reason: "ATTENDANCE_DISPUTE" }))).toBe(true);
+    expect(
+      isOpenAttendanceDispute(supportCaseItem({ reason: "ATTENDANCE_DISPUTE", status: "IN_PROGRESS" })),
+    ).toBe(true);
+    expect(
+      isOpenAttendanceDispute(supportCaseItem({ reason: "ATTENDANCE_DISPUTE", status: "SAVED" })),
+    ).toBe(false);
+    expect(isOpenAttendanceDispute(supportCaseItem({ reason: "NO_SHOW" }))).toBe(false);
   });
 });

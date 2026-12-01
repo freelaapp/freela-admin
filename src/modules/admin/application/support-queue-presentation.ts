@@ -31,6 +31,7 @@ const REASON_LABEL: Record<SupportCaseReason, string> = {
   NO_SHOW: "Não chegou",
   NO_CANDIDATES: "Ninguém se candidatou",
   RESERVE_APPROVAL: "Empresa não respondeu à sugestão de suplente",
+  ATTENDANCE_DISPUTE: "Contestação de presença",
 };
 
 const RISK_LABEL: Record<SupportCaseRisk, string> = {
@@ -49,6 +50,7 @@ const ACTION_LABEL: Record<SupportCaseReason, string> = {
   NO_SHOW: "Ligar uma vez para o freelancer; sem resposta, resgate",
   NO_CANDIDATES: "Convidar compatíveis; resgate",
   RESERVE_APPROVAL: "Ligar para a empresa e registrar a resposta",
+  ATTENDANCE_DISPUTE: "Ligar para o freelancer e para a empresa; decidir em Verificação de serviços",
 };
 
 /** Selo do motivo: "Ninguém aceitou o chamado", "Corte das 16h30: sem confirmar". */
@@ -56,7 +58,8 @@ export function reasonLabel(
   item: Pick<SupportCaseItem, "reason" | "risk">,
   cutoffLabel: string,
 ): string {
-  if (item.reason !== "DAILY_CUTOFF") return REASON_LABEL[item.reason];
+  // Motivo que o Admin ainda não conhece (API mais nova): o código, nunca um selo vazio.
+  if (item.reason !== "DAILY_CUTOFF") return REASON_LABEL[item.reason] ?? item.reason;
   const base = cutoffLabel
     ? `Corte das ${cutoffLabel}`
     : REASON_LABEL.DAILY_CUTOFF;
@@ -64,7 +67,34 @@ export function reasonLabel(
 }
 
 export function actionLabel(reason: SupportCaseReason): string {
-  return ACTION_LABEL[reason];
+  return ACTION_LABEL[reason] ?? "Abrir a vaga e decidir o que fazer";
+}
+
+/** O caso é uma contestação de presença ainda aberta (decide-se na Verificação de serviços). */
+export function isOpenAttendanceDispute(item: Pick<SupportCaseItem, "reason" | "status">): boolean {
+  return item.reason === "ATTENDANCE_DISPUTE" && isActive(item);
+}
+
+/** Por que o caso de contestação não tem "Fechar caso" (texto da API para o mesmo recado). */
+export const ATTENDANCE_DISPUTE_CLOSE_HINT =
+  "Decida a presença em Verificação de serviços. O caso fecha sozinho depois da decisão.";
+
+/**
+ * Selo de escalado (presença R6): o prazo do freelancer para responder à contestação venceu e o
+ * caso subiu na fila. `null` = sem o campo (chave desligada) ou ainda no prazo.
+ */
+export function escalatedLabel(
+  item: Pick<SupportCaseItem, "escalatedAt" | "status">,
+): string | null {
+  if (!item.escalatedAt || !isActive(item)) return null;
+  return `Escalado às ${hourLabel(new Date(item.escalatedAt))}: o prazo do freelancer para responder venceu`;
+}
+
+/** Link da Verificação de serviços, já no serviço da vaga quando a API manda o `jobId`. */
+export function attendanceReviewHref(item: Pick<SupportCaseItem, "jobId">): string {
+  return item.jobId
+    ? `/verificacao-servicos?job=${encodeURIComponent(item.jobId)}`
+    : "/verificacao-servicos";
 }
 
 /** Estado do caso no cartão: "Aberto", "Comigo", "Com Fulana", ou como terminou. */

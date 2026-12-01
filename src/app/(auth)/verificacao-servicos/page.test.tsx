@@ -85,3 +85,37 @@ describe("/verificacao-servicos: sinal de chegada nas contestações", () => {
     expect(screen.queryByTestId("arrival-signal")).not.toBeInTheDocument();
   });
 });
+
+describe("/verificacao-servicos?job=: vindo da Fila do suporte (presença R6)", () => {
+  beforeEach(() => {
+    state.items = [];
+    window.history.replaceState(null, "", "/verificacao-servicos");
+  });
+
+  it("abre a decisão do serviço do link e limpa a URL", () => {
+    state.items = [item(), item({ jobId: "job-2", providerName: "Bruno Lima", status: "SUPPORT_TICKET_REQUESTED" })];
+    window.history.replaceState(null, "", "/verificacao-servicos?job=job-2");
+    render(<VerificacaoServicosPage />);
+    expect(screen.getByText("Resolver contestação")).toBeInTheDocument();
+    // A descrição do diálogo diz de quem é a decisão: a do serviço do link.
+    expect(screen.getByText(/Bruno Lima em/)).toBeInTheDocument();
+    expect(window.location.search).toBe("");
+  });
+
+  it("serviço fora das contestações em aberto: avisa que a presença já foi decidida", () => {
+    state.items = [item()];
+    window.history.replaceState(null, "", "/verificacao-servicos?job=job-decidido");
+    render(<VerificacaoServicosPage />);
+    expect(screen.queryByText("Resolver contestação")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("a presença já foi decidida");
+    fireEvent.click(screen.getByRole("button", { name: "Entendi" }));
+    expect(screen.queryByText(/a presença já foi decidida/)).not.toBeInTheDocument();
+  });
+
+  it("sem o parâmetro, nada abre sozinho (como hoje)", () => {
+    state.items = [item()];
+    render(<VerificacaoServicosPage />);
+    expect(screen.queryByText("Resolver contestação")).not.toBeInTheDocument();
+    expect(screen.queryByText(/a presença já foi decidida/)).not.toBeInTheDocument();
+  });
+});
