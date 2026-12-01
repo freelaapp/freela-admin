@@ -7,6 +7,7 @@ import type { OrientationStatus } from "./orientation-api";
 import type { ApproveOnBehalfBody, ReserveApprovalRequest } from "./reserve-approvals-api";
 import type { RotationView } from "./rotation-api";
 import type { VacancyNfseInvoice } from "./vacancy-documents-api";
+import type { VacancyOps } from "./vacancy-ops-api";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
 
@@ -718,6 +719,13 @@ export interface VacancyItem {
    * API que ainda não manda o campo; `null` antes de a vaga entrar numa fatura.
    */
   nfseInvoice?: VacancyNfseInvoice | null;
+  /**
+   * Bloco operacional (lote da reunião de 30/11; API `ADMIN_VACANCY_OPS_ENABLED`):
+   * presença, "Chegou?", fluxo "Compareceu?", casos na Fila, pagamento (só o
+   * status), avaliações e candidatos pendentes. Ausente = chave desligada (a tela
+   * é a de hoje); `null` = vaga com mais de 30 dias. Ver `vacancy-ops-api.ts`.
+   */
+  ops?: VacancyOps | null;
 }
 
 /** `WAIVED` = dispensado pelo contratante nas burocracias (contrato ou RPA). */

@@ -51,6 +51,7 @@ import { VacancyGroupBroadcastsSection } from "./_components/vacancy-group-broad
 import { grupos, SEGUNDOS_ENTRE_GRUPOS } from "@/modules/admin/domain/group-broadcast";
 import { avisarErroDoReenvio } from "@/modules/admin/application/use-vacancy-group-broadcasts";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { PresenceStageBadge } from "@/components/admin/vacancy/presence-stage-badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { repasseHeldOrReviewNotice } from "@/modules/admin/application/repasse-status-presentation";
@@ -772,6 +773,8 @@ export default function JobsPage() {
                 <StatusBadge status={row.statusExibido} />
                 {naoDivulgada && <NotBroadcastBadge />}
               </div>
+              {/* Sub-estado da presença (R7, lote de 30/11): só com o bloco operacional da API. */}
+              <PresenceStageBadge ops={row.raw.ops} />
               {/* Celular e tablet: a coluna "Disparo" não aparece, então o selo da
                   divulgação vem aqui, em 2ª linha (o reenvio fica no modal). Com
                   "Não divulgada" já ao lado do status, só aparece se houver

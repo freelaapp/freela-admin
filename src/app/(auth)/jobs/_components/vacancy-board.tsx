@@ -25,6 +25,7 @@ import {
 import { SupportAlertBanner, type AlertaDeVaga } from "./support-alert-banner";
 import { SupportWorkspace } from "./support-workspace";
 import { GrandesRedesBadge } from "@/components/shared/grandes-redes-badge";
+import { PresenceStageBadge } from "@/components/admin/vacancy/presence-stage-badge";
 
 /**
  * Modo Painel: as vagas em colunas por etapa do funil.
@@ -394,6 +395,14 @@ function CardVaga({
           </span>
         )}
       </div>
+
+      {/* Sub-estado da presença (R7, lote de 30/11): só com o bloco operacional da API
+          e vaga com serviço; sem ele o cartão é o de antes. */}
+      {item.raw.ops?.presence ? (
+        <div className="mt-1.5">
+          <PresenceStageBadge ops={item.raw.ops} />
+        </div>
+      ) : null}
 
       {aviso && onAvisar ? (
         <div className="mt-2 border-t border-[#F1F5F9] pt-2">
