@@ -36,8 +36,10 @@ vi.mock("@/modules/admin/application/use-vacancy-candidacies", () => ({
   useVacancyCandidacies: () => ({ data: [], isLoading: false }),
 }));
 // O modo "Escolher titular e suplentes" lê os suplentes da vaga aberta no modal; aqui não vai à rede.
+// Reunião de 30/11: a lista de candidatos também recebe os suplentes (alocados no topo).
+const reservas = vi.hoisted(() => ({ data: undefined as unknown }));
 vi.mock("@/modules/admin/application/use-vacancy-reserves", () => ({
-  useVacancyReserves: () => ({ data: undefined }),
+  useVacancyReserves: () => ({ data: reservas.data }),
 }));
 vi.mock("@/modules/admin/application/use-admin-catalog", () => ({ useCatalogRoles: () => ({ data: [] }) }));
 vi.mock("@/modules/admin/application/use-vacancy-feedbacks", () => ({
@@ -150,6 +152,7 @@ function ui() {
 
 beforeEach(() => {
   client = new QueryClient();
+  reservas.data = undefined;
   state.vacancies = [vagaAberta()];
   lotsApi.byVacancy.mockReset();
   rejectWith404();
@@ -255,5 +258,54 @@ describe("Vagas Empresa: modal da vaga, lote (A1)", () => {
     const linha = await screen.findByTestId("vacancy-lot-line");
     expect(linha).toHaveTextContent("Lote: 12 vagas · 5 escolhidas · 3 pagas");
     expect(linha.compareDocumentPosition(screen.getByTestId("secao-selecao")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("Vagas Empresa — modal: suplentes para os alocados no topo (reunião de 30/11)", () => {
+  it("sem a resposta da lista de suplentes (carregando ou erro) a lista de candidatos não recebe nada e fica como sempre", () => {
+    state.vacancies = [vagaFechada()];
+    abrirModal();
+    expect(listaProps.last?.allocation).toBeUndefined();
+  });
+
+  it("com a lista de suplentes, passa os escolhidos (com a posição de chamada) para a lista de candidatos", () => {
+    state.vacancies = [vagaFechada()];
+    reservas.data = {
+      enabled: true,
+      max: 2,
+      principal: { candidacyId: "cand-ana", name: "Ana Souza" },
+      chosen: [
+        { candidacyId: "cand-bia", position: 2, name: "Bia" },
+        { candidacyId: "cand-caio", position: 1, name: "Caio" },
+      ],
+      reserves: [],
+      eligible: [],
+      openCall: null,
+      history: { calls: [], principalChanges: [] },
+    };
+    abrirModal();
+    expect(listaProps.last?.allocation).toEqual({
+      reserves: [
+        expect.objectContaining({ candidacyId: "cand-bia", position: 2 }),
+        expect.objectContaining({ candidacyId: "cand-caio", position: 1 }),
+      ],
+    });
+  });
+
+  it("API antiga (sem `chosen`): usa a lista `reserves`", () => {
+    state.vacancies = [vagaFechada()];
+    reservas.data = {
+      enabled: true,
+      max: 2,
+      principal: null,
+      reserves: [{ candidacyId: "cand-caio", position: 1, name: "Caio" }],
+      eligible: [],
+      openCall: null,
+      history: { calls: [], principalChanges: [] },
+    };
+    abrirModal();
+    expect(listaProps.last?.allocation).toEqual({
+      reserves: [expect.objectContaining({ candidacyId: "cand-caio", position: 1 })],
+    });
   });
 });

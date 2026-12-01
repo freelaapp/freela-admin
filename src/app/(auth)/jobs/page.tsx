@@ -80,6 +80,7 @@ import {
   useVacancyCandidacies,
 } from "@/modules/admin/application/use-vacancy-candidacies";
 import { useChooseFlow } from "@/modules/admin/application/use-choose-flow";
+import { useVacancyReserves } from "@/modules/admin/application/use-vacancy-reserves";
 import { useVacancyFeedbacks } from "@/modules/admin/application/use-vacancy-feedbacks";
 import { useAdminCancelVacancy, useFinalizeVacancy, getAxiosErrorMessage } from "@/modules/admin/application/use-admin-cancel-vacancy";
 import { useAdminRemoveCandidacy } from "@/modules/admin/application/use-admin-remove-candidacy";
@@ -261,6 +262,9 @@ export default function JobsPage() {
   const confirmPrestart = useConfirmPrestartByPhone(modalDetalhesId);
   // "Escolher titular e suplentes" (Vagas Empresa): a marcação é dividida entre a barra e a lista.
   const chooseFlow = useChooseFlow(modalDetalhesId);
+  // Os suplentes da vaga aberta (mesma consulta do bloco "Suplentes" e do "Escolher": o cache é
+  // o mesmo, não sai pedido a mais). Com titular aceito, a lista de candidatos abre por eles.
+  const { data: reservasDaVaga } = useVacancyReserves(modalDetalhesId);
 
   /** "Confirmar por telefone" da confirmação do dia (3 h antes). */
   async function handleConfirmPrestart(candidacyId: string, nome: string) {
@@ -1271,9 +1275,20 @@ export default function JobsPage() {
               <div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-start">
                 <div className="min-w-0 space-y-3">
               <VacancyCandidacyList
+                // Uma lista por vaga: "Mostrar os outros", a ordem e o perfil aberto não passam para outra vaga.
+                key={`candidatos-${modalDetalhes.id}`}
                 candidacies={candidacies}
                 loading={loadingCandidacies}
                 scrollable={false}
+                // Reunião de 30/11: com titular aceito, os alocados (titular, suplente 1 e 2) vêm no
+                // topo e os demais ficam atrás de "Mostrar os outros N candidatos". Sem a lista de
+                // suplentes (carregando ou sem resposta), a lista fica como sempre — nunca esconde
+                // um suplente por não saber quem é.
+                allocation={
+                  reservasDaVaga
+                    ? { reserves: reservasDaVaga.chosen ?? reservasDaVaga.reserves ?? [] }
+                    : undefined
+                }
                 // O "zoom" do candidato (foto clicada) mostra o trabalho junto com a pessoa.
                 vacancy={{
                   role: modalDetalhes.cargo,

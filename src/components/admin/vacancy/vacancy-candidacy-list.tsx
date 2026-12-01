@@ -21,6 +21,13 @@ import {
 } from "@/modules/admin/application/selection-round-presentation";
 import { formatInstantDate, formatVacancyTime } from "@/lib/date.utils";
 import { candidateDistance, sortByDistance } from "@/modules/admin/application/candidate-presentation";
+import {
+  showOthersLabel,
+  slotLabel,
+  splitAllocated,
+  type AllocatedSlot,
+  type ReserveRef,
+} from "@/modules/admin/application/allocated-candidates";
 import { PrestartCheckStatus } from "./prestart-check-status";
 import { CandidateProfileDialog, type CandidateVacancySummary } from "./candidate-profile-dialog";
 import { RotationBadgeLine, isRotationBlocked } from "./rotation-badge";
@@ -111,6 +118,14 @@ export interface VacancyCandidacyListProps {
    * `ENFORCE`; a API manda `rotation` na linha). Ausente ⇒ o link não aparece.
    */
   onRotationRelease?: (candidacy: VacancyCandidacyItem) => void;
+  /**
+   * Reunião de 30/11 (Vagas Empresa): os suplentes da vaga, da lista de reservas (a mesma rota do
+   * bloco "Suplentes"). Com ela, DEPOIS que há titular aceito, a lista abre pelos alocados
+   * ranqueados — titular, suplente 1, suplente 2 — e os demais ficam atrás de "Mostrar os outros
+   * N candidatos" (os suplentes nunca ficam escondidos). Antes do aceite nada muda.
+   * Ausente (Vagas — Casa, ou reservas carregando/sem resposta) ⇒ a lista de sempre.
+   */
+  allocation?: { reserves: readonly ReserveRef[] };
 }
 
 /** Quem o "Recolocar" atende — aprovado e desalocado. */
@@ -141,6 +156,7 @@ export function VacancyCandidacyList({
   actions,
   chooseMode,
   vacancy,
+  allocation,
 }: VacancyCandidacyListProps) {
   const nameOf = (id: string | null) =>
     id ? (candidacies?.find((c) => c.id === id)?.providerName ?? "Sem nome") : null;
@@ -155,15 +171,362 @@ export function VacancyCandidacyList({
   const anyDistance = !!candidacies?.some((c) => c.provider && candidateDistance(c.provider).available);
   // Se ninguém mais tem distância (a lista recarregou), volta à ordem atual de verdade.
   const effectiveOrder = order === "distance" && anyDistance ? "distance" : "api";
-  const shown =
-    candidacies && effectiveOrder === "distance" ? sortByDistance(candidacies) : candidacies;
+  // Alocados no topo (titular e suplentes): só com a lista de suplentes em mãos e fora do modo
+  // "Escolher". `null` = ainda sem titular aceito ⇒ a lista de sempre.
+  const split =
+    !chooseMode && allocation && candidacies ? splitAllocated(candidacies, allocation.reserves) : null;
+  const [showOthers, setShowOthers] = useState(false);
+  // A ordem ("Mais perto primeiro") vale para os candidatos de baixo; os alocados ficam no topo.
+  const base = split ? split.others : candidacies;
+  const shown = base && effectiveOrder === "distance" ? sortByDistance(base) : base;
+  const reservesCount = split ? split.allocated.filter((a) => a.slot.kind === "reserve").length : 0;
+  /** Cartão de um candidato. `slot` = alocado (titular ou suplente): o selo da posição vai no topo. */
+  const renderCard = (c: VacancyCandidacyItem, slot?: AllocatedSlot) => {
+    // Nunca rotular status desconhecido como "Pendente": WITHDRAWN e
+    // CANCELLED_BY_CONTRACTOR caíam no fallback e o admin mostrava
+    // candidato "PENDENTE" que o contratante não via (caso Simone).
+    const statusColor =
+      c.status === "ACCEPTED"
+        ? "bg-green-100 text-green-700 border-green-200"
+        : c.status === "REJECTED"
+          ? "bg-red-100 text-red-700 border-red-200"
+          : c.status === "PENDING"
+            ? "bg-amber-100 text-amber-700 border-amber-200"
+            : "bg-gray-200 text-gray-600 border-gray-300";
+    const statusLabel =
+      c.status === "ACCEPTED"
+        ? "Aceito"
+        : c.status === "REJECTED"
+          ? "Rejeitado"
+          : c.status === "CANCELLED"
+            ? "Cancelado"
+            : c.status === "CANCELLED_BY_CONTRACTOR"
+              ? "Desvinculado"
+              : c.status === "WITHDRAWN"
+                ? "Retirado"
+                : c.status === "PENDING"
+                  ? "Pendente"
+                  : c.status === "NOT_SELECTED"
+                    ? "Não selecionado"
+                    : c.status;
+    const showStatus =
+      !slot || (slot.kind === "reserve" && c.status !== "PENDING" && c.status !== "NOT_SELECTED");
+    if (chooseMode) {
+      return (
+        <ChooseCard
+          key={c.id}
+          candidacy={c}
+          statusLabel={statusLabel}
+          mode={chooseMode}
+          onOpenProfile={() => setProfileId(c.id)}
+          onRotationRelease={onRotationRelease ? () => onRotationRelease(c) : undefined}
+        />
+      );
+    }
+    return (
+      <div
+        key={c.id}
+        className="bg-white border border-[#e5e5e5] rounded-md p-2.5"
+      >
+        <div className="flex items-start gap-3">
+          {/* Foto e dados só quando a API manda (Vagas Empresa); sem eles o
+              cartão fica como sempre foi. */}
+          {/* A foto abre o "zoom" (perfil grande com a vaga junto) — pedido do Diego. */}
+          {c.provider && (
+            <button
+              type="button"
+              onClick={() => setProfileId(c.id)}
+              aria-label={c.providerName ? `Ver perfil de ${c.providerName}` : "Ver perfil do candidato"}
+              title="Ver perfil"
+              className="shrink-0 cursor-zoom-in rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#eca826] focus-visible:ring-offset-2"
+            >
+              <CandidateAvatar name={c.providerName} src={c.provider.profileImage} />
+            </button>
+          )}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              <p
+                className={`break-words font-medium text-[#1d1d1b] ${
+                  c.provider ? "text-base" : "text-sm"
+                }`}
+              >
+                {c.providerName ?? "Sem nome"}
+              </p>
+              <span className="flex shrink-0 flex-wrap justify-end gap-1">
+                {/* Alocado: o selo da posição (Titular / Suplente N). O status da candidatura só
+                    aparece quando diz algo a mais — o titular é sempre "Aceito", e o suplente
+                    continua "Pendente"/"Não selecionado" na candidatura, o que confundiria. */}
+                {slot && (
+                  <span
+                    data-testid="selo-alocado"
+                    className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded border border-[#eca826] bg-[#eca826] text-[#1d1d1b]"
+                  >
+                    {slotLabel(slot)}
+                  </span>
+                )}
+                {showStatus && (
+                  <span
+                    className={`text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded border ${statusColor}`}
+                  >
+                    {statusLabel}
+                  </span>
+                )}
+              </span>
+            </div>
+            {c.provider && (
+              <div className="mt-1">
+                <CandidateFacts provider={c.provider} />
+              </div>
+            )}
+            {c.matchScore !== undefined && (
+              <div className="mt-1.5">
+                <MatchBadge score={c.matchScore} />
+              </div>
+            )}
+            <RotationBadgeLine
+              rotation={c.rotation}
+              onRelease={onRotationRelease ? () => onRotationRelease(c) : undefined}
+            />
+          </div>
+        </div>
+        {c.provider && (
+          <button
+            type="button"
+            onClick={() => setProfileId(c.id)}
+            className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-md border border-[#e5e5e5] bg-white px-2.5 py-1 text-xs font-semibold text-[#1d1d1b] transition-colors hover:bg-[#f7f7f7]"
+          >
+            <UserRound className="h-3.5 w-3.5" />
+            Ver perfil
+          </button>
+        )}
+        <div className="mt-1.5 flex flex-col gap-0.5">
+          {c.providerPhone && (
+            <a
+              href={`tel:${c.providerPhone}`}
+              className="flex items-center gap-1.5 text-xs text-[#1d1d1b] hover:text-[#eca826] transition-colors"
+            >
+              <Phone className="w-3 h-3 text-[#737373]" />
+              {c.providerPhone}
+            </a>
+          )}
+          {c.providerEmail && (
+            <a
+              href={`mailto:${c.providerEmail}`}
+              className="flex items-center gap-1.5 text-xs text-[#1d1d1b] hover:text-[#eca826] transition-colors"
+            >
+              <Mail className="w-3 h-3 text-[#737373]" />
+              {c.providerEmail}
+            </a>
+          )}
+        </div>
+        {c.approvedBy && (
+          <div className="mt-2 flex items-start gap-1.5 rounded-md border border-green-200 bg-green-50 px-2 py-1.5">
+            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-green-600" />
+            <div className="text-[11px] leading-tight text-green-900">
+              <span className="font-semibold">
+                Aprovado por{" "}
+                {c.approvedBy.name ??
+                  c.approvedBy.email ??
+                  "credencial do contratante"}
+              </span>
+              <span className="ml-1 rounded bg-green-100 px-1 py-px text-[9px] font-semibold uppercase tracking-wide text-green-700">
+                {c.approvedBy.role === "ADMIN"
+                  ? "Painel"
+                  : c.approvedBy.role === "EMPLOYEE"
+                    ? `Funcionário${c.approvedBy.employeeLabel ? ` · ${c.approvedBy.employeeLabel}` : ""}`
+                    : "Dono"}
+              </span>
+              {c.approvedBy.email && c.approvedBy.name && (
+                <span className="block text-green-700">
+                  {c.approvedBy.email}
+                </span>
+              )}
+              {c.acceptedAt && (
+                <span className="block text-green-700">
+                  {formatInstantDate(c.acceptedAt)} ·{" "}
+                  {formatVacancyTime(c.acceptedAt)}
+                </span>
+              )}
+              {/* De onde partiu. É o que responde "não fui eu"
+               quando a equipe toda divide o login do dono. */}
+              {c.acceptedFrom &&
+                (c.acceptedFrom.device || c.acceptedFrom.ip) && (
+                  <span className="block text-green-700">
+                    {c.acceptedFrom.device ?? "Origem desconhecida"}
+                    {c.acceptedFrom.ip
+                      ? ` · IP ${c.acceptedFrom.ip}`
+                      : ""}
+                  </span>
+                )}
+            </div>
+          </div>
+        )}
+        {/* Confirmação de presença (handshake). Só faz sentido em
+          candidatura ACEITA: nas outras não há o que confirmar. */}
+        {c.status === "ACCEPTED" &&
+          (c.confirmedAt ? (
+            <div className="mt-2 flex items-start gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1.5">
+              <CalendarCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+              <div className="text-[11px] leading-tight text-emerald-900">
+                <span className="font-semibold">
+                  Presença confirmada
+                </span>
+                {c.confirmationChannel === "admin" && (
+                  <span className="ml-1 rounded bg-emerald-100 px-1 py-px text-[9px] font-semibold uppercase tracking-wide text-emerald-700">
+                    pelo painel
+                  </span>
+                )}
+                <span className="block text-emerald-700">
+                  {formatInstantDate(c.confirmedAt)} ·{" "}
+                  {formatVacancyTime(c.confirmedAt)}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5">
+              <p className="text-[11px] leading-tight text-amber-900">
+                <span className="font-semibold">
+                  Aguardando o freelancer confirmar.
+                </span>
+                {c.confirmDeadlineAt && (
+                  <span className="block text-amber-700">
+                    Prazo dele: {formatInstantDate(c.confirmDeadlineAt)}{" "}
+                    · {formatVacancyTime(c.confirmDeadlineAt)}
+                  </span>
+                )}
+              </p>
+              <button
+                onClick={() =>
+                  onConfirm(c.id, c.providerName ?? "O freelancer")
+                }
+                disabled={confirming}
+                className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+              >
+                {confirming ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <CalendarCheck className="h-3 w-3" />
+                )}
+                Confirmar presença por ele
+              </button>
+              <p className="mt-1 text-[10px] leading-tight text-amber-700">
+                Use quando ele já avisou por telefone. Fica registrado
+                que quem confirmou foi o painel.
+              </p>
+            </div>
+          ))}
+        {/* Confirmação do dia ("Você vai mesmo?", 3 h antes). */}
+        {c.prestartCheck && (
+          <PrestartCheckStatus
+            check={c.prestartCheck}
+            confirming={prestartConfirming}
+            onConfirm={
+              onPrestartConfirm && c.status === "ACCEPTED"
+                ? () => onPrestartConfirm(c.id, c.providerName ?? "O freelancer")
+                : undefined
+            }
+          />
+        )}
+        {/*
+          Desalocado por não confirmar no link. O suporte fala com a
+          pessoa por telefone e precisa de um caminho — antes disto o
+          único era UPDATE em produção (dois casos em 17/08/2026).
+          Recolocar confirma a presença junto: o prazo dela já passou, e
+          sem confirmar a varredura a cortaria de novo em minutos.
+        */}
+        {onReinstate && canReinstate(c) && (
+            <button
+              onClick={() => onReinstate(c.id, c.providerName ?? "Freelancer")}
+              disabled={reinstating}
+              className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+              title="Devolve a vaga a esta pessoa e confirma a presença pelo painel"
+            >
+              {reinstating ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <RotateCcw className="h-3 w-3" />
+              )}
+              Recolocar na vaga
+            </button>
+          )}
+        {/*
+          Voltar para candidatos: recusado (inclusive por engano do
+          contratante) ou não selecionado volta a PENDENTE, para ser
+          escolhido de novo. Antes disto era UPDATE em produção (duas
+          vagas em 29/09/2026). Quem pode ser recolocado usa o botão de
+          cima — um segundo botão verde no mesmo cartão só confundiria.
+        */}
+        {onRestore &&
+          vacancyOpen &&
+          (c.status === "REJECTED" || c.status === "NOT_SELECTED") &&
+          !(onReinstate && canReinstate(c)) && (
+            <button
+              onClick={() => onRestore(c.id, c.providerName ?? "Freelancer")}
+              disabled={restoring}
+              className="mt-2 mr-3 inline-flex items-center gap-1.5 rounded-md border border-emerald-600 bg-white px-2 py-1 text-[11px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-50 disabled:opacity-60"
+              title="Devolve a pessoa à lista de candidatos, como pendente"
+            >
+              {restoring ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Undo2 className="h-3 w-3" />
+              )}
+              Voltar para candidatos
+            </button>
+          )}
+        {/*
+          Colocar na vaga: o suporte aceita no lugar do contratante
+          (pedido do dono, 24/09/2026). É o mesmo aceite do cliente —
+          a vaga fecha, os outros candidatos são dispensados e o
+          contratante recebe o aviso para pagar.
+        */}
+        {onAccept && c.status === "PENDING" && (
+          <button
+            onClick={() => onAccept(c.id, c.providerName ?? "Freelancer")}
+            disabled={accepting || isRotationBlocked(c.rotation)}
+            className="mt-2 mr-3 inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+            title={
+              isRotationBlocked(c.rotation)
+                ? "No limite de turnos com esta empresa: só passa com liberação de um super-admin"
+                : "Aceita este candidato no lugar do contratante"
+            }
+          >
+            {accepting ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : (
+              <UserCheck className="h-3 w-3" />
+            )}
+            Colocar na vaga
+          </button>
+        )}
+        {(c.status === "ACCEPTED" || c.status === "PENDING") &&
+          onUnlink && (
+            <button
+              onClick={() =>
+                onUnlink({
+                  candidacyId: c.id,
+                  providerName: c.providerName ?? "Freelancer",
+                })
+              }
+              className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-red-600 hover:text-red-700 transition-colors"
+            >
+              <XCircle className="w-3.5 h-3.5" />
+              Desvincular da vaga
+            </button>
+          )}
+      </div>
+    );
+  };
+
   return (
     <div className="bg-[#f7f7f7] rounded-lg p-3 space-y-2">
       <p className="text-[#737373] text-xs font-medium uppercase tracking-wide">
         Candidatos {candidacies ? `(${candidacies.length})` : ""}
       </p>
       {actions && <div data-testid="candidatos-acoes">{actions}</div>}
-      {!loading && hasProviderData && (candidacies?.length ?? 0) > 1 && (
+      {!loading &&
+        hasProviderData &&
+        (split ? showOthers && split.others.length > 1 : (candidacies?.length ?? 0) > 1) && (
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Ordenar candidatos">
           <span className="text-xs text-[#737373]">Ordenar por</span>
           {(
@@ -192,6 +555,7 @@ export function VacancyCandidacyList({
           ) : effectiveOrder === "distance" ? (
             <span className="text-xs text-[#a3a3a3]">Quem não tem distância fica no fim da lista.</span>
           ) : null}
+          {split && <span className="text-xs text-[#a3a3a3]">Os alocados ficam no topo.</span>}
         </div>
       )}
       {loading && (
@@ -210,325 +574,30 @@ export function VacancyCandidacyList({
           data-testid="lista-candidatos"
           className={`flex flex-col gap-2 ${scrollable ? "max-h-[55vh] overflow-y-auto pr-1" : ""}`}
         >
-          {(shown ?? candidacies).map((c) => {
-            // Nunca rotular status desconhecido como "Pendente": WITHDRAWN e
-            // CANCELLED_BY_CONTRACTOR caíam no fallback e o admin mostrava
-            // candidato "PENDENTE" que o contratante não via (caso Simone).
-            const statusColor =
-              c.status === "ACCEPTED"
-                ? "bg-green-100 text-green-700 border-green-200"
-                : c.status === "REJECTED"
-                  ? "bg-red-100 text-red-700 border-red-200"
-                  : c.status === "PENDING"
-                    ? "bg-amber-100 text-amber-700 border-amber-200"
-                    : "bg-gray-200 text-gray-600 border-gray-300";
-            const statusLabel =
-              c.status === "ACCEPTED"
-                ? "Aceito"
-                : c.status === "REJECTED"
-                  ? "Rejeitado"
-                  : c.status === "CANCELLED"
-                    ? "Cancelado"
-                    : c.status === "CANCELLED_BY_CONTRACTOR"
-                      ? "Desvinculado"
-                      : c.status === "WITHDRAWN"
-                        ? "Retirado"
-                        : c.status === "PENDING"
-                          ? "Pendente"
-                          : c.status === "NOT_SELECTED"
-                            ? "Não selecionado"
-                            : c.status;
-            if (chooseMode) {
-              return (
-                <ChooseCard
-                  key={c.id}
-                  candidacy={c}
-                  statusLabel={statusLabel}
-                  mode={chooseMode}
-                  onOpenProfile={() => setProfileId(c.id)}
-                  onRotationRelease={onRotationRelease ? () => onRotationRelease(c) : undefined}
-                />
-              );
-            }
-            return (
-              <div
-                key={c.id}
-                className="bg-white border border-[#e5e5e5] rounded-md p-2.5"
-              >
-                <div className="flex items-start gap-3">
-                  {/* Foto e dados só quando a API manda (Vagas Empresa); sem eles o
-                      cartão fica como sempre foi. */}
-                  {/* A foto abre o "zoom" (perfil grande com a vaga junto) — pedido do Diego. */}
-                  {c.provider && (
-                    <button
-                      type="button"
-                      onClick={() => setProfileId(c.id)}
-                      aria-label={c.providerName ? `Ver perfil de ${c.providerName}` : "Ver perfil do candidato"}
-                      title="Ver perfil"
-                      className="shrink-0 cursor-zoom-in rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#eca826] focus-visible:ring-offset-2"
-                    >
-                      <CandidateAvatar name={c.providerName} src={c.provider.profileImage} />
-                    </button>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <p
-                        className={`break-words font-medium text-[#1d1d1b] ${
-                          c.provider ? "text-base" : "text-sm"
-                        }`}
-                      >
-                        {c.providerName ?? "Sem nome"}
-                      </p>
-                      <span
-                        className={`shrink-0 text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded border ${statusColor}`}
-                      >
-                        {statusLabel}
-                      </span>
-                    </div>
-                    {c.provider && (
-                      <div className="mt-1">
-                        <CandidateFacts provider={c.provider} />
-                      </div>
-                    )}
-                    {c.matchScore !== undefined && (
-                      <div className="mt-1.5">
-                        <MatchBadge score={c.matchScore} />
-                      </div>
-                    )}
-                    <RotationBadgeLine
-                      rotation={c.rotation}
-                      onRelease={onRotationRelease ? () => onRotationRelease(c) : undefined}
-                    />
-                  </div>
-                </div>
-                {c.provider && (
-                  <button
-                    type="button"
-                    onClick={() => setProfileId(c.id)}
-                    className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-md border border-[#e5e5e5] bg-white px-2.5 py-1 text-xs font-semibold text-[#1d1d1b] transition-colors hover:bg-[#f7f7f7]"
-                  >
-                    <UserRound className="h-3.5 w-3.5" />
-                    Ver perfil
-                  </button>
-                )}
-                <div className="mt-1.5 flex flex-col gap-0.5">
-                  {c.providerPhone && (
-                    <a
-                      href={`tel:${c.providerPhone}`}
-                      className="flex items-center gap-1.5 text-xs text-[#1d1d1b] hover:text-[#eca826] transition-colors"
-                    >
-                      <Phone className="w-3 h-3 text-[#737373]" />
-                      {c.providerPhone}
-                    </a>
-                  )}
-                  {c.providerEmail && (
-                    <a
-                      href={`mailto:${c.providerEmail}`}
-                      className="flex items-center gap-1.5 text-xs text-[#1d1d1b] hover:text-[#eca826] transition-colors"
-                    >
-                      <Mail className="w-3 h-3 text-[#737373]" />
-                      {c.providerEmail}
-                    </a>
-                  )}
-                </div>
-                {c.approvedBy && (
-                  <div className="mt-2 flex items-start gap-1.5 rounded-md border border-green-200 bg-green-50 px-2 py-1.5">
-                    <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-green-600" />
-                    <div className="text-[11px] leading-tight text-green-900">
-                      <span className="font-semibold">
-                        Aprovado por{" "}
-                        {c.approvedBy.name ??
-                          c.approvedBy.email ??
-                          "credencial do contratante"}
-                      </span>
-                      <span className="ml-1 rounded bg-green-100 px-1 py-px text-[9px] font-semibold uppercase tracking-wide text-green-700">
-                        {c.approvedBy.role === "ADMIN"
-                          ? "Painel"
-                          : c.approvedBy.role === "EMPLOYEE"
-                            ? `Funcionário${c.approvedBy.employeeLabel ? ` · ${c.approvedBy.employeeLabel}` : ""}`
-                            : "Dono"}
-                      </span>
-                      {c.approvedBy.email && c.approvedBy.name && (
-                        <span className="block text-green-700">
-                          {c.approvedBy.email}
-                        </span>
-                      )}
-                      {c.acceptedAt && (
-                        <span className="block text-green-700">
-                          {formatInstantDate(c.acceptedAt)} ·{" "}
-                          {formatVacancyTime(c.acceptedAt)}
-                        </span>
-                      )}
-                      {/* De onde partiu. É o que responde "não fui eu"
-                       quando a equipe toda divide o login do dono. */}
-                      {c.acceptedFrom &&
-                        (c.acceptedFrom.device || c.acceptedFrom.ip) && (
-                          <span className="block text-green-700">
-                            {c.acceptedFrom.device ?? "Origem desconhecida"}
-                            {c.acceptedFrom.ip
-                              ? ` · IP ${c.acceptedFrom.ip}`
-                              : ""}
-                          </span>
-                        )}
-                    </div>
-                  </div>
-                )}
-                {/* Confirmação de presença (handshake). Só faz sentido em
-                  candidatura ACEITA: nas outras não há o que confirmar. */}
-                {c.status === "ACCEPTED" &&
-                  (c.confirmedAt ? (
-                    <div className="mt-2 flex items-start gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1.5">
-                      <CalendarCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                      <div className="text-[11px] leading-tight text-emerald-900">
-                        <span className="font-semibold">
-                          Presença confirmada
-                        </span>
-                        {c.confirmationChannel === "admin" && (
-                          <span className="ml-1 rounded bg-emerald-100 px-1 py-px text-[9px] font-semibold uppercase tracking-wide text-emerald-700">
-                            pelo painel
-                          </span>
-                        )}
-                        <span className="block text-emerald-700">
-                          {formatInstantDate(c.confirmedAt)} ·{" "}
-                          {formatVacancyTime(c.confirmedAt)}
-                        </span>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5">
-                      <p className="text-[11px] leading-tight text-amber-900">
-                        <span className="font-semibold">
-                          Aguardando o freelancer confirmar.
-                        </span>
-                        {c.confirmDeadlineAt && (
-                          <span className="block text-amber-700">
-                            Prazo dele: {formatInstantDate(c.confirmDeadlineAt)}{" "}
-                            · {formatVacancyTime(c.confirmDeadlineAt)}
-                          </span>
-                        )}
-                      </p>
-                      <button
-                        onClick={() =>
-                          onConfirm(c.id, c.providerName ?? "O freelancer")
-                        }
-                        disabled={confirming}
-                        className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
-                      >
-                        {confirming ? (
-                          <Loader2 className="h-3 w-3 animate-spin" />
-                        ) : (
-                          <CalendarCheck className="h-3 w-3" />
-                        )}
-                        Confirmar presença por ele
-                      </button>
-                      <p className="mt-1 text-[10px] leading-tight text-amber-700">
-                        Use quando ele já avisou por telefone. Fica registrado
-                        que quem confirmou foi o painel.
-                      </p>
-                    </div>
-                  ))}
-                {/* Confirmação do dia ("Você vai mesmo?", 3 h antes). */}
-                {c.prestartCheck && (
-                  <PrestartCheckStatus
-                    check={c.prestartCheck}
-                    confirming={prestartConfirming}
-                    onConfirm={
-                      onPrestartConfirm && c.status === "ACCEPTED"
-                        ? () => onPrestartConfirm(c.id, c.providerName ?? "O freelancer")
-                        : undefined
-                    }
-                  />
-                )}
-                {/*
-                  Desalocado por não confirmar no link. O suporte fala com a
-                  pessoa por telefone e precisa de um caminho — antes disto o
-                  único era UPDATE em produção (dois casos em 17/08/2026).
-                  Recolocar confirma a presença junto: o prazo dela já passou, e
-                  sem confirmar a varredura a cortaria de novo em minutos.
-                */}
-                {onReinstate && canReinstate(c) && (
-                    <button
-                      onClick={() => onReinstate(c.id, c.providerName ?? "Freelancer")}
-                      disabled={reinstating}
-                      className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
-                      title="Devolve a vaga a esta pessoa e confirma a presença pelo painel"
-                    >
-                      {reinstating ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <RotateCcw className="h-3 w-3" />
-                      )}
-                      Recolocar na vaga
-                    </button>
-                  )}
-                {/*
-                  Voltar para candidatos: recusado (inclusive por engano do
-                  contratante) ou não selecionado volta a PENDENTE, para ser
-                  escolhido de novo. Antes disto era UPDATE em produção (duas
-                  vagas em 29/09/2026). Quem pode ser recolocado usa o botão de
-                  cima — um segundo botão verde no mesmo cartão só confundiria.
-                */}
-                {onRestore &&
-                  vacancyOpen &&
-                  (c.status === "REJECTED" || c.status === "NOT_SELECTED") &&
-                  !(onReinstate && canReinstate(c)) && (
-                    <button
-                      onClick={() => onRestore(c.id, c.providerName ?? "Freelancer")}
-                      disabled={restoring}
-                      className="mt-2 mr-3 inline-flex items-center gap-1.5 rounded-md border border-emerald-600 bg-white px-2 py-1 text-[11px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-50 disabled:opacity-60"
-                      title="Devolve a pessoa à lista de candidatos, como pendente"
-                    >
-                      {restoring ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <Undo2 className="h-3 w-3" />
-                      )}
-                      Voltar para candidatos
-                    </button>
-                  )}
-                {/*
-                  Colocar na vaga: o suporte aceita no lugar do contratante
-                  (pedido do dono, 24/09/2026). É o mesmo aceite do cliente —
-                  a vaga fecha, os outros candidatos são dispensados e o
-                  contratante recebe o aviso para pagar.
-                */}
-                {onAccept && c.status === "PENDING" && (
-                  <button
-                    onClick={() => onAccept(c.id, c.providerName ?? "Freelancer")}
-                    disabled={accepting || isRotationBlocked(c.rotation)}
-                    className="mt-2 mr-3 inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
-                    title={
-                      isRotationBlocked(c.rotation)
-                        ? "No limite de turnos com esta empresa: só passa com liberação de um super-admin"
-                        : "Aceita este candidato no lugar do contratante"
-                    }
-                  >
-                    {accepting ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <UserCheck className="h-3 w-3" />
-                    )}
-                    Colocar na vaga
-                  </button>
-                )}
-                {(c.status === "ACCEPTED" || c.status === "PENDING") &&
-                  onUnlink && (
-                    <button
-                      onClick={() =>
-                        onUnlink({
-                          candidacyId: c.id,
-                          providerName: c.providerName ?? "Freelancer",
-                        })
-                      }
-                      className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-red-600 hover:text-red-700 transition-colors"
-                    >
-                      <XCircle className="w-3.5 h-3.5" />
-                      Desvincular da vaga
-                    </button>
-                  )}
-              </div>
-            );
-          })}
+          {split ? (
+            <>
+              <p data-testid="alocados-titulo" className="text-xs font-semibold text-[#1d1d1b]">
+                Alocados na vaga: titular
+                {reservesCount > 0
+                  ? ` e ${reservesCount} ${reservesCount === 1 ? "suplente" : "suplentes"}, na ordem de chamada`
+                  : ""}
+              </p>
+              {split.allocated.map((a) => renderCard(a.candidacy, a.slot))}
+              {split.others.length > 0 && (
+                <button
+                  type="button"
+                  aria-expanded={showOthers}
+                  onClick={() => setShowOthers((v) => !v)}
+                  className="inline-flex min-h-9 w-full items-center justify-center rounded-md border border-dashed border-[#a3a3a3] bg-white px-3 text-xs font-semibold text-[#1d1d1b] transition-colors hover:bg-[#fafafa]"
+                >
+                  {showOthers ? "Esconder os outros candidatos" : showOthersLabel(split.others.length)}
+                </button>
+              )}
+              {showOthers && (shown ?? []).map((c) => renderCard(c))}
+            </>
+          ) : (
+            (shown ?? candidacies).map((c) => renderCard(c))
+          )}
         </div>
       )}
       {chooseMode && (
