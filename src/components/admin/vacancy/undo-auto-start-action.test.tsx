@@ -61,14 +61,15 @@ const ctx: OpsContext = {
   reviewHref: "/verificacao-servicos?job=job-1",
 };
 
-function apiError(status: number, code: string | null, message: string | null = null): AxiosError {
+/** O corpo como o `HttpExceptionFilter` da API manda: `{ error: { code, message } }`. */
+function apiError(status: number, code: string, message: string | null = null): AxiosError {
   const config = { headers: new AxiosHeaders() };
   return new AxiosError("falhou", String(status), config, null, {
     status,
     statusText: "",
     headers: {},
     config,
-    data: code ? { error: { code, message } } : { message: "Cannot POST", statusCode: status },
+    data: { error: { code, message } },
   });
 }
 
@@ -147,13 +148,26 @@ describe("Desfazer início automático (residual API-6)", () => {
     expect(screen.getByRole("button", { name: "Desfazer início automático" })).toBeInTheDocument();
   });
 
-  it("API sem a rota (404 sem código) ou chave desligada: o botão sai e fica a explicação", async () => {
-    vi.mocked(undoAutoStart).mockRejectedValue(apiError(404, null));
+  it("API sem a rota (404 NOT_FOUND do filtro global): o botão sai e fica a explicação", async () => {
+    vi.mocked(undoAutoStart).mockRejectedValue(
+      apiError(404, "NOT_FOUND", "Cannot POST /v1/bars-restaurants/admin/vacancies/vac-1/auto-start/undo"),
+    );
     renderAction();
     abrir();
     fireEvent.click(within(dialogo()).getByRole("button", { name: "Confirmar: desfazer o início" }));
     await waitFor(() =>
       expect(screen.getByText("Esta versão da API ainda não tem o desfazer do início automático.")).toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("button", { name: "Desfazer início automático" })).toBeNull();
+  });
+
+  it("chave do início automático desligada (404 FEATURE_DISABLED): o botão sai e fica a explicação", async () => {
+    vi.mocked(undoAutoStart).mockRejectedValue(apiError(404, "FEATURE_DISABLED", "Recurso indisponível."));
+    renderAction();
+    abrir();
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Confirmar: desfazer o início" }));
+    await waitFor(() =>
+      expect(screen.getByText("O desfazer do início automático está desligado agora.")).toBeInTheDocument(),
     );
     expect(screen.queryByRole("button", { name: "Desfazer início automático" })).toBeNull();
   });

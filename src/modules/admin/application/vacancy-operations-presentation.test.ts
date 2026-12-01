@@ -508,6 +508,25 @@ describe("desfazer o início automático (residual API-6)", () => {
       indisponivel: true,
       tentarDeNovo: false,
     });
+    // Rota que não existe: o filtro global da API manda `code: HttpStatus[404]` = "NOT_FOUND".
+    expect(
+      desfazerErro({ status: 404, code: "NOT_FOUND", message: "Cannot POST /v1/bars-restaurants/admin/vacancies/vac-1/auto-start/undo" }),
+    ).toEqual({
+      text: "Esta versão da API ainda não tem o desfazer do início automático.",
+      indisponivel: true,
+      tentarDeNovo: false,
+    });
+    // Os 404 da própria rota não tiram o botão.
+    expect(desfazerErro({ status: 404, code: "VACANCY_NOT_FOUND", message: null })).toEqual({
+      text: "A vaga não foi encontrada. Ela pode ter sido apagada.",
+      indisponivel: false,
+      tentarDeNovo: false,
+    });
+    expect(desfazerErro({ status: 404, code: "ARRIVAL_CHECK_NOT_FOUND", message: null })).toEqual({
+      text: "Esta vaga não tem o registro do início automático. Veja como ela está.",
+      indisponivel: false,
+      tentarDeNovo: false,
+    });
     expect(desfazerErro({ status: 409, code: "NOT_HERE_REPLACED", message: "A vaga mudou enquanto você respondia." }).text).toBe(
       "A vaga mudou: outra pessoa é a titular agora. Veja como ela está.",
     );

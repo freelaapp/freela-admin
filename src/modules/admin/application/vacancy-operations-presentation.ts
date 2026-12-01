@@ -327,12 +327,16 @@ export function desfazerErro(e: { status: number | null; code: string | null; me
   tentarDeNovo: boolean;
 } {
   const fim = (text: string, indisponivel = false) => ({ text, indisponivel, tentarDeNovo: false });
-  if (e.status === 404 && e.code === "FEATURE_DISABLED") {
-    return fim("O desfazer do início automático está desligado agora.", true);
+  if (e.status === 404) {
+    // Os 404 da própria rota têm código; qualquer outro 404 é a rota que não existe nesta versão da
+    // API (o filtro global manda `NOT_FOUND`, o `HttpStatus[404]`).
+    if (e.code === "VACANCY_NOT_FOUND") return fim("A vaga não foi encontrada. Ela pode ter sido apagada.");
+    if (e.code === "ARRIVAL_CHECK_NOT_FOUND") {
+      return fim("Esta vaga não tem o registro do início automático. Veja como ela está.");
+    }
+    if (e.code === "FEATURE_DISABLED") return fim("O desfazer do início automático está desligado agora.", true);
+    return fim("Esta versão da API ainda não tem o desfazer do início automático.", true);
   }
-  if (e.status === 404 && !e.code) return fim("Esta versão da API ainda não tem o desfazer do início automático.", true);
-  if (e.status === 404 && e.code === "VACANCY_NOT_FOUND") return fim("A vaga não foi encontrada. Ela pode ter sido apagada.");
-  if (e.status === 404) return fim("Esta vaga não tem o registro do início automático. Veja como ela está.");
   if (e.status === 409) {
     const detalhe = (e.code && MUDOU[e.code]) || "ela mudou enquanto você confirmava";
     return fim(`A vaga mudou: ${detalhe}. Veja como ela está.`);
