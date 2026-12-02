@@ -90,7 +90,12 @@ describe("Status das vagas: S6 × S6E", () => {
     expect(screen.queryByText(/mesmo depois do horário previsto/)).toBeNull();
     expect(
       screen.getByText(
-        "S6 (3, turno correndo) + S6E (2, turno acabou) = 5 serviços iniciados e ainda não finalizados: o número que o S6 mostrava antes da separação, sem as faltas confirmadas.",
+        "S6 (3, em andamento) + S6E (2, turno acabou e presença sem decisão) = 5 serviços iniciados e ainda não finalizados: o número que o S6 mostrava antes da separação, sem as faltas confirmadas.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "O serviço é finalizado, o turno acaba com a presença sem decisão (vai para o S6E) ou a falta é confirmada (sai da conta).",
       ),
     ).toBeInTheDocument();
   });
@@ -122,7 +127,12 @@ describe("Status das vagas: S6 × S6E", () => {
         /o turno já acabou .* e a presença ainda não foi decidida \(a empresa não respondeu, ou o caso está com o freelancer ou o suporte\)\.$/,
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText(/S6 \(3, turno correndo\) \+ S6E \(2, turno acabou\) = 5/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "A presença é decidida (compareceu: volta ao S6 até o serviço ser finalizado; falta confirmada: sai da conta) ou o serviço é finalizado.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/S6 \(3, em andamento\) \+ S6E \(2, turno acabou e presença sem decisão\) = 5/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Abrir" })).toHaveAttribute("href", "/jobs?vaga=v-acabou");
   });
 

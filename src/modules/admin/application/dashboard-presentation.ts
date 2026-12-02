@@ -675,7 +675,8 @@ export const STAGE_DEFINITIONS: Record<
     title: "Turno acabou, falta a empresa confirmar",
     enters:
       "Serviço iniciado, o turno já acabou (o turno que vira o dia acaba no dia seguinte) e a presença ainda não foi decidida (a empresa não respondeu, ou o caso está com o freelancer ou o suporte).",
-    leaves: "A presença é confirmada e o serviço é finalizado.",
+    leaves:
+      "A presença é decidida (compareceu: volta ao S6 até o serviço ser finalizado; falta confirmada: sai da conta) ou o serviço é finalizado.",
   },
   S7: {
     title: "Vagas concluídas",
@@ -702,7 +703,8 @@ const STAGE_DEFINITIONS_WITH_SHIFT_ENDED: Partial<typeof STAGE_DEFINITIONS> = {
     title: "Vagas em andamento",
     enters:
       "Serviço iniciado e o turno ainda não acabou, ou o turno acabou com a presença já confirmada e o serviço ainda não foi finalizado.",
-    leaves: "O turno acaba (vai para o S6E) ou o serviço é finalizado.",
+    leaves:
+      "O serviço é finalizado, o turno acaba com a presença sem decisão (vai para o S6E) ou a falta é confirmada (sai da conta).",
   },
 };
 
@@ -728,7 +730,7 @@ export function shiftEndedSumNote(
   const s6e = stages.S6E?.count;
   if (s6 === undefined || s6e === undefined) return null;
   const total = s6 + s6e;
-  return `S6 (${formatInteger(s6)}, turno correndo) + S6E (${formatInteger(s6e)}, turno acabou) = ${formatInteger(total)} ${pluralize(total, "serviço iniciado", "serviços iniciados")} e ainda não ${pluralize(total, "finalizado", "finalizados")}: o número que o S6 mostrava antes da separação, sem as faltas confirmadas.`;
+  return `S6 (${formatInteger(s6)}, em andamento) + S6E (${formatInteger(s6e)}, turno acabou e presença sem decisão) = ${formatInteger(total)} ${pluralize(total, "serviço iniciado", "serviços iniciados")} e ainda não ${pluralize(total, "finalizado", "finalizados")}: o número que o S6 mostrava antes da separação, sem as faltas confirmadas.`;
 }
 
 export const STAGE_SCOPE_LABELS: Record<"today" | "upcoming", { label: string; description: string }> = {

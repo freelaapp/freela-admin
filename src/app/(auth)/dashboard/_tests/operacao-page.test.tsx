@@ -130,7 +130,7 @@ describe("Operação: Jobs em Andamento × Turno acabou", () => {
     expect(acabou).toHaveTextContent("3");
     expect(acabou).toHaveTextContent("Empresa + Casa · agora, inclui dias anteriores");
     const conta =
-      'Conta: 3 com o turno correndo + 3 com o turno acabado = 6 serviços iniciados e não encerrados (Empresa + Casa): o número que o card "Jobs em Andamento" mostrava antes da separação, sem as faltas confirmadas. O "Jobs em Andamento" inclui o serviço com a presença já confirmada que ainda não foi finalizado.';
+      'Conta: 3 em andamento (turno correndo, ou turno acabado com a presença já confirmada) + 3 com o turno acabado e a presença sem decisão = 6 serviços iniciados e não encerrados (Empresa + Casa): o número que o card "Jobs em Andamento" mostrava antes da separação, sem as faltas confirmadas.';
     expect(within(andamento).getByText(conta)).toBeInTheDocument();
     expect(within(acabou).getByText(conta)).toBeInTheDocument();
     expect(within(acabou).getByText(/^Fonte: serviços com check-in e sem encerramento agora/)).toBeInTheDocument();
@@ -149,7 +149,7 @@ describe("Operação: Jobs em Andamento × Turno acabou", () => {
     expect(acabou).toHaveTextContent("BR · agora, inclui dias anteriores");
     expect(
       within(acabou).getByText(
-        'Conta: 4 com o turno correndo + 1 com o turno acabado = 5 serviços iniciados e não encerrados (Empresa): o número que o card "Jobs em Andamento" mostrava antes da separação, sem as faltas confirmadas. O "Jobs em Andamento" inclui o serviço com a presença já confirmada que ainda não foi finalizado.',
+        'Conta: 4 em andamento (turno correndo, ou turno acabado com a presença já confirmada) + 1 com o turno acabado e a presença sem decisão = 5 serviços iniciados e não encerrados (Empresa): o número que o card "Jobs em Andamento" mostrava antes da separação, sem as faltas confirmadas.',
       ),
     ).toBeInTheDocument();
   });

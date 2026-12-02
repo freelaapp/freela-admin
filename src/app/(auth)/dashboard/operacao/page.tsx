@@ -127,7 +127,7 @@ function cardsEmAndamento(
   const correndo = porModulo ? correndoPorModulo.total : m.inProgressJobs;
   const acabou = porModulo ? acabouPorModulo.total : (acabouEmpresa ?? 0);
   const recorte = porModulo ? "Empresa + Casa" : "Empresa";
-  const conta = `${correndo} com o turno correndo + ${acabou} com o turno acabado = ${correndo + acabou} serviços iniciados e não encerrados (${recorte}): o número que o card "Jobs em Andamento" mostrava antes da separação, sem as faltas confirmadas. O "Jobs em Andamento" inclui o serviço com a presença já confirmada que ainda não foi finalizado.`;
+  const conta = `${correndo} em andamento (turno correndo, ou turno acabado com a presença já confirmada) + ${acabou} com o turno acabado e a presença sem decisão = ${correndo + acabou} serviços iniciados e não encerrados (${recorte}): o número que o card "Jobs em Andamento" mostrava antes da separação, sem as faltas confirmadas.`;
   const fonte =
     "serviços com check-in e sem encerramento agora, de qualquer dia, com o filtro de cidade e cargo; o fim do turno é o horário de fim da vaga (o turno que vira o dia acaba no dia seguinte).";
 
