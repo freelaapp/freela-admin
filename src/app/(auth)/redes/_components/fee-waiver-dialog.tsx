@@ -22,6 +22,9 @@ import {
   describeFailure,
   formatYmdShort,
   formatYmdWithWeekday,
+  grantRowNote,
+  grantSummaryText,
+  isNoResponse,
   isValidNote,
   parseWaiverDays,
   preselectStoreIds,
@@ -50,6 +53,7 @@ function StoreChecklist({
   onAll,
   onNone,
   disabledFor,
+  noteFor,
 }: {
   stores: NetworkStore[];
   selected: Set<string>;
@@ -57,6 +61,7 @@ function StoreChecklist({
   onAll: () => void;
   onNone: () => void;
   disabledFor?: (s: NetworkStore) => string | null;
+  noteFor?: (s: NetworkStore) => { text: string; tone: "info" | "warn" } | null;
 }) {
   return (
     <div>
@@ -76,6 +81,7 @@ function StoreChecklist({
       <div className="rounded-lg border border-[#e5e5e5] divide-y">
         {stores.map((s) => {
           const blocked = disabledFor?.(s) ?? null;
+          const note = noteFor?.(s) ?? null;
           return (
             <label
               key={s.storeId}
@@ -89,7 +95,12 @@ function StoreChecklist({
               />
               <span className="flex-1">{storeLabel(s)}</span>
               {s.isMatriz && <Badge variant="default">Matriz</Badge>}
-              {s.feeWaiver && <Badge variant="success">até {formatYmdShort(s.feeWaiver.untilDate)}</Badge>}
+              {note && (
+                <span className={`text-xs ${note.tone === "warn" ? "text-amber-700 font-medium" : "text-neutral-500"}`}>
+                  {note.text}
+                </span>
+              )}
+              {!noteFor && s.feeWaiver && <Badge variant="success">até {formatYmdShort(s.feeWaiver.untilDate)}</Badge>}
               {blocked && <span className="text-xs text-neutral-500">{blocked}</span>}
             </label>
           );
@@ -114,24 +125,28 @@ function useSelection(initial: string[]) {
   };
 }
 
-/** "Dar semana sem taxa": lojas, dias → data por extenso, motivo. Manda sempre `untilDate`. */
+/**
+ * "Dar semana sem taxa": dias → data por extenso, lojas, motivo. Manda sempre `untilDate`.
+ * Com `initialSelected` (vindo do fim do assistente) só essas lojas vêm marcadas.
+ */
 export function FeeWaiverDialog({
   organizationId,
   networkName,
   initialNote = "",
+  initialSelected,
   stores,
   onClose,
 }: {
   organizationId: string;
   networkName: string;
   initialNote?: string;
+  initialSelected?: string[];
   stores: NetworkStore[];
   onClose: () => void;
 }) {
   const { grant } = useFeeWaiverBatch(organizationId);
   // `agora` fixado na abertura: a data mostrada é a que vai no envio, mesmo na virada do dia.
   const [openedAt] = useState(() => new Date());
-  const { selected, toggle, set } = useSelection(preselectStoreIds(stores));
   const [daysText, setDaysText] = useState(String(DEFAULT_WAIVER_DAYS));
   const [note, setNote] = useState(initialNote);
   const [error, setError] = useState<string | null>(null);
@@ -139,9 +154,19 @@ export function FeeWaiverDialog({
 
   const days = parseWaiverDays(daysText);
   const untilDate = useMemo(() => (days ? waiverUntilDate(days, openedAt) : null), [days, openedAt]);
-  const changedCount = stores.filter((s) => selected.has(s.storeId) && s.feeWaiver).length;
+  // Sem marcação manual, a pré-seleção acompanha os dias (loja com semana mais longa não é marcada).
+  const [manual, setManual] = useState<Set<string> | null>(initialSelected ? new Set(initialSelected) : null);
+  const selected = useMemo(() => manual ?? new Set(preselectStoreIds(stores, untilDate)), [manual, stores, untilDate]);
+  const setSelection = (ids: string[]) => setManual(new Set(ids));
+  const toggle = (id: string) => {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setManual(next);
+  };
   const canSubmit = selected.size > 0 && !!untilDate && isValidNote(note) && !grant.isPending;
   const names = new Map(stores.map((s) => [s.storeId, storeLabel(s)]));
+  const onlyNew = !!initialSelected;
 
   const submit = async () => {
     if (!untilDate) return;
@@ -149,7 +174,12 @@ export function FeeWaiverDialog({
     try {
       setResult(await grant.mutateAsync({ storeIds: [...selected], untilDate, note: note.trim() }));
     } catch (e) {
-      setError(describeFailure(readApiFailure(e, "Não foi possível dar a semana sem taxa. Nada foi gravado.")));
+      const failure = readApiFailure(e, "Não foi possível dar a semana sem taxa. Nada foi gravado.");
+      setError(
+        isNoResponse(failure)
+          ? "Não tivemos resposta do servidor. A semana sem taxa pode ter sido gravada. Clique de novo em Tirar a taxa: o que já foi gravado aparece como Já estava assim, sem repetir."
+          : describeFailure(failure, names),
+      );
     }
   };
 
@@ -157,10 +187,14 @@ export function FeeWaiverDialog({
     <Dialog open onOpenChange={(open) => !open && !grant.isPending && onClose()} className="max-w-2xl">
       <DialogContent role="dialog" aria-label="Dar semana sem taxa">
         <DialogHeader>
-          <DialogTitle>Semana sem taxa para as lojas da rede {networkName}</DialogTitle>
+          <DialogTitle>
+            {onlyNew
+              ? `Semana sem taxa para as ${initialSelected.length} lojas novas da rede ${networkName}`
+              : `Semana sem taxa para as lojas da rede ${networkName}`}
+          </DialogTitle>
           <DialogDescription>
-            Tira a taxa de intermediação das vagas que estas lojas publicarem até a data. Não troca o plano, não gera cobrança e
-            não avisa ninguém.
+            Tira a taxa de intermediação das vagas publicadas a partir de agora com turno até a data. Não troca o plano, não gera
+            cobrança e não avisa ninguém. Pix (R$ 1,85) e seguro (R$ 3,00) continuam.
           </DialogDescription>
         </DialogHeader>
 
@@ -170,31 +204,21 @@ export function FeeWaiverDialog({
           <GrantResultView result={result} names={names} />
         ) : (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm text-neutral-600">Dias:</span>
-              {[7, 15, 30].map((n) => (
-                <Button
-                  key={n}
-                  type="button"
-                  size="sm"
-                  variant={days === n ? "default" : "outline"}
-                  onClick={() => setDaysText(String(n))}
-                >
-                  {n} dias
-                </Button>
-              ))}
-            </div>
-
-            <StoreChecklist
-              stores={stores}
-              selected={selected}
-              onToggle={toggle}
-              onAll={() => set(stores.filter((s) => s.isActive).map((s) => s.storeId))}
-              onNone={() => set([])}
-              disabledFor={(s) => (s.isActive ? null : "Inativa")}
-            />
-
-            <div className="flex flex-wrap items-end gap-4">
+            {/* Dias e data juntos, acima da lista: a data decide o clique e não pode ficar fora da vista. */}
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="flex items-center gap-2">
+                {[7, 15, 30].map((n) => (
+                  <Button
+                    key={n}
+                    type="button"
+                    size="sm"
+                    variant={days === n ? "default" : "outline"}
+                    onClick={() => setDaysText(String(n))}
+                  >
+                    {n} dias
+                  </Button>
+                ))}
+              </div>
               <div className="w-28">
                 <Label htmlFor="dias-sem-taxa">Dias (1 a 31)</Label>
                 <Input
@@ -208,6 +232,16 @@ export function FeeWaiverDialog({
                 {untilDate ? waiverRangeText(untilDate) : "Digite de 1 a 31 dias."}
               </p>
             </div>
+
+            <StoreChecklist
+              stores={stores}
+              selected={selected}
+              onToggle={toggle}
+              onAll={() => setSelection(preselectStoreIds(stores, untilDate))}
+              onNone={() => setSelection([])}
+              disabledFor={(s) => (s.isActive ? null : "Inativa")}
+              noteFor={(s) => grantRowNote(s, untilDate)}
+            />
 
             <p className="text-xs text-neutral-500">
               Vale para vaga publicada durante a semana e com turno até
@@ -234,10 +268,7 @@ export function FeeWaiverDialog({
         </div>
 
         {!result && untilDate && (
-          <p className="mt-4 text-sm font-medium">
-            {selected.size} loja(s) ficam sem taxa em turnos até {formatYmdWithWeekday(untilDate)}.
-            {changedCount > 0 && ` ${changedCount} já tinha(m) semana sem taxa e passa(m) a essa data.`}
-          </p>
+          <p className="mt-4 text-sm font-medium">{grantSummaryText(stores, selected, untilDate)}</p>
         )}
 
         <DialogFooter>

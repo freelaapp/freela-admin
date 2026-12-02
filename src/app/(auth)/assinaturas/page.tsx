@@ -69,6 +69,10 @@ const ACTION_LABEL: Record<AdminActionType, string> = {
   FIXED_JOB_TRIAL_GRANTED: "Teste de vaga fixa liberado",
   FIXED_JOB_TRIAL_UPDATED: "Teste de vaga fixa alterado",
   FIXED_JOB_TRIAL_REVOKED: "Teste de vaga fixa encerrado",
+  FEE_WAIVER_GRANTED: "Semana sem taxa",
+  FEE_WAIVER_REVOKED: "Semana sem taxa encerrada antes do prazo",
+  NETWORK_OWNER_SET: "Virou matriz de rede",
+  NETWORK_UNIT_CREATED: "Loja criada pelo painel na rede",
 };
 
 const fmtDate = (iso: string | null) => {
@@ -419,7 +423,8 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
               </h3>
               <p className="text-sm text-neutral-600">
                 A empresa passa a usar o plano de verdade — taxa menor, cota maior, tudo liberado —
-                e não é cobrada até o fim do prazo.
+                e não é cobrada até o fim do prazo. Para só tirar a taxa por alguns dias, use Redes &gt; Dar
+                semana sem taxa: não troca o plano nem cria grupo VIP. Por enquanto vale só para lojas de rede.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>

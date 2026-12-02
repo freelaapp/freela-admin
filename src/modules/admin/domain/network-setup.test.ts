@@ -13,6 +13,12 @@ import {
   parseApiFields,
   parseCnpjs,
   parseWaiverDays,
+  humanizeIssueMessage,
+  ownerContactMissing,
+  suggestNetworkName,
+  grantRowKind,
+  grantRowNote,
+  grantSummaryText,
   preselectStoreIds,
   readApiFailure,
   waiverBadgeLabel,
@@ -105,10 +111,10 @@ describe("textos da semana sem taxa", () => {
   });
 
   it("selo e célula de taxa", () => {
-    expect(waiverBadgeLabel({ untilDate: "2026-12-07" })).toBe("Sem taxa até 07/12");
+    expect(waiverBadgeLabel({ untilDate: "2026-12-07" })).toBe("Sem taxa · turnos até 07/12");
     expect(waiverBadgeLabel(null)).toBeNull();
     expect(feeCellText({ nominalPercent: 20, effectivePercent: 0, feeWaiver: { untilDate: "2026-12-07" } })).toBe(
-      "0% até 07/12 · plano: 20%",
+      "0% em turnos até 07/12 · depois: 20%",
     );
     expect(feeCellText({ nominalPercent: 20, effectivePercent: 20 })).toBe("20%");
     expect(feeCellText({ nominalPercent: 15 })).toBe("15%");
@@ -157,6 +163,33 @@ describe("preselectStoreIds", () => {
         { storeId: "b", isMatriz: false },
       ]),
     ).toEqual(["b"]);
+  });
+
+  it("não pré-marca quem perderia dias, matriz de plano sem taxa nem loja de plano a 0%", () => {
+    const stores = [
+      { storeId: "novo", isMatriz: false, isActive: true, planCode: "FREE" },
+      { storeId: "ganha", isMatriz: false, isActive: true, planCode: "FREE", feeWaiver: { untilDate: "2026-12-05" } },
+      { storeId: "perde", isMatriz: false, isActive: true, planCode: "FREE", feeWaiver: { untilDate: "2026-12-20" } },
+      { storeId: "zero", isMatriz: false, isActive: true, planCode: "ENTERPRISE" },
+    ];
+    expect(preselectStoreIds(stores, "2026-12-07")).toEqual(["novo", "ganha"]);
+    expect(grantRowKind(stores[2], "2026-12-07")).toBe("shortens");
+    expect(grantRowKind(stores[3], "2026-12-07")).toBe("planZero");
+    expect(grantRowNote(stores[2], "2026-12-07")).toEqual({ text: "até 20/12 → encurta para 07/12", tone: "warn" });
+    expect(grantRowNote(stores[1], "2026-12-07")).toEqual({ text: "até 05/12 → passa a 07/12", tone: "info" });
+    expect(grantRowNote(stores[0], "2026-12-07")).toEqual({ text: "Grátis · 20%", tone: "info" });
+    expect(grantRowNote(stores[3], "2026-12-07")?.text).toBe("Grandes Redes · já sem taxa pelo plano");
+  });
+
+  it("resumo diz quem ganha e quem perde dias", () => {
+    const stores = [
+      { storeId: "a", isMatriz: false, planCode: "FREE" },
+      { storeId: "b", isMatriz: false, planCode: "FREE", feeWaiver: { untilDate: "2026-12-05" } },
+      { storeId: "c", isMatriz: false, planCode: "FREE", feeWaiver: { untilDate: "2026-12-20" } },
+    ];
+    expect(grantSummaryText(stores, new Set(["a", "b", "c"]), "2026-12-07")).toBe(
+      "3 loja(s) ficam sem taxa em turnos até seg, 07/12. 1 já tinha(m) semana sem taxa e passa(m) a essa data. 1 perde(m) dias: ia(m) até 20/12.",
+    );
   });
 
   it("rede só com a matriz não marca ninguém", () => {
@@ -208,13 +241,25 @@ describe("erros com os dois formatos de fields", () => {
   });
 });
 
+describe("erro de lote com ids de loja", () => {
+  it("troca os ids pelos nomes", () => {
+    const f = readApiFailure(
+      axiosFailure(422, { error: { code: "STORE_WITHOUT_SUBSCRIPTION", message: "Loja sem assinatura.", fields: { storeIds: ["id1", "id2"] } } }),
+      "x",
+    );
+    expect(describeFailure(f, new Map([["id1", "The Best Açaí – Vila Americana"]]))).toBe(
+      "Loja sem assinatura. Lojas: The Best Açaí – Vila Americana.",
+    );
+  });
+});
+
 describe("nome e campos da loja", () => {
-  it("usa o nome fantasia; sem ele, rede + bairro", () => {
-    expect(defaultUnitName({ tradeName: "Açaí do Zé", networkName: "The Best Açaí", neighborhood: "Santana" })).toBe(
-      "Açaí do Zé",
+  it("sugere 'rede – bairro' mesmo com nome fantasia da Receita (D7)", () => {
+    expect(defaultUnitName({ tradeName: "THE BEST ACAI", networkName: "The Best Açaí", neighborhood: "Santana" })).toBe(
+      "The Best Açaí – Santana",
     );
     expect(defaultUnitName({ tradeName: null, networkName: "The Best Açaí", neighborhood: "Santana" })).toBe(
-      "The Best Açaí Santana",
+      "The Best Açaí – Santana",
     );
     expect(defaultUnitName({ tradeName: " ", networkName: "The Best Açaí" })).toBe("The Best Açaí");
   });
@@ -238,8 +283,32 @@ describe("nome repetido e erro sem resposta", () => {
     expect([...dup].sort()).toEqual(["1", "2"]);
   });
 
+  it("nome repetido ignora acento", () => {
+    const dup = duplicateNameCnpjs([
+      { cnpj: "1", name: "THE BEST ACAI" },
+      { cnpj: "2", name: "The Best Açaí" },
+    ]);
+    expect([...dup].sort()).toEqual(["1", "2"]);
+  });
+
   it("timeout/rede caída (sem status) é 'sem resposta'", () => {
     expect(isNoResponse(readApiFailure(new Error("timeout"), "x"))).toBe(true);
     expect(isNoResponse(readApiFailure(axiosFailure(422, { error: { code: "X", message: "m" } }), "x"))).toBe(false);
+  });
+});
+
+describe("matriz e conferência", () => {
+  it("sugere o nome da rede sem o sufixo da unidade", () => {
+    expect(suggestNetworkName("The Best Açaí - Santana")).toBe("The Best Açaí");
+    expect(suggestNetworkName("The Best Açaí")).toBe("The Best Açaí");
+  });
+  it("aponta contato do dono que falta", () => {
+    expect(ownerContactMissing({ email: "a@b.com", phone: "11999990000" })).toEqual([]);
+    expect(ownerContactMissing({ email: " ", phone: null })).toEqual(["e-mail", "celular"]);
+  });
+  it("troca nomes de campo em inglês na mensagem", () => {
+    expect(humanizeIssueMessage("A Receita não tem o endereço completo (zipCode, number). Complete.")).toBe(
+      "A Receita não tem o endereço completo (CEP, número). Complete.",
+    );
   });
 });

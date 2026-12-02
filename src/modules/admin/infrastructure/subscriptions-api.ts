@@ -73,7 +73,11 @@ export type AdminActionType =
   | "NOT_RENEWED"
   | "FIXED_JOB_TRIAL_GRANTED"
   | "FIXED_JOB_TRIAL_UPDATED"
-  | "FIXED_JOB_TRIAL_REVOKED";
+  | "FIXED_JOB_TRIAL_REVOKED"
+  | "FEE_WAIVER_GRANTED"
+  | "FEE_WAIVER_REVOKED"
+  | "NETWORK_OWNER_SET"
+  | "NETWORK_UNIT_CREATED";
 
 export interface AdminAction {
   id: string;

@@ -29,10 +29,13 @@ import {
   describeFailure,
   duplicateNameCnpjs,
   formatCnpj,
+  humanizeIssueMessage,
   isNoResponse,
   missingUnitFields,
+  ownerContactMissing,
   parseCnpjs,
   readApiFailure,
+  suggestNetworkName,
   unitErrorHint,
   type UnitDraft,
 } from "@/modules/admin/domain/network-setup";
@@ -44,12 +47,19 @@ import type {
 } from "@/modules/admin/infrastructure/networks-api";
 import type { PlanCode } from "@/modules/admin/infrastructure/subscriptions-api";
 
-/** `openWaiver`: abre o diálogo da semana sem taxa já com as lojas novas e o motivo "Teste da rede". */
-export type OpenNetwork = (organizationId: string, options?: { openWaiver?: boolean }) => void;
+/**
+ * `openWaiver`: abre o diálogo da semana sem taxa com o motivo "Teste da rede"; `storeIds` são as lojas
+ * criadas agora (só elas vêm marcadas).
+ */
+export type OpenNetwork = (organizationId: string, options?: { openWaiver?: boolean; storeIds?: string[] }) => void;
 
 export interface WizardNetwork {
   organizationId: string;
   name: string;
+  /** Contato do dono, se já conhecido (passo 1). Sem ele, o passo 4 procura pelo CNPJ da matriz. */
+  ownerContact?: { email: string | null; phone: string | null };
+  ownerUserId?: string;
+  ownerCnpj?: string | null;
 }
 
 const STEPS = ["Dono", "CNPJs", "Conferir", "Contato e criar"] as const;
@@ -143,22 +153,37 @@ function OwnerStep({
   const [term, setTerm] = useState("");
   const { data, isFetching, isError } = useOwnerCandidates(term);
   const setOwner = useSetNetworkOwner();
+  // Matriz escolhida na busca: nada é gravado até "Criar a rede" no quadro da matriz.
+  const [picked, setPicked] = useState<OwnerCandidate | null>(null);
+  const [networkName, setNetworkName] = useState("");
   // Loja para a qual o 409 pediu confirmação (matriz sem Grandes Redes).
   const [confirming, setConfirming] = useState<OwnerCandidate | null>(null);
-  const [networkName, setNetworkName] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const tooShort = input.trim().length > 0 && input.trim().length < 2;
+
+  const pick = (candidate: OwnerCandidate) => {
+    setError(null);
+    setConfirming(null);
+    setNetworkName(suggestNetworkName(candidate.displayName || candidate.name));
+    setPicked(candidate);
+  };
 
   const makeMatriz = async (candidate: OwnerCandidate, confirmOwnerWithoutMultiStore = false) => {
     setError(null);
     try {
       const res = await setOwner.mutateAsync({
         ownerUserId: candidate.contractorUserId,
-        ...(networkName.trim() ? { name: networkName.trim() } : {}),
+        name: networkName.trim(),
         ...(confirmOwnerWithoutMultiStore ? { confirmOwnerWithoutMultiStore: true } : {}),
       });
-      onReady({ organizationId: res.organizationId, name: res.name });
+      onReady({
+        organizationId: res.organizationId,
+        name: res.name,
+        ownerContact: candidate.contact,
+        ownerUserId: candidate.contractorUserId,
+        ownerCnpj: candidate.cnpj,
+      });
     } catch (e) {
       const failure = readApiFailure(e, "Não foi possível montar a rede.");
       if (failure.status === 409 && failure.code === "OWNER_PLAN_WITHOUT_MULTI_STORE") {
@@ -169,13 +194,64 @@ function OwnerStep({
     }
   };
 
+  if (picked) {
+    const label = picked.displayName || picked.name;
+    const nameOk = networkName.trim().length >= 2;
+    return (
+      <div className="space-y-4">
+        <div className="rounded-lg border border-[#e5e5e5] bg-white p-4 space-y-3">
+          <div className="space-y-1">
+            <p className="font-semibold">
+              Matriz: {label} · CNPJ {formatCnpj(picked.cnpj)} · Plano {PLAN_LABEL[picked.plan.code as PlanCode] ?? picked.plan.code}
+            </p>
+            <p className="text-sm text-neutral-600">O login desta empresa passa a entrar em todas as lojas da rede.</p>
+          </div>
+          <div className="max-w-md">
+            <Label htmlFor="nome-rede">Nome da rede</Label>
+            <Input id="nome-rede" value={networkName} onChange={(e) => setNetworkName(e.target.value)} />
+            <p className="text-xs text-neutral-500 mt-1">
+              Aparece para o dono em Minha rede e no começo do nome das lojas. Depois não dá para trocar pelo painel.
+            </p>
+          </div>
+          {confirming?.storeId === picked.storeId && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              <p className="font-medium">Esta matriz não está no Grandes Redes.</p>
+              <p className="mt-1">
+                O dono só vai ver as lojas quando a matriz estiver no Grandes Redes. Se montar assim mesmo, as lojas são criadas e
+                funcionam, mas ele não as enxerga até o plano mudar.
+              </p>
+              <div className="mt-3 flex gap-2">
+                <Button size="sm" onClick={() => makeMatriz(picked, true)} disabled={setOwner.isPending}>
+                  {setOwner.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                  Montar assim mesmo
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setConfirming(null)} disabled={setOwner.isPending}>
+                  Cancelar
+                </Button>
+              </div>
+            </div>
+          )}
+          {error && <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setPicked(null)} disabled={setOwner.isPending}>
+              Voltar
+            </Button>
+            <Button onClick={() => makeMatriz(picked)} disabled={!nameOk || setOwner.isPending}>
+              {setOwner.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Criar a rede {networkName.trim()}
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          setConfirming(null);
           setError(null);
           if (input.trim().length >= 2) setTerm(input.trim());
         }}
@@ -193,10 +269,6 @@ function OwnerStep({
             />
           </div>
         </div>
-        <div className="w-[240px]">
-          <Label htmlFor="nome-rede">Nome da rede (opcional)</Label>
-          <Input id="nome-rede" value={networkName} onChange={(e) => setNetworkName(e.target.value)} />
-        </div>
         <Button type="submit" variant="secondary" disabled={input.trim().length < 2}>
           Buscar
         </Button>
@@ -212,7 +284,6 @@ function OwnerStep({
       {data && data.length === 0 && !isFetching && (
         <p className="text-sm text-neutral-500">Ninguém encontrado para “{term}”.</p>
       )}
-      {error && <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
 
       <ul className="space-y-3">
         {data?.map((c) => (
@@ -230,7 +301,9 @@ function OwnerStep({
                   <Badge variant="outline">{PLAN_LABEL[c.plan.code as PlanCode] ?? c.plan.code}</Badge>
                   {!c.plan.hasMultiStore && <Badge variant="warning">Sem Grandes Redes</Badge>}
                   {c.eligibility === "ALREADY_OWNER" && <Badge variant="secondary">Já é dono de rede</Badge>}
-                  {c.eligibility === "STORE_IN_OTHER_NETWORK" && <Badge variant="destructive">Loja de outra rede</Badge>}
+                  {c.eligibility === "STORE_IN_OTHER_NETWORK" && (
+                    <Badge variant="destructive">Loja da rede {c.organization.name}</Badge>
+                  )}
                 </div>
               </div>
               <div>
@@ -239,40 +312,19 @@ function OwnerStep({
                     Abrir a rede ({c.organization.name})
                   </Button>
                 )}
-                {c.eligibility === "ELIGIBLE" && (
-                  <Button onClick={() => makeMatriz(c)} disabled={setOwner.isPending}>
-                    {setOwner.isPending && confirming?.storeId !== c.storeId && (
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    )}
-                    Tornar matriz
-                  </Button>
-                )}
+                {c.eligibility === "ELIGIBLE" && <Button onClick={() => pick(c)}>Escolher como matriz</Button>}
                 {c.eligibility === "STORE_IN_OTHER_NETWORK" && (
-                  <span className="text-xs text-neutral-500">
-                    Só o dono da rede de {c.organization.name} pode gerenciá-la.
-                  </span>
+                  <div className="space-y-2 max-w-[260px]">
+                    <p className="text-xs text-neutral-500">
+                      É loja da rede {c.organization.name}: não pode ser dona de outra rede.
+                    </p>
+                    <Button size="sm" variant="outline" onClick={() => onOpenNetwork(c.organization.id)}>
+                      Abrir a rede {c.organization.name}
+                    </Button>
+                  </div>
                 )}
               </div>
             </div>
-
-            {confirming?.storeId === c.storeId && (
-              <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                <p className="font-medium">Esta matriz não está no Grandes Redes.</p>
-                <p className="mt-1">
-                  O dono só vai ver as lojas quando a matriz estiver no Grandes Redes. Se montar assim mesmo, as lojas são criadas e
-                  funcionam, mas ele não as enxerga até o plano mudar.
-                </p>
-                <div className="mt-3 flex gap-2">
-                  <Button size="sm" onClick={() => makeMatriz(c, true)} disabled={setOwner.isPending}>
-                    {setOwner.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                    Montar assim mesmo
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => setConfirming(null)} disabled={setOwner.isPending}>
-                    Cancelar
-                  </Button>
-                </div>
-              </div>
-            )}
           </li>
         ))}
       </ul>
@@ -441,9 +493,18 @@ function ReviewAndCreate({
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [creating, setCreating] = useState(false);
+  const [sendTotal, setSendTotal] = useState(0);
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({});
   const [createError, setCreateError] = useState<string | null>(null);
   const mounted = useRef(true);
+
+  // Contato do dono: do passo 1; no "Adicionar lojas" a API não o devolve com a rede, então procura pelo CNPJ da matriz.
+  const lookup = useOwnerCandidates(network.ownerContact || !network.ownerCnpj ? "" : network.ownerCnpj.replace(/\D/g, ""));
+  const ownerContact =
+    network.ownerContact ?? lookup.data?.find((c) => c.contractorUserId === network.ownerUserId)?.contact ?? null;
+  const ownerMissing = ownerContact ? ownerContactMissing(ownerContact) : [];
+  // Dono sem e-mail ou celular: a API recusaria cada loja (UNIT_CONTACT_REQUIRED), então a caixa vem desmarcada.
+  const useOwnerContact = copyOwner && ownerMissing.length === 0;
 
   const patch = (cnpj: string, change: Partial<CheckRow>) =>
     setRows((prev) => prev.map((r) => (r.cnpj === cnpj ? { ...r, ...change } : r)));
@@ -522,19 +583,21 @@ function ReviewAndCreate({
       !isBlocked(r) &&
       (missingUnitFields(r.draft).length > 0 || duplicateNames.has(r.cnpj)),
   ).length;
-  const contactOk = copyOwner || (email.trim().length > 3 && phone.replace(/\D/g, "").length >= 10);
+  const contactOk = useOwnerContact || (email.trim().length > 3 && phone.replace(/\D/g, "").length >= 10);
 
   const runCreate = async (toSend: CheckRow[]) => {
     setCreating(true);
+    setSendTotal(toSend.length);
     setCreateError(null);
-    const contact = copyOwner ? null : { email, phone };
+    const contact = useOwnerContact ? null : { email, phone };
     const blocks = buildBlocks(toSend);
+    let doneCount = 0;
     for (let b = 0; b < blocks.length; b++) {
       const block = blocks[b];
       try {
         const res = await networkSetupCalls.createNetworkUnits(network.organizationId, {
           units: block.map((r) => toUnitInput(r, contact)),
-          copyContactFromOwner: copyOwner,
+          copyContactFromOwner: useOwnerContact,
         });
         setOutcomes((prev) => {
           const next = { ...prev };
@@ -546,13 +609,14 @@ function ReviewAndCreate({
           });
           return next;
         });
+        doneCount += res.results.filter((r) => r.status === "CREATED" || r.status === "ALREADY_IN_NETWORK").length;
         qc.invalidateQueries({ queryKey: ["admin", "networks", network.organizationId] });
       } catch (e) {
         // Erro do pedido inteiro: marca o bloco e as lojas que faltavam, e para.
         const failure = readApiFailure(e, "Não foi possível criar este bloco de lojas.");
         // Sem resposta (tempo esgotado ou conexão caiu): o servidor pode ter criado parte das lojas.
         const message = isNoResponse(failure)
-          ? "Sem resposta do servidor: as lojas deste bloco podem ter sido criadas. Repita para conferir (não duplica)."
+          ? "Sem resposta do servidor: as últimas lojas podem ter sido criadas. Repita para conferir (não duplica)."
           : describeFailure(failure);
         setOutcomes((prev) => {
           const next = { ...prev };
@@ -571,7 +635,9 @@ function ReviewAndCreate({
           );
           return next;
         });
-        setCreateError(`${message} As lojas que faltam não foram enviadas; dá para repetir sem duplicar.`);
+        setCreateError(
+          `A criação parou na loja ${Math.min(doneCount + 1, toSend.length)} de ${toSend.length}. ${message} Clique em Tentar de novo: as que já foram criadas não se repetem.`,
+        );
         break;
       }
     }
@@ -595,8 +661,8 @@ function ReviewAndCreate({
       {step === 3 && (
         <>
           <p className="text-sm text-neutral-600">
-            Rede <strong>{network.name}</strong>. Confira os dados que a Receita devolveu; tudo é editável. Sem nome fantasia, o nome
-            sugerido é “{network.name} + bairro”.
+            Rede <strong>{network.name}</strong>. Confira os dados que a Receita devolveu; tudo é editável. O nome sugerido é “{network.name} – bairro”;
+            o nome fantasia da Receita aparece como dica embaixo do campo.
           </p>
           <div className="rounded-lg border border-[#e5e5e5] bg-white overflow-x-auto">
             <Table>
@@ -642,7 +708,18 @@ function ReviewAndCreate({
             )}
           </p>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => onStep(2)} disabled={checking}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Voltar apaga os nomes e endereços que você mudou nesta tela e consulta a Receita de novo. Voltar mesmo assim?",
+                  )
+                )
+                  onStep(2);
+              }}
+              disabled={checking}
+            >
               Voltar
             </Button>
             <Button onClick={() => onStep(4)} disabled={checking || creatable.length === 0}>
@@ -664,7 +741,7 @@ function ReviewAndCreate({
                 {creating && (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin inline mr-2" />
-                    Criando… não feche a aba.{" "}
+                    Criando {Math.min(Object.keys(outcomes).length + 1, sendTotal)} de {sendTotal}… não feche a aba.{" "}
                   </>
                 )}
                 {summary.created} criada(s) · {summary.already} já estava(m) na rede · {summary.failed} não criada(s).
@@ -679,7 +756,14 @@ function ReviewAndCreate({
               </ul>
               {!creating && (
                 <div className="flex flex-wrap gap-2">
-                  <Button onClick={() => onOpenNetwork(network.organizationId, { openWaiver: true })}>
+                  <Button
+                    onClick={() =>
+                      onOpenNetwork(network.organizationId, {
+                        openWaiver: true,
+                        storeIds: Object.values(outcomes).flatMap((o) => (o.status === "CREATED" ? [o.storeId] : [])),
+                      })
+                    }
+                  >
                     Semana sem taxa para as lojas novas
                   </Button>
                   <Button variant="outline" onClick={() => onOpenNetwork(network.organizationId)}>
@@ -694,10 +778,35 @@ function ReviewAndCreate({
             <div className="rounded-lg border border-[#e5e5e5] bg-white p-4 space-y-3">
               <h2 className="font-semibold">Para onde vão os avisos das lojas</h2>
               <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={copyOwner} onChange={(e) => setCopyOwner(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={useOwnerContact}
+                  disabled={ownerMissing.length > 0}
+                  onChange={(e) => setCopyOwner(e.target.checked)}
+                />
                 Usar o e-mail e o celular do dono em todas as lojas
               </label>
-              {!copyOwner && (
+              {ownerContact && ownerMissing.length === 0 && (
+                <p className="text-sm text-neutral-700">
+                  {ownerContact.email} · {ownerContact.phone}. Confirmação de presença, candidatos e pagamentos das {creatable.length}{" "}
+                  lojas chegam neste e-mail e neste WhatsApp.
+                </p>
+              )}
+              {ownerMissing.length > 0 && (
+                <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                  O dono não tem {ownerMissing.join(" nem ")} no cadastro. Digite o contato das lojas abaixo ou cadastre o dele em
+                  Empresas e volte aqui.
+                </p>
+              )}
+              {!ownerContact && lookup.isFetching && (
+                <p className="text-xs text-neutral-500">Conferindo o contato do dono…</p>
+              )}
+              {!ownerContact && !lookup.isFetching && copyOwner && (
+                <p className="text-xs text-amber-700">
+                  Não consegui ler o contato do dono aqui. Confira o e-mail e o celular dele em Empresas antes de criar.
+                </p>
+              )}
+              {!useOwnerContact && (
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div>
                     <Label htmlFor="contato-email">E-mail das lojas</Label>
@@ -711,16 +820,15 @@ function ReviewAndCreate({
               )}
               <ul className="list-disc pl-5 text-sm text-neutral-700 space-y-1">
                 <li>
-                  {creatable.length} loja(s) na rede {network.name}, com o CNPJ e o endereço de cada uma, em{" "}
-                  {buildBlocks(creatable).length} bloco(s) de até 5.
+                  {creatable.length} lojas novas na rede {network.name}, com o CNPJ e o endereço de cada uma.
                 </li>
                 <li>Todas no plano Grátis, sem login próprio: o dono entra em cada uma pelo “Entrar na loja”.</li>
                 <li>Nada é enviado ao dono nem às lojas. Avise o dono você mesmo.</li>
                 <li>Loja criada não se apaga pelo painel.</li>
               </ul>
               <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                Não feche esta aba durante a criação: fechar interrompe os blocos que faltam. Se isso acontecer, é só repetir; lojas
-                que já existem na rede voltam como “Já estava na rede”, sem duplicar.
+                Deixe esta aba aberta até terminar (cerca de {Math.max(1, Math.ceil(creatable.length / 15))} minuto(s)). Se fechar no meio,
+                abra a rede e crie de novo: as lojas que já existem aparecem como “Já estava na rede”, sem duplicar.
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" onClick={() => onStep(3)}>
@@ -757,6 +865,12 @@ function ReviewRow({
   const busy = row.state === "queued" || row.state === "checking";
   const blocked = isBlocked(row);
   const missing = row.state === "done" && !blocked ? missingUnitFields(row.draft) : [];
+  // Os avisos vêm congelados da consulta: "endereço incompleto" some quando a equipe completa os campos.
+  const visibleIssues = (row.check?.issues ?? []).filter(
+    (i) => !(i.code === "ADDRESS_INCOMPLETE" && row.state === "done" && missing.length === 0),
+  );
+  const ready = row.state === "done" && !blocked && missing.length === 0 && visibleIssues.length === 0;
+  const tradeName = row.check?.receita?.tradeName?.trim();
   const cell = (field: keyof UnitDraft, width: string) => (
     <TableCell>
       <Input
@@ -767,6 +881,7 @@ function ReviewRow({
         maxLength={field === "uf" ? 2 : undefined}
         onChange={(e) => onDraft({ [field]: e.target.value } as Partial<UnitDraft>)}
       />
+      {field === "name" && tradeName && <p className="text-xs text-neutral-500 mt-1">Na Receita: {tradeName}</p>}
     </TableCell>
   );
 
@@ -791,8 +906,8 @@ function ReviewRow({
             </Badge>
           )}
           {row.state === "failed" && <Badge variant="destructive">Falhou</Badge>}
-          {row.state === "done" && row.check?.verdict === "READY" && <Badge variant="success">Pronta</Badge>}
-          {row.check?.issues.map((i) => (
+          {ready && <Badge variant="success">Pronta</Badge>}
+          {visibleIssues.map((i) => (
             <Badge key={i.code} variant={i.severity === "BLOCK" ? "destructive" : "warning"} title={i.message}>
               {ISSUE_LABEL[i.code] ?? i.code}
             </Badge>
@@ -804,14 +919,14 @@ function ReviewRow({
             </Badge>
           )}
           {missing.length > 0 && (
-            <Badge variant="warning" title="Preencha os campos em vermelho">
+            <Badge variant="destructive" title="Preencha os campos em vermelho">
               Faltam: {missing.map((m) => UNIT_FIELD_LABEL[m]).join(", ")}
             </Badge>
           )}
         </div>
-        {row.check?.issues.map((i) => (
+        {visibleIssues.map((i) => (
           <p key={i.code} className="text-xs text-neutral-500 mt-1 max-w-[260px]">
-            {i.message}
+            {humanizeIssueMessage(i.message)}
           </p>
         ))}
         {row.error && <p className="text-xs text-red-700 mt-1 max-w-[260px]">{row.error}</p>}

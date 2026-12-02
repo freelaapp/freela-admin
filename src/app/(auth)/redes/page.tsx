@@ -31,18 +31,26 @@ function RedesContent() {
   const router = useRouter();
   const params = useSearchParams();
   const org = params.get("org");
-  const openNetwork = (organizationId: string, options?: { openWaiver?: boolean }) =>
+  const openNetwork = (organizationId: string, options?: { openWaiver?: boolean; storeIds?: string[] }) =>
     router.push(`/redes?org=${encodeURIComponent(organizationId)}${options?.openWaiver ? "&semana=1" : ""}`);
 
   if (org) {
-    return <NetworkDetailView organizationId={org} openWaiver={params.get("semana") === "1"} onOpenNetwork={openNetwork} onBack={() => router.push("/redes")} />;
+    return (
+      <NetworkDetailView
+        organizationId={org}
+        openWaiver={params.get("semana") === "1"}
+        onWaiverConsumed={() => router.replace(`/redes?org=${encodeURIComponent(org)}`)}
+        onOpenNetwork={openNetwork}
+        onBack={() => router.push("/redes")}
+      />
+    );
   }
 
   return (
     <div>
       <PageHeader
         title="Redes"
-        description="Monte a rede de um cliente em 4 passos: o dono, os CNPJs, a conferência na Receita e a criação das lojas."
+        description="Monte a rede de um cliente ou abra uma que já existe: busque o dono abaixo. A semana sem taxa se dá e se encerra dentro da rede."
       />
       <NetworkWizard onOpenNetwork={openNetwork} />
     </div>

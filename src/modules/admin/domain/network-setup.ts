@@ -86,14 +86,17 @@ export function buildBlocks<T>(items: readonly T[], size: number = UNITS_PER_REQ
 
 const UNIT_NAME_MAX = 160;
 
-/** Nome fantasia da Receita; sem ele, "<nome da rede> <bairro>". Editável na tela. */
+/**
+ * Nome sugerido: "<rede> – <bairro>" em todas as linhas (D7). O nome fantasia da Receita vem em
+ * maiúsculas, sem acento e muitas vezes igual ao da rede ("THE BEST ACAI"), então não vira o nome:
+ * a tela mostra como dica ("Na Receita: ..."). Editável na tela.
+ */
 export function defaultUnitName(input: {
   tradeName?: string | null;
   networkName: string;
   neighborhood?: string | null;
 }): string {
-  const trade = input.tradeName?.trim();
-  const name = trade || [input.networkName.trim(), input.neighborhood?.trim()].filter(Boolean).join(" ");
+  const name = [input.networkName.trim(), input.neighborhood?.trim()].filter(Boolean).join(" – ");
   return name.slice(0, UNIT_NAME_MAX);
 }
 
@@ -201,25 +204,93 @@ export function isValidNote(note: string): boolean {
 
 // ─── Seleção das lojas ──────────────────────────────────────────────────────
 
+/** Taxa nominal de cada plano (espelha `plan-catalog.ts` da API: FREE 20, BASIC 10, VIP 10, ENTERPRISE 0). */
+const NOMINAL_FEE_BY_PLAN: Record<string, number> = { FREE: 20, BASIC: 10, VIP: 10, ENTERPRISE: 0 };
+
+/** Taxa do plano (sem a semana sem taxa); `null` quando o plano é desconhecido. */
+export function nominalFeePercent(planCode: string): number | null {
+  return NOMINAL_FEE_BY_PLAN[planCode] ?? null;
+}
+
 export interface SelectableStore {
   storeId: string;
   isMatriz: boolean;
   isActive?: boolean;
+  planCode?: string;
+  feeWaiver?: { untilDate: string } | null;
 }
 
-/** Todas as lojas menos a matriz (e menos as inativas, que a API recusaria no lote inteiro). */
-export function preselectStoreIds(stores: readonly SelectableStore[]): string[] {
-  return stores.filter((s) => !s.isMatriz && s.isActive !== false).map((s) => s.storeId);
+export type GrantRowKind = "new" | "extends" | "shortens" | "planZero" | "inactive";
+
+/** O que o lote faria com a loja se a nova data fosse `untilDate`. */
+export function grantRowKind(store: SelectableStore, untilDate: string | null): GrantRowKind {
+  if (store.isActive === false) return "inactive";
+  if (store.planCode !== undefined && nominalFeePercent(store.planCode) === 0) return "planZero";
+  const current = store.feeWaiver?.untilDate;
+  if (!current) return "new";
+  // `AAAA-MM-DD` compara como texto. A API define a data (não soma): data nova menor encurta.
+  return untilDate && current > untilDate ? "shortens" : "extends";
 }
+
+/**
+ * Lojas pré-marcadas: ativa, que não é matriz, cujo plano cobra taxa e que não perderia dias
+ * (semana atual terminando DEPOIS da data nova). Sem `untilDate`, só os três primeiros filtros.
+ */
+export function preselectStoreIds(stores: readonly SelectableStore[], untilDate: string | null = null): string[] {
+  return stores
+    .filter((s) => !s.isMatriz && ["new", "extends"].includes(grantRowKind(s, untilDate)))
+    .map((s) => s.storeId);
+}
+
+/** Resumo mostrado antes do clique, com quem ganha e quem perde dias. */
+export function grantSummaryText(
+  stores: readonly SelectableStore[],
+  selected: ReadonlySet<string>,
+  untilDate: string,
+): string {
+  const picked = stores.filter((s) => selected.has(s.storeId));
+  const extending = picked.filter((s) => grantRowKind(s, untilDate) === "extends");
+  const shortening = picked.filter((s) => grantRowKind(s, untilDate) === "shortens");
+  let text = `${picked.length} loja(s) ficam sem taxa em turnos até ${formatYmdWithWeekday(untilDate)}.`;
+  if (extending.length > 0) text += ` ${extending.length} já tinha(m) semana sem taxa e passa(m) a essa data.`;
+  if (shortening.length > 0) {
+    const longest = shortening.map((s) => s.feeWaiver!.untilDate).sort().at(-1)!;
+    text += ` ${shortening.length} perde(m) dias: ia(m) até ${formatYmdShort(longest)}.`;
+  }
+  return text;
+}
+
+/** Texto ao lado do nome da loja no diálogo; `tone` "warn" = âmbar (encurta). */
+export function grantRowNote(
+  store: SelectableStore,
+  untilDate: string | null,
+): { text: string; tone: "info" | "warn" } | null {
+  const kind = grantRowKind(store, untilDate);
+  const fee = store.planCode !== undefined ? nominalFeePercent(store.planCode) : null;
+  const plan = store.planCode !== undefined ? (PLAN_NAME[store.planCode] ?? store.planCode) : null;
+  if (kind === "planZero") return { text: `${plan} · já sem taxa pelo plano`, tone: "info" };
+  const base = plan && fee !== null ? `${plan} · ${fee}%` : null;
+  const current = store.feeWaiver?.untilDate;
+  const to = untilDate ? formatYmdShort(untilDate) : null;
+  if (kind === "shortens" && current && to) {
+    return { text: `até ${formatYmdShort(current)} → encurta para ${to}`, tone: "warn" };
+  }
+  if (kind === "extends" && current && to) {
+    return { text: `até ${formatYmdShort(current)} → passa a ${to}`, tone: "info" };
+  }
+  return base ? { text: base, tone: "info" } : null;
+}
+
+const PLAN_NAME: Record<string, string> = { FREE: "Grátis", BASIC: "Básico", VIP: "Vip", ENTERPRISE: "Grandes Redes" };
 
 // ─── Selo e textos de taxa ──────────────────────────────────────────────────
 
-/** "Sem taxa até 07/12" (o selo da lista de Assinaturas e da rede). */
+/** "Sem taxa · turnos até 07/12" (o selo da lista de Assinaturas e da rede). */
 export function waiverBadgeLabel(feeWaiver: { untilDate: string } | null | undefined): string | null {
-  return feeWaiver?.untilDate ? `Sem taxa até ${formatYmdShort(feeWaiver.untilDate)}` : null;
+  return feeWaiver?.untilDate ? `Sem taxa · turnos até ${formatYmdShort(feeWaiver.untilDate)}` : null;
 }
 
-/** "0% até 07/12 · plano: 20%" com a isenção; senão só "20%". */
+/** "0% em turnos até 07/12 · depois: 20%" com a isenção; senão só "20%". */
 export function feeCellText(input: {
   nominalPercent: number;
   effectivePercent?: number | null;
@@ -227,7 +298,7 @@ export function feeCellText(input: {
 }): string {
   const effective = input.effectivePercent ?? input.nominalPercent;
   if (input.feeWaiver?.untilDate) {
-    return `${effective}% até ${formatYmdShort(input.feeWaiver.untilDate)} · plano: ${input.nominalPercent}%`;
+    return `${effective}% em turnos até ${formatYmdShort(input.feeWaiver.untilDate)} · depois: ${input.nominalPercent}%`;
   }
   return `${effective}%`;
 }
@@ -280,12 +351,20 @@ export function readApiFailure(err: unknown, fallback: string): ApiFailure {
   };
 }
 
-/** Mensagem + o que corrigir: "Campos: CEP, Rua" ou as mensagens por campo. */
-export function describeFailure(failure: ApiFailure): string {
+/**
+ * Mensagem + o que corrigir: "Campos: CEP, Rua" ou as mensagens por campo. Em `storeIds` a API
+ * manda os ids das lojas: com `storeNames` viram nomes (id desconhecido não aparece).
+ */
+export function describeFailure(failure: ApiFailure, storeNames?: ReadonlyMap<string, string>): string {
   const parts: string[] = [failure.message];
   const withMessages = failure.fields.filter((f) => failure.fieldMessages[f]?.length);
   if (withMessages.length > 0) {
     for (const f of withMessages) {
+      if (f === "storeIds" && storeNames) {
+        const names = failure.fieldMessages[f].map((id) => storeNames.get(id)).filter((n): n is string => !!n);
+        if (names.length > 0) parts.push(`Lojas: ${names.join(", ")}.`);
+        continue;
+      }
       parts.push(`${UNIT_FIELD_LABEL[f] ?? f}: ${failure.fieldMessages[f].join("; ")}`);
     }
   } else if (failure.fields.length > 0) {
@@ -316,7 +395,8 @@ export function unitErrorHint(code: string): string {
 
 // ─── Nome repetido entre as lojas do lote ───────────────────────────────────
 
-const normalizeName = (name: string) => name.trim().toLocaleLowerCase("pt-BR").replace(/\s+/g, " ");
+const normalizeName = (name: string) =>
+  name.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").replace(/\s+/g, " ");
 
 /** CNPJs cujo nome é igual ao de outra linha (o dono escolhe a loja pelo nome: trava até mudar). */
 export function duplicateNameCnpjs(rows: ReadonlyArray<{ cnpj: string; name: string }>): Set<string> {
@@ -334,4 +414,34 @@ export function duplicateNameCnpjs(rows: ReadonlyArray<{ cnpj: string; name: str
 /** Erro sem resposta do servidor (timeout, rede caiu): a criação pode ter acontecido. */
 export function isNoResponse(failure: Pick<ApiFailure, "status">): boolean {
   return failure.status === null;
+}
+
+
+// ─── Matriz, contato do dono e textos da conferência ────────────────────────
+
+/** Nome da rede sugerido: o da matriz sem o sufixo de unidade ("The Best Açaí - Santana" → "The Best Açaí"). */
+export function suggestNetworkName(storeName: string): string {
+  return storeName.split(/\s+[-–—]\s+/)[0].trim();
+}
+
+/** O que falta no cadastro do dono para as lojas herdarem o contato: ["e-mail", "celular"]. */
+export function ownerContactMissing(contact: { email?: string | null; phone?: string | null }): string[] {
+  const missing: string[] = [];
+  if (!contact.email?.trim()) missing.push("e-mail");
+  if (!contact.phone?.replace(/\D/g, "")) missing.push("celular");
+  return missing;
+}
+
+const ISSUE_FIELD_WORDS: Record<string, string> = {
+  zipCode: "CEP",
+  street: "rua",
+  number: "número",
+  neighborhood: "bairro",
+  city: "cidade",
+  uf: "UF",
+};
+
+/** Troca nomes de campo em inglês, vindos da API na mensagem ("zipCode, number"), pelos rótulos da tela. */
+export function humanizeIssueMessage(message: string): string {
+  return message.replace(/\b(zipCode|street|number|neighborhood|city|uf)\b/g, (k) => ISSUE_FIELD_WORDS[k] ?? k);
 }
