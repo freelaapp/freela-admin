@@ -64,7 +64,7 @@ export type VacancyBucket =
   | "cancelled";
 
 /** Estados da presença em que o turno acabou e a presença ainda não foi decidida. */
-const PRESENCA_SEM_DECISAO = new Set(["SHIFT_ENDED_AWAITING_CONTRACTOR", "IN_SUPPORT_REVIEW"]);
+export const PRESENCA_SEM_DECISAO: ReadonlySet<string> = new Set(["SHIFT_ENDED_AWAITING_CONTRACTOR", "IN_SUPPORT_REVIEW"]);
 
 /**
  * O turno acabou e ninguém decidiu a presença ainda (a empresa não respondeu, ou disse NÃO e o

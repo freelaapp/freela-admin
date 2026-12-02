@@ -15,7 +15,7 @@ import {
   type SupportRecipient,
   type VacancyModule,
 } from "@/modules/admin/infrastructure/support-checklist-api";
-import type { VacancyBucket } from "./vacancy-bucket";
+import { PRESENCA_SEM_DECISAO, type VacancyBucket } from "./vacancy-bucket";
 import {
   calcularJanela,
   compararUrgencia,
@@ -313,18 +313,20 @@ export function filtrarAtivas(
 }
 
 /**
- * Etapas que pedem ação de alguém: todas as colunas menos "Concluída". Cancelada e perdida nem
- * viram coluna.
+ * Etapas que viram coluna (inclusive "Concluída"). Cancelada e perdida não viram coluna nem vão
+ * para o bloco: lá o cartão mostraria a etapa sem nome.
  */
-const ETAPAS_QUE_PEDEM_ACAO = new Set<BoardBucket>([
-  "open",
-  "awaitingSelection",
-  "awaitingPayment",
-  "confirmed",
-  "inProgress",
-  "awaitingAttendance",
-  "completedAwaitingReview",
-]);
+const ETAPAS_COM_COLUNA = new Set<BoardBucket>(COLUNAS.map((c) => c.bucket));
+
+/**
+ * O dia em que o turno ACABA, em Brasília ("AAAA-MM-DD"), ou null sem início/fim legível.
+ *
+ * Lido 1 ms antes do fim: o turno das 18h à 00h acaba no dia em que começou, e não no seguinte.
+ */
+function diaDoFimDoTurno(v: VacancyItem): string | null {
+  const { fim } = turnoDaVaga({ startTime: v.startTime, endTime: v.endTime });
+  return fim === null ? null : diaEmBrasilia(new Date(fim - 1));
+}
 
 /**
  * Separa as pendências de DIAS ANTERIORES das vagas de hoje (pedido do dono, 02/12/2026).
@@ -336,18 +338,22 @@ const ETAPAS_QUE_PEDEM_ACAO = new Set<BoardBucket>([
  * fechado por padrão.
  *
  * Vai para o bloco a vaga que:
- *  - está numa etapa que pede ação (não concluída, não cancelada);
- *  - tem o dia do serviço (o mesmo `diaDoServico` do recorte, em Brasília) ANTES de hoje;
- *  - e não está com o turno correndo agora. O turno das 22h às 4h é do dia anterior pela data de
- *    início, mas à 1h o freelancer está trabalhando: esconder num bloco fechado seria esconder o
- *    serviço em andamento. Depois que ele acaba, a vaga vai para o bloco como as outras.
+ *  - está numa etapa que vira coluna (todas, inclusive "Concluída": a vaga concluída de dia anterior
+ *    só chega ao painel trazida pela regra 4, com ação pendente, como "Pagamento falhou");
+ *  - e cujo turno ACABOU antes de hoje, em Brasília. A régua é o dia do FIM do turno (o maior entre
+ *    o dia do serviço e o dia em que o turno acaba): o turno das 22h às 4h é do dia anterior pela
+ *    data, mas acaba hoje, e de manhã é ele que espera a empresa dizer se o freelancer foi — fica na
+ *    coluna de hoje o dia inteiro e vai para o bloco na virada seguinte. O turno que ainda está
+ *    correndo acaba hoje ou depois, então também fica na coluna. O das 18h às 23h (ou à 00h) de
+ *    ontem vai para o bloco à meia-noite.
  *
  * Vaga sem data legível fica na coluna (mesma regra do `filtrarAtivas`: não esconder o caso estranho).
  *
  * Só com o bloco operacional: sem ele o "Em andamento" de dias atrás já ficava na coluna (é a régua
  * de hoje), e o painel com a chave desligada tem de ficar como era.
  *
- * As antigas saem na ordem do bloco: o dia mais antigo primeiro, e no mesmo dia pelo início do turno.
+ * As antigas saem na ordem do bloco: o dia do serviço mais antigo primeiro, e no mesmo dia pelo
+ * início do turno.
  */
 export function separarPendentesAntigas(
   vagas: BoardVacancy[],
@@ -359,20 +365,42 @@ export function separarPendentesAntigas(
   const deHoje: BoardVacancy[] = [];
   const antigas: Array<{ vaga: BoardVacancy; dia: string; inicio: number }> = [];
   for (const v of vagas) {
-    const dia = ETAPAS_QUE_PEDEM_ACAO.has(v.bucket) ? diaDoServico(v.raw) : null;
-    if (dia === null || dia >= hoje) {
+    const dia = ETAPAS_COM_COLUNA.has(v.bucket) ? diaDoServico(v.raw) : null;
+    if (dia === null) {
       deHoje.push(v);
       continue;
     }
-    const { inicio, fim } = turnoDaVaga({ startTime: v.raw.startTime, endTime: v.raw.endTime });
-    if (fim !== null && fim > agora) {
+    const diaDoFim = diaDoFimDoTurno(v.raw);
+    const acabouEm = diaDoFim !== null && diaDoFim > dia ? diaDoFim : dia;
+    if (acabouEm >= hoje) {
       deHoje.push(v);
       continue;
     }
+    const { inicio } = turnoDaVaga({ startTime: v.raw.startTime, endTime: v.raw.endTime });
     antigas.push({ vaga: v, dia, inicio: inicio ?? 0 });
   }
   antigas.sort((a, b) => (a.dia === b.dia ? a.inicio - b.inicio : a.dia < b.dia ? -1 : 1));
   return { deHoje, antigas: antigas.map((a) => a.vaga) };
+}
+
+/**
+ * A vaga espera a decisão da presença: o turno acabou e ninguém disse se o freelancer foi (a mesma
+ * regra da coluna "Turno acabou · falta confirmar"). É só para estas que o bloco aponta a
+ * Verificação de serviços; a vaga trazida por avaliação ou pagamento não está lá.
+ */
+export function presencaSemDecisao(v: BoardVacancy): boolean {
+  if (v.bucket === "awaitingAttendance") return true;
+  const stage = v.raw.ops?.presence?.stage;
+  return !!stage && PRESENCA_SEM_DECISAO.has(stage);
+}
+
+/** A vaga casa com o texto da busca do painel (cargo, empresa, cidade, id ou freelancer). Vazio casa com tudo. */
+function casaComTexto(v: BoardVacancy, texto: string): boolean {
+  const q = texto.trim().toLowerCase();
+  if (!q) return true;
+  return [v.cargo, v.empresa, v.cidade, v.id, v.freelancer ?? ""].some((campo) =>
+    campo.toLowerCase().includes(q),
+  );
 }
 
 /**
@@ -815,14 +843,7 @@ export function VacancyBoard({
   );
   const idsAntigas = useMemo(() => new Set(antigas.map((v) => v.id)), [antigas]);
 
-  const casaComBusca = useMemo(() => {
-    const q = busca.trim().toLowerCase();
-    if (!q) return () => true;
-    return (v: BoardVacancy) =>
-      [v.cargo, v.empresa, v.cidade, v.id, v.freelancer ?? ""].some((campo) =>
-        campo.toLowerCase().includes(q),
-      );
-  }, [busca]);
+  const casaComBusca = useMemo(() => (v: BoardVacancy) => casaComTexto(v, busca), [busca]);
 
   /** Tudo o que está no painel (colunas + bloco de dias anteriores), já com a busca. */
   const visiveis = useMemo(() => ativas.filter(casaComBusca), [ativas, casaComBusca]);
@@ -831,7 +852,19 @@ export function VacancyBoard({
   /** O bloco "Pendentes de dias anteriores", na ordem dele (o dia mais antigo primeiro). */
   const antigasVisiveis = useMemo(() => antigas.filter(casaComBusca), [antigas, casaComBusca]);
   const gruposAntigos = useMemo(() => agruparPorDia(antigasVisiveis), [antigasVisiveis]);
+  /** Das do bloco, as que esperam a decisão da presença (só estas estão em Verificação de serviços). */
+  const antigasSemDecisao = useMemo(() => antigasVisiveis.filter(presencaSemDecisao).length, [antigasVisiveis]);
   const [pendentesAbertos, setPendentesAbertos] = useState(false);
+
+  /**
+   * A busca que acha uma vaga do bloco ABRE o bloco: com ele fechado, as colunas vazias e o
+   * "0 vaga(s) ativa(s)" fariam quem procura a vaga pelo nome ou pelo id concluir que ela sumiu.
+   * Abre no que se digita (e não por uma conta derivada) para o "Fechar" continuar fechando.
+   */
+  const mudarBusca = (texto: string) => {
+    setBusca(texto);
+    if (texto.trim() && antigas.some((v) => casaComTexto(v, texto))) setPendentesAbertos(true);
+  };
 
   /**
    * Checklist do suporte resolvido por vaga: a janela de tempo, a prioridade e
@@ -922,7 +955,8 @@ export function VacancyBoard({
   const emAcompanhamento = nasColunas.length - canceladas;
   const ocultadas = vacancies.length - ativas.length;
   // As trazidas (regra 4) que foram para o bloco já aparecem lá: o aviso do rodapé conta só as que
-  // ficaram nas colunas (sem o bloco operacional, todas).
+  // ficaram nas colunas — com o bloco operacional, as de turno que começou num dia anterior e acaba
+  // hoje ou depois (o das 22h às 4h); sem ele, todas.
   const trazidasNasColunas = [...trazidas].filter((id) => !idsAntigas.has(id)).length;
 
   /**
@@ -1026,7 +1060,7 @@ export function VacancyBoard({
           <input
             type="search"
             value={busca}
-            onChange={(e) => setBusca(e.target.value)}
+            onChange={(e) => mudarBusca(e.target.value)}
             placeholder="Buscar vaga, estabelecimento, freela…"
             aria-label="Buscar no painel"
             className="w-[300px] max-w-full rounded-[10px] border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-[13px] outline-none transition-colors focus:border-[#94A3B8]"
@@ -1058,8 +1092,11 @@ export function VacancyBoard({
                 Pendentes de dias anteriores ({antigasVisiveis.length})
               </span>
               <span className="mt-0.5 block text-[12px] text-[#B45309]">
-                {antigasVisiveis.length} vaga(s) {faixaDeDias(gruposAntigos)} · fora das colunas e
-                do potencial do dia
+                {antigasVisiveis.length} vaga(s) {faixaDeDias(gruposAntigos)}
+                {antigasSemDecisao > 0
+                  ? ` · ${antigasSemDecisao} com a presença sem decisão`
+                  : ""}{" "}
+                · fora das colunas e do potencial do dia
               </span>
             </span>
             <span className="flex shrink-0 items-center gap-1 text-[12px] font-semibold text-[#92400E]">
@@ -1073,15 +1110,24 @@ export function VacancyBoard({
 
           {pendentesAbertos ? (
             <div id="pendentes-antigos-lista" className="border-t border-[#FDE68A] px-4 pb-4 pt-3">
+              {/* O texto vale para tudo o que entra no bloco: além da presença sem decisão, entram
+                  as trazidas pela regra 4 (falta a avaliação, o pagamento falhou…), que não estão
+                  na Verificação de serviços. O link só aparece quando há presença a decidir. */}
               <p className="text-[12.5px] leading-relaxed text-[#78350F]">
-                Serviços de dias anteriores que ainda esperam a decisão da presença. Decida em{" "}
-                <Link
-                  href="/verificacao-servicos"
-                  className="font-semibold text-[#92400E] underline underline-offset-2 hover:text-[#78350F]"
-                >
-                  Verificação de serviços
-                </Link>
-                .{" "}
+                Vagas de dias anteriores que ainda têm algo pendente. A etapa de cada uma está em
+                cima do cartão.{" "}
+                {antigasSemDecisao > 0 ? (
+                  <>
+                    Presença sem decisão: {antigasSemDecisao} vaga(s) — decida em{" "}
+                    <Link
+                      href="/verificacao-servicos"
+                      className="font-semibold text-[#92400E] underline underline-offset-2 hover:text-[#78350F]"
+                    >
+                      Verificação de serviços
+                    </Link>
+                    .{" "}
+                  </>
+                ) : null}
                 <strong className="font-semibold">
                   Não cancele: cancelar devolve o dinheiro à empresa, e o freelancer que foi fica
                   sem receber.

@@ -95,7 +95,9 @@ describe("separarPendentesAntigas (regra do bloco)", () => {
     expect(ids(r.deHoje)).toEqual(["hoje"]);
   });
 
-  it("vale para toda etapa que pede ação, não para 'Concluída' nem cancelada", () => {
+  // O critério é o dia, não a etapa: a "Concluída" de dia anterior só chega ao painel trazida pela
+  // regra 4 (ex.: "Pagamento falhou") e também sai da coluna de hoje.
+  it("vale para toda etapa que vira coluna, inclusive 'Concluída'; cancelada e perdida ficam de fora", () => {
     const etapas: BoardVacancy["bucket"][] = [
       "open",
       "awaitingSelection",
@@ -104,13 +106,14 @@ describe("separarPendentesAntigas (regra do bloco)", () => {
       "inProgress",
       "awaitingAttendance",
       "completedAwaitingReview",
+      "completedReviewed",
     ];
-    const pedemAcao = etapas.map((bucket) => vaga(bucket, { bucket, startTime: "2026-11-27T21:00:00.000Z" }));
-    const concluida = vaga("concluida", { bucket: "completedReviewed", startTime: "2026-11-27T21:00:00.000Z" });
+    const comColuna = etapas.map((bucket) => vaga(bucket, { bucket, startTime: "2026-11-27T21:00:00.000Z" }));
     const cancelada = vaga("cancelada", { bucket: "cancelled", startTime: "2026-11-27T21:00:00.000Z" });
-    const r = separarPendentesAntigas([...pedemAcao, concluida, cancelada], AGORA, true);
+    const perdida = vaga("perdida", { bucket: "lost", startTime: "2026-11-27T21:00:00.000Z" });
+    const r = separarPendentesAntigas([...comColuna, cancelada, perdida], AGORA, true);
     expect(ids(r.antigas)).toEqual(etapas);
-    expect(ids(r.deHoje)).toEqual(["concluida", "cancelada"]);
+    expect(ids(r.deHoje)).toEqual(["cancelada", "perdida"]);
   });
 
   it("sem o bloco operacional (chave desligada) nada muda: tudo fica nas colunas", () => {
@@ -138,19 +141,37 @@ describe("separarPendentesAntigas (regra do bloco)", () => {
     expect(ids(r.deHoje)).toEqual(["sem-data"]);
   });
 
-  // O turno das 22h às 4h é do dia anterior pela data de início, mas à 1h ainda está correndo.
-  it("turno que vira o dia fica na coluna enquanto corre e vai para o bloco quando acaba", () => {
+  // O turno das 22h às 4h é do dia anterior pela data de início, mas acaba hoje: à 1h ainda está
+  // correndo e, de manhã, é ele que espera a empresa dizer se o freelancer foi. A régua é o dia em
+  // que o turno ACABA: fica na coluna de hoje o dia inteiro e vai para o bloco na virada seguinte.
+  it("turno que vira o dia é de hoje no dia em que acaba: na coluna o dia inteiro, no bloco na virada seguinte", () => {
     // 01/12 22h → 02/12 4h em Brasília (01:00Z → 07:00Z de 02/12).
-    const noite = vaga("noite", {
-      bucket: "inProgress",
-      date: "2026-12-01",
-      startTime: "2026-12-02T01:00:00.000Z",
-      endTime: "2026-12-02T07:00:00.000Z",
-    });
+    const turno = { date: "2026-12-01", startTime: "2026-12-02T01:00:00.000Z", endTime: "2026-12-02T07:00:00.000Z" };
+    const correndo = vaga("noite", { ...turno, bucket: "inProgress" });
+    const acabou = vaga("noite", { ...turno, bucket: "awaitingAttendance" });
     const uma = Date.parse("2026-12-02T04:00:00.000Z"); // 02/12 1h em Brasília
-    expect(ids(separarPendentesAntigas([noite], uma, true).deHoje)).toEqual(["noite"]);
-    const seis = Date.parse("2026-12-02T09:00:00.000Z"); // 02/12 6h em Brasília
-    expect(ids(separarPendentesAntigas([noite], seis, true).antigas)).toEqual(["noite"]);
+    expect(ids(separarPendentesAntigas([correndo], uma, true).deHoje)).toEqual(["noite"]);
+    const quatroEUm = Date.parse("2026-12-02T07:01:00.000Z"); // 02/12 4h01: o turno acabou
+    expect(ids(separarPendentesAntigas([acabou], quatroEUm, true).deHoje)).toEqual(["noite"]);
+    const seis = Date.parse("2026-12-02T09:00:00.000Z"); // 02/12 6h
+    expect(ids(separarPendentesAntigas([acabou], seis, true).deHoje)).toEqual(["noite"]);
+    const quaseMeiaNoite = Date.parse("2026-12-03T02:59:00.000Z"); // 02/12 23h59
+    expect(ids(separarPendentesAntigas([acabou], quaseMeiaNoite, true).deHoje)).toEqual(["noite"]);
+    const meiaNoiteEMeia = Date.parse("2026-12-03T03:30:00.000Z"); // 03/12 0h30
+    expect(ids(separarPendentesAntigas([acabou], meiaNoiteEMeia, true).antigas)).toEqual(["noite"]);
+  });
+
+  it("turno das 18h à 00h é do dia em que começou: vai para o bloco à meia-noite", () => {
+    // 01/12 18h → 02/12 0h em Brasília (21:00Z de 01/12 → 03:00Z de 02/12).
+    const v = vaga("ate-meia-noite", {
+      date: "2026-12-01",
+      startTime: "2026-12-01T21:00:00.000Z",
+      endTime: "2026-12-02T03:00:00.000Z",
+    });
+    const onzeEMeia = Date.parse("2026-12-02T02:30:00.000Z"); // 01/12 23h30: ainda é hoje
+    expect(ids(separarPendentesAntigas([v], onzeEMeia, true).deHoje)).toEqual(["ate-meia-noite"]);
+    const meiaNoiteEMeia = Date.parse("2026-12-02T03:30:00.000Z"); // 02/12 0h30
+    expect(ids(separarPendentesAntigas([v], meiaNoiteEMeia, true).antigas)).toEqual(["ate-meia-noite"]);
   });
 
   describe("virada do dia em Brasília", () => {
@@ -208,7 +229,7 @@ describe("agrupamento e rótulos do bloco", () => {
   });
 });
 
-function renderBoard(vagas: BoardVacancy[], areaDeTrabalho = false) {
+function renderBoard(vagas: BoardVacancy[], areaDeTrabalho = false, financeiro = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
@@ -218,6 +239,7 @@ function renderBoard(vagas: BoardVacancy[], areaDeTrabalho = false) {
         onSelect={() => {}}
         areaDeTrabalho={areaDeTrabalho}
         quemTicou="Rebeca"
+        financeiro={financeiro}
       />
     </QueryClientProvider>,
   );
@@ -270,14 +292,16 @@ describe("bloco 'Pendentes de dias anteriores' no painel", () => {
     renderBoard([ontem(), deHoje()]);
     const botao = screen.getByRole("button", { name: /Pendentes de dias anteriores \(1\)/ });
     expect(botao).toHaveAttribute("aria-expanded", "false");
-    expect(botao).toHaveTextContent("1 vaga(s) de 01/12");
+    expect(botao).toHaveTextContent(
+      "1 vaga(s) de 01/12 · 1 com a presença sem decisão · fora das colunas e do potencial do dia",
+    );
     expect(screen.queryByText("Barman antigo")).toBeNull();
 
     fireEvent.click(botao);
     expect(botao).toHaveAttribute("aria-expanded", "true");
     const bloco = screen.getByTestId("pendentes-antigos");
     expect(bloco).toHaveTextContent(
-      "Serviços de dias anteriores que ainda esperam a decisão da presença. Decida em Verificação de serviços. Não cancele: cancelar devolve o dinheiro à empresa, e o freelancer que foi fica sem receber.",
+      "Vagas de dias anteriores que ainda têm algo pendente. A etapa de cada uma está em cima do cartão. Presença sem decisão: 1 vaga(s) — decida em Verificação de serviços. Não cancele: cancelar devolve o dinheiro à empresa, e o freelancer que foi fica sem receber.",
     );
     expect(within(bloco).getByRole("link", { name: "Verificação de serviços" })).toHaveAttribute(
       "href",
@@ -311,13 +335,139 @@ describe("bloco 'Pendentes de dias anteriores' no painel", () => {
     expect(within(screen.getByTestId("pendentes-antigos")).getByText("Cozinheiro antigo")).toBeInTheDocument();
   });
 
-  it("a busca vale também para o bloco", () => {
+  it("a busca que não casa com nenhuma vaga antiga esconde o bloco", () => {
     renderBoard([ontem(), deHoje()]);
     fireEvent.change(screen.getByRole("searchbox", { name: "Buscar no painel" }), {
       target: { value: "garçom" },
     });
     expect(screen.queryByTestId("pendentes-antigos")).toBeNull();
     expect(screen.getByRole("region", { name: "Turno acabou · falta confirmar: 1" })).toBeInTheDocument();
+  });
+
+  // Com o bloco fechado, quem procura a vaga antiga pelo nome veria as colunas vazias e concluiria
+  // que ela sumiu do painel.
+  it("a busca que acha uma vaga antiga abre o bloco e mostra a vaga; o 'Fechar' continua fechando", () => {
+    renderBoard([ontem(), deHoje()]);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar no painel" }), {
+      target: { value: "barman" },
+    });
+    const botao = screen.getByRole("button", { name: /Pendentes de dias anteriores \(1\)/ });
+    expect(botao).toHaveAttribute("aria-expanded", "true");
+    expect(within(screen.getByTestId("pendentes-antigos")).getByText("Barman antigo")).toBeInTheDocument();
+    // As colunas de hoje ficam sem nada: a de hoje não casa com a busca.
+    expect(screen.getByRole("region", { name: "Turno acabou · falta confirmar: 0" })).toBeInTheDocument();
+    expect(screen.getByText(/0 vaga\(s\) ativa\(s\)/)).toBeInTheDocument();
+
+    fireEvent.click(botao);
+    expect(botao).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Barman antigo")).toBeNull();
+  });
+
+  // Revisão do 02/12 (P2): o turno das 22h às 4h acabou hoje; de manhã é ele que a coluna mostra.
+  it("o turno da noite que acabou hoje fica na coluna 'Turno acabou' de manhã, e não no bloco", () => {
+    const noite = vaga("vaga-noite-0005", {
+      cargo: "Barman da noite",
+      date: "2026-12-01",
+      startTime: "2026-12-02T01:00:00.000Z",
+      endTime: "2026-12-02T07:00:00.000Z",
+      ops: turnoAcabou("2026-12-02T07:00:00.000Z"),
+    });
+    renderBoard([noite]);
+    const coluna = screen.getByRole("region", { name: "Turno acabou · falta confirmar: 1" });
+    expect(within(coluna).getByText("Barman da noite")).toBeInTheDocument();
+    expect(screen.queryByTestId("pendentes-antigos")).toBeNull();
+  });
+
+  // Revisão do 02/12 (P3): a trazida por falta de avaliação não espera a presença e não está na
+  // Verificação de serviços — o bloco não pode mandar o gerente para lá.
+  const semAvaliacao = () =>
+    vaga("vaga-avaliacao-06", {
+      bucket: "completedAwaitingReview",
+      jobStatus: "COMPLETED",
+      cargo: "Cumim sem avaliação",
+      startTime: "2026-11-30T21:00:00.000Z",
+      ops: {
+        presence: presencaCom("ATTENDED", "Concluída · compareceu"),
+        feedback: { contractor: false, provider: true },
+      },
+    });
+
+  it("trazida por falta de avaliação vai para o bloco sem o texto e o link da presença", () => {
+    renderBoard([semAvaliacao(), deHoje()], true);
+    expect(screen.getByRole("region", { name: "Aguardando avaliação: 0" })).toBeInTheDocument();
+    const botao = screen.getByRole("button", { name: /Pendentes de dias anteriores \(1\)/ });
+    expect(botao).toHaveTextContent("1 vaga(s) de 30/11 · fora das colunas e do potencial do dia");
+    expect(botao).not.toHaveTextContent("presença sem decisão");
+
+    fireEvent.click(botao);
+    const bloco = screen.getByTestId("pendentes-antigos");
+    expect(bloco).toHaveTextContent(
+      "Vagas de dias anteriores que ainda têm algo pendente. A etapa de cada uma está em cima do cartão. Não cancele:",
+    );
+    expect(bloco).not.toHaveTextContent("Presença sem decisão");
+    expect(within(bloco).queryByRole("link", { name: "Verificação de serviços" })).toBeNull();
+    expect(within(bloco).getByText("Etapa: Aguardando avaliação")).toBeInTheDocument();
+    expect(within(bloco).getByText("Cumim sem avaliação")).toBeInTheDocument();
+  });
+
+  it("com presença sem decisão e avaliação pendente juntas, o link aparece e o número conta só a presença", () => {
+    renderBoard([semAvaliacao(), ontem(), deHoje()], true);
+    const botao = screen.getByRole("button", { name: /Pendentes de dias anteriores \(2\)/ });
+    expect(botao).toHaveTextContent("2 vaga(s) de 30/11 a 01/12 · 1 com a presença sem decisão");
+    fireEvent.click(botao);
+    const bloco = screen.getByTestId("pendentes-antigos");
+    expect(bloco).toHaveTextContent("Presença sem decisão: 1 vaga(s) — decida em Verificação de serviços.");
+    expect(within(bloco).getByRole("link", { name: "Verificação de serviços" })).toHaveAttribute(
+      "href",
+      "/verificacao-servicos",
+    );
+  });
+
+  // Revisão do 02/12 (P5): a "Concluída" de dia anterior trazida por "Pagamento falhou" também sai da
+  // coluna de hoje.
+  it("'Concluída' de dia anterior trazida por pagamento que falhou vai para o bloco", () => {
+    const pagamentoFalhou = vaga("vaga-pagamento-07", {
+      bucket: "completedReviewed",
+      jobStatus: "COMPLETED",
+      cargo: "Copeiro pagamento falhou",
+      startTime: "2026-11-30T21:00:00.000Z",
+      ops: {
+        presence: presencaCom("ATTENDED", "Concluída · compareceu"),
+        feedback: { contractor: true, provider: true },
+        payout: { status: "FAILED" },
+      },
+    });
+    renderBoard([pagamentoFalhou, deHoje()], true, true);
+    expect(screen.getByRole("region", { name: "Concluída: 0" })).toBeInTheDocument();
+    expect(screen.queryByTestId("trazidas")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Pendentes de dias anteriores \(1\)/ }));
+    const bloco = screen.getByTestId("pendentes-antigos");
+    expect(within(bloco).getByText("Etapa: Concluída")).toBeInTheDocument();
+    expect(within(bloco).getByText("Copeiro pagamento falhou")).toBeInTheDocument();
+  });
+
+  // A trazida (regra 4) cujo turno acabou hoje fica na coluna: o rodapé diz que ela é de dia anterior.
+  it("trazida que fica na coluna (turno da noite que acabou hoje) aparece no aviso do rodapé", () => {
+    const noiteSemAvaliacao = vaga("vaga-noite-aval-08", {
+      bucket: "completedAwaitingReview",
+      jobStatus: "COMPLETED",
+      cargo: "Barman da noite sem avaliação",
+      date: "2026-12-01",
+      startTime: "2026-12-02T01:00:00.000Z",
+      endTime: "2026-12-02T07:00:00.000Z",
+      valorCents: 50_000,
+      ops: {
+        presence: presencaCom("ATTENDED", "Concluída · compareceu"),
+        feedback: { contractor: false, provider: true },
+      },
+    });
+    renderBoard([noiteSemAvaliacao, deHoje()], true);
+    const coluna = screen.getByRole("region", { name: "Aguardando avaliação: 1" });
+    expect(within(coluna).getByText("Barman da noite sem avaliação")).toBeInTheDocument();
+    expect(screen.queryByTestId("pendentes-antigos")).toBeNull();
+    expect(screen.getByTestId("trazidas")).toHaveTextContent("1 vaga(s) de dias anteriores com ação pendente");
+    // Fora do potencial do dia: só a de hoje (R$ 180), não os R$ 500 da trazida.
+    expect(screen.getByText("Potencial do dia").nextSibling).toHaveTextContent("R$ 180");
   });
 
   it("sem dia anterior pendente, o bloco não aparece", () => {
