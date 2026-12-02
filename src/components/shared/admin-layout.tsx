@@ -37,6 +37,7 @@ import {
   UserCog,
   ChevronDown,
   BadgePercent,
+  Network,
   Gift,
   Send,
   Repeat,
@@ -85,6 +86,8 @@ const navItems: NavItem[] = [
   // até ser concedida em /usuarios-painel. É o default certo — conceder cortesia
   // muda o que se cobra de um cliente.
   { label: "Assinaturas", icon: BadgePercent, path: "/assinaturas", permission: "SUBSCRIPTIONS" },
+  // Montar a rede de um cliente e dar a "semana sem taxa" (mesma chave de Assinaturas).
+  { label: "Redes", icon: Network, path: "/redes", permission: "SUBSCRIPTIONS" },
   // Reunião de 30/11: o Freela em Casa sai do menu (só os dois itens que são só do Casa; os
   // itens mistos ficam). As páginas e as rotas continuam no ar — tirar o `hidden` traz de volta.
   { label: "Contratantes — Casa", icon: Building, path: "/contratantes-casa", hidden: true },

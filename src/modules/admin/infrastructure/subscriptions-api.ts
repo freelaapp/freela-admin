@@ -34,6 +34,10 @@ export interface SubscriptionRow {
   fixedJobTrial?: FixedJobTrialSummary | null;
   /** Vagas no mês (API de 27/10/2026). Ausente = API anterior. */
   quota?: QuotaUsage | null;
+  /** Semana sem taxa valendo (vale para turnos até `untilDate`). Ausente = API anterior. */
+  feeWaiver?: { endsAt: string; untilDate: string } | null;
+  /** Taxa cobrada hoje (0 com a semana sem taxa). Ausente = API anterior. */
+  effectiveFeePercent?: number | null;
 }
 
 export interface SubscriptionListResult {
@@ -116,6 +120,10 @@ export interface SubscriptionDetail {
   adminActions: AdminAction[];
   /** Última concessão de teste de vaga fixa (qualquer estado). */
   fixedJobTrial?: FixedJobTrialAdmin | null;
+  /** Semana sem taxa: a valendo (`active`) e as últimas concessões. Ausente = API anterior. */
+  feeWaiver?: { active: { untilDate: string; endsAt: string } | null } | null;
+  /** Taxa cobrada hoje; `plan.serviceFeePercent` é a nominal. */
+  effectiveFeePercent?: number | null;
 }
 
 export interface ListParams {
@@ -196,6 +204,52 @@ export async function updateFixedJobTrial(
 
 export async function revokeFixedJobTrial(storeId: string, note?: string): Promise<FixedJobTrialAdmin> {
   const res = await subscriptionsApi.delete(`/${storeId}/fixed-job-trial`, { data: { note } });
+  return res.data.data;
+}
+
+// ─── Semana sem taxa (lote) ─────────────────────────────────────────────────
+
+export interface FeeWaiverGrantRow {
+  storeId: string;
+  storeName: string;
+  status: "GRANTED" | "CHANGED" | "UNCHANGED";
+  previousUntilDate: string | null;
+  /** O plano da loja já não cobra taxa: a isenção não muda nada hoje. */
+  planFeeAlreadyZero: boolean;
+}
+
+export interface FeeWaiverGrantResult {
+  untilDate: string;
+  results: FeeWaiverGrantRow[];
+  summary: { granted: number; changed: number; unchanged: number };
+  warnings: Array<{ code: string; message: string; organizationId: string }>;
+}
+
+export interface FeeWaiverRevokeResult {
+  results: Array<{
+    storeId: string;
+    storeName: string;
+    status: "REVOKED" | "NOT_ACTIVE";
+    previousUntilDate: string | null;
+  }>;
+  summary: { revoked: number; notActive: number };
+}
+
+/** Sempre `untilDate` absoluto (AAAA-MM-DD): o que o admin viu na tela é o que grava. */
+export async function grantFeeWaiverBatch(input: {
+  storeIds: string[];
+  untilDate: string;
+  note: string;
+}): Promise<FeeWaiverGrantResult> {
+  const res = await subscriptionsApi.post("/fee-waivers/batch", input);
+  return res.data.data;
+}
+
+export async function revokeFeeWaiverBatch(input: {
+  storeIds: string[];
+  note: string;
+}): Promise<FeeWaiverRevokeResult> {
+  const res = await subscriptionsApi.delete("/fee-waivers/batch", { data: input });
   return res.data.data;
 }
 

@@ -47,6 +47,7 @@ import type {
   SubscriptionRow,
 } from "@/modules/admin/infrastructure/subscriptions-api";
 import { trialListBadge } from "@/modules/admin/domain/fixed-job-trial";
+import { feeCellText, waiverBadgeLabel } from "@/modules/admin/domain/network-setup";
 import {
   canAdjustQuota,
   quotaCell,
@@ -243,6 +244,11 @@ export default function AssinaturasPage() {
                         → {PLAN_LABEL[row.scheduledPlanCode]}
                       </span>
                     )}
+                    {row.feeWaiver && (
+                      <Badge variant="success" className="tabular-nums" title="Semana sem taxa: vale para turnos até essa data">
+                        {waiverBadgeLabel(row.feeWaiver)}
+                      </Badge>
+                    )}
                   </div>
                 </TableCell>
                 <TableCell>
@@ -363,7 +369,13 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
               </div>
               <div>
                 <p className="text-xs text-neutral-500">Taxa</p>
-                <p className="font-medium tabular-nums">{detail.plan.serviceFeePercent}%</p>
+                <p className="font-medium tabular-nums">
+                  {feeCellText({
+                    nominalPercent: detail.plan.serviceFeePercent,
+                    effectivePercent: detail.effectiveFeePercent,
+                    feeWaiver: detail.feeWaiver?.active,
+                  })}
+                </p>
               </div>
               <div>
                 <p className="text-xs text-neutral-500">Cota do mês</p>
