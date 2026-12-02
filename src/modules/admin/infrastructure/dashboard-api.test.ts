@@ -244,7 +244,8 @@ describe("getVacancyStages", () => {
     await expect(getVacancyStages("upcoming")).rejects.toBeInstanceOf(DashboardUnavailableError);
   });
 
-  // Lote de 01/12, item 1: com a chave da API, o S6 é só o turno correndo e o S6E o turno acabado.
+  // Lote de 01/12, item 1: com a chave da API vem o S6E (turno acabado e presença sem decisão); o S6
+  // fica com o turno correndo e o compareceu ainda aberto (revisão ADMIN-1, API `b6059ac5`).
   it("S6E na resposta: lido, e o card dele entra logo depois do S6", async () => {
     const etapa = (count: number) => ({ count, alerts: 0, vacancies: [], truncated: false });
     get.mockResolvedValue({
