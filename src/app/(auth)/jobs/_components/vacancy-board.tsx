@@ -347,6 +347,13 @@ function diaDoFimDoTurno(v: VacancyItem): string | null {
  *    correndo acaba hoje ou depois, então também fica na coluna. O das 18h às 23h (ou à 00h) de
  *    ontem vai para o bloco à meia-noite.
  *
+ * Esta régua só decide entre coluna e bloco para o que JÁ está no painel. Quem entra no painel é o
+ * `filtrarAtivas` (mais as trazidas pela regra 4), que ainda corta pelo dia do SERVIÇO. Então o turno
+ * das 22h às 4h de ontem só fica na coluna de hoje quando o serviço está aberto ("Em andamento",
+ * "Turno acabou") ou quando é trazido pela regra 4. Concluído e sem ação pendente, ele sai do
+ * painel assim que o serviço fecha (o dia do serviço já passou), como antes do bloco. Levar a régua
+ * do fim para o `filtrarAtivas` mudaria o painel também com a chave desligada.
+ *
  * Vaga sem data legível fica na coluna (mesma regra do `filtrarAtivas`: não esconder o caso estranho).
  *
  * Só com o bloco operacional: sem ele o "Em andamento" de dias atrás já ficava na coluna (é a régua
@@ -854,16 +861,38 @@ export function VacancyBoard({
   const gruposAntigos = useMemo(() => agruparPorDia(antigasVisiveis), [antigasVisiveis]);
   /** Das do bloco, as que esperam a decisão da presença (só estas estão em Verificação de serviços). */
   const antigasSemDecisao = useMemo(() => antigasVisiveis.filter(presencaSemDecisao).length, [antigasVisiveis]);
+  /** Aberto ou fechado pelo clique (fechado por padrão). */
   const [pendentesAbertos, setPendentesAbertos] = useState(false);
+  /** O "Fechar" clicado durante a busca: vale até a busca ser limpa. */
+  const [fechadoNestaBusca, setFechadoNestaBusca] = useState(false);
+  const buscando = busca.trim() !== "";
 
   /**
    * A busca que acha uma vaga do bloco ABRE o bloco: com ele fechado, as colunas vazias e o
    * "0 vaga(s) ativa(s)" fariam quem procura a vaga pelo nome ou pelo id concluir que ela sumiu.
-   * Abre no que se digita (e não por uma conta derivada) para o "Fechar" continuar fechando.
+   *
+   * A abertura pela busca é derivada e não vai para o estado do clique: o bloco fica aberto só
+   * enquanto a busca ATUAL casa com uma vaga antiga e volta a fechar sozinho quando a busca é limpa
+   * (revisão de 02/12: gravada no estado, a primeira letra de quase qualquer busca abria o bloco e
+   * ele ficava aberto, com todas as antigas à mostra, pelo resto do dia). O "Fechar" clicado
+   * durante a busca vale até ela ser limpa, e não só até a próxima tecla.
    */
+  const pendentesAbertosAgora =
+    pendentesAbertos || (buscando && antigasVisiveis.length > 0 && !fechadoNestaBusca);
+
   const mudarBusca = (texto: string) => {
     setBusca(texto);
-    if (texto.trim() && antigas.some((v) => casaComTexto(v, texto))) setPendentesAbertos(true);
+    if (texto.trim() === "") setFechadoNestaBusca(false);
+  };
+
+  const alternarPendentes = () => {
+    if (pendentesAbertosAgora) {
+      setPendentesAbertos(false);
+      if (buscando) setFechadoNestaBusca(true);
+    } else {
+      setPendentesAbertos(true);
+      setFechadoNestaBusca(false);
+    }
   };
 
   /**
@@ -1082,8 +1111,8 @@ export function VacancyBoard({
         >
           <button
             type="button"
-            onClick={() => setPendentesAbertos((aberto) => !aberto)}
-            aria-expanded={pendentesAbertos}
+            onClick={alternarPendentes}
+            aria-expanded={pendentesAbertosAgora}
             aria-controls="pendentes-antigos-lista"
             className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
           >
@@ -1100,15 +1129,15 @@ export function VacancyBoard({
               </span>
             </span>
             <span className="flex shrink-0 items-center gap-1 text-[12px] font-semibold text-[#92400E]">
-              {pendentesAbertos ? "Fechar" : "Abrir"}
+              {pendentesAbertosAgora ? "Fechar" : "Abrir"}
               <ChevronDown
-                className={`h-4 w-4 transition-transform ${pendentesAbertos ? "rotate-180" : ""}`}
+                className={`h-4 w-4 transition-transform ${pendentesAbertosAgora ? "rotate-180" : ""}`}
                 aria-hidden
               />
             </span>
           </button>
 
-          {pendentesAbertos ? (
+          {pendentesAbertosAgora ? (
             <div id="pendentes-antigos-lista" className="border-t border-[#FDE68A] px-4 pb-4 pt-3">
               {/* O texto vale para tudo o que entra no bloco: além da presença sem decisão, entram
                   as trazidas pela regra 4 (falta a avaliação, o pagamento falhou…), que não estão

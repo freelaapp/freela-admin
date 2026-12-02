@@ -41,7 +41,10 @@ function vaga(
     startTime?: string | null;
     endTime?: string | null;
     jobStatus?: string;
+    /** `null` aqui = campo AUSENTE (chave desligada); para o `ops: null` explícito, use `opsForaDaJanela`. */
     ops?: Partial<VacancyOps> | null;
+    /** A API manda `ops: null` explícito na vaga que começou há mais de 30 dias (ADMIN_OPS_WINDOW_DAYS). */
+    opsForaDaJanela?: boolean;
     cargo?: string;
     valorCents?: number;
   } = {},
@@ -79,7 +82,7 @@ function vaga(
       providerName: "Ana Souza",
       job: { id: `job-${id}`, status: over.jobStatus ?? "IN_PROGRESS" },
       paymentStatus: "PAID",
-      ...(over.ops === null ? {} : { ops: opsCom(over.ops ?? {}) }),
+      ...(over.opsForaDaJanela ? { ops: null } : over.ops === null ? {} : { ops: opsCom(over.ops ?? {}) }),
     } as unknown as BoardVacancy["raw"],
   };
 }
@@ -361,6 +364,93 @@ describe("bloco 'Pendentes de dias anteriores' no painel", () => {
     fireEvent.click(botao);
     expect(botao).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText("Barman antigo")).toBeNull();
+  });
+
+  // Revisão do 02/12 (2ª rodada): a abertura pela busca não fica gravada. Gravada, a primeira letra de
+  // quase qualquer busca (cargo, empresa, cidade, id) abria o bloco e ele ficava aberto, com todas as
+  // antigas à mostra, depois de limpar a busca.
+  it("a busca abre o bloco só enquanto casa com uma vaga antiga: letra a letra e depois limpa, ele volta fechado", () => {
+    renderBoard([ontem(), deHoje()]);
+    const busca = screen.getByRole("searchbox", { name: "Buscar no painel" });
+    const botao = () => screen.getByRole("button", { name: /Pendentes de dias anteriores \(1\)/ });
+    // "g" casa com "Barman antiGo": enquanto a busca casa, o bloco fica aberto.
+    fireEvent.change(busca, { target: { value: "g" } });
+    expect(botao()).toHaveAttribute("aria-expanded", "true");
+    for (const texto of ["ga", "gar", "garç", "garço", "garçom"]) {
+      fireEvent.change(busca, { target: { value: texto } });
+    }
+    expect(screen.queryByTestId("pendentes-antigos")).toBeNull();
+    fireEvent.change(busca, { target: { value: "" } });
+    expect(botao()).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Barman antigo")).toBeNull();
+  });
+
+  it("uma letra que casa com a empresa ou a cidade abre o bloco, e limpar a busca o fecha", () => {
+    renderBoard([ontem(), deHoje()]);
+    const busca = screen.getByRole("searchbox", { name: "Buscar no painel" });
+    const botao = () => screen.getByRole("button", { name: /Pendentes de dias anteriores \(1\)/ });
+    fireEvent.change(busca, { target: { value: "c" } });
+    expect(botao()).toHaveAttribute("aria-expanded", "true");
+    fireEvent.change(busca, { target: { value: "" } });
+    expect(botao()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("o 'Fechar' clicado durante a busca vale até a busca ser limpa; a busca seguinte abre de novo", () => {
+    renderBoard([ontem(), deHoje()]);
+    const busca = screen.getByRole("searchbox", { name: "Buscar no painel" });
+    const botao = () => screen.getByRole("button", { name: /Pendentes de dias anteriores \(1\)/ });
+    fireEvent.change(busca, { target: { value: "barman" } });
+    expect(botao()).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(botao());
+    expect(botao()).toHaveAttribute("aria-expanded", "false");
+    // Mais uma tecla na mesma busca: continua fechado.
+    fireEvent.change(busca, { target: { value: "barman a" } });
+    expect(botao()).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Barman antigo")).toBeNull();
+    // Limpa e busca de novo: abre.
+    fireEvent.change(busca, { target: { value: "" } });
+    expect(botao()).toHaveAttribute("aria-expanded", "false");
+    fireEvent.change(busca, { target: { value: "barman" } });
+    expect(botao()).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("aberto no clique, continua aberto depois de uma busca que é limpa", () => {
+    renderBoard([ontem(), deHoje()]);
+    const busca = screen.getByRole("searchbox", { name: "Buscar no painel" });
+    const botao = () => screen.getByRole("button", { name: /Pendentes de dias anteriores \(1\)/ });
+    fireEvent.click(botao());
+    expect(botao()).toHaveAttribute("aria-expanded", "true");
+    fireEvent.change(busca, { target: { value: "garçom" } });
+    expect(screen.queryByTestId("pendentes-antigos")).toBeNull();
+    fireEvent.change(busca, { target: { value: "" } });
+    expect(botao()).toHaveAttribute("aria-expanded", "true");
+    expect(within(screen.getByTestId("pendentes-antigos")).getByText("Barman antigo")).toBeInTheDocument();
+  });
+
+  // A API manda `ops: null` na vaga que começou há mais de 30 dias. Com serviço aberto, a etapa dela
+  // sai pela régua de antes ("Em andamento"), o `filtrarAtivas` a mantém (serviço aberto nunca sai)
+  // e, com a chave ligada (outras vagas com `ops`), ela vai para o bloco. Se ela conta como "presença
+  // sem decisão" (e se leva o link para Verificação de serviços) é decisão em aberto; aqui fica só o
+  // que é certo.
+  it("serviço aberto de mais de 30 dias (ops: null) vai para o bloco como 'Em andamento', fora das colunas e do potencial", () => {
+    const velha = vaga("vaga-outubro-0009", {
+      bucket: "inProgress",
+      cargo: "Cumim de outubro",
+      startTime: "2026-10-28T21:00:00.000Z",
+      opsForaDaJanela: true,
+      valorCents: 50_000,
+    });
+    expect(velha.raw.ops).toBeNull();
+    renderBoard([velha, deHoje()], true);
+    expect(screen.getByRole("region", { name: "Em andamento: 0" })).toBeInTheDocument();
+    expect(screen.getByText(/1 vaga\(s\) ativa\(s\)/)).toBeInTheDocument();
+    expect(screen.getByText("Potencial do dia").nextSibling).toHaveTextContent("R$ 180");
+    const botao = screen.getByRole("button", { name: /Pendentes de dias anteriores \(1\)/ });
+    expect(botao).toHaveTextContent("1 vaga(s) de 28/10");
+    fireEvent.click(botao);
+    const bloco = screen.getByTestId("pendentes-antigos");
+    expect(within(bloco).getByText("Etapa: Em andamento")).toBeInTheDocument();
+    expect(within(bloco).getByText("Cumim de outubro")).toBeInTheDocument();
   });
 
   // Revisão do 02/12 (P2): o turno das 22h às 4h acabou hoje; de manhã é ele que a coluna mostra.
