@@ -476,6 +476,39 @@ describe("bloco 'Pendentes de dias anteriores' no painel", () => {
     expect(screen.getByText(/0 vaga\(s\) ativa\(s\)/)).toBeInTheDocument();
   });
 
+  // Revisão de 02/12: lista só com vagas antigas (todas `ops: null`, ex.: filtro de consultor). A chave
+  // está ligada (o campo veio), então a esquecida some mesmo sem nenhuma vaga com ops preenchido.
+  it("lista só com vagas de mais de 30 dias: a de serviço aberto some do mesmo jeito", () => {
+    const velha = vaga("vaga-outubro-0011", {
+      bucket: "inProgress",
+      cargo: "Cumim de outubro",
+      startTime: "2026-10-28T21:00:00.000Z",
+      opsForaDaJanela: true,
+    });
+    renderBoard([velha], true);
+    expect(screen.queryByText(/Cumim de outubro/)).toBeNull();
+    expect(screen.getByText(/0 vaga\(s\) ativa\(s\)/)).toBeInTheDocument();
+  });
+
+  // Revisão de 02/12: a concluída de mais de 30 dias (`ops: null`) continua no rodapé das
+  // "encerradas fora do painel", igual à chave desligada. Só a de serviço aberto que sumiu sai da conta.
+  it("concluída de mais de 30 dias continua contando no rodapé das encerradas", () => {
+    const concluida = vaga("vaga-outubro-0012", {
+      bucket: "completedReviewed",
+      cargo: "Barman de outubro",
+      startTime: "2026-10-20T21:00:00.000Z",
+      opsForaDaJanela: true,
+    });
+    const aberta = vaga("vaga-outubro-0013", {
+      bucket: "inProgress",
+      cargo: "Cumim de outubro",
+      startTime: "2026-10-28T21:00:00.000Z",
+      opsForaDaJanela: true,
+    });
+    renderBoard([concluida, aberta, deHoje()], true);
+    expect(screen.getByText(/1 vaga\(s\) já encerrada\(s\) fora do painel/)).toBeInTheDocument();
+  });
+
   // Com outra vaga antiga de verdade no bloco: o N e a faixa de dias contam só ela.
   it("a de mais de 30 dias some também do N do bloco e da faixa de dias", () => {
     const velha = vaga("vaga-outubro-0010", {

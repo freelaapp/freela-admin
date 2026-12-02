@@ -852,11 +852,14 @@ export function VacancyBoard({
 
   /** Alguma vaga do painel veio com o bloco operacional (a chave da API está ligada). */
   const comBlocoOperacional = useMemo(() => vacancies.some((v) => !!v.raw.ops), [vacancies]);
+  /**
+   * A chave da API está ligada: o campo `ops` veio (mesmo `null`). Com ela desligada o campo vem
+   * AUSENTE. Separado de `comBlocoOperacional` porque uma lista só com vagas antigas (todas `ops:
+   * null`, ex.: filtro de consultor) também tem a chave ligada e as antigas têm que sumir.
+   */
+  const chaveLigada = useMemo(() => vacancies.some((v) => v.raw.ops !== undefined), [vacancies]);
   /** Sem as de mais de 30 dias (`ops: null`, decisão do dono de 02/12): somem do painel. */
-  const doPainel = useMemo(
-    () => tirarForaDaJanela(vacancies, comBlocoOperacional),
-    [vacancies, comBlocoOperacional],
-  );
+  const doPainel = useMemo(() => tirarForaDaJanela(vacancies, chaveLigada), [vacancies, chaveLigada]);
 
   const ativas = useMemo(
     () => [...filtrarAtivas(doPainel, agora), ...doPainel.filter((v) => trazidas.has(v.id))],
@@ -1008,8 +1011,13 @@ export function VacancyBoard({
   const canceladas = porBucket.get("cancelled")?.length ?? 0;
   // Só as das colunas: as de dias anteriores têm a contagem delas no bloco.
   const emAcompanhamento = nasColunas.length - canceladas;
-  // As de mais de 30 dias que sumiram (`tirarForaDaJanela`) não contam aqui: não são "encerradas".
-  const ocultadas = doPainel.length - ativas.length;
+  // Encerradas fora do painel, como antes. Só não contam as de mais de 30 dias que estariam no painel
+  // (serviço aberto esquecido) e sumiram por `tirarForaDaJanela`: essas não são "encerradas". As
+  // concluídas e canceladas de mais de 30 dias continuam contando, com a chave ligada ou não.
+  const sumidasAbertas = chaveLigada
+    ? filtrarAtivas(vacancies, agora).filter((v) => v.raw.ops === null).length
+    : 0;
+  const ocultadas = vacancies.length - ativas.length - sumidasAbertas;
   // As trazidas (regra 4) que foram para o bloco já aparecem lá: o aviso do rodapé conta só as que
   // ficaram nas colunas — com o bloco operacional, as de turno que começou num dia anterior e acaba
   // hoje ou depois (o das 22h às 4h); sem ele, todas.

@@ -67,8 +67,18 @@ describe("sub-estado da presença no cartão do painel", () => {
     expect(screen.queryByTestId("presence-stage")).toBeNull();
   });
 
-  it("com ops nulo (vaga antiga) ou sem serviço, também não", () => {
-    renderBoard([vaga({ ops: null }), { ...vaga({ ops: opsCom() }), id: "vaga-2" }]);
+  it("sem serviço (ops sem presença), também não", () => {
+    renderBoard([vaga({ ops: opsCom() })]);
+    expect(screen.queryByTestId("presence-stage")).toBeNull();
+  });
+
+  it("com ops nulo (mais de 30 dias) e a chave ligada, a vaga nem aparece (decisão de 02/12)", () => {
+    renderBoard([
+      { ...vaga({ ops: null }), id: "vaga-antiga", freelancer: "Bruno Antigo" },
+      { ...vaga({ ops: opsCom() }), id: "vaga-2" },
+    ]);
+    expect(screen.queryByText(/Bruno Antigo/)).toBeNull();
+    expect(screen.getAllByText(/Ana Souza/).length).toBeGreaterThan(0);
     expect(screen.queryByTestId("presence-stage")).toBeNull();
   });
 
