@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   BadgePercent,
   CalendarPlus,
@@ -424,7 +425,12 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
               <p className="text-sm text-neutral-600">
                 A empresa passa a usar o plano de verdade — taxa menor, cota maior, tudo liberado —
                 e não é cobrada até o fim do prazo. Para só tirar a taxa por alguns dias, use Redes &gt; Dar
-                semana sem taxa: não troca o plano nem cria grupo VIP. Por enquanto vale só para lojas de rede.
+                semana sem taxa: não troca o plano nem cria grupo VIP. Por enquanto, dar à mão vale só para lojas de rede.
+                Para toda empresa nova ganhar dias sem taxa no cadastro, ligue em{" "}
+                <Link href="/configuracoes" className="font-medium text-[#1d1d1b] underline underline-offset-2">
+                  Configurações &gt; Parâmetros
+                </Link>{" "}
+                (Dias sem taxa para empresa nova).
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>

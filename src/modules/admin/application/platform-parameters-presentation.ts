@@ -14,9 +14,89 @@ export function formatParameterValue(value: number, unit: string): string {
   return unit === "%" ? `${value}%` : `${value} ${unit}`;
 }
 
-/** Só a chave V3 liga a regra; com ela desligada o valor fica guardado. */
-export function stateLabel(param: Pick<PlatformParameter, "inEffect">): string {
+/**
+ * Dias sem taxa para empresa nova (API `fee_waiver.new_store_days`, 02/12/2026): o cadastro de
+ * empresa ganha esse número de dias sem taxa. 0 = desligado.
+ */
+export const NEW_STORE_FEE_WAIVER_KEY = "fee_waiver.new_store_days";
+
+/** Parâmetros em que 0 quer dizer "desligado" (a tela escreve "Desligado" em vez de "0 dias"). */
+const ZERO_MEANS_OFF = new Set<string>([NEW_STORE_FEE_WAIVER_KEY]);
+
+export function zeroMeansOff(key: string): boolean {
+  return ZERO_MEANS_OFF.has(key);
+}
+
+/** Singular das unidades por extenso ("1 dia", não "1 dias"). */
+const SINGULAR_UNIT: Record<string, string> = { dias: "dia", turnos: "turno", meses: "mês", anos: "ano" };
+
+/** O número com a unidade, com o singular ("1 dia", "7 dias", "50%"). É o valor grande do cartão. */
+export function parameterAmount(param: Pick<PlatformParameter, "unit">, value: number): string {
+  if (value === 1 && SINGULAR_UNIT[param.unit]) return `1 ${SINGULAR_UNIT[param.unit]}`;
+  return formatParameterValue(value, param.unit);
+}
+
+/**
+ * O valor em frases ("Hoje:", "Padrão:", histórico, aviso): "Desligado" quando 0 desliga o
+ * parâmetro; no resto, o número com a unidade.
+ */
+export function parameterValueLabel(param: Pick<PlatformParameter, "key" | "unit">, value: number): string {
+  if (value === 0 && zeroMeansOff(param.key)) return "Desligado";
+  return parameterAmount(param, value);
+}
+
+/** O parâmetro está fazendo efeito agora: chave da regra ligada e, se 0 desliga, valor acima de 0. */
+export function parameterIsOn(param: Pick<PlatformParameter, "key" | "value" | "inEffect">): boolean {
+  return param.inEffect && !(param.value === 0 && zeroMeansOff(param.key));
+}
+
+/** Só a chave V3 liga a regra; com ela desligada o valor fica guardado. 0 que desliga: "Desligado". */
+export function stateLabel(
+  param: Pick<PlatformParameter, "inEffect"> & Partial<Pick<PlatformParameter, "key" | "value">>,
+): string {
+  if (param.key && param.value === 0 && zeroMeansOff(param.key)) return "Desligado";
   return param.inEffect ? "Em vigor" : "Guardado; regra desligada";
+}
+
+/** O título pequeno do grupo de um parâmetro que não é das frentes com grupo próprio. */
+export function parameterGroupLabel(key: string): string | null {
+  if (key.startsWith("fee_waiver.")) return "Semana sem taxa";
+  return null;
+}
+
+/** Linha da faixa: "Entre 0 e 31." e, quando 0 desliga, "0 = desligado". */
+export function rangeHint(param: Pick<PlatformParameter, "key" | "min" | "max">): string {
+  const base = `Entre ${param.min} e ${param.max}.`;
+  return param.min === 0 && zeroMeansOff(param.key) ? `${base} 0 = desligado.` : base;
+}
+
+/** A partir de quando a troca vale (o rodapé do diálogo). `today` = o valor de hoje já formatado. */
+export function changeScopeNote(key: string, today: string): string {
+  if (key.startsWith("rotation.")) return "Vale para as próximas escolhas. Turnos já confirmados não mudam.";
+  if (key === NEW_STORE_FEE_WAIVER_KEY) {
+    return (
+      "Vale para as empresas que se cadastrarem daqui em diante (leva até 1 minuto). Quem já se cadastrou " +
+      "não muda: para dar a semana a uma loja que já existe, use Redes > Dar semana sem taxa."
+    );
+  }
+  return `Vale para as próximas vagas abertas. As vagas já abertas continuam com ${today}.`;
+}
+
+/** O aviso depois de salvar. */
+export function savedMessage(param: Pick<PlatformParameter, "key" | "label" | "unit">, next: number): string {
+  if (param.key === NEW_STORE_FEE_WAIVER_KEY) {
+    return next === 0
+      ? `${param.label}: desligado. As próximas empresas que se cadastrarem pagam a taxa normal.`
+      : `${param.label} salvo: ${parameterValueLabel(param, next)}. Vale para as próximas empresas que se cadastrarem.`;
+  }
+  const target = param.key.startsWith("rotation.") ? "escolhas" : "vagas";
+  return `${param.label} salvo: ${formatParameterValue(next, param.unit)}. Vale para as próximas ${target}.`;
+}
+
+/** O texto do botão de salvar com um valor válido digitado. */
+export function saveButtonLabel(param: Pick<PlatformParameter, "key" | "unit">, next: number): string {
+  if (next === 0 && zeroMeansOff(param.key)) return "Salvar e desligar";
+  return `Salvar ${parameterValueLabel(param, next)}`;
 }
 
 /**
@@ -63,10 +143,14 @@ export function validateParameterInput(
   return { value, reason };
 }
 
-/** "23/11/2026 14:05 · Ana Lima · 50% → 30% · "motivo"". */
-export function changeLine(change: PlatformParameterChange, unit: string): string {
+/**
+ * "23/11/2026 14:05 · Ana Lima · 50% → 30% · "motivo"". Com a chave, o 0 que desliga sai como
+ * "Desligado" ("Desligado → 7 dias").
+ */
+export function changeLine(change: PlatformParameterChange, unit: string, key = ""): string {
+  const label = (value: number) => parameterValueLabel({ key, unit }, value);
   const from = change.oldValue ?? change.defaultValue;
-  const to = formatParameterValue(change.newValue, unit);
-  const range = from === null ? to : `${formatParameterValue(from, unit)} → ${to}`;
+  const to = label(change.newValue);
+  const range = from === null ? to : `${label(from)} → ${to}`;
   return `${formatInstantDateTime(change.createdAt)} · ${change.admin ?? "um admin"} · ${range} · "${change.reason}"`;
 }

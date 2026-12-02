@@ -28,8 +28,15 @@ import {
 import {
   capSeatsLabel,
   changeLine,
-  formatParameterValue,
+  changeScopeNote,
   lastChangeLabel,
+  parameterAmount,
+  parameterGroupLabel,
+  parameterIsOn,
+  parameterValueLabel,
+  rangeHint,
+  saveButtonLabel,
+  savedMessage,
   stateLabel,
   validateParameterInput,
 } from "@/modules/admin/application/platform-parameters-presentation";
@@ -56,7 +63,7 @@ function groupTag(param: PlatformParameter, index: number, params: PlatformParam
   if (param.key.startsWith(ROTATION_PREFIX)) {
     return params.findIndex((p) => p.key.startsWith(ROTATION_PREFIX)) === index ? ROTATION_GROUP_LABEL : null;
   }
-  return "Regra";
+  return parameterGroupLabel(param.key) ?? "Regra";
 }
 
 /**
@@ -114,7 +121,7 @@ function EditDialog({
   const valid = !local.value && !local.reason;
   const valueError = serverErrors.value ?? (touchedValue ? local.value : null);
   const reasonError = serverErrors.reason ?? (touchedReason ? local.reason : null);
-  const today = formatParameterValue(param.value, param.unit);
+  const today = parameterValueLabel(param, param.value);
 
   const handleSave = async () => {
     if (!valid) return;
@@ -128,11 +135,7 @@ function EditDialog({
         reason: reason.trim(),
         expectedVersion: param.version,
       });
-      toast.success(
-        `${param.label} salvo: ${formatParameterValue(next, param.unit)}. Vale para as próximas ${
-          param.key.startsWith(ROTATION_PREFIX) ? "escolhas" : "vagas"
-        }.`,
-      );
+      toast.success(savedMessage(param, next));
       onClose();
     } catch (error) {
       const e = apiErrorOf(error);
@@ -184,7 +187,7 @@ function EditDialog({
               {param.unit && <span className="text-sm text-[#737373]">{param.unit}</span>}
             </div>
             <p id="parameter-value-hint" className="text-xs text-[#737373]">
-              {valueError ? <span className="text-red-600">{valueError}</span> : `Entre ${param.min} e ${param.max}.`}
+              {valueError ? <span className="text-red-600">{valueError}</span> : rangeHint(param)}
             </p>
           </div>
           <div className="space-y-1">
@@ -206,11 +209,7 @@ function EditDialog({
               {reasonError}
             </p>
           </div>
-          <p className="text-xs text-[#737373]">
-            {param.key.startsWith(ROTATION_PREFIX)
-              ? "Vale para as próximas escolhas. Turnos já confirmados não mudam."
-              : `Vale para as próximas vagas abertas. As vagas já abertas continuam com ${today}.`}
-          </p>
+          <p className="text-xs text-[#737373]">{changeScopeNote(param.key, today)}</p>
         </div>
         {formError && (
           <p role="alert" className="mt-3 text-xs text-red-600">
@@ -223,7 +222,7 @@ function EditDialog({
           </Button>
           <Button onClick={handleSave} disabled={!valid || update.isPending}>
             {update.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {valid ? `Salvar ${formatParameterValue(Number(value.trim()), param.unit)}` : "Salvar"}
+            {valid ? saveButtonLabel(param, Number(value.trim())) : "Salvar"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -246,13 +245,13 @@ function HistoryDialog({ param, onClose }: { param: PlatformParameter; onClose: 
             <p className="text-xs text-red-600">Não foi possível atualizar agora.</p>
           ) : (changes.data ?? []).length === 0 ? (
             <p className="text-xs text-[#737373]">
-              Nenhuma mudança ainda. Valor inicial: {formatParameterValue(param.defaultValue, param.unit)}.
+              Nenhuma mudança ainda. Valor inicial: {parameterValueLabel(param, param.defaultValue)}.
             </p>
           ) : (
             <ol className="space-y-2">
               {(changes.data ?? []).map((change, index) => (
                 <li key={`${change.createdAt}-${index}`} className="rounded-md bg-[#f7f7f7] px-2.5 py-2 text-xs text-[#1d1d1b]">
-                  {changeLine(change, param.unit)}
+                  {changeLine(change, param.unit, param.key)}
                 </li>
               ))}
             </ol>
@@ -314,14 +313,14 @@ export function PlatformParametersCard() {
                   <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
                     <span className="text-sm font-medium text-[#1d1d1b]">{param.label}</span>
                     <span className="text-lg font-bold text-[#1d1d1b]">
-                      {formatParameterValue(param.value, param.unit)}
+                      {parameterAmount(param, param.value)}
                     </span>
                     {param.key === CAP_KEY && (
                       <span className="text-xs text-[#737373]">({capSeatsLabel(param.value)})</span>
                     )}
                     <span
                       className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                        param.inEffect ? "bg-green-50 text-green-700" : "bg-[#f7f7f7] text-[#737373]"
+                        parameterIsOn(param) ? "bg-green-50 text-green-700" : "bg-[#f7f7f7] text-[#737373]"
                       }`}
                     >
                       {stateLabel(param)}
@@ -337,7 +336,7 @@ export function PlatformParametersCard() {
                   )}
                   {param.help && <p className="mt-1 text-xs text-[#737373]">{param.help}</p>}
                   <p className="mt-1 text-xs text-[#737373]">
-                    Padrão: {formatParameterValue(param.defaultValue, param.unit)} · Faixa: {param.min} a {param.max}
+                    Padrão: {parameterValueLabel(param, param.defaultValue)} · Faixa: {param.min} a {param.max}
                   </p>
                   <p className="text-xs text-[#737373]">{lastChangeLabel(param)}</p>
                   <div className="mt-2 flex flex-wrap items-center gap-2">

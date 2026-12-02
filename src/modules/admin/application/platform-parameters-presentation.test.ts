@@ -1,10 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  NEW_STORE_FEE_WAIVER_KEY,
   capSeatsLabel,
   changeLine,
+  changeScopeNote,
   formatParameterValue,
   lastChangeLabel,
+  parameterAmount,
+  parameterGroupLabel,
+  parameterIsOn,
+  parameterValueLabel,
+  rangeHint,
+  saveButtonLabel,
+  savedMessage,
   stateLabel,
   validateParameterInput,
 } from "./platform-parameters-presentation";
@@ -105,5 +114,89 @@ describe("platform-parameters-presentation", () => {
         "%",
       ),
     ).toBe('23/11/2026, 14:05 · um admin · 50% → 30% · "Primeiro ajuste"');
+  });
+});
+
+describe("platform-parameters-presentation: dias sem taxa para empresa nova", () => {
+  const newStore = (over: Partial<PlatformParameter> = {}) =>
+    param({
+      key: NEW_STORE_FEE_WAIVER_KEY,
+      label: "Dias sem taxa para empresa nova",
+      unit: "dias",
+      value: 0,
+      defaultValue: 0,
+      min: 0,
+      max: 31,
+      ...over,
+    });
+
+  it("a chave é a da API", () => {
+    expect(NEW_STORE_FEE_WAIVER_KEY).toBe("fee_waiver.new_store_days");
+  });
+
+  it("valor: o número com a unidade no cartão; nas frases, 0 vira Desligado; 1 dia no singular", () => {
+    expect(parameterAmount(newStore(), 0)).toBe("0 dias");
+    expect(parameterAmount(newStore(), 1)).toBe("1 dia");
+    expect(parameterAmount(newStore(), 7)).toBe("7 dias");
+    expect(parameterValueLabel(newStore(), 0)).toBe("Desligado");
+    expect(parameterValueLabel(newStore(), 7)).toBe("7 dias");
+    // Os outros parâmetros não mudam: 0% continua 0%.
+    expect(parameterValueLabel(param(), 0)).toBe("0%");
+    expect(parameterValueLabel(param({ key: "rotation.short_window_days", unit: "dias" }), 1)).toBe("1 dia");
+  });
+
+  it("estado: 0 = Desligado (cinza); acima de 0 com a taxa do plano ligada = Em vigor", () => {
+    expect(stateLabel(newStore({ value: 0 }))).toBe("Desligado");
+    expect(parameterIsOn(newStore({ value: 0 }))).toBe(false);
+    expect(stateLabel(newStore({ value: 7 }))).toBe("Em vigor");
+    expect(parameterIsOn(newStore({ value: 7 }))).toBe(true);
+    expect(stateLabel(newStore({ value: 7, inEffect: false }))).toBe("Guardado; regra desligada");
+    expect(parameterIsOn(newStore({ value: 7, inEffect: false }))).toBe(false);
+    // Nos outros, 0 é um número como outro qualquer.
+    expect(stateLabel(param({ value: 0 }))).toBe("Em vigor");
+    expect(parameterIsOn(param({ value: 0 }))).toBe(true);
+  });
+
+  it("grupo, faixa e a partir de quando vale", () => {
+    expect(parameterGroupLabel(NEW_STORE_FEE_WAIVER_KEY)).toBe("Semana sem taxa");
+    expect(parameterGroupLabel("ranking.worked_here_cap_pct")).toBeNull();
+    expect(rangeHint(newStore())).toBe("Entre 0 e 31. 0 = desligado.");
+    expect(rangeHint(param())).toBe("Entre 0 e 100.");
+    expect(changeScopeNote(NEW_STORE_FEE_WAIVER_KEY, "Desligado")).toBe(
+      "Vale para as empresas que se cadastrarem daqui em diante (leva até 1 minuto). Quem já se cadastrou " +
+        "não muda: para dar a semana a uma loja que já existe, use Redes > Dar semana sem taxa.",
+    );
+    expect(changeScopeNote("ranking.worked_here_cap_pct", "50%")).toBe(
+      "Vale para as próximas vagas abertas. As vagas já abertas continuam com 50%.",
+    );
+    expect(changeScopeNote("rotation.short_limit", "3 turnos")).toBe(
+      "Vale para as próximas escolhas. Turnos já confirmados não mudam.",
+    );
+  });
+
+  it("botão e aviso de salvar", () => {
+    expect(saveButtonLabel(newStore(), 7)).toBe("Salvar 7 dias");
+    expect(saveButtonLabel(newStore({ value: 7 }), 0)).toBe("Salvar e desligar");
+    expect(saveButtonLabel(param(), 30)).toBe("Salvar 30%");
+    expect(savedMessage(newStore(), 7)).toBe(
+      "Dias sem taxa para empresa nova salvo: 7 dias. Vale para as próximas empresas que se cadastrarem.",
+    );
+    expect(savedMessage(newStore({ value: 7 }), 0)).toBe(
+      "Dias sem taxa para empresa nova: desligado. As próximas empresas que se cadastrarem pagam a taxa normal.",
+    );
+    expect(savedMessage(param(), 30)).toBe("Já trabalhou aqui: teto salvo: 30%. Vale para as próximas vagas.");
+    expect(savedMessage(param({ key: "rotation.short_limit", label: "Turnos", unit: "turnos" }), 4)).toBe(
+      "Turnos salvo: 4 turnos. Vale para as próximas escolhas.",
+    );
+  });
+
+  it("histórico: Desligado → 7 dias", () => {
+    expect(
+      changeLine(
+        { oldValue: null, newValue: 7, defaultValue: 0, reason: "Pedido do Denner", admin: "Ana", createdAt: "2026-12-02T17:05:00.000Z" },
+        "dias",
+        NEW_STORE_FEE_WAIVER_KEY,
+      ),
+    ).toBe('02/12/2026, 14:05 · Ana · Desligado → 7 dias · "Pedido do Denner"');
   });
 });
