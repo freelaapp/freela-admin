@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { GrandesRedesBadge } from "./grandes-redes-badge";
 
 describe("GrandesRedesBadge", () => {
-  it("mostra o selo com texto quando a empresa é Grandes Redes", () => {
+  it("mostra o selo com texto quando a empresa é Premium", () => {
     render(<GrandesRedesBadge isGrandesRedes />);
-    expect(screen.getByTestId("selo-grandes-redes")).toHaveTextContent("Grandes Redes");
+    expect(screen.getByTestId("selo-grandes-redes")).toHaveTextContent("Premium");
   });
 
   it.each([false, null, undefined])("não desenha nada com %s (chave desligada ou outro plano)", (value) => {

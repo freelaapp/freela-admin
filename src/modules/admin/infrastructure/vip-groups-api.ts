@@ -141,7 +141,7 @@ export async function ensureVipGroup(contractorUserId: string, adminPhones: stri
 }
 
 export interface CreateVipGroupInput {
-  /** 1 a 20 lojas Grandes Redes; a primeira é a principal. */
+  /** 1 a 20 lojas Premium; a primeira é a principal. */
   contractorUserIds: string[];
   /** Vazio = "VIP <loja>" ou "VIP A + B". */
   groupName?: string;

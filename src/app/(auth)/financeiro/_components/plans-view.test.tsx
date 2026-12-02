@@ -17,7 +17,7 @@ const DATA = {
   expiredCount: 1,
   storesByPlan: [{ planCode: "ENTERPRISE", planName: "Grandes Redes", monthlyPriceInCents: 29900, stores: 3, active: 2, pastDue: 1, suspended: 0, cancelled: 0 }],
   upcoming: [
-    { subscriptionId: "a", storeId: "s1", storeName: "Loja A", planCode: "VIP", monthlyPriceInCents: 6990, status: "ACTIVE", currentPeriodStart: "2026-10-30T12:00:00Z", currentPeriodEnd: "2026-11-29T12:00:00Z", daysLeft: 3, expired: false, expiringSoon: true, cancelAtPeriodEnd: false, scheduledPlanCode: null, courtesyUntil: null, lastPaidAt: null },
+    { subscriptionId: "a", storeId: "s1", storeName: "Loja A", planCode: "VIP", monthlyPriceInCents: 6990, status: "ACTIVE", currentPeriodStart: "2026-10-30T12:00:00Z", currentPeriodEnd: "2026-11-29T12:00:00Z", daysLeft: 3, expired: false, expiringSoon: true, cancelAtPeriodEnd: false, scheduledPlanCode: "ENTERPRISE", courtesyUntil: null, lastPaidAt: null },
   ],
   truncated: false,
   formulas: { received: "F-recebido", contracted: "F-contratada", storesByPlan: "F-lojas", upcoming: "F-venc", paidNotActivated: "F-sem-ativar" },
@@ -35,12 +35,16 @@ describe("PlansView", () => {
 
     expect(await screen.findByText("Recebido no período")).toBeInTheDocument();
     expect(screen.getByText(/F-recebido/)).toBeInTheDocument();
-    expect(screen.getByText("Grandes Redes")).toBeInTheDocument();
+    // Nome do plano pelo rótulo do admin, mesmo com a API ainda dizendo "Grandes Redes".
+    expect(screen.getByText("Premium")).toBeInTheDocument();
+    expect(screen.queryByText("Grandes Redes")).not.toBeInTheDocument();
+    expect(screen.getByText(/Premium · troca de plano \(2\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Vip → Premium/)).toBeInTheDocument();
     expect(screen.getByText("Loja A")).toBeInTheDocument();
     expect(screen.getByText("Vence em 3 d")).toBeInTheDocument();
     // Pix pago em cobrança vencida: dinheiro que entrou, plano não ativado, fora do Recebido.
     expect(screen.getByText(/Pix de plano pago sem o plano ativado: 1/)).toBeInTheDocument();
-    expect(screen.getByText(/Loja Z · ENTERPRISE \(cobrança vencida\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Loja Z · Premium \(cobrança vencida\)/)).toBeInTheDocument();
     expect(getPlansFinance).toHaveBeenCalledWith({ from: "2026-11-01", to: "2026-11-30" });
   });
 });

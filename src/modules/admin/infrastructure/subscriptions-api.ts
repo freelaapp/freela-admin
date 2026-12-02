@@ -47,7 +47,7 @@ export interface SubscriptionListResult {
 
 /**
  * Cota do mês. Sem limite (Grátis e Vip desde 26/10/2026): `limit` e `remaining`
- * nulos. `overQuota`: o que acontece depois da cota (Grandes Redes = comercial).
+ * nulos. `overQuota`: o que acontece depois da cota (Premium = comercial).
  */
 export interface QuotaUsage {
   periodYm: string;

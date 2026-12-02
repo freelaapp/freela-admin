@@ -1,7 +1,7 @@
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 
 /**
- * Janela VIP das vagas de Grandes Redes (entrega 8).
+ * Janela VIP das vagas das lojas Premium (entrega 8).
  * - Parâmetros: `GET/PUT /v1/admin/vip-groups/priority-config`.
  * - Por vaga: `GET /v1/bars-restaurants/admin/vacancies/:id/vip-window` e
  *   `POST .../vip-release` ("Liberar para todos agora", idempotente).

@@ -156,7 +156,7 @@ function OwnerStep({
   // Matriz escolhida na busca: nada é gravado até "Criar a rede" no quadro da matriz.
   const [picked, setPicked] = useState<OwnerCandidate | null>(null);
   const [networkName, setNetworkName] = useState("");
-  // Loja para a qual o 409 pediu confirmação (matriz sem Grandes Redes).
+  // Loja para a qual o 409 pediu confirmação (matriz fora do Premium).
   const [confirming, setConfirming] = useState<OwnerCandidate | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -215,9 +215,9 @@ function OwnerStep({
           </div>
           {confirming?.storeId === picked.storeId && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-              <p className="font-medium">Esta matriz não está no Grandes Redes.</p>
+              <p className="font-medium">Esta matriz não está no plano Premium.</p>
               <p className="mt-1">
-                O dono só vai ver as lojas quando a matriz estiver no Grandes Redes. Se montar assim mesmo, as lojas são criadas e
+                O dono só vai ver as lojas quando a matriz estiver no plano Premium. Se montar assim mesmo, as lojas são criadas e
                 funcionam, mas ele não as enxerga até o plano mudar.
               </p>
               <div className="mt-3 flex gap-2">
@@ -299,7 +299,7 @@ function OwnerStep({
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="outline">{PLAN_LABEL[c.plan.code as PlanCode] ?? c.plan.code}</Badge>
-                  {!c.plan.hasMultiStore && <Badge variant="warning">Sem Grandes Redes</Badge>}
+                  {!c.plan.hasMultiStore && <Badge variant="warning">Sem Premium</Badge>}
                   {c.eligibility === "ALREADY_OWNER" && <Badge variant="secondary">Já é dono de rede</Badge>}
                   {c.eligibility === "STORE_IN_OTHER_NETWORK" && (
                     <Badge variant="destructive">Loja da rede {c.organization.name}</Badge>

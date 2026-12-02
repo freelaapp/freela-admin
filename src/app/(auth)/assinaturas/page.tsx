@@ -105,7 +105,7 @@ function FixedJobTrialCell({ trial }: { trial: SubscriptionRow["fixedJobTrial"] 
   );
 }
 
-/** Coluna "Vagas no mês": Grandes Redes com "12 de 30" e selo perto/no limite. */
+/** Coluna "Vagas no mês": Premium com "12 de 30" e selo perto/no limite. */
 function QuotaCellView({ quota }: { quota: SubscriptionRow["quota"] }) {
   const cell = quotaCell(quota);
   return (

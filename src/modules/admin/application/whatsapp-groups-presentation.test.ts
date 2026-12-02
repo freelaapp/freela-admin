@@ -305,6 +305,6 @@ describe("Criar grupo por aba (spec 2026-09-24 §E)", () => {
 
     expect(vipStoresWithoutGroup(stores, "").map((s) => s.contractorUserId)).toEqual(["2", "1"]);
     expect(vipStoresWithoutGroup(stores, "jundiai").map((s) => s.contractorUserId)).toEqual(["2"]);
-    expect(NO_VIP_STORE_WITHOUT_GROUP).toBe("Nenhuma loja Grandes Redes sem grupo.");
+    expect(NO_VIP_STORE_WITHOUT_GROUP).toBe("Nenhuma loja Premium sem grupo.");
   });
 });

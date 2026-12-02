@@ -178,7 +178,7 @@ describe("preselectStoreIds", () => {
     expect(grantRowNote(stores[2], "2026-12-07")).toEqual({ text: "até 20/12 → encurta para 07/12", tone: "warn" });
     expect(grantRowNote(stores[1], "2026-12-07")).toEqual({ text: "até 05/12 → passa a 07/12", tone: "info" });
     expect(grantRowNote(stores[0], "2026-12-07")).toEqual({ text: "Grátis · 20%", tone: "info" });
-    expect(grantRowNote(stores[3], "2026-12-07")?.text).toBe("Grandes Redes · já sem taxa pelo plano");
+    expect(grantRowNote(stores[3], "2026-12-07")?.text).toBe("Premium · já sem taxa pelo plano");
   });
 
   it("resumo diz quem ganha e quem perde dias", () => {

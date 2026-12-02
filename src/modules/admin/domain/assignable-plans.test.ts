@@ -9,7 +9,7 @@ describe("assignablePlanOptions — planos que o admin pode atribuir", () => {
     expect(options).toEqual([
       { value: "FREE", label: "Grátis" },
       { value: "VIP", label: "Vip" },
-      { value: "ENTERPRISE", label: "Grandes Redes" },
+      { value: "ENTERPRISE", label: "Premium" },
     ]);
   });
 

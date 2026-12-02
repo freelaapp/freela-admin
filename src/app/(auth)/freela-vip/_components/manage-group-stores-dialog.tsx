@@ -87,7 +87,7 @@ export function ManageGroupStoresDialog({
               {isAdding ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : "Colocar"}
             </Button>
           </div>
-          <p className="text-[12px] text-[#737373]">Só aparecem lojas Grandes Redes que ainda não estão em nenhum grupo.</p>
+          <p className="text-[12px] text-[#737373]">Só aparecem lojas Premium que ainda não estão em nenhum grupo.</p>
         </div>
 
         <DialogFooter>

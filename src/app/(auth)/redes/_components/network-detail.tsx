@@ -124,7 +124,7 @@ export function NetworkDetailView({
 
       {!data.owner.hasMultiStore && (
         <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          A matriz não está no Grandes Redes: o dono só vê as lojas quando o plano estiver ativo.
+          A matriz não está no plano Premium: o dono só vê as lojas quando o plano estiver ativo.
         </div>
       )}
 

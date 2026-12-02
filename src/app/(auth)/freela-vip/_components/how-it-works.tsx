@@ -5,7 +5,7 @@ import { ChevronDown } from "lucide-react";
 
 /** Os 7 passos do Freela VIP em linguagem do dia a dia — quem faz cada um. */
 const STEPS: { title: string; who: string; text: string }[] = [
-  { title: "Crie o ciclo da loja", who: "Você", text: "Escolha a loja (plano Grandes Redes), cidades, funções, quantas vagas e se pede antecedentes." },
+  { title: "Crie o ciclo da loja", who: "Você", text: "Escolha a loja (plano Premium), cidades, funções, quantas vagas e se pede antecedentes." },
   { title: "Convide", who: "Você", text: "Na aba Convidar, marque os freelas da base e envie pelo WhatsApp. Ou divulgue o link público do ciclo." },
   { title: "Formulário e nota", who: "Freela e sistema", text: "O freela preenche em menos de 8 minutos. A nota sai sozinha: 70+ vai para entrevista, 50 a 69 fica na lista de espera, abaixo de 50 fica fora." },
   { title: "Entrevista e referências", who: "Você", text: "Converse com o freela, confirme experiências e referências na ficha e siga." },

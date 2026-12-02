@@ -3,11 +3,16 @@
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { formatBrl } from "@/modules/admin/application/invoice-presentation";
+import { PLAN_LABEL } from "@/modules/admin/domain/assignable-plans";
 import { getPlansFinance } from "@/modules/admin/infrastructure/plans-finance-api";
+import type { PlanCode } from "@/modules/admin/infrastructure/subscriptions-api";
 import { formatInstantDate } from "@/lib/date.utils";
 import { cn } from "@/lib/utils";
 
 const KIND_LABEL: Record<string, string> = { UPGRADE: "troca de plano", RENEWAL: "mensalidade" };
+
+/** Nome do plano pelo rótulo do admin, não pelo da API: "Premium" mesmo com a API antiga. */
+const planLabel = (code: string) => PLAN_LABEL[code as PlanCode] ?? code;
 
 function Card({ title, value, note }: { title: string; value: string; note: string }) {
   return (
@@ -92,7 +97,7 @@ export function PlansView({ range }: { range: { from: string; to: string } }) {
             {data.paidNotActivated.items.map((i) => (
               <li key={i.chargeId} className="flex justify-between gap-3 py-1.5">
                 <span>
-                  {i.storeName ?? i.storeId} · {i.planCode} ({i.status === "CANCELLED" ? "cobrança cancelada" : "cobrança vencida"})
+                  {i.storeName ?? i.storeId} · {planLabel(i.planCode)} ({i.status === "CANCELLED" ? "cobrança cancelada" : "cobrança vencida"})
                 </span>
                 <span className="tabular-nums">{formatBrl(i.amountInCents)}</span>
               </li>
@@ -108,7 +113,7 @@ export function PlansView({ range }: { range: { from: string; to: string } }) {
             {data.received.byPlan.map((r) => (
               <li key={`${r.planCode}-${r.kind}`} className="flex justify-between gap-3 py-2">
                 <span>
-                  {r.planCode} · {KIND_LABEL[r.kind] ?? r.kind} ({r.count})
+                  {planLabel(r.planCode)} · {KIND_LABEL[r.kind] ?? r.kind} ({r.count})
                 </span>
                 <span className="tabular-nums">{formatBrl(r.amountInCents)}</span>
               </li>
@@ -135,7 +140,7 @@ export function PlansView({ range }: { range: { from: string; to: string } }) {
             <tbody>
               {data.storesByPlan.map((p) => (
                 <tr key={p.planCode} className="border-t border-[#f0f0f0]">
-                  <td className="py-2 pr-3 font-medium">{p.planName}</td>
+                  <td className="py-2 pr-3 font-medium">{PLAN_LABEL[p.planCode as PlanCode] ?? p.planName}</td>
                   <td className="py-2 pr-3 tabular-nums">{formatBrl(p.monthlyPriceInCents)}</td>
                   <td className="py-2 pr-3 tabular-nums">{p.stores}</td>
                   <td className="py-2 pr-3 tabular-nums">{p.active}</td>
@@ -172,8 +177,8 @@ export function PlansView({ range }: { range: { from: string; to: string } }) {
                     <tr key={u.subscriptionId} className="border-t border-[#f0f0f0]">
                       <td className="py-2 pr-3 font-medium">{u.storeName}</td>
                       <td className="py-2 pr-3">
-                        {u.planCode}
-                        {u.scheduledPlanCode ? ` → ${u.scheduledPlanCode}` : ""}
+                        {planLabel(u.planCode)}
+                        {u.scheduledPlanCode ? ` → ${planLabel(u.scheduledPlanCode)}` : ""}
                         {u.cancelAtPeriodEnd ? " (cancela no fim)" : ""}
                         {u.courtesyUntil ? ` (cortesia até ${dayLabel(u.courtesyUntil)})` : ""}
                       </td>

@@ -116,7 +116,7 @@ export function FixedJobTrialSection({
         Teste de vaga fixa (CLT)
       </h3>
       <p className="text-sm text-neutral-600">
-        Libera a publicação de vagas fixas para quem está no Grátis (o Vip e o Grandes Redes já
+        Libera a publicação de vagas fixas para quem está no Grátis (o Vip e o Premium já
         têm), com quantidade e prazo. Quando acaba, volta a regra do plano — as vagas já
         publicadas continuam funcionando.
       </p>
