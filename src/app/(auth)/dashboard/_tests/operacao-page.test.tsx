@@ -78,7 +78,10 @@ describe("Página Operação (o que saiu do dashboard)", () => {
 });
 
 // Lote de 01/12, item 1: com a chave `ADMIN_VACANCY_OPS_ENABLED` a API separa "Jobs em Andamento"
-// (turno correndo) de "Turno acabou · falta confirmar"; a soma dos dois é o número de antes.
+// (turno correndo, ou turno acabado com a presença já confirmada) de "Turno acabou · falta
+// confirmar" (turno acabado, presença sem decisão); a falta confirmada com o serviço aberto sai dos
+// dois (revisão ADMIN-1, API `b6059ac5`). A soma dos dois é o número de antes, sem as faltas
+// confirmadas.
 describe("Operação: Jobs em Andamento × Turno acabou", () => {
   const m = metrics as Record<string, unknown>;
   const split = (barsRestaurants: number, homeServices: number) => ({
@@ -127,10 +130,14 @@ describe("Operação: Jobs em Andamento × Turno acabou", () => {
     expect(acabou).toHaveTextContent("3");
     expect(acabou).toHaveTextContent("Empresa + Casa · agora, inclui dias anteriores");
     const conta =
-      'Conta: 3 com o turno correndo + 3 com o turno acabado = 6 serviços iniciados e não encerrados (Empresa + Casa): o número que o card "Jobs em Andamento" mostrava antes da separação.';
+      'Conta: 3 com o turno correndo + 3 com o turno acabado = 6 serviços iniciados e não encerrados (Empresa + Casa): o número que o card "Jobs em Andamento" mostrava antes da separação, sem as faltas confirmadas. O "Jobs em Andamento" inclui o serviço com a presença já confirmada que ainda não foi finalizado.';
     expect(within(andamento).getByText(conta)).toBeInTheDocument();
     expect(within(acabou).getByText(conta)).toBeInTheDocument();
     expect(within(acabou).getByText(/^Fonte: serviços com check-in e sem encerramento agora/)).toBeInTheDocument();
+    expect(within(andamento).getByLabelText("Sobre: Jobs em Andamento")).toHaveAttribute(
+      "title",
+      'Serviços acontecendo AGORA: o freelancer fez check-in e o turno ainda não acabou. Inclui também o serviço com a presença já confirmada que ainda não foi finalizado. Os de turno acabado com a presença sem decisão estão no card "Turno acabou · falta confirmar"; a falta confirmada não entra em nenhum dos dois.',
+    );
   });
 
   it("só o campo de topo (sem quebra): conta só de Empresa nos dois lados", () => {
@@ -142,7 +149,7 @@ describe("Operação: Jobs em Andamento × Turno acabou", () => {
     expect(acabou).toHaveTextContent("BR · agora, inclui dias anteriores");
     expect(
       within(acabou).getByText(
-        'Conta: 4 com o turno correndo + 1 com o turno acabado = 5 serviços iniciados e não encerrados (Empresa): o número que o card "Jobs em Andamento" mostrava antes da separação.',
+        'Conta: 4 com o turno correndo + 1 com o turno acabado = 5 serviços iniciados e não encerrados (Empresa): o número que o card "Jobs em Andamento" mostrava antes da separação, sem as faltas confirmadas. O "Jobs em Andamento" inclui o serviço com a presença já confirmada que ainda não foi finalizado.',
       ),
     ).toBeInTheDocument();
   });

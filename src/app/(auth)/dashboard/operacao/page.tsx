@@ -95,9 +95,11 @@ function moduleBreakdown(
 }
 
 // ─── "Jobs em Andamento" × "Turno acabou · falta confirmar" (lote de 01/12, item 1) ───
-// Com a chave `ADMIN_VACANCY_OPS_ENABLED` a API separa o serviço iniciado com o turno correndo do
-// com o turno já acabado (esperando a empresa ou o suporte confirmar). Os dois cards dizem que a
-// soma é o número de antes. Sem o campo novo, o card de sempre.
+// Com a chave `ADMIN_VACANCY_OPS_ENABLED` a API separa o serviço em andamento (turno correndo, ou
+// turno acabado com a presença já confirmada e o serviço aberto) do com o turno acabado e a presença
+// sem decisão (a empresa não respondeu, ou o caso está com o freelancer ou o suporte). A falta
+// confirmada com o serviço aberto sai dos dois (revisão ADMIN-1, API `b6059ac5`). Os dois cards
+// dizem que a soma é o número de antes, sem as faltas confirmadas. Sem o campo novo, o card de sempre.
 
 const TURNO_ACABOU_TITULO = "Turno acabou · falta confirmar";
 
@@ -125,7 +127,7 @@ function cardsEmAndamento(
   const correndo = porModulo ? correndoPorModulo.total : m.inProgressJobs;
   const acabou = porModulo ? acabouPorModulo.total : (acabouEmpresa ?? 0);
   const recorte = porModulo ? "Empresa + Casa" : "Empresa";
-  const conta = `${correndo} com o turno correndo + ${acabou} com o turno acabado = ${correndo + acabou} serviços iniciados e não encerrados (${recorte}): o número que o card "Jobs em Andamento" mostrava antes da separação.`;
+  const conta = `${correndo} com o turno correndo + ${acabou} com o turno acabado = ${correndo + acabou} serviços iniciados e não encerrados (${recorte}): o número que o card "Jobs em Andamento" mostrava antes da separação, sem as faltas confirmadas. O "Jobs em Andamento" inclui o serviço com a presença já confirmada que ainda não foi finalizado.`;
   const fonte =
     "serviços com check-in e sem encerramento agora, de qualquer dia, com o filtro de cidade e cargo; o fim do turno é o horário de fim da vaga (o turno que vira o dia acaba no dia seguinte).";
 
@@ -133,7 +135,7 @@ function cardsEmAndamento(
     {
       ...emAndamento,
       ...(porModulo ? {} : detalhado(undefined, m.inProgressJobs, "agora")),
-      help: `Serviços acontecendo AGORA: o freelancer fez check-in e o turno ainda não acabou. Os de turno já acabado estão no card "${TURNO_ACABOU_TITULO}".`,
+      help: `Serviços acontecendo AGORA: o freelancer fez check-in e o turno ainda não acabou. Inclui também o serviço com a presença já confirmada que ainda não foi finalizado. Os de turno acabado com a presença sem decisão estão no card "${TURNO_ACABOU_TITULO}"; a falta confirmada não entra em nenhum dos dois.`,
       details: { calc: conta, source: fonte },
     },
     {

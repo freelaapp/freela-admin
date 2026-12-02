@@ -674,7 +674,7 @@ export const STAGE_DEFINITIONS: Record<
   S6E: {
     title: "Turno acabou, falta a empresa confirmar",
     enters:
-      "Serviço iniciado e o turno já acabou (o turno que vira o dia acaba no dia seguinte); falta a empresa (ou o suporte) confirmar a presença.",
+      "Serviço iniciado, o turno já acabou (o turno que vira o dia acaba no dia seguinte) e a presença ainda não foi decidida (a empresa não respondeu, ou o caso está com o freelancer ou o suporte).",
     leaves: "A presença é confirmada e o serviço é finalizado.",
   },
   S7: {
@@ -685,19 +685,23 @@ export const STAGE_DEFINITIONS: Record<
 };
 
 /**
- * Com o S6E na resposta (chave `ADMIN_VACANCY_OPS_ENABLED` da API), o S6 passa a contar só o turno
- * que ainda não acabou e o S1 soma também o S6E. Sem o S6E, valem os textos de sempre.
+ * Com o S6E na resposta (chave `ADMIN_VACANCY_OPS_ENABLED` da API; régua da revisão ADMIN-1, API
+ * `b6059ac5`): o S6 conta o turno que ainda não acabou e o turno acabado com a presença já
+ * confirmada e o serviço aberto; o S6E, o turno acabado com a presença sem decisão; a falta
+ * confirmada com o serviço aberto sai das duas contas (e do S1). O S1 soma também o S6E. Sem o S6E,
+ * valem os textos de sempre.
  */
 const STAGE_DEFINITIONS_WITH_SHIFT_ENDED: Partial<typeof STAGE_DEFINITIONS> = {
   S1: {
     title: "Total de vagas abertas",
     enters:
-      "Publicada e ainda não concluída nem cancelada: a soma de S2 a S6 e do S6E (cada vaga conta uma vez).",
+      "Publicada e ainda não concluída nem cancelada: a soma de S2 a S6 e do S6E (cada vaga conta uma vez). A falta confirmada com o serviço ainda aberto sai da conta.",
     leaves: "É concluída, cancelada ou passa do horário de fim sem o serviço começar.",
   },
   S6: {
     title: "Vagas em andamento",
-    enters: "Serviço iniciado (check-in) e o turno ainda não acabou.",
+    enters:
+      "Serviço iniciado e o turno ainda não acabou, ou o turno acabou com a presença já confirmada e o serviço ainda não foi finalizado.",
     leaves: "O turno acaba (vai para o S6E) ou o serviço é finalizado.",
   },
 };
@@ -712,7 +716,8 @@ export function stageDefinition(
 
 /**
  * A conta do S6 e do S6E, para a lista: os dois juntos são o número que o S6 mostrava antes da
- * separação. `null` = sem separação (ou outra etapa), sem linha a mais.
+ * separação, sem as faltas confirmadas (que saem das duas contas). `null` = sem separação (ou
+ * outra etapa), sem linha a mais.
  */
 export function shiftEndedSumNote(
   stage: VacancyStageKey,
@@ -723,7 +728,7 @@ export function shiftEndedSumNote(
   const s6e = stages.S6E?.count;
   if (s6 === undefined || s6e === undefined) return null;
   const total = s6 + s6e;
-  return `S6 (${formatInteger(s6)}, turno correndo) + S6E (${formatInteger(s6e)}, turno acabou) = ${formatInteger(total)} ${pluralize(total, "serviço iniciado", "serviços iniciados")} e ainda não ${pluralize(total, "finalizado", "finalizados")}: o número que o S6 mostrava antes da separação.`;
+  return `S6 (${formatInteger(s6)}, turno correndo) + S6E (${formatInteger(s6e)}, turno acabou) = ${formatInteger(total)} ${pluralize(total, "serviço iniciado", "serviços iniciados")} e ainda não ${pluralize(total, "finalizado", "finalizados")}: o número que o S6 mostrava antes da separação, sem as faltas confirmadas.`;
 }
 
 export const STAGE_SCOPE_LABELS: Record<"today" | "upcoming", { label: string; description: string }> = {

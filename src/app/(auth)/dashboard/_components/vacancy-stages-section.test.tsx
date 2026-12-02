@@ -3,9 +3,11 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * Lote de 01/12, item 1: com a chave `ADMIN_VACANCY_OPS_ENABLED` da API, o S6 passa a ser só o turno
- * correndo e nasce o S6E (turno acabou, falta a empresa confirmar). Cada card diz de onde vem o
- * número. Sem o S6E na resposta, os 7 cards e os textos de sempre.
+ * Lote de 01/12, item 1: com a chave `ADMIN_VACANCY_OPS_ENABLED` da API nasce o S6E (turno acabou,
+ * presença sem decisão) e o S6 fica com o turno correndo e o turno acabado com a presença já
+ * confirmada; a falta confirmada com o serviço aberto sai das duas contas (revisão ADMIN-1, API
+ * `b6059ac5`). Cada card diz de onde vem o número. Sem o S6E na resposta, os 7 cards e os textos de
+ * sempre.
  */
 const state = vi.hoisted(() => ({ stages: {} as Record<string, unknown> }));
 
@@ -80,11 +82,15 @@ describe("Status das vagas: S6 × S6E", () => {
     expect(cards[6]).toMatch(/^S6ETurno acabou, falta a empresa confirmar2$/);
 
     fireEvent.click(screen.getByRole("button", { name: /S6\s*Vagas em andamento/ }));
-    expect(screen.getByText("Serviço iniciado (check-in) e o turno ainda não acabou.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Serviço iniciado e o turno ainda não acabou, ou o turno acabou com a presença já confirmada e o serviço ainda não foi finalizado.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/mesmo depois do horário previsto/)).toBeNull();
     expect(
       screen.getByText(
-        "S6 (3, turno correndo) + S6E (2, turno acabou) = 5 serviços iniciados e ainda não finalizados: o número que o S6 mostrava antes da separação.",
+        "S6 (3, turno correndo) + S6E (2, turno acabou) = 5 serviços iniciados e ainda não finalizados: o número que o S6 mostrava antes da separação, sem as faltas confirmadas.",
       ),
     ).toBeInTheDocument();
   });
@@ -111,16 +117,21 @@ describe("Status das vagas: S6 × S6E", () => {
     render(<VacancyStagesSection />);
     fireEvent.click(screen.getByRole("button", { name: /S6E\s*Turno acabou/ }));
     expect(screen.getByText(/S6E · Turno acabou, falta a empresa confirmar \(2\)/)).toBeInTheDocument();
-    expect(screen.getByText(/o turno já acabou .*falta a empresa \(ou o suporte\) confirmar a presença/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /o turno já acabou .* e a presença ainda não foi decidida \(a empresa não respondeu, ou o caso está com o freelancer ou o suporte\)\.$/,
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByText(/S6 \(3, turno correndo\) \+ S6E \(2, turno acabou\) = 5/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Abrir" })).toHaveAttribute("href", "/jobs?vaga=v-acabou");
   });
 
-  it("com S6E: o S1 diz que soma também o S6E (o número do S1 não muda)", () => {
+  it("com S6E: o S1 diz que soma também o S6E e que a falta confirmada sai (o número do S1 não muda)", () => {
     comEtapas({ ...base, S6: etapa(3), S6E: etapa(2) });
     render(<VacancyStagesSection />);
     fireEvent.click(screen.getByRole("button", { name: /S1\s*Total de vagas abertas/ }));
     expect(screen.getByText(/a soma de S2 a S6 e do S6E/)).toBeInTheDocument();
+    expect(screen.getByText(/A falta confirmada com o serviço ainda aberto sai da conta\.$/)).toBeInTheDocument();
     expect(screen.queryByText("Conta:")).toBeNull();
   });
 });
