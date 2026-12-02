@@ -247,21 +247,21 @@ describe("erro de lote com ids de loja", () => {
       axiosFailure(422, { error: { code: "STORE_WITHOUT_SUBSCRIPTION", message: "Loja sem assinatura.", fields: { storeIds: ["id1", "id2"] } } }),
       "x",
     );
-    expect(describeFailure(f, new Map([["id1", "The Best Açaí – Vila Americana"]]))).toBe(
-      "Loja sem assinatura. Lojas: The Best Açaí – Vila Americana.",
+    expect(describeFailure(f, new Map([["id1", "Açaí Exemplo – Vila Nova"]]))).toBe(
+      "Loja sem assinatura. Lojas: Açaí Exemplo – Vila Nova.",
     );
   });
 });
 
 describe("nome e campos da loja", () => {
   it("sugere 'rede – bairro' mesmo com nome fantasia da Receita (D7)", () => {
-    expect(defaultUnitName({ tradeName: "THE BEST ACAI", networkName: "The Best Açaí", neighborhood: "Santana" })).toBe(
-      "The Best Açaí – Santana",
+    expect(defaultUnitName({ tradeName: "ACAI EXEMPLO", networkName: "Açaí Exemplo", neighborhood: "Centro" })).toBe(
+      "Açaí Exemplo – Centro",
     );
-    expect(defaultUnitName({ tradeName: null, networkName: "The Best Açaí", neighborhood: "Santana" })).toBe(
-      "The Best Açaí – Santana",
+    expect(defaultUnitName({ tradeName: null, networkName: "Açaí Exemplo", neighborhood: "Centro" })).toBe(
+      "Açaí Exemplo – Centro",
     );
-    expect(defaultUnitName({ tradeName: " ", networkName: "The Best Açaí" })).toBe("The Best Açaí");
+    expect(defaultUnitName({ tradeName: " ", networkName: "Açaí Exemplo" })).toBe("Açaí Exemplo");
   });
 
   it("aponta o que falta para criar", () => {
@@ -274,9 +274,9 @@ describe("nome e campos da loja", () => {
 describe("nome repetido e erro sem resposta", () => {
   it("acha nomes iguais ignorando caixa e espaços; vazio não conta", () => {
     const dup = duplicateNameCnpjs([
-      { cnpj: "1", name: "The Best Açaí Vila Americana" },
-      { cnpj: "2", name: "  the best açaí  vila americana " },
-      { cnpj: "3", name: "The Best Açaí Curuçá" },
+      { cnpj: "1", name: "Açaí Exemplo Vila Nova" },
+      { cnpj: "2", name: "  açaí exemplo  vila nova " },
+      { cnpj: "3", name: "Açaí Exemplo Jardim Sul" },
       { cnpj: "4", name: "" },
       { cnpj: "5", name: " " },
     ]);
@@ -285,8 +285,8 @@ describe("nome repetido e erro sem resposta", () => {
 
   it("nome repetido ignora acento", () => {
     const dup = duplicateNameCnpjs([
-      { cnpj: "1", name: "THE BEST ACAI" },
-      { cnpj: "2", name: "The Best Açaí" },
+      { cnpj: "1", name: "ACAI EXEMPLO" },
+      { cnpj: "2", name: "Açaí Exemplo" },
     ]);
     expect([...dup].sort()).toEqual(["1", "2"]);
   });
@@ -299,8 +299,8 @@ describe("nome repetido e erro sem resposta", () => {
 
 describe("matriz e conferência", () => {
   it("sugere o nome da rede sem o sufixo da unidade", () => {
-    expect(suggestNetworkName("The Best Açaí - Santana")).toBe("The Best Açaí");
-    expect(suggestNetworkName("The Best Açaí")).toBe("The Best Açaí");
+    expect(suggestNetworkName("Açaí Exemplo - Centro")).toBe("Açaí Exemplo");
+    expect(suggestNetworkName("Açaí Exemplo")).toBe("Açaí Exemplo");
   });
   it("aponta contato do dono que falta", () => {
     expect(ownerContactMissing({ email: "a@b.com", phone: "11999990000" })).toEqual([]);

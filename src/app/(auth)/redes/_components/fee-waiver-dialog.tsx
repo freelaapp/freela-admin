@@ -255,7 +255,7 @@ export function FeeWaiverDialog({
                 value={note}
                 maxLength={NOTE_MAX}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="Ex.: semana de teste combinada com o Diego"
+                placeholder="Ex.: semana de teste combinada com o cliente"
               />
               {note.length > 0 && !isValidNote(note) && (
                 <p className="text-xs text-red-600 mt-1">Escreva pelo menos {NOTE_MIN} letras.</p>

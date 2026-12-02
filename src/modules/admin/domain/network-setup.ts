@@ -88,7 +88,7 @@ const UNIT_NAME_MAX = 160;
 
 /**
  * Nome sugerido: "<rede> – <bairro>" em todas as linhas (D7). O nome fantasia da Receita vem em
- * maiúsculas, sem acento e muitas vezes igual ao da rede ("THE BEST ACAI"), então não vira o nome:
+ * maiúsculas, sem acento e muitas vezes igual ao da rede ("ACAI EXEMPLO"), então não vira o nome:
  * a tela mostra como dica ("Na Receita: ..."). Editável na tela.
  */
 export function defaultUnitName(input: {
@@ -419,7 +419,7 @@ export function isNoResponse(failure: Pick<ApiFailure, "status">): boolean {
 
 // ─── Matriz, contato do dono e textos da conferência ────────────────────────
 
-/** Nome da rede sugerido: o da matriz sem o sufixo de unidade ("The Best Açaí - Santana" → "The Best Açaí"). */
+/** Nome da rede sugerido: o da matriz sem o sufixo de unidade ("Açaí Exemplo - Centro" → "Açaí Exemplo"). */
 export function suggestNetworkName(storeName: string): string {
   return storeName.split(/\s+[-–—]\s+/)[0].trim();
 }

@@ -4,7 +4,7 @@ import { NetworkDetailView } from "./network-detail";
 
 const detail = {
   organizationId: "org1",
-  name: "The Best Açaí",
+  name: "Açaí Exemplo",
   document: null,
   owner: { userId: "u1", storeId: "s0", displayName: "Matriz", planCode: "ENTERPRISE", hasMultiStore: true },
   storeCount: 1,
