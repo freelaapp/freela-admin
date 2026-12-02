@@ -129,7 +129,7 @@ function cardsEmAndamento(
   const recorte = porModulo ? "Empresa + Casa" : "Empresa";
   const conta = `${correndo} em andamento (turno correndo, ou turno acabado com a presença já confirmada) + ${acabou} com o turno acabado e a presença sem decisão = ${correndo + acabou} serviços iniciados e não encerrados (${recorte}): o número que o card "Jobs em Andamento" mostrava antes da separação, sem as faltas confirmadas.`;
   const fonte =
-    "serviços com check-in e sem encerramento agora, de qualquer dia, com o filtro de cidade e cargo; o fim do turno é o horário de fim da vaga (o turno que vira o dia acaba no dia seguinte).";
+    'serviços com check-in e sem encerramento agora, de qualquer dia, com o filtro de cidade e cargo; o fim do turno é o horário de fim da vaga (o turno que vira o dia acaba no dia seguinte); a presença é a resposta do "Compareceu?" (e do suporte) de cada serviço.';
 
   return [
     {
@@ -143,7 +143,7 @@ function cardsEmAndamento(
       icon: Clock,
       iconColor: "text-amber-600",
       ...detalhado(porModulo ? acabouPorModulo : undefined, acabou, "agora, inclui dias anteriores"),
-      help: "Serviços iniciados cujo turno já acabou e que ainda não foram encerrados: falta a empresa (ou o suporte) confirmar a presença. Inclui serviços de dias anteriores.",
+      help: 'Serviços iniciados com o turno já acabado e a presença ainda sem decisão (a empresa não respondeu, ou o caso está com o freelancer ou o suporte). Com a presença já confirmada, o serviço fica em "Jobs em Andamento"; a falta confirmada não entra em nenhum dos dois. Inclui serviços de dias anteriores.',
       details: { calc: conta, source: fonte },
     },
   ];

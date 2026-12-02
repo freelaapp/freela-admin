@@ -134,6 +134,13 @@ describe("Operação: Jobs em Andamento × Turno acabou", () => {
     expect(within(andamento).getByText(conta)).toBeInTheDocument();
     expect(within(acabou).getByText(conta)).toBeInTheDocument();
     expect(within(acabou).getByText(/^Fonte: serviços com check-in e sem encerramento agora/)).toBeInTheDocument();
+    expect(
+      within(acabou).getByText(/a presença é a resposta do "Compareceu\?" \(e do suporte\) de cada serviço\.$/),
+    ).toBeInTheDocument();
+    expect(within(acabou).getByLabelText("Sobre: Turno acabou · falta confirmar")).toHaveAttribute(
+      "title",
+      'Serviços iniciados com o turno já acabado e a presença ainda sem decisão (a empresa não respondeu, ou o caso está com o freelancer ou o suporte). Com a presença já confirmada, o serviço fica em "Jobs em Andamento"; a falta confirmada não entra em nenhum dos dois. Inclui serviços de dias anteriores.',
+    );
     expect(within(andamento).getByLabelText("Sobre: Jobs em Andamento")).toHaveAttribute(
       "title",
       'Serviços acontecendo AGORA: o freelancer fez check-in e o turno ainda não acabou. Inclui também o serviço com a presença já confirmada que ainda não foi finalizado. Os de turno acabado com a presença sem decisão estão no card "Turno acabou · falta confirmar"; a falta confirmada não entra em nenhum dos dois.',

@@ -293,9 +293,13 @@ export async function getAdminDashboard(params: AdminDashboardParams = {}): Prom
 export type VacancyStagesScope = "today" | "upcoming";
 export const VACANCY_STAGE_KEYS = ["S1", "S2", "S3", "S4", "S5", "S6", "S7"] as const;
 /**
- * "Turno acabou, falta a empresa confirmar" (lote de 01/12, item 1). Só vem com a chave
- * `ADMIN_VACANCY_OPS_ENABLED` da API: aí o S6 passa a ser só o turno correndo, o S6E o turno já
- * acabado (S6 + S6E = o S6 de antes) e o S1 continua igual. Sem a chave, a resposta não tem S6E.
+ * "Turno acabou, falta confirmar" (lote de 01/12, item 1). Só vem com a chave
+ * `ADMIN_VACANCY_OPS_ENABLED` da API. Régua da revisão ADMIN-1 (API `b6059ac5`): o S6 fica com o
+ * turno correndo e com o turno acabado de presença já confirmada e serviço aberto; o S6E, com o
+ * turno acabado e a presença sem decisão (a empresa não respondeu, ou o caso está com o freelancer
+ * ou o suporte); a falta confirmada com o serviço aberto sai do S6, do S6E e do S1. Então
+ * S6 + S6E = o S6 de antes sem as faltas confirmadas, e o S1 pode ficar menor que com a chave
+ * desligada. Sem a chave, a resposta não tem S6E.
  */
 export const SHIFT_ENDED_STAGE_KEY = "S6E" as const;
 export type VacancyStageKey = (typeof VACANCY_STAGE_KEYS)[number] | typeof SHIFT_ENDED_STAGE_KEY;

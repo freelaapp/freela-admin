@@ -29,6 +29,7 @@ import {
   shiftEndedSumNote,
   shortDateTimeBrasilia,
   stageDefinition,
+  stageSourceText,
 } from "@/modules/admin/application/dashboard-presentation";
 
 const SCOPES: VacancyStagesScope[] = ["today", "upcoming"];
@@ -179,7 +180,8 @@ function StageDialog({
   onClose: () => void;
 }) {
   const summary = stages[stage];
-  const def = stageDefinition(stage, hasShiftEndedStage(stages));
+  const withShiftEnded = hasShiftEndedStage(stages);
+  const def = stageDefinition(stage, withShiftEnded);
   const sumNote = shiftEndedSumNote(stage, stages);
   const vacancies = summary?.vacancies ?? [];
   return (
@@ -208,8 +210,7 @@ function StageDialog({
               </p>
             )}
             <p className="mt-1">
-              <strong>Fonte:</strong> vagas de Empresa e Casa, situação da vaga, das candidaturas e
-              do serviço agora; vagas de QA (cargo Teste) e contas internas ficam fora.
+              <strong>Fonte:</strong> {stageSourceText(stage, withShiftEnded)}
             </p>
           </div>
           {vacancies.length === 0 ? (

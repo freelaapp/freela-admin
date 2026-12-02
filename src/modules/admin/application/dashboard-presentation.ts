@@ -672,7 +672,7 @@ export const STAGE_DEFINITIONS: Record<
     leaves: "O serviço é finalizado (check-out).",
   },
   S6E: {
-    title: "Turno acabou, falta a empresa confirmar",
+    title: "Turno acabou, falta confirmar",
     enters:
       "Serviço iniciado, o turno já acabou (o turno que vira o dia acaba no dia seguinte) e a presença ainda não foi decidida (a empresa não respondeu, ou o caso está com o freelancer ou o suporte).",
     leaves:
@@ -697,7 +697,8 @@ const STAGE_DEFINITIONS_WITH_SHIFT_ENDED: Partial<typeof STAGE_DEFINITIONS> = {
     title: "Total de vagas abertas",
     enters:
       "Publicada e ainda não concluída nem cancelada: a soma de S2 a S6 e do S6E (cada vaga conta uma vez). A falta confirmada com o serviço ainda aberto sai da conta.",
-    leaves: "É concluída, cancelada ou passa do horário de fim sem o serviço começar.",
+    leaves:
+      "É concluída, cancelada, passa do horário de fim sem o serviço começar ou tem a falta confirmada com o serviço ainda aberto.",
   },
   S6: {
     title: "Vagas em andamento",
@@ -714,6 +715,21 @@ export function stageDefinition(
   withShiftEnded: boolean,
 ): { title: string; enters: string; leaves: string } {
   return (withShiftEnded && STAGE_DEFINITIONS_WITH_SHIFT_ENDED[stage]) || STAGE_DEFINITIONS[stage];
+}
+
+const STAGE_SOURCE = "vagas de Empresa e Casa, situação da vaga, das candidaturas e do serviço agora";
+const STAGE_SOURCE_EXCLUSIONS = "vagas de QA (cargo Teste) e contas internas ficam fora.";
+
+/**
+ * A fonte da lista. Com a separação S6 × S6E, o S6 e o S6E dependem também da decisão da presença
+ * (revisão ADMIN-1); sem ela, e nas outras etapas, o texto de sempre.
+ */
+export function stageSourceText(stage: VacancyStageKey, withShiftEnded: boolean): string {
+  const presence =
+    withShiftEnded && (stage === "S6" || stage === "S6E")
+      ? ', e a decisão da presença (a resposta do "Compareceu?" e do suporte)'
+      : "";
+  return `${STAGE_SOURCE}${presence}; ${STAGE_SOURCE_EXCLUSIONS}`;
 }
 
 /**
