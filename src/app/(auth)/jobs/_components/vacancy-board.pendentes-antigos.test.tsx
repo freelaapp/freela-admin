@@ -9,6 +9,7 @@ import {
   faixaDeDias,
   rotuloDoDia,
   separarPendentesAntigas,
+  tirarForaDaJanela,
   type BoardVacancy,
 } from "./vacancy-board";
 import { opsCom, presencaCom } from "@/modules/admin/application/vacancy-ops.test-fixtures";
@@ -206,6 +207,23 @@ describe("separarPendentesAntigas (regra do bloco)", () => {
       const meiaNoiteEMeia = Date.parse("2026-12-02T03:30:00.000Z");
       expect(ids(separarPendentesAntigas([v], meiaNoiteEMeia, true).antigas)).toEqual(["01-12"]);
     });
+  });
+});
+
+describe("tirarForaDaJanela (vaga de mais de 30 dias some, 02/12)", () => {
+  const dentro = vaga("dentro", { ops: {} });
+  const fora = vaga("fora", { opsForaDaJanela: true });
+  const semCampo = vaga("sem-campo", { ops: null });
+
+  it("com a chave ligada, tira só a de `ops: null` explícito", () => {
+    expect(fora.raw.ops).toBeNull();
+    expect("ops" in semCampo.raw).toBe(false);
+    expect(ids(tirarForaDaJanela([dentro, fora, semCampo], true))).toEqual(["dentro", "sem-campo"]);
+  });
+
+  it("sem o bloco operacional, devolve a lista como veio", () => {
+    const vagas = [fora, semCampo];
+    expect(tirarForaDaJanela(vagas, false)).toBe(vagas);
   });
 });
 
@@ -427,12 +445,10 @@ describe("bloco 'Pendentes de dias anteriores' no painel", () => {
     expect(within(screen.getByTestId("pendentes-antigos")).getByText("Barman antigo")).toBeInTheDocument();
   });
 
-  // A API manda `ops: null` na vaga que começou há mais de 30 dias. Com serviço aberto, a etapa dela
-  // sai pela régua de antes ("Em andamento"), o `filtrarAtivas` a mantém (serviço aberto nunca sai)
-  // e, com a chave ligada (outras vagas com `ops`), ela vai para o bloco. Se ela conta como "presença
-  // sem decisão" (e se leva o link para Verificação de serviços) é decisão em aberto; aqui fica só o
-  // que é certo.
-  it("serviço aberto de mais de 30 dias (ops: null) vai para o bloco como 'Em andamento', fora das colunas e do potencial", () => {
+  // A API manda `ops: null` EXPLÍCITO na vaga que começou há mais de 30 dias. Com serviço aberto, o
+  // `filtrarAtivas` a mantinha (serviço aberto nunca sai) e ela ia para o bloco como "Em andamento".
+  // Decisão do dono (02/12): "vagas antigonas pode fazer sumir" — some do painel e de todos os números.
+  it("serviço aberto de mais de 30 dias (ops: null) some: fora das colunas, do bloco, da busca e dos números", () => {
     const velha = vaga("vaga-outubro-0009", {
       bucket: "inProgress",
       cargo: "Cumim de outubro",
@@ -445,12 +461,36 @@ describe("bloco 'Pendentes de dias anteriores' no painel", () => {
     expect(screen.getByRole("region", { name: "Em andamento: 0" })).toBeInTheDocument();
     expect(screen.getByText(/1 vaga\(s\) ativa\(s\)/)).toBeInTheDocument();
     expect(screen.getByText("Potencial do dia").nextSibling).toHaveTextContent("R$ 180");
+    expect(screen.getByText("Resíduo do dia (nossa margem)").nextSibling).toHaveTextContent("R$ 36");
+    expect(screen.queryByTestId("pendentes-antigos")).toBeNull();
+    // Nem no rodapé das "encerradas fora do painel": ela não é encerrada, sumiu.
+    expect(screen.queryByText(/fora do painel/)).toBeNull();
+    // Nem no banner, nem em lugar nenhum da tela.
+    expect(screen.queryByText(/Cumim de outubro/)).toBeNull();
+    // A busca pelo cargo não a traz de volta.
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar no painel" }), {
+      target: { value: "cumim" },
+    });
+    expect(screen.queryByTestId("pendentes-antigos")).toBeNull();
+    expect(screen.queryByText(/Cumim de outubro/)).toBeNull();
+    expect(screen.getByText(/0 vaga\(s\) ativa\(s\)/)).toBeInTheDocument();
+  });
+
+  // Com outra vaga antiga de verdade no bloco: o N e a faixa de dias contam só ela.
+  it("a de mais de 30 dias some também do N do bloco e da faixa de dias", () => {
+    const velha = vaga("vaga-outubro-0010", {
+      bucket: "inProgress",
+      cargo: "Cumim de outubro",
+      startTime: "2026-10-28T21:00:00.000Z",
+      opsForaDaJanela: true,
+    });
+    renderBoard([velha, ontem(), deHoje()], true);
     const botao = screen.getByRole("button", { name: /Pendentes de dias anteriores \(1\)/ });
-    expect(botao).toHaveTextContent("1 vaga(s) de 28/10");
+    expect(botao).toHaveTextContent("1 vaga(s) de 01/12 · 1 com a presença sem decisão");
     fireEvent.click(botao);
     const bloco = screen.getByTestId("pendentes-antigos");
-    expect(within(bloco).getByText("Etapa: Em andamento")).toBeInTheDocument();
-    expect(within(bloco).getByText("Cumim de outubro")).toBeInTheDocument();
+    expect(within(bloco).getByText("Barman antigo")).toBeInTheDocument();
+    expect(within(bloco).queryByText("Cumim de outubro")).toBeNull();
   });
 
   // Revisão do 02/12 (P2): o turno das 22h às 4h acabou hoje; de manhã é ele que a coluna mostra.
@@ -580,5 +620,59 @@ describe("bloco 'Pendentes de dias anteriores' no painel", () => {
     expect(within(coluna).getByText("Barman antigo")).toBeInTheDocument();
     expect(screen.getByText(/1 vaga\(s\) ativa\(s\)/)).toBeInTheDocument();
     expect(screen.getByText("Potencial do dia").nextSibling).toHaveTextContent("R$ 500");
+  });
+
+  // Banner vermelho (decisão do dono, 02/12: "pode tirar, deixa só as de hoje"): só as vagas das
+  // colunas de hoje. A do bloco de dias anteriores continua com a ação urgente no cartão dela.
+  describe("banner vermelho só com as vagas de hoje", () => {
+    // Acabou às 9h (Brasília), 3 h antes de AGORA: "Lembrar o contratante" já é urgente (fim + 1h40).
+    const hojeUrgente = () =>
+      vaga("vaga-hoje-urgente-11", {
+        cargo: "Garçom urgente de hoje",
+        startTime: "2026-12-02T08:00:00.000Z",
+        endTime: "2026-12-02T12:00:00.000Z",
+        ops: turnoAcabou("2026-12-02T12:00:00.000Z"),
+      });
+
+    it("a vaga antiga urgente do bloco não entra no banner; o cartão dela no bloco segue urgente", () => {
+      renderBoard([ontem(), hojeUrgente()], true);
+      const banner = screen.getByRole("alert");
+      expect(banner).toHaveTextContent("1 ação crítica em 1 vaga");
+      expect(banner).toHaveTextContent("Garçom urgente de hoje");
+      expect(banner).not.toHaveTextContent("Barman antigo");
+      // Controle: a antiga TEM ação urgente (o banner a deixa de fora por ser do bloco, não por não ter).
+      fireEvent.click(screen.getByRole("button", { name: /Pendentes de dias anteriores \(1\)/ }));
+      const bloco = screen.getByTestId("pendentes-antigos");
+      expect(within(bloco).getByTitle("1 ação(ões) urgente(s) pendente(s)")).toBeInTheDocument();
+    });
+
+    it("só com a vaga antiga urgente, o banner não aparece", () => {
+      renderBoard([ontem(), deHoje()], true);
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.getByRole("region", { name: "Pendentes de dias anteriores: 1" })).toBeInTheDocument();
+    });
+
+    it("a vaga de hoje urgente continua no banner", () => {
+      renderBoard([hojeUrgente()], true);
+      const banner = screen.getByRole("alert");
+      expect(banner).toHaveTextContent("1 ação crítica em 1 vaga");
+      expect(banner).toHaveTextContent("Garçom urgente de hoje");
+    });
+
+    // Sem a chave não há bloco: a vaga de dia anterior com serviço aberto segue na coluna e no banner,
+    // com o título de antes.
+    it("sem o bloco operacional (chave desligada), o banner fica como era: a vaga de dia anterior segue nele", () => {
+      const velha = vaga("vaga-velha-0012", {
+        bucket: "inProgress",
+        cargo: "Barman antigo",
+        startTime: "2026-11-27T21:00:00.000Z",
+        ops: null,
+      });
+      renderBoard([velha], true);
+      expect(screen.queryByTestId("pendentes-antigos")).toBeNull();
+      const banner = screen.getByRole("alert");
+      expect(banner).toHaveTextContent("ação(ões) crítica(s) pendente(s) em 1 vaga(s)");
+      expect(banner).toHaveTextContent("Barman antigo");
+    });
   });
 });

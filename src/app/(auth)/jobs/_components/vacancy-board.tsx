@@ -391,6 +391,23 @@ export function separarPendentesAntigas(
 }
 
 /**
+ * Tira do painel a vaga de fora da janela do bloco operacional (decisão do dono, 02/12/2026: "vagas
+ * antigonas pode fazer sumir").
+ *
+ * Com a chave ligada, a API manda `ops: null` EXPLÍCITO na vaga que começou há mais de 30 dias
+ * (`ADMIN_OPS_WINDOW_DAYS`). As que ainda chegavam ao painel eram serviço aberto esquecido ("Em
+ * andamento" de outubro) e iam para o bloco "Pendentes de dias anteriores". Agora somem: nem coluna
+ * nem bloco, e fora de todos os números. A tabela continua mostrando.
+ *
+ * Só com o bloco operacional: com a chave desligada o campo vem AUSENTE (não `null`) e o painel fica
+ * como era.
+ */
+export function tirarForaDaJanela(vagas: BoardVacancy[], comBlocoOperacional: boolean): BoardVacancy[] {
+  if (!comBlocoOperacional) return vagas;
+  return vagas.filter((v) => v.raw.ops !== null);
+}
+
+/**
  * A vaga espera a decisão da presença: o turno acabou e ninguém disse se o freelancer foi (a mesma
  * regra da coluna "Turno acabou · falta confirmar"). É só para estas que o bloco aponta a
  * Verificação de serviços; a vaga trazida por avaliação ou pagamento não está lá.
@@ -833,12 +850,18 @@ export function VacancyBoard({
     return ids;
   }, [areaDeTrabalho, vacancies, agora, pendenciasDe]);
 
-  const ativas = useMemo(
-    () => [...filtrarAtivas(vacancies, agora), ...vacancies.filter((v) => trazidas.has(v.id))],
-    [vacancies, agora, trazidas],
-  );
   /** Alguma vaga do painel veio com o bloco operacional (a chave da API está ligada). */
   const comBlocoOperacional = useMemo(() => vacancies.some((v) => !!v.raw.ops), [vacancies]);
+  /** Sem as de mais de 30 dias (`ops: null`, decisão do dono de 02/12): somem do painel. */
+  const doPainel = useMemo(
+    () => tirarForaDaJanela(vacancies, comBlocoOperacional),
+    [vacancies, comBlocoOperacional],
+  );
+
+  const ativas = useMemo(
+    () => [...filtrarAtivas(doPainel, agora), ...doPainel.filter((v) => trazidas.has(v.id))],
+    [doPainel, agora, trazidas],
+  );
 
   /**
    * Pendências de dias anteriores (02/12): saem das colunas e vão para o bloco próprio. Separadas
@@ -952,9 +975,12 @@ export function VacancyBoard({
    *
    * Só as etapas do fluxo entram: cobrar uma ação de vaga cancelada seria pedir
    * trabalho que não muda nada.
+   *
+   * Só as das colunas de hoje (decisão do dono, 02/12: "pode tirar, deixa só as de hoje"): as do
+   * bloco de dias anteriores não entram no banner. Sem a chave não há bloco, e fica como antes.
    */
   const alertas = useMemo<AlertaDeVaga[]>(() => {
-    const itens = visiveis
+    const itens = nasColunas
       .filter((v) => v.bucket !== "cancelled" && v.bucket !== "lost")
       .map((v) => ({ vaga: v, ctx: contexto.get(v.id) }))
       .filter(
@@ -975,14 +1001,15 @@ export function VacancyBoard({
       horasReferencia: tempoDeReferencia(vaga.bucket, ctx.janela),
       criticas: ctx.pendencias.criticasPendentes.map((a) => a.label),
     }));
-  }, [visiveis, contexto]);
+  }, [nasColunas, contexto]);
 
   const vagaEmFoco = acoesDe ? (vacancies.find((v) => v.id === acoesDe) ?? null) : null;
 
   const canceladas = porBucket.get("cancelled")?.length ?? 0;
   // Só as das colunas: as de dias anteriores têm a contagem delas no bloco.
   const emAcompanhamento = nasColunas.length - canceladas;
-  const ocultadas = vacancies.length - ativas.length;
+  // As de mais de 30 dias que sumiram (`tirarForaDaJanela`) não contam aqui: não são "encerradas".
+  const ocultadas = doPainel.length - ativas.length;
   // As trazidas (regra 4) que foram para o bloco já aparecem lá: o aviso do rodapé conta só as que
   // ficaram nas colunas — com o bloco operacional, as de turno que começou num dia anterior e acaba
   // hoje ou depois (o das 22h às 4h); sem ele, todas.
