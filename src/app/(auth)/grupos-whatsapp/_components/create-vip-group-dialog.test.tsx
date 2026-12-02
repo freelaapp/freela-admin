@@ -48,7 +48,7 @@ describe("CreateVipGroupDialog", () => {
     expect(screen.getByTestId("cvg-body").className).toContain("max-h-[60vh]");
   });
 
-  it("lista só as lojas Grandes Redes sem grupo, com busca", () => {
+  it("lista só as lojas Premium sem grupo, com busca", () => {
     renderDialog();
     expect(screen.getByRole("checkbox", { name: "Coco Bambu Jundiaí" })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Outback Campinas" })).toBeInTheDocument();
@@ -145,7 +145,7 @@ describe("CreateVipGroupDialog", () => {
         isAxiosError: true,
         response: {
           status: 422,
-          data: { error: { code: "STORE_NOT_ENTERPRISE", message: "A loja não está no plano Grandes Redes." } },
+          data: { error: { code: "STORE_NOT_ENTERPRISE", message: "A loja não está no plano Premium." } },
         },
       }),
     );
@@ -154,13 +154,13 @@ describe("CreateVipGroupDialog", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Outback Campinas" }));
     fireEvent.click(screen.getByRole("button", { name: "Criar grupo VIP" }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("A loja não está no plano Grandes Redes."));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("A loja não está no plano Premium."));
     expect(onClose).not.toHaveBeenCalled();
   });
 
   it("sem loja sem grupo: avisa e não deixa confirmar", () => {
     renderDialog([loja("loja-3", "Coco Bambu Recife", "ACTIVE")]);
-    expect(screen.getByText("Nenhuma loja Grandes Redes sem grupo.")).toBeInTheDocument();
+    expect(screen.getByText("Nenhuma loja Premium sem grupo.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Criar grupo VIP" })).toBeDisabled();
   });
 });

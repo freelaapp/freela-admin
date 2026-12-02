@@ -17,7 +17,7 @@ import {
 import { formatDate } from "@/modules/admin/application/freela-vip-presentation";
 import { QueryError } from "./query-error";
 
-/** Os dois tempos da janela VIP das vagas de Grandes Redes (valem na próxima vaga publicada). */
+/** Os dois tempos da janela VIP das vagas das lojas Premium (valem na próxima vaga publicada). */
 export function PriorityConfigTab() {
   const { data, isLoading, isError, refetch } = useVipPriorityConfig();
   const save = useSaveVipPriorityConfig();

@@ -15,7 +15,7 @@ const DATA = {
   contracted: { amountInCents: 36890, stores: 2 },
   expiringSoonCount: 1,
   expiredCount: 1,
-  storesByPlan: [{ planCode: "ENTERPRISE", planName: "Grandes Redes", monthlyPriceInCents: 29900, stores: 3, active: 2, pastDue: 1, suspended: 0, cancelled: 0 }],
+  storesByPlan: [{ planCode: "ENTERPRISE", planName: "Premium", monthlyPriceInCents: 29900, stores: 3, active: 2, pastDue: 1, suspended: 0, cancelled: 0 }],
   upcoming: [
     { subscriptionId: "a", storeId: "s1", storeName: "Loja A", planCode: "VIP", monthlyPriceInCents: 6990, status: "ACTIVE", currentPeriodStart: "2026-10-30T12:00:00Z", currentPeriodEnd: "2026-11-29T12:00:00Z", daysLeft: 3, expired: false, expiringSoon: true, cancelAtPeriodEnd: false, scheduledPlanCode: null, courtesyUntil: null, lastPaidAt: null },
   ],
@@ -35,7 +35,7 @@ describe("PlansView", () => {
 
     expect(await screen.findByText("Recebido no período")).toBeInTheDocument();
     expect(screen.getByText(/F-recebido/)).toBeInTheDocument();
-    expect(screen.getByText("Grandes Redes")).toBeInTheDocument();
+    expect(screen.getByText("Premium")).toBeInTheDocument();
     expect(screen.getByText("Loja A")).toBeInTheDocument();
     expect(screen.getByText("Vence em 3 d")).toBeInTheDocument();
     // Pix pago em cobrança vencida: dinheiro que entrou, plano não ativado, fora do Recebido.

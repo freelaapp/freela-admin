@@ -57,7 +57,7 @@ export interface BoardVacancy {
   id: string;
   bucket: BoardBucket;
   empresa: string;
-  /** Empresa no plano Grandes Redes (selo informativo). */
+  /** Empresa no plano Premium (selo informativo). */
   grandesRedes?: boolean;
   cargo: string;
   cidade: string;

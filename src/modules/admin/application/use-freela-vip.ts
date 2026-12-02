@@ -357,7 +357,7 @@ export function useVipMemberActivity(contractorUserId: string) {
   });
 }
 
-// ─── Janela VIP das vagas de Grandes Redes (entrega 8) ───────────────────────────────────────────
+// ─── Janela VIP das vagas das lojas Premium (entrega 8) ───────────────────────────────────────────
 const PRIORITY_KEYS = {
   config: ["admin", "vip", "priority-config"] as const,
   window: (vacancyId: string) => ["admin", "vip", "vacancy-window", vacancyId] as const,

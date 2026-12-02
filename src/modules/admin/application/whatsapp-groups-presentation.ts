@@ -199,9 +199,9 @@ export function dedicatedGroupFailedText(reason: string): string {
   return `Regra criada, mas o grupo não foi criado: ${clean}. Tente de novo pelo botão da regra.`;
 }
 
-export const NO_VIP_STORE_WITHOUT_GROUP = "Nenhuma loja Grandes Redes sem grupo.";
+export const NO_VIP_STORE_WITHOUT_GROUP = "Nenhuma loja Premium sem grupo.";
 
-/** Lojas Grandes Redes SEM grupo (status NONE) para o "Criar grupo VIP"; busca por nome, A→Z. */
+/** Lojas Premium SEM grupo (status NONE) para o "Criar grupo VIP"; busca por nome, A→Z. */
 export function vipStoresWithoutGroup(stores: VipStoreSummary[], search: string): VipStoreSummary[] {
   const needle = fold(search);
   return stores

@@ -27,7 +27,7 @@ describe("cota do mês na tela de Assinaturas", () => {
     expect(canAdjustQuota(semLimite)).toBe(false);
   });
 
-  it("Grandes Redes: usadas de 30 e quanto resta", () => {
+  it("Premium: usadas de 30 e quanto resta", () => {
     expect(quotaSummary(gr(12))).toBe("12 de 30 usadas · restam 18");
     expect(quotaCell(gr(12))).toEqual({ text: "12 de 30", flag: null });
     expect(canAdjustQuota(gr(12))).toBe(true);

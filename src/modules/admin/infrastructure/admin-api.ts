@@ -240,7 +240,7 @@ export interface ContractorItem {
   id: string;
   userId: string;
   companyName: string | null;
-  /** Empresa no plano Grandes Redes. Só vem com GRANDES_REDES_BADGE_ENABLED ligada na API. */
+  /** Empresa no plano Premium. Só vem com GRANDES_REDES_BADGE_ENABLED ligada na API. */
   isGrandesRedes?: boolean;
   contactName: string;
   contactEmail: string | null;
@@ -632,7 +632,7 @@ export interface VacancyItem {
   createdAt: string;
   contractorName?: string | null;
   contractorCompanyName?: string | null;
-  /** Empresa no plano Grandes Redes. Só vem com GRANDES_REDES_BADGE_ENABLED ligada na API. */
+  /** Empresa no plano Premium. Só vem com GRANDES_REDES_BADGE_ENABLED ligada na API. */
   isGrandesRedes?: boolean;
   providerId?: string | null;
   providerName?: string | null;

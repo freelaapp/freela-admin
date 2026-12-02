@@ -74,7 +74,7 @@ function CyclesScreen() {
     <div className="flex flex-col gap-4 px-4 pb-8 sm:px-6">
       <PageHeader
         title="Freela VIP"
-        description="Seleção de freelancers VIP para as lojas do plano Grandes Redes. Cada ciclo é uma rodada de seleção de uma loja."
+        description="Seleção de freelancers VIP para as lojas do plano Premium. Cada ciclo é uma rodada de seleção de uma loja."
         action={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => router.push("/freela-vip/vips")}>

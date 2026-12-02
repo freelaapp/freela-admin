@@ -23,7 +23,7 @@ import {
 import type { VipGroupDetails, VipStoreSummary } from "@/modules/admin/infrastructure/vip-groups-api";
 
 /**
- * "Criar grupo VIP" da aba VIP (spec 2026-09-24 §E): escolhe uma loja Grandes Redes
+ * "Criar grupo VIP" da aba VIP (spec 2026-09-24 §E): escolhe uma loja Premium
  * SEM grupo e chama o `ensure` (idempotente; usa os números padrão). Fecha em
  * qualquer 2xx — se o WhatsApp falhou, a loja passa a aparecer na aba VIP como
  * "Falhou", com o botão de tentar de novo. 422 (fora do plano) fica aberto.
@@ -97,7 +97,7 @@ export function CreateVipGroupDialog({
         <DialogHeader>
           <DialogTitle>Criar grupo VIP</DialogTitle>
           <DialogDescription>
-            Escolha uma ou mais lojas Grandes Redes que ainda não têm grupo; os VIPs do grupo recebem as vagas de todas elas. O grupo é criado com os números padrão como admins e já recebe a
+            Escolha uma ou mais lojas Premium que ainda não têm grupo; os VIPs do grupo recebem as vagas de todas elas. O grupo é criado com os números padrão como admins e já recebe a
             descrição pronta; os VIPs da loja entram pela aba VIP.
           </DialogDescription>
         </DialogHeader>

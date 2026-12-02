@@ -9,7 +9,7 @@ export const PLAN_LABEL: Record<PlanCode, string> = {
   FREE: "Grátis",
   BASIC: "Básico",
   VIP: "Vip",
-  ENTERPRISE: "Grandes Redes",
+  ENTERPRISE: "Premium",
 };
 
 const CATALOG_ORDER = Object.keys(PLAN_LABEL) as PlanCode[];

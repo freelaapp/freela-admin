@@ -116,7 +116,7 @@ export function CycleDialog({ open, cycle, onClose }: { open: boolean; cycle?: V
         </DialogHeader>
         <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto pr-1">
           <div>
-            <Label>Lojas do ciclo (Grandes Redes)</Label>
+            <Label>Lojas do ciclo (Premium)</Label>
             <StoresPicker
               idPrefix="cy"
               options={contractors.map((c) => ({ id: c.userId, label: contractorOptionLabel(c) }))}

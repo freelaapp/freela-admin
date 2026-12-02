@@ -281,7 +281,7 @@ export function grantRowNote(
   return base ? { text: base, tone: "info" } : null;
 }
 
-const PLAN_NAME: Record<string, string> = { FREE: "Grátis", BASIC: "Básico", VIP: "Vip", ENTERPRISE: "Grandes Redes" };
+const PLAN_NAME: Record<string, string> = { FREE: "Grátis", BASIC: "Básico", VIP: "Vip", ENTERPRISE: "Premium" };
 
 // ─── Selo e textos de taxa ──────────────────────────────────────────────────
 
