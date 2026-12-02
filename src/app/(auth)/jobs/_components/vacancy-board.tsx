@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ClipboardCheck } from "lucide-react";
+import Link from "next/link";
+import { ChevronDown, ClipboardCheck } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -26,6 +27,7 @@ import {
 import {
   resolverPendenciasRevistas,
   temAcaoComNivel,
+  turnoDaVaga,
   vagaRevistaDe,
   type PendenciasRevistas,
 } from "./support-actions-revistas";
@@ -291,6 +293,9 @@ function servicoAberto(bucket: BoardBucket): boolean {
  * também fica, porque sumir com um registro por não conseguir ler a data dele
  * seria esconder o mais estranho de todos.
  *
+ * Com o bloco operacional, as que ficam e são de dias anteriores não vão para as colunas: vão para
+ * o bloco "Pendentes de dias anteriores" (`separarPendentesAntigas`, 02/12/2026).
+ *
  * Comparação por string: datas em ISO ordenam lexicograficamente, então
  * `"2026-08-03" >= "2026-08-03"` resolve o dia sem nenhuma conta de fuso.
  */
@@ -305,6 +310,116 @@ export function filtrarAtivas(
     if (dia === null) return true;
     return dia >= hoje;
   });
+}
+
+/**
+ * Etapas que pedem ação de alguém: todas as colunas menos "Concluída". Cancelada e perdida nem
+ * viram coluna.
+ */
+const ETAPAS_QUE_PEDEM_ACAO = new Set<BoardBucket>([
+  "open",
+  "awaitingSelection",
+  "awaitingPayment",
+  "confirmed",
+  "inProgress",
+  "awaitingAttendance",
+  "completedAwaitingReview",
+]);
+
+/**
+ * Separa as pendências de DIAS ANTERIORES das vagas de hoje (pedido do dono, 02/12/2026).
+ *
+ * Com a chave `ADMIN_VACANCY_OPS_ENABLED` ligada, apareceram no meio das vagas de hoje, em "Turno
+ * acabou · falta confirmar", ~17 vagas de 02/11 a 27/11 (serviço aberto ou trazido pela regra 4 das
+ * ações revistas). O gerente achou que eram lixo e cancelou uma — e cancelar devolve o dinheiro à
+ * empresa: se o freelancer foi, fica sem receber. Elas saem das colunas e vão para um bloco próprio,
+ * fechado por padrão.
+ *
+ * Vai para o bloco a vaga que:
+ *  - está numa etapa que pede ação (não concluída, não cancelada);
+ *  - tem o dia do serviço (o mesmo `diaDoServico` do recorte, em Brasília) ANTES de hoje;
+ *  - e não está com o turno correndo agora. O turno das 22h às 4h é do dia anterior pela data de
+ *    início, mas à 1h o freelancer está trabalhando: esconder num bloco fechado seria esconder o
+ *    serviço em andamento. Depois que ele acaba, a vaga vai para o bloco como as outras.
+ *
+ * Vaga sem data legível fica na coluna (mesma regra do `filtrarAtivas`: não esconder o caso estranho).
+ *
+ * Só com o bloco operacional: sem ele o "Em andamento" de dias atrás já ficava na coluna (é a régua
+ * de hoje), e o painel com a chave desligada tem de ficar como era.
+ *
+ * As antigas saem na ordem do bloco: o dia mais antigo primeiro, e no mesmo dia pelo início do turno.
+ */
+export function separarPendentesAntigas(
+  vagas: BoardVacancy[],
+  agora: number,
+  comBlocoOperacional: boolean,
+): { deHoje: BoardVacancy[]; antigas: BoardVacancy[] } {
+  if (!comBlocoOperacional) return { deHoje: vagas, antigas: [] };
+  const hoje = diaEmBrasilia(new Date(agora));
+  const deHoje: BoardVacancy[] = [];
+  const antigas: Array<{ vaga: BoardVacancy; dia: string; inicio: number }> = [];
+  for (const v of vagas) {
+    const dia = ETAPAS_QUE_PEDEM_ACAO.has(v.bucket) ? diaDoServico(v.raw) : null;
+    if (dia === null || dia >= hoje) {
+      deHoje.push(v);
+      continue;
+    }
+    const { inicio, fim } = turnoDaVaga({ startTime: v.raw.startTime, endTime: v.raw.endTime });
+    if (fim !== null && fim > agora) {
+      deHoje.push(v);
+      continue;
+    }
+    antigas.push({ vaga: v, dia, inicio: inicio ?? 0 });
+  }
+  antigas.sort((a, b) => (a.dia === b.dia ? a.inicio - b.inicio : a.dia < b.dia ? -1 : 1));
+  return { deHoje, antigas: antigas.map((a) => a.vaga) };
+}
+
+/**
+ * As pendências antigas agrupadas por dia do serviço, na ordem em que chegam (a de
+ * `separarPendentesAntigas`: o dia mais antigo primeiro).
+ */
+export function agruparPorDia(antigas: BoardVacancy[]): Array<{ dia: string; vagas: BoardVacancy[] }> {
+  const grupos: Array<{ dia: string; vagas: BoardVacancy[] }> = [];
+  for (const v of antigas) {
+    const dia = diaDoServico(v.raw) ?? "";
+    const ultimo = grupos[grupos.length - 1];
+    if (ultimo && ultimo.dia === dia) ultimo.vagas.push(v);
+    else grupos.push({ dia, vagas: [v] });
+  }
+  return grupos;
+}
+
+/** "27/11" a partir de "2026-11-27". */
+function diaMes(dia: string): string {
+  const [, mes, diaDoMes] = dia.split("-");
+  return mes && diaDoMes ? `${diaDoMes}/${mes}` : dia;
+}
+
+/** "de 02/11 a 27/11" (ou "de 27/11", quando é um dia só) — o bloco fechado já diz de quando são. */
+export function faixaDeDias(grupos: Array<{ dia: string }>): string {
+  if (grupos.length === 0) return "";
+  const primeiro = diaMes(grupos[0].dia);
+  const ultimo = diaMes(grupos[grupos.length - 1].dia);
+  return primeiro === ultimo ? `de ${primeiro}` : `de ${primeiro} a ${ultimo}`;
+}
+
+const DIA_DA_SEMANA = new Intl.DateTimeFormat("pt-BR", { weekday: "long", timeZone: "UTC" });
+
+/**
+ * "27/11 · sexta-feira · há 5 dias". O dia é a data pura "AAAA-MM-DD" (já em Brasília): montada em
+ * UTC e lida em UTC, sem nenhum desvio de fuso.
+ */
+export function rotuloDoDia(dia: string, agora: number): string {
+  const [ano, mes, diaDoMes] = dia.split("-").map(Number);
+  if (!ano || !mes || !diaDoMes) return dia;
+  const data = Date.UTC(ano, mes - 1, diaDoMes);
+  const [anoH, mesH, diaH] = diaEmBrasilia(new Date(agora)).split("-").map(Number);
+  const dias = Math.round((Date.UTC(anoH, mesH - 1, diaH) - data) / (24 * 60 * 60 * 1000));
+  const ha = dias === 1 ? "ontem" : `há ${dias} dias`;
+  const dd = String(diaDoMes).padStart(2, "0");
+  const mm = String(mes).padStart(2, "0");
+  return `${dd}/${mm} · ${DIA_DA_SEMANA.format(new Date(data))} · ${ha}`;
 }
 
 /**
@@ -690,15 +805,33 @@ export function VacancyBoard({
   /** Alguma vaga do painel veio com o bloco operacional (a chave da API está ligada). */
   const comBlocoOperacional = useMemo(() => vacancies.some((v) => !!v.raw.ops), [vacancies]);
 
-  const visiveis = useMemo(() => {
+  /**
+   * Pendências de dias anteriores (02/12): saem das colunas e vão para o bloco próprio. Separadas
+   * ANTES da busca, para o aviso das "trazidas" no rodapé não depender do que está digitado.
+   */
+  const antigas = useMemo(
+    () => separarPendentesAntigas(ativas, agora, comBlocoOperacional).antigas,
+    [ativas, agora, comBlocoOperacional],
+  );
+  const idsAntigas = useMemo(() => new Set(antigas.map((v) => v.id)), [antigas]);
+
+  const casaComBusca = useMemo(() => {
     const q = busca.trim().toLowerCase();
-    if (!q) return ativas;
-    return ativas.filter((v) =>
+    if (!q) return () => true;
+    return (v: BoardVacancy) =>
       [v.cargo, v.empresa, v.cidade, v.id, v.freelancer ?? ""].some((campo) =>
         campo.toLowerCase().includes(q),
-      ),
-    );
-  }, [ativas, busca]);
+      );
+  }, [busca]);
+
+  /** Tudo o que está no painel (colunas + bloco de dias anteriores), já com a busca. */
+  const visiveis = useMemo(() => ativas.filter(casaComBusca), [ativas, casaComBusca]);
+  /** Só o que vai para as colunas: as contagens, o potencial e o resíduo saem daqui. */
+  const nasColunas = useMemo(() => visiveis.filter((v) => !idsAntigas.has(v.id)), [visiveis, idsAntigas]);
+  /** O bloco "Pendentes de dias anteriores", na ordem dele (o dia mais antigo primeiro). */
+  const antigasVisiveis = useMemo(() => antigas.filter(casaComBusca), [antigas, casaComBusca]);
+  const gruposAntigos = useMemo(() => agruparPorDia(antigasVisiveis), [antigasVisiveis]);
+  const [pendentesAbertos, setPendentesAbertos] = useState(false);
 
   /**
    * Checklist do suporte resolvido por vaga: a janela de tempo, a prioridade e
@@ -722,7 +855,7 @@ export function VacancyBoard({
 
   const porBucket = useMemo(() => {
     const mapa = new Map<BoardBucket, BoardVacancy[]>();
-    for (const v of visiveis) {
+    for (const v of nasColunas) {
       const lista = mapa.get(v.bucket) ?? [];
       lista.push(v);
       mapa.set(v.bucket, lista);
@@ -750,7 +883,7 @@ export function VacancyBoard({
       });
     }
     return mapa;
-  }, [visiveis, contexto]);
+  }, [nasColunas, contexto]);
 
   /**
    * As vagas com ação crítica em aberto, na ordem de atendimento.
@@ -785,8 +918,12 @@ export function VacancyBoard({
   const vagaEmFoco = acoesDe ? (vacancies.find((v) => v.id === acoesDe) ?? null) : null;
 
   const canceladas = porBucket.get("cancelled")?.length ?? 0;
-  const emAcompanhamento = visiveis.length - canceladas;
+  // Só as das colunas: as de dias anteriores têm a contagem delas no bloco.
+  const emAcompanhamento = nasColunas.length - canceladas;
   const ocultadas = vacancies.length - ativas.length;
+  // As trazidas (regra 4) que foram para o bloco já aparecem lá: o aviso do rodapé conta só as que
+  // ficaram nas colunas (sem o bloco operacional, todas).
+  const trazidasNasColunas = [...trazidas].filter((id) => !idsAntigas.has(id)).length;
 
   /**
    * Potencial por etapa e total.
@@ -900,6 +1037,100 @@ export function VacancyBoard({
       {/* Banner vermelho acima de tudo: a vaga que vai ser cancelada por falta
           de pagamento não pode depender de alguém rolar até a coluna certa. */}
       <SupportAlertBanner alertas={alertas} onAbrir={setAcoesDe} textoRevisto={comBlocoOperacional} />
+
+      {/* Pendências de dias anteriores (02/12): bloco próprio, FECHADO por padrão, acima das
+          colunas e em largura cheia — não entra na rolagem horizontal delas. */}
+      {antigasVisiveis.length > 0 ? (
+        <section
+          data-testid="pendentes-antigos"
+          aria-label={`Pendentes de dias anteriores: ${antigasVisiveis.length}`}
+          className="mb-3 rounded-xl border border-[#FDE68A] bg-[#FFFBEB]"
+        >
+          <button
+            type="button"
+            onClick={() => setPendentesAbertos((aberto) => !aberto)}
+            aria-expanded={pendentesAbertos}
+            aria-controls="pendentes-antigos-lista"
+            className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-bold leading-tight text-[#92400E]">
+                Pendentes de dias anteriores ({antigasVisiveis.length})
+              </span>
+              <span className="mt-0.5 block text-[12px] text-[#B45309]">
+                {antigasVisiveis.length} vaga(s) {faixaDeDias(gruposAntigos)} · fora das colunas e
+                do potencial do dia
+              </span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1 text-[12px] font-semibold text-[#92400E]">
+              {pendentesAbertos ? "Fechar" : "Abrir"}
+              <ChevronDown
+                className={`h-4 w-4 transition-transform ${pendentesAbertos ? "rotate-180" : ""}`}
+                aria-hidden
+              />
+            </span>
+          </button>
+
+          {pendentesAbertos ? (
+            <div id="pendentes-antigos-lista" className="border-t border-[#FDE68A] px-4 pb-4 pt-3">
+              <p className="text-[12.5px] leading-relaxed text-[#78350F]">
+                Serviços de dias anteriores que ainda esperam a decisão da presença. Decida em{" "}
+                <Link
+                  href="/verificacao-servicos"
+                  className="font-semibold text-[#92400E] underline underline-offset-2 hover:text-[#78350F]"
+                >
+                  Verificação de serviços
+                </Link>
+                .{" "}
+                <strong className="font-semibold">
+                  Não cancele: cancelar devolve o dinheiro à empresa, e o freelancer que foi fica
+                  sem receber.
+                </strong>
+              </p>
+
+              {gruposAntigos.map((grupo) => (
+                <div key={grupo.dia} className="mt-3">
+                  <h3 className="mb-1.5 text-[12px] font-bold text-[#92400E]">
+                    {rotuloDoDia(grupo.dia, agora)} · {grupo.vagas.length} vaga(s)
+                  </h3>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    {grupo.vagas.map((item) => {
+                      const coluna = COLUNAS.find((c) => c.bucket === item.bucket);
+                      const cor = coluna?.cor ?? "#B45309";
+                      const aviso = AVISO_POR_BUCKET[item.bucket];
+                      return (
+                        <div key={item.id} className="min-w-0">
+                          {/* Fora da coluna o cartão perde a etapa: ela vem escrita em cima. */}
+                          <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-[#475569]">
+                            <span
+                              style={{ background: cor }}
+                              className="h-1.5 w-1.5 shrink-0 rounded-full"
+                              aria-hidden
+                            />
+                            <span className="truncate">Etapa: {coluna?.titulo ?? item.bucket}</span>
+                          </div>
+                          <CardVaga
+                            item={item}
+                            cor={cor}
+                            agora={agora}
+                            onSelect={onSelect}
+                            aviso={aviso}
+                            avisadoEm={aviso ? avisados?.get(`${item.id}::${aviso.stage}`) : undefined}
+                            onAvisar={onAvisar}
+                            avisando={avisando === item.id}
+                            pendencias={contexto.get(item.id)?.pendencias}
+                            onAbrirAcoes={setAcoesDe}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       {/* Colunas: rolagem horizontal só quando a tela for estreita demais. */}
       <div className="flex items-start gap-3 overflow-x-auto pb-2">
@@ -1049,9 +1280,9 @@ export function VacancyBoard({
       {/* Dizer o que foi escondido, e não só esconder: sem esta linha o painel
           mentiria por omissão, e quem procurasse uma vaga antiga aqui concluiria
           que ela sumiu do sistema. */}
-      {trazidas.size > 0 ? (
+      {trazidasNasColunas > 0 ? (
         <p data-testid="trazidas" className="mt-2 text-[11.5px] text-[#B45309]">
-          {trazidas.size} vaga(s) de dias anteriores com ação pendente — ficam no painel até 7 dias
+          {trazidasNasColunas} vaga(s) de dias anteriores com ação pendente — ficam no painel até 7 dias
           depois do turno e fora do potencial e do resíduo do dia.
         </p>
       ) : null}

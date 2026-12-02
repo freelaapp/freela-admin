@@ -128,9 +128,15 @@ function renderBoard(vagas: BoardVacancy[]) {
 
 beforeEach(() => {
   backend.store = [];
+  // Só o relógio, fixo em 02/12 12h em Brasília: as vagas daqui montam `date` pelo dia UTC do início,
+  // e entre 0h e 4h de Brasília a vaga "de 7 horas atrás" viraria de dia anterior (iria para o bloco
+  // "Pendentes de dias anteriores", 02/12) — o teste dependeria da hora em que roda.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.parse("2026-12-02T15:00:00.000Z"));
 });
 afterEach(() => {
   backend.store = [];
+  vi.useRealTimers();
 });
 
 describe("painel com as ações revistas", () => {
@@ -228,14 +234,19 @@ describe("painel com as ações revistas", () => {
     });
   });
 
-  it("vaga de ontem com o contratante devendo a presença continua no painel, fora do potencial do dia", () => {
+  // 02/12: continua no painel, mas no bloco "Pendentes de dias anteriores" (fechado por padrão), e não
+  // mais no meio das colunas de hoje.
+  it("vaga de ontem com o contratante devendo a presença continua no painel, no bloco de dias anteriores e fora do potencial do dia", () => {
     const ontem = vaga(
       { startTime: emHoras(-30), date: emHoras(-30).slice(0, 10) },
       { presence: presencaCom("SHIFT_ENDED_AWAITING_CONTRACTOR", "Turno acabou · falta a empresa confirmar") },
     );
     renderBoard([ontem]);
-    expect(screen.getByText("Garçom")).toBeInTheDocument();
-    expect(screen.getByTestId("trazidas")).toHaveTextContent("1 vaga(s) de dias anteriores com ação pendente");
+    expect(screen.queryByText("Garçom")).toBeNull();
+    expect(screen.getByRole("region", { name: "Freela confirmado: 0" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Pendentes de dias anteriores \(1\)/ }));
+    expect(within(screen.getByTestId("pendentes-antigos")).getByText("Garçom")).toBeInTheDocument();
+    expect(screen.queryByTestId("trazidas")).toBeNull();
     expect(screen.getByText("Potencial do dia").nextSibling).toHaveTextContent("R$ 0");
   });
 
