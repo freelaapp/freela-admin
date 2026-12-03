@@ -24,8 +24,8 @@ export function useAdminRemoveCandidacy() {
     // vinculada, e o botao "Confirmar desvinculo" foi clicado DEZ vezes contra
     // um vinculo que nao existia mais.
     //
-    // As reservas também: o bloco "Quem vai trabalhar" desenha os suplentes por elas, e quem foi
-    // desvinculado não pode continuar na tela como "Suplente N".
+    // As reservas também: tirar o titular muda o que a seção Suplentes mostra (o escolhido
+    // some de lá). Esta rota não mexe na lista de suplentes.
     onSettled: (_data, _error, { vacancyId }) => {
       qc.invalidateQueries({ queryKey: ["admin", "vacancies"] });
       qc.invalidateQueries({ queryKey: ["admin", "vacancy-candidacies"] });

@@ -952,6 +952,9 @@ export default function JobsPage() {
           prestartConfirming: confirmPrestart.isPending,
           onUnlink: ({ candidacyId, providerName }) =>
             setRemoveTarget({ vacancyId: modalDetalhes.raw.id, candidacyId, providerName }),
+          // O "Mudar suplentes no lugar da empresa" da seção Suplentes (mesma regra de lá).
+          canChangeReserves:
+            !!reservasDaVaga?.enabled && reservasDaVaga.canChoose === true && !reservasDaVaga.openCall,
           // Residual API-6: "Desfazer início automático" (a rota exige JOBS, como esta tela).
           undoAutoStartVacancyId: hasPermission?.("JOBS") === true ? modalDetalhes.raw.id : undefined,
           vacancy: {
@@ -1971,8 +1974,8 @@ export default function JobsPage() {
             </DialogDescription>
             {/* 02/12: o suporte cancelou a vaga inteira querendo só tirar o freelancer. */}
             <p data-testid="cancelar-vaga-inteira-aviso" className="text-sm font-medium text-red-800">
-              Isto cancela a VAGA INTEIRA, com estorno à empresa se ela já pagou. Para tirar só o
-              freelancer, volte e use &quot;Desvincular da vaga&quot; no cartão dele.
+              Isto cancela a VAGA INTEIRA. Para tirar só o freelancer, volte e use
+              &quot;Desvincular da vaga&quot; no cartão dele.
             </p>
           </DialogHeader>
           {cancelTarget && (
@@ -2083,9 +2086,9 @@ export default function JobsPage() {
           <DialogHeader>
             <DialogTitle>Desvincular freelancer</DialogTitle>
             <DialogDescription>
-              O freelancer sera removido desta vaga e notificado. Se a vaga estava preenchida,
+              O freelancer será removido desta vaga e notificado. Se a vaga estava preenchida,
               ela volta a ficar aberta para novos candidatos. O pagamento do contratante e o job
-              agendado sao mantidos. Bloqueado se ja houve check-in, job iniciado ou repasse.
+              agendado são mantidos. Bloqueado se já houve check-in, job iniciado ou repasse.
             </DialogDescription>
           </DialogHeader>
           {removeTarget && (
@@ -2135,7 +2138,7 @@ export default function JobsPage() {
               ) : (
                 <>
                   <XCircle className="w-4 h-4 mr-2" />
-                  Confirmar desvinculo
+                  Confirmar desvínculo
                 </>
               )}
             </Button>

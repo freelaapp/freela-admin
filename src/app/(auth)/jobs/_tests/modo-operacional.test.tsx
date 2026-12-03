@@ -279,25 +279,56 @@ describe("detalhe da vaga: modo operacional", () => {
     expect(screen.queryByRole("heading", { name: "Cancelar Vaga" })).toBeNull();
   });
 
-  it("suplente pendente: 'Desvincular da vaga' à vista abre o mesmo diálogo com o nome dele", () => {
-    const JOAO = { ...ANA, id: "cand-joao", providerId: "p-joao", providerName: "João Lima", providerPhone: null, status: "PENDING" };
-    titular.list = [ANA, JOAO];
-    reservas.data = {
-      chosen: [
-        { reserveId: "r1", candidacyId: "cand-joao", name: "João Lima", position: 1, status: "HELD", designatedBy: "CONTRACTOR" },
-      ],
-    };
+  // Revisão de 02/12: no suplente, a rota do "Desvincular" reabria a vaga com a titular nela. O
+  // suplente sai pela seção Suplentes; o bloco só aponta para ela.
+  const JOAO = { ...ANA, id: "cand-joao", providerId: "p-joao", providerName: "João Lima", providerPhone: null };
+  const listaComJoao = (over: Record<string, unknown> = {}) => ({
+    enabled: true,
+    canChoose: true,
+    openCall: null,
+    chosen: [
+      { reserveId: "r1", candidacyId: "cand-joao", name: "João Lima", position: 1, status: "HELD", designatedBy: "CONTRACTOR" },
+    ],
+    ...over,
+  });
+
+  it("vaga aceita e ainda sem pagamento (suplente pendente): sem 'Desvincular' no suplente; atalho para a seção Suplentes", () => {
+    titular.list = [ANA, { ...JOAO, status: "PENDING" }];
+    reservas.data = listaComJoao();
+    state.vacancies = [{ ...vagaFechada(), paymentStatus: "PENDING", ops: opsCom() } as VacancyItem];
+    abrirModal();
+    const linha = screen.getByTestId("linha-suplente");
+    expect(linha).toHaveTextContent("João Lima");
+    expect(within(linha).queryByRole("button", { name: /Desvincular/ })).toBeNull();
+    expect(screen.getAllByRole("button", { name: /Desvincular da vaga/ })).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Tirar ou trocar suplente" })).toHaveAttribute("href", "#suplentes-da-vaga");
+    // O destino do atalho existe no modo operacional.
+    expect(document.getElementById("suplentes-da-vaga")).not.toBeNull();
+  });
+
+  it("vaga paga (suplente 'não selecionado'): sem 'Desvincular' no suplente, com o atalho", () => {
+    titular.list = [ANA, { ...JOAO, status: "NOT_SELECTED" }];
+    reservas.data = listaComJoao();
     state.vacancies = [
       {
         ...vagaFechada(),
+        paymentStatus: "PAID",
         job: { id: "job-1", status: "SCHEDULED" },
         ops: opsCom({ presence: presencaCom("SCHEDULED", "Aguardando início") }),
-      },
+      } as VacancyItem,
     ];
     abrirModal();
-    const linha = screen.getByTestId("linha-suplente");
-    fireEvent.click(within(linha).getByRole("button", { name: "Desvincular da vaga: João Lima" }));
-    expect(within(dialogoDesvincular()).getByText("João Lima")).toBeInTheDocument();
+    expect(within(screen.getByTestId("linha-suplente")).queryByRole("button", { name: /Desvincular/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Tirar ou trocar suplente" })).toBeInTheDocument();
+  });
+
+  it("chamada de suplente aberta: o atalho só leva à seção (a troca não vale agora)", () => {
+    titular.list = [ANA, { ...JOAO, status: "NOT_SELECTED" }];
+    reservas.data = listaComJoao({ openCall: { id: "call-1" } });
+    state.vacancies = [{ ...vagaFechada(), paymentStatus: "PAID", job: { id: "job-1", status: "SCHEDULED" }, ops: opsCom() } as VacancyItem];
+    abrirModal();
+    expect(screen.getByRole("link", { name: "Ver a seção Suplentes" })).toHaveAttribute("href", "#suplentes-da-vaga");
+    expect(screen.queryByRole("link", { name: "Tirar ou trocar suplente" })).toBeNull();
   });
 
   it("sem Financeiro: a linha Pagamento não aparece", () => {

@@ -352,8 +352,11 @@ describe("Vagas Empresa — 'Cancelar Vaga' no celular", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancelar Vaga" }));
 
     const aviso = screen.getByTestId("cancelar-vaga-inteira-aviso");
-    expect(aviso).toHaveTextContent("Isto cancela a VAGA INTEIRA, com estorno à empresa se ela já pagou.");
-    expect(aviso).toHaveTextContent('Para tirar só o freelancer, volte e use "Desvincular da vaga" no cartão dele.');
+    expect(aviso).toHaveTextContent(
+      'Isto cancela a VAGA INTEIRA. Para tirar só o freelancer, volte e use "Desvincular da vaga" no cartão dele.',
+    );
+    // O estorno fica no texto de cima e nas opções ("Nenhum", 50%, fatura): o aviso não promete estorno.
+    expect(aviso).not.toHaveTextContent("estorno");
   });
 });
 

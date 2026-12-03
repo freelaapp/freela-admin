@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
-import { opsCom } from "@/modules/admin/application/vacancy-ops.test-fixtures";
+import { opsCom, presencaCom } from "@/modules/admin/application/vacancy-ops.test-fixtures";
 import type { OpsContext } from "@/modules/admin/application/vacancy-operations-presentation";
 import type { VacancyCandidacyItem, VacancyReserveItem } from "@/modules/admin/infrastructure/admin-api";
 import { VacancyNowBlock, VacancyWhoWorksBlock, type WhoWorksProps } from "./vacancy-operations-panel";
@@ -144,7 +144,8 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
     expect(desvincular).toHaveTextContent("Desvincular da vaga");
     // Alvo de toque de 44px no celular; a linha quebra e o botão desce para baixo do nome.
     expect(desvincular.className).toContain("min-h-11");
-    expect(desvincular.parentElement).toHaveClass("flex-wrap");
+    expect(desvincular.parentElement?.parentElement).toHaveClass("flex-wrap");
+    expect(desvincular).toBeEnabled();
     fireEvent.click(desvincular);
     expect(props.onUnlink).toHaveBeenCalledTimes(1);
     expect(props.onUnlink).toHaveBeenCalledWith({ candidacyId: "cand-ana", providerName: "Ana Souza" });
@@ -155,43 +156,65 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
     expect(screen.queryByRole("button", { name: /Desvincular da vaga/ })).toBeNull();
   });
 
-  it("'Desvincular da vaga' à vista no suplente com candidatura pendente (mesma regra do modo antigo)", () => {
-    const props = renderBlock();
+  // Revisão de 02/12: a rota do "Desvincular" reabria a vaga com o titular nela (suplente
+  // pendente, vaga fechada e ainda sem pagamento) e não tirava ninguém da lista de suplentes.
+  it("suplente pendente (vaga ainda sem pagamento): sem 'Desvincular'; atalho à vista para a seção Suplentes", () => {
+    const props = renderBlock({ canChangeReserves: true });
     const linha = screen.getByTestId("linha-suplente");
-    const desvincular = within(linha).getByRole("button", { name: "Desvincular da vaga: João Lima" });
-    expect(desvincular).toBeVisible();
-    expect(desvincular.className).toContain("min-h-11");
-    fireEvent.click(desvincular);
-    expect(props.onUnlink).toHaveBeenCalledWith({ candidacyId: "cand-joao", providerName: "João Lima" });
-    expect(props.onUnlink).not.toHaveBeenCalledWith(expect.objectContaining({ candidacyId: "cand-ana" }));
+    expect(within(linha).queryByRole("button", { name: /Desvincular/ })).toBeNull();
+    const atalho = within(screen.getByTestId("atalho-suplentes")).getByRole("link", { name: "Tirar ou trocar suplente" });
+    expect(atalho).toHaveAttribute("href", "#suplentes-da-vaga");
+    expect(atalho.className).toContain("min-h-11");
+    expect(screen.getByTestId("atalho-suplentes")).toHaveTextContent(
+      'Na seção Suplentes, use "Mudar suplentes no lugar da empresa".',
+    );
+    // O único "Desvincular" é o do titular.
+    expect(screen.getAllByRole("button", { name: /Desvincular da vaga/ })).toHaveLength(1);
+    expect(props.onUnlink).not.toHaveBeenCalled();
   });
 
-  it("dois suplentes: cada 'Desvincular' chama com a candidatura da própria linha", () => {
-    const maria: VacancyCandidacyItem = { ...joao, id: "cand-maria", providerId: "p-maria", providerName: "Maria Reis" };
-    const props = renderBlock({
-      candidacies: [ana, joao, maria],
-      reserves: [{ ...reserva, reserveId: "r2", candidacyId: "cand-maria", name: "Maria Reis", position: 2 }, reserva],
-    });
-    const [primeira, segunda] = screen.getAllByTestId("linha-suplente");
-    expect(primeira).toHaveTextContent("Suplente 1");
-    expect(segunda).toHaveTextContent("Suplente 2");
-    fireEvent.click(within(segunda).getByRole("button", { name: /Desvincular da vaga/ }));
-    expect(props.onUnlink).toHaveBeenCalledWith({ candidacyId: "cand-maria", providerName: "Maria Reis" });
-  });
-
-  it("suplente 'não selecionado' (depois do pagamento): sem o 'Desvincular', que a API recusaria", () => {
-    renderBlock({ candidacies: [ana, { ...joao, status: "NOT_SELECTED" }] });
-    const linha = screen.getByTestId("linha-suplente");
-    expect(within(linha).queryByRole("button", { name: /Desvincular da vaga/ })).toBeNull();
-    // O do titular continua.
-    expect(
-      within(screen.getByTestId("cartao-titular")).getByRole("button", { name: /Desvincular da vaga/ }),
-    ).toBeInTheDocument();
-  });
-
-  it("suplente fora da lista de candidatos: sem o 'Desvincular' (não há candidatura para desfazer)", () => {
-    renderBlock({ candidacies: [ana] });
+  it("suplente 'não selecionado' (vaga paga): também sem 'Desvincular', com o atalho", () => {
+    renderBlock({ candidacies: [ana, { ...joao, status: "NOT_SELECTED" }], canChangeReserves: true });
     expect(within(screen.getByTestId("linha-suplente")).queryByRole("button", { name: /Desvincular/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Tirar ou trocar suplente" })).toBeInTheDocument();
+  });
+
+  it("lista de suplentes que não dá para mudar agora (chamada aberta, fora do prazo): atalho neutro", () => {
+    renderBlock({ canChangeReserves: false });
+    const atalho = within(screen.getByTestId("atalho-suplentes")).getByRole("link", { name: "Ver a seção Suplentes" });
+    expect(atalho).toHaveAttribute("href", "#suplentes-da-vaga");
+    expect(screen.queryByRole("link", { name: "Tirar ou trocar suplente" })).toBeNull();
+    expect(screen.getByTestId("atalho-suplentes")).not.toHaveTextContent("Mudar suplentes");
+  });
+
+  it("sem suplente: sem o atalho (o texto 'Sem suplente' já aponta a seção)", () => {
+    renderBlock({ reserves: [], canChangeReserves: true });
+    expect(screen.queryByTestId("atalho-suplentes")).toBeNull();
+  });
+
+  // Igual ao site da empresa: começado o serviço, a API recusa; o botão fica apagado com o porquê.
+  it("serviço já começou: 'Desvincular da vaga' apagado, com a frase, e o clique não faz nada", () => {
+    const props = renderBlock({
+      ctx: ctx({
+        now: brt("18:30"),
+        ops: opsCom({
+          presence: presencaCom("STARTED", "Em andamento", { startedBy: "PROVIDER", startedAt: brt("18:05").toISOString() }),
+        }),
+      }),
+    });
+    const cartao = screen.getByTestId("cartao-titular");
+    const desvincular = within(cartao).getByRole("button", { name: "Desvincular da vaga: Ana Souza" });
+    expect(desvincular).toBeDisabled();
+    expect(desvincular).toHaveAccessibleDescription("O serviço já começou. Não dá para desvincular.");
+    expect(cartao).toHaveTextContent("O serviço já começou. Não dá para desvincular.");
+    expect(cartao).not.toHaveTextContent("Desfazer início automático");
+    fireEvent.click(desvincular);
+    expect(props.onUnlink).not.toHaveBeenCalled();
+  });
+
+  it("serviço ainda não começou: sem a frase", () => {
+    renderBlock();
+    expect(screen.queryByText(/O serviço já começou/)).toBeNull();
   });
 
   it("sem telefone: 'Sem telefone no cadastro' e sem os botões", () => {
@@ -286,6 +309,22 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
     it("início do freelancer (ele tocou Iniciar): sem o botão", () => {
       renderBlock({ ctx: iniciado("PROVIDER"), undoAutoStartVacancyId: "vac-1" });
       expect(screen.queryByRole("button", { name: "Desfazer início automático" })).toBeNull();
+    });
+
+    it("início automático: 'Desvincular' apagado aponta o 'Desfazer início automático' (só quando ele aparece)", () => {
+      renderBlock({ ctx: iniciado("SYSTEM_GEO"), undoAutoStartVacancyId: "vac-1" });
+      const desvincular = screen.getByRole("button", { name: "Desvincular da vaga: Ana Souza" });
+      expect(desvincular).toBeDisabled();
+      expect(desvincular).toHaveAccessibleDescription(
+        'O serviço já começou. Não dá para desvincular. Se ele não está lá, use "Desfazer início automático" abaixo.',
+      );
+    });
+
+    it("início automático sem a permissão do desfazer: a frase não aponta um botão que não aparece", () => {
+      renderBlock({ ctx: iniciado("SYSTEM_GEO") });
+      expect(screen.getByRole("button", { name: "Desvincular da vaga: Ana Souza" })).toHaveAccessibleDescription(
+        "O serviço já começou. Não dá para desvincular.",
+      );
     });
   });
 

@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { CalendarCheck, Loader2, MessageCircle, Phone, UserMinus, UserRound } from "lucide-react";
+import { CalendarCheck, ListOrdered, Loader2, MessageCircle, Phone, UserMinus, UserRound } from "lucide-react";
 
 import {
   agoraFrase,
@@ -55,27 +55,42 @@ const BTN =
   "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-[#e5e5e5] bg-white px-3 text-xs font-semibold text-[#1d1d1b] transition-colors hover:bg-[#f7f7f7] sm:min-h-9";
 
 /**
- * "Desvincular da vaga" à vista (02/12: escondido no "⋯", o suporte cancelou a VAGA INTEIRA
- * querendo só tirar o freelancer). Tira só a pessoa; abre o mesmo diálogo de confirmação do modo
- * antigo. Contorno vermelho e ícone de pessoa saindo, diferente do "Cancelar Vaga" do rodapé.
+ * "Desvincular da vaga" à vista no cartão do Titular (02/12: escondido no "⋯", o suporte cancelou
+ * a VAGA INTEIRA querendo só tirar o freelancer). Tira só a pessoa; abre o mesmo diálogo de
+ * confirmação do modo antigo. Contorno vermelho e ícone de pessoa saindo, diferente do "Cancelar
+ * Vaga" do rodapé. Com o serviço já começado a API recusa: o botão fica apagado, com o porquê.
  */
-function DesvincularBotao({ nome, onClick }: { nome: string; onClick: () => void }) {
+function DesvincularBotao({
+  nome,
+  onClick,
+  motivoApagado,
+}: {
+  nome: string;
+  onClick: () => void;
+  /** Frase de por que não dá agora; com ela o botão fica apagado. */
+  motivoApagado?: string | null;
+}) {
+  const apagado = !!motivoApagado;
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={`Desvincular da vaga: ${nome}`}
-      className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-red-200 bg-white px-3 text-xs font-semibold text-red-700 transition-colors hover:bg-red-50 sm:min-h-9"
-    >
-      <UserMinus className="h-3.5 w-3.5" aria-hidden />
-      Desvincular da vaga
-    </button>
+    <div className="flex max-w-full flex-col items-start gap-1 sm:max-w-[16rem]">
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={apagado}
+        aria-label={`Desvincular da vaga: ${nome}`}
+        aria-describedby={apagado ? "desvincular-titular-motivo" : undefined}
+        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-red-200 bg-white px-3 text-xs font-semibold text-red-700 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:border-[#e5e5e5] disabled:text-[#a3a3a3] disabled:hover:bg-white sm:min-h-9"
+      >
+        <UserMinus className="h-3.5 w-3.5" aria-hidden />
+        Desvincular da vaga
+      </button>
+      {apagado ? (
+        <p id="desvincular-titular-motivo" className="text-xs text-[#525252]">
+          {motivoApagado}
+        </p>
+      ) : null}
+    </div>
   );
-}
-
-/** Mesma regra do modo antigo (lista de candidatos): só candidatura ativa tem vínculo a desfazer. */
-function temVinculo(c: VacancyCandidacyItem | undefined): c is VacancyCandidacyItem {
-  return !!c && (c.status === "ACCEPTED" || c.status === "PENDING");
 }
 
 function Linha({ line, children }: { line: OpsLine; children?: ReactNode }) {
@@ -157,13 +172,10 @@ function Contatos({
   nome,
   phone,
   onPerfil,
-  children,
 }: {
   nome: string;
   phone: string | null;
   onPerfil?: () => void;
-  /** Ação a mais no fim da linha (o "Desvincular" do suplente). */
-  children?: ReactNode;
 }) {
   return (
     <div className="mt-2 flex flex-wrap gap-2">
@@ -193,7 +205,6 @@ function Contatos({
           Ver perfil
         </button>
       ) : null}
-      {children}
     </div>
   );
 }
@@ -219,7 +230,13 @@ export interface WhoWorksProps {
   confirming?: boolean;
   onPrestartConfirm?: (candidacyId: string, nome: string) => void;
   prestartConfirming?: boolean;
+  /** "Desvincular da vaga" do Titular (o diálogo de confirmação é da página). */
   onUnlink?: (input: { candidacyId: string; providerName: string }) => void;
+  /**
+   * A seção Suplentes tem agora o "Mudar suplentes no lugar da empresa" (lista valendo, sem
+   * chamada aberta). Com ele, o atalho abaixo dos suplentes diz "Tirar ou trocar suplente".
+   */
+  canChangeReserves?: boolean;
   vacancy?: CandidateVacancySummary;
   /**
    * Residual API-6: a vaga para o "Desfazer início automático" no passo "Iniciou". A página só
@@ -247,6 +264,17 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
       Tentar de novo
     </button>
   );
+
+  // O "Desfazer início automático" do passo "Iniciou" (as mesmas condições de quando ele aparece).
+  const podeDesfazer =
+    !!props.undoAutoStartVacancyId && !props.operationsError && podeDesfazerInicioAutomatico(ctx);
+  // Serviço começado (inclusive pelo início automático): a API recusa o desvínculo.
+  const comecou = !!(ctx.operations?.start?.startedAt ?? ctx.ops.presence?.startedAt);
+  const motivoSemDesvincular = comecou
+    ? podeDesfazer
+      ? 'O serviço já começou. Não dá para desvincular. Se ele não está lá, use "Desfazer início automático" abaixo.'
+      : "O serviço já começou. Não dá para desvincular."
+    : null;
 
   const porCandidatura = new Map((props.candidacies ?? []).map((c) => [c.id, c]));
   const suplentes = [...(props.reserves ?? [])].sort((a, b) => a.position - b.position);
@@ -316,6 +344,7 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
             {titular && props.onUnlink ? (
               <DesvincularBotao
                 nome={nomeTitular}
+                motivoApagado={motivoSemDesvincular}
                 onClick={() => props.onUnlink?.({ candidacyId: titular.id, providerName: nomeTitular })}
               />
             ) : null}
@@ -361,7 +390,7 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
             </li>
             {props.operationsError ? <Linha line={semDado}>{tentar}</Linha> : <Linha line={passoChegada(ctx)} />}
             <Linha line={passoInicio(ctx)}>
-              {props.undoAutoStartVacancyId && !props.operationsError && podeDesfazerInicioAutomatico(ctx) ? (
+              {podeDesfazer && props.undoAutoStartVacancyId ? (
                 <UndoAutoStartAction vacancyId={props.undoAutoStartVacancyId} ctx={ctx} />
               ) : null}
             </Linha>
@@ -423,20 +452,26 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
                   nome={nome}
                   phone={c?.providerPhone ?? null}
                   onPerfil={c?.provider ? () => setPerfil(c) : undefined}
-                >
-                  {/* Como no modo antigo: só com candidatura ativa (aceita ou pendente). Depois do
-                      pagamento o suplente costuma estar "não selecionado" e a API recusaria. */}
-                  {props.onUnlink && temVinculo(c) ? (
-                    <DesvincularBotao
-                      nome={nome}
-                      onClick={() => props.onUnlink?.({ candidacyId: c.id, providerName: nome })}
-                    />
-                  ) : null}
-                </Contatos>
+                />
               </article>
             );
           })
         )}
+        {/* Suplente sai pela lista de suplentes, não pelo "Desvincular" (revisão de 02/12): a rota
+            da candidatura reabria a vaga com o titular nela e não tirava ninguém da lista. */}
+        {!props.reservesError && suplentes.length > 0 ? (
+          <div data-testid="atalho-suplentes" className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
+            <a href="#suplentes-da-vaga" className={BTN}>
+              <ListOrdered className="h-3.5 w-3.5" aria-hidden />
+              {props.canChangeReserves ? "Tirar ou trocar suplente" : "Ver a seção Suplentes"}
+            </a>
+            {props.canChangeReserves ? (
+              <span className="text-xs text-[#525252]">
+                Na seção Suplentes, use &quot;Mudar suplentes no lugar da empresa&quot;.
+              </span>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       <CandidateProfileDialog candidacy={perfil} vacancy={props.vacancy} onClose={() => setPerfil(null)} />
