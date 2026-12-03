@@ -5,12 +5,25 @@ import {
   checkCnpj,
   createNetworkUnits,
   getNetworkDetail,
+  listNetworks,
   searchOwnerCandidates,
   setNetworkOwner,
 } from "../infrastructure/networks-api";
 import { grantFeeWaiverBatch, revokeFeeWaiverBatch } from "../infrastructure/subscriptions-api";
 
+const networkListKey = ["admin", "networks", "list"] as const;
 const networkKey = (organizationId: string) => ["admin", "networks", organizationId] as const;
+
+/** Redes cadastradas (lista da tela Redes): busca por nome e paginação no servidor. */
+export function useNetworkList(params: { search: string; page: number; pageSize?: number }) {
+  const search = params.search.trim();
+  return useQuery({
+    queryKey: ["admin", "networks", "list", search, params.page, params.pageSize ?? 20],
+    queryFn: () => listNetworks({ search, page: params.page, pageSize: params.pageSize }),
+    placeholderData: (previous) => previous,
+    staleTime: 15_000,
+  });
+}
 
 /** Busca do dono: só dispara com 2+ caracteres (a API responde 422 abaixo disso). */
 export function useOwnerCandidates(search: string) {
@@ -35,7 +48,10 @@ export function useSetNetworkOwner() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: setNetworkOwner,
-    onSuccess: (data) => qc.invalidateQueries({ queryKey: networkKey(data.organizationId) }),
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: networkKey(data.organizationId) });
+      qc.invalidateQueries({ queryKey: networkListKey });
+    },
   });
 }
 
@@ -47,6 +63,7 @@ export function useFeeWaiverBatch(organizationId: string | null) {
   const qc = useQueryClient();
   const invalidate = () => {
     if (organizationId) qc.invalidateQueries({ queryKey: networkKey(organizationId) });
+    qc.invalidateQueries({ queryKey: networkListKey });
     qc.invalidateQueries({ queryKey: ["admin", "subscriptions"] });
   };
   const grant = useMutation({ mutationFn: grantFeeWaiverBatch, onSuccess: invalidate });
