@@ -216,11 +216,25 @@ describe("API nova (02/12/2026): só vagas cujo serviço já começou", () => {
 
   it("ticket diz quantas vagas pagas futuras ficaram fora e que o 'desde o início' também só conta as já começadas", () => {
     const t = byId("B-TICKET");
-    expect(t.details.calc).toContain("4 vagas pagas de dezembro/2026 (até agora) com o serviço já começado");
+    expect(t.details.calc).toContain("4 vagas pagas com o serviço já começado em dezembro/2026 (até agora) =");
     expect(t.details.calc).toContain("Ficaram fora 12 vagas pagas do período com serviço ainda por vir; elas entram na conta na hora do serviço");
     expect(t.details.calc).toContain("Desde o início: R$");
     expect(t.details.calc).toContain("vagas cujo serviço já começou");
     expect(t.details.source).toContain("as que ainda vão acontecer ficam fora até a hora do serviço");
+  });
+
+  it("rótulo de dia ou de 7 dias vem pronto da API e fecha a frase sem tropeço", () => {
+    const hoje = buildBusinessCards({
+      ...dezembro,
+      period: { ...dezembro.period, preset: "today", label: "hoje, até agora", previousLabel: "ontem" },
+    });
+    expect(hoje.find((x) => x.id === "B-TICKET")!.details.calc).toContain(
+      "4 vagas pagas com o serviço já começado em hoje, até agora = R$",
+    );
+    expect(hoje.find((x) => x.id === "B-HIRING")!.details.calc).toContain(
+      "4 vagas pagas com o serviço já começado em hoje, até agora ÷ 2 contratantes",
+    );
+    expect(hoje.find((x) => x.id === "B-VALID")!.meta).toBe("hoje, até agora · antes: 100,0% em ontem");
   });
 
   it("contratação, receita, margem e conversão do contratante só contam vagas já começadas", () => {

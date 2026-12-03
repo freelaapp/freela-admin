@@ -78,7 +78,7 @@ export function buildBusinessCards(ind: DashboardIndicators2): BusinessCard[] {
     ...meta(formatCurrencyCents(b.previous.averageTicketCents)),
     details: started
       ? {
-          calc: `${formatCurrencyCents(b.current.cents)} pagos pelas empresas ÷ ${formatInteger(b.current.vacancies)} ${pluralize(b.current.vacancies, "vaga paga", "vagas pagas")} de ${label} com o serviço já começado = ${formatCurrencyCents(b.current.averageTicketCents)}.${futurePaidText(cutoff.futurePaidVacancies)} Desde o início: ${formatCurrencyCents(b.allTime.cents)} ÷ ${formatInteger(b.allTime.vacancies)} vagas cujo serviço já começou = ${formatCurrencyCents(b.allTime.averageTicketCents)}. Toque em "Ver o ticket por contratante" para a lista de cada empresa.`,
+          calc: `${formatCurrencyCents(b.current.cents)} pagos pelas empresas ÷ ${formatInteger(b.current.vacancies)} ${pluralize(b.current.vacancies, "vaga paga", "vagas pagas")} com o serviço já começado em ${label} = ${formatCurrencyCents(b.current.averageTicketCents)}.${futurePaidText(cutoff.futurePaidVacancies)} Desde o início: ${formatCurrencyCents(b.allTime.cents)} ÷ ${formatInteger(b.allTime.vacancies)} vagas cujo serviço já começou = ${formatCurrencyCents(b.allTime.averageTicketCents)}. Toque em "Ver o ticket por contratante" para a lista de cada empresa.`,
           source: `Pagamentos concluídos (estornado sai) das vagas com serviço no período, ${STARTED_ONLY}. Uma vaga com dois pagamentos conta uma vez. ${SERVICE_BASE}; ${NOTE}.`,
         }
       : {
@@ -97,7 +97,7 @@ export function buildBusinessCards(ind: DashboardIndicators2): BusinessCard[] {
     ...meta(formatDecimal(hp.vacanciesPerContractor.value, 1)),
     details: started
       ? {
-          calc: `${formatInteger(h.vacanciesPerContractor.numerator)} vagas pagas de ${label} com o serviço já começado ÷ ${formatInteger(h.vacanciesPerContractor.denominator)} contratantes que pagaram ao menos uma delas = ${formatDecimal(h.vacanciesPerContractor.value, 1)} vagas por contratante. A unidade é a vaga (a mesma do ticket médio); o card "Contratação média por contratante" mais abaixo conta freelancers contratados.`,
+          calc: `${formatInteger(h.vacanciesPerContractor.numerator)} vagas pagas com o serviço já começado em ${label} ÷ ${formatInteger(h.vacanciesPerContractor.denominator)} contratantes que pagaram ao menos uma delas = ${formatDecimal(h.vacanciesPerContractor.value, 1)} vagas por contratante. A unidade é a vaga (a mesma do ticket médio); o card "Contratação média por contratante" mais abaixo conta freelancers contratados.`,
           source: `Pagamentos concluídos por contratante (Empresa + Casa, cada usuário uma vez), ${STARTED_ONLY}. ${SERVICE_BASE}; ${NOTE}. ${PROPOSED}`,
         }
       : {
