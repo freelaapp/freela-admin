@@ -279,6 +279,65 @@ describe("detalhe da vaga: modo operacional", () => {
     expect(screen.queryByRole("heading", { name: "Cancelar Vaga" })).toBeNull();
   });
 
+  // Revisão de 02/12: concluído sem ninguém tocar em "Iniciar", o início fica nulo; a página passa
+  // o status do serviço da lista para o botão não prometer o que a API recusa (422).
+  it("serviço concluído sem início gravado: 'Desvincular da vaga' apagado, 'já terminou'", () => {
+    state.vacancies = [
+      {
+        ...vagaFechada(),
+        job: { id: "job-1", status: "COMPLETED" },
+        ops: opsCom({ presence: presencaCom("ATTENDED", "Compareceu") }),
+      } as VacancyItem,
+    ];
+    abrirModal();
+    const desvincular = within(screen.getByTestId("cartao-titular")).getByRole("button", {
+      name: "Desvincular da vaga: Ana Souza",
+    });
+    expect(desvincular).toBeDisabled();
+    expect(desvincular).toHaveAccessibleDescription("O serviço já terminou. Não dá para desvincular.");
+  });
+
+  describe("'Cancelar Vaga': o aviso só aponta o 'Desvincular' quando ele vale", () => {
+    const abrirCancelar = () => {
+      abrirModal();
+      fireEvent.click(screen.getByRole("button", { name: "Cancelar Vaga" }));
+      return screen.getByTestId("cancelar-vaga-inteira-aviso");
+    };
+
+    it("titular aceito e serviço agendado: aponta o 'Desvincular da vaga'", () => {
+      state.vacancies = [{ ...vagaFechada(), job: { id: "job-1", status: "SCHEDULED" }, ops: opsCom() } as VacancyItem];
+      expect(abrirCancelar()).toHaveTextContent(
+        'Isto cancela a VAGA INTEIRA. Para tirar só o freelancer, volte e use "Desvincular da vaga" no cartão dele.',
+      );
+    });
+
+    it("serviço concluído: só o aviso da vaga inteira (o 'Desvincular' está apagado)", () => {
+      state.vacancies = [{ ...vagaFechada(), job: { id: "job-1", status: "COMPLETED" }, ops: opsCom() } as VacancyItem];
+      const aviso = abrirCancelar();
+      expect(aviso).toHaveTextContent("Isto cancela a VAGA INTEIRA.");
+      expect(aviso).not.toHaveTextContent("Desvincular");
+    });
+
+    it("serviço já começou: só o aviso da vaga inteira", () => {
+      state.vacancies = [
+        {
+          ...vagaFechada(),
+          job: { id: "job-1", status: "IN_PROGRESS" },
+          ops: opsCom({ presence: presencaCom("STARTED", "Em andamento", { startedAt: new Date().toISOString() }) }),
+        } as VacancyItem,
+      ];
+      expect(abrirCancelar()).not.toHaveTextContent("Desvincular");
+    });
+
+    it("vaga paga sem titular (ele já saiu): só o aviso da vaga inteira", () => {
+      titular.list = [];
+      state.vacancies = [
+        { ...vagaAberta(), paymentStatus: "PAID", job: { id: "job-1", status: "SCHEDULED" }, ops: opsCom() } as VacancyItem,
+      ];
+      expect(abrirCancelar()).not.toHaveTextContent("Desvincular");
+    });
+  });
+
   // Revisão de 02/12: no suplente, a rota do "Desvincular" reabria a vaga com a titular nela. O
   // suplente sai pela seção Suplentes; o bloco só aponta para ela.
   const JOAO = { ...ANA, id: "cand-joao", providerId: "p-joao", providerName: "João Lima", providerPhone: null };

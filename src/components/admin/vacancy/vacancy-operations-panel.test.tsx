@@ -213,8 +213,38 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
   });
 
   it("serviço ainda não começou: sem a frase", () => {
-    renderBlock();
+    renderBlock({ jobStatus: "SCHEDULED" });
     expect(screen.queryByText(/O serviço já começou/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Desvincular da vaga: Ana Souza" })).toBeEnabled();
+  });
+
+  // Revisão de 02/12: concluído sem ninguém tocar em "Iniciar" (o "Compareceu" da empresa, o
+  // "Finalizar e pagar" ou a liberação automática): o início fica nulo e a API recusa (422).
+  it("serviço concluído sem início gravado: 'Desvincular' apagado, 'já terminou'", () => {
+    const props = renderBlock({ jobStatus: "COMPLETED", ctx: ctx({ now: brt("23:30") }) });
+    const desvincular = within(screen.getByTestId("cartao-titular")).getByRole("button", {
+      name: "Desvincular da vaga: Ana Souza",
+    });
+    expect(desvincular).toBeDisabled();
+    expect(desvincular).toHaveAccessibleDescription("O serviço já terminou. Não dá para desvincular.");
+    fireEvent.click(desvincular);
+    expect(props.onUnlink).not.toHaveBeenCalled();
+  });
+
+  it("serviço em andamento na lista, sem início no bloco: apagado, 'já começou'", () => {
+    renderBlock({ jobStatus: "IN_PROGRESS" });
+    expect(screen.getByRole("button", { name: "Desvincular da vaga: Ana Souza" })).toHaveAccessibleDescription(
+      "O serviço já começou. Não dá para desvincular.",
+    );
+  });
+
+  it("com repasse da vaga: apagado (a API recusa enquanto houver repasse)", () => {
+    renderBlock({ jobStatus: "SCHEDULED", ctx: ctx({ ops: opsCom({ payout: { status: "FAILED" } }) }) });
+    const desvincular = screen.getByRole("button", { name: "Desvincular da vaga: Ana Souza" });
+    expect(desvincular).toBeDisabled();
+    expect(desvincular).toHaveAccessibleDescription(
+      "Já há pagamento ao freelancer nesta vaga. Não dá para desvincular.",
+    );
   });
 
   it("sem telefone: 'Sem telefone no cadastro' e sem os botões", () => {

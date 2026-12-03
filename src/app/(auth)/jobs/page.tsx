@@ -11,7 +11,10 @@ import {
   type WhoWorksProps,
 } from "@/components/admin/vacancy/vacancy-operations-panel";
 import { useVacancyOperations } from "@/modules/admin/application/use-vacancy-operations";
-import type { OpsContext } from "@/modules/admin/application/vacancy-operations-presentation";
+import {
+  motivoSemDesvincular,
+  type OpsContext,
+} from "@/modules/admin/application/vacancy-operations-presentation";
 import { attendanceReviewHref } from "@/modules/admin/application/support-queue-presentation";
 import { VacancyReservesSection } from "@/components/admin/vacancy/vacancy-reserves-section";
 import { VacancySelectionRoundSection } from "@/components/admin/vacancy/vacancy-selection-round-section";
@@ -503,6 +506,14 @@ export default function JobsPage() {
         }
       : null;
 
+  // "Cancelar Vaga" (aberto sempre com a vaga do modal): o aviso só manda usar o "Desvincular da
+  // vaga" quando ele existe e vale, com a mesma regra do botão (titular aceito e a API não recusa).
+  const podeSoDesvincular =
+    !!modalDetalhes &&
+    cancelTarget?.id === modalDetalhes.id &&
+    !!titularAceito &&
+    motivoSemDesvincular(modalDetalhes.raw.job?.status, opsCtx) === null;
+
   // Recorte por DIA DO SERVIÇO. Vem antes do filtro de etapa de propósito: com
   // uma data escolhida, os contadores dos chips passam a ser os daquele dia —
   // "aguardando pagamento (3)" tem que ser 3 naquela data, não 3 no histórico.
@@ -952,6 +963,8 @@ export default function JobsPage() {
           prestartConfirming: confirmPrestart.isPending,
           onUnlink: ({ candidacyId, providerName }) =>
             setRemoveTarget({ vacancyId: modalDetalhes.raw.id, candidacyId, providerName }),
+          // Serviço em andamento ou concluído (mesmo sem "Iniciar"): o "Desvincular" fica apagado.
+          jobStatus: modalDetalhes.raw.job?.status ?? null,
           // O "Mudar suplentes no lugar da empresa" da seção Suplentes (mesma regra de lá).
           canChangeReserves:
             !!reservasDaVaga?.enabled && reservasDaVaga.canChoose === true && !reservasDaVaga.openCall,
@@ -1972,10 +1985,17 @@ export default function JobsPage() {
               Esta ação cancela todas as candidaturas e, quando houver pagamento, aplica o estorno
               que você escolher abaixo. A ação não pode ser desfeita.
             </DialogDescription>
-            {/* 02/12: o suporte cancelou a vaga inteira querendo só tirar o freelancer. */}
+            {/* 02/12: o suporte cancelou a vaga inteira querendo só tirar o freelancer. O caminho do
+                "Desvincular" só aparece quando ele existe e vale (há titular e a API não recusa). */}
             <p data-testid="cancelar-vaga-inteira-aviso" className="text-sm font-medium text-red-800">
-              Isto cancela a VAGA INTEIRA. Para tirar só o freelancer, volte e use
-              &quot;Desvincular da vaga&quot; no cartão dele.
+              Isto cancela a VAGA INTEIRA.
+              {podeSoDesvincular ? (
+                <>
+                  {" "}
+                  Para tirar só o freelancer, volte e use &quot;Desvincular da vaga&quot; no cartão
+                  dele.
+                </>
+              ) : null}
             </p>
           </DialogHeader>
           {cancelTarget && (

@@ -255,6 +255,35 @@ export function podeDesfazerInicioAutomatico(ctx: OpsContext): boolean {
   return ctx.now.getTime() < fimDoTurno(ctx);
 }
 
+// ─── Desvincular o titular ─────────────────────────────────────────────────
+
+/**
+ * Por que o "Desvincular da vaga" do titular não vale agora; `null` = vale. As mesmas recusas da
+ * API (`admin-remove-candidacy.handler`), para o botão à vista não prometer o que ela recusa:
+ * - serviço COMPLETED: inclusive o concluído sem ninguém tocar em "Iniciar" ("Compareceu" da
+ *   empresa, "Finalizar e pagar", liberação automática), que não grava o início;
+ * - repasse da vaga (`ops.payout`; ausente na API antiga = não se sabe, a API decide);
+ * - serviço IN_PROGRESS ou com início gravado (a frase aponta o "Desfazer início automático"
+ *   quando ele aparece no cartão).
+ * `jobStatus` é o do serviço na lista de vagas (`raw.job?.status`); sem `ctx` (modal fora do modo
+ * operacional), só ele decide. Limite conhecido: o check-in por código do fluxo antigo a tela não
+ * sabe; ali a API responde com a frase dela ("O profissional já fez check-in…").
+ */
+export function motivoSemDesvincular(
+  jobStatus: string | null | undefined,
+  ctx?: OpsContext | null,
+  opcoes: { podeDesfazerInicio?: boolean } = {},
+): string | null {
+  if (jobStatus === "COMPLETED") return "O serviço já terminou. Não dá para desvincular.";
+  if (ctx?.ops.payout) return "Já há pagamento ao freelancer nesta vaga. Não dá para desvincular.";
+  const comecou =
+    jobStatus === "IN_PROGRESS" || !!(ctx?.operations?.start?.startedAt ?? ctx?.ops.presence?.startedAt);
+  if (!comecou) return null;
+  return opcoes.podeDesfazerInicio
+    ? 'O serviço já começou. Não dá para desvincular. Se ele não está lá, use "Desfazer início automático" abaixo.'
+    : "O serviço já começou. Não dá para desvincular.";
+}
+
 /** Textos da confirmação do desfazer (título, a prova do início e o que acontece). */
 export function desfazerConfirmacao(ctx: OpsContext): {
   titulo: string;

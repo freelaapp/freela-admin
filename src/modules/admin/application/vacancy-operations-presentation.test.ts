@@ -10,6 +10,7 @@ import {
   desfazerErro,
   desfazerResultado,
   distanciaFalada,
+  motivoSemDesvincular,
   numerosDoFreelancer,
   pagamentoFalhou,
   passoChegada,
@@ -552,5 +553,51 @@ describe("desfazer o início automático (residual API-6)", () => {
       tentarDeNovo: true,
     });
     expect(desfazerErro({ status: 503, code: null, message: null }).tentarDeNovo).toBe(true);
+  });
+});
+
+// Revisão de 02/12: o "Desvincular da vaga" à vista só fica vivo quando a API aceita
+// (admin-remove-candidacy.handler: recusa IN_PROGRESS, COMPLETED e repasse da vaga).
+describe("por que não dá para desvincular o titular", () => {
+  const JA_COMECOU = "O serviço já começou. Não dá para desvincular.";
+  const TERMINOU = "O serviço já terminou. Não dá para desvincular.";
+  const PAGAMENTO = "Já há pagamento ao freelancer nesta vaga. Não dá para desvincular.";
+
+  it("serviço agendado (ou cancelado), sem início nem repasse: vale", () => {
+    expect(motivoSemDesvincular("SCHEDULED", ctx())).toBeNull();
+    expect(motivoSemDesvincular("CANCELLED", ctx())).toBeNull();
+    // Sem serviço (vaga ainda sem pagamento) e fora do modo operacional (sem ctx).
+    expect(motivoSemDesvincular(undefined, ctx())).toBeNull();
+    expect(motivoSemDesvincular(null)).toBeNull();
+    expect(motivoSemDesvincular("SCHEDULED")).toBeNull();
+  });
+
+  it("concluído sem ninguém tocar em 'Iniciar' (início nulo): não vale, 'já terminou'", () => {
+    // "Compareceu" da empresa, "Finalizar e pagar" ou liberação automática: só COMPLETED e endedAt.
+    expect(motivoSemDesvincular("COMPLETED", ctx())).toBe(TERMINOU);
+    expect(motivoSemDesvincular("COMPLETED")).toBe(TERMINOU);
+    // "Terminou" vem antes do "começou": nada de apontar o "Desfazer início automático".
+    const iniciado = opsCom({ presence: presencaCom("STARTED", "Em andamento", { startedAt: iso("18:05") }) });
+    expect(motivoSemDesvincular("COMPLETED", ctx({ ops: iniciado }), { podeDesfazerInicio: true })).toBe(TERMINOU);
+  });
+
+  it("com repasse da vaga: não vale, mesmo com o serviço agendado", () => {
+    expect(motivoSemDesvincular("SCHEDULED", ctx({ ops: opsCom({ payout: { status: "FAILED" } }) }))).toBe(PAGAMENTO);
+    // API antiga sem o campo: não se sabe; a API decide.
+    expect(motivoSemDesvincular("SCHEDULED", ctx({ ops: { ...opsCom(), payout: undefined as never } }))).toBeNull();
+  });
+
+  it("em andamento ou com início gravado: 'já começou' (com o desfazer quando ele aparece)", () => {
+    expect(motivoSemDesvincular("IN_PROGRESS")).toBe(JA_COMECOU);
+    expect(motivoSemDesvincular("IN_PROGRESS", ctx())).toBe(JA_COMECOU);
+    const pelaPresenca = opsCom({ presence: presencaCom("STARTED", "Em andamento", { startedAt: iso("18:05") }) });
+    expect(motivoSemDesvincular("SCHEDULED", ctx({ ops: pelaPresenca }))).toBe(JA_COMECOU);
+    const peloDetalhe = detalhe({
+      start: { startedAt: iso("18:05"), startedBy: "PROVIDER", locationStatus: null, distanceMeters: null, autoStart: null },
+    });
+    expect(motivoSemDesvincular(undefined, ctx({ ops: peloDetalhe, operations: peloDetalhe }))).toBe(JA_COMECOU);
+    expect(motivoSemDesvincular("IN_PROGRESS", ctx(), { podeDesfazerInicio: true })).toBe(
+      'O serviço já começou. Não dá para desvincular. Se ele não está lá, use "Desfazer início automático" abaixo.',
+    );
   });
 });

@@ -344,17 +344,18 @@ describe("Vagas Empresa — 'Cancelar Vaga' no celular", () => {
     expect(titulo.closest(".overflow-y-auto")).toHaveClass("max-h-[88vh]");
   });
 
-  // 02/12: o suporte cancelou a vaga inteira querendo só tirar o freelancer.
-  it("o diálogo avisa que cancela a VAGA INTEIRA e aponta o 'Desvincular da vaga'", () => {
+  // 02/12: o suporte cancelou a vaga inteira querendo só tirar o freelancer. O caminho do
+  // "Desvincular" só aparece com titular aceito (modo-operacional.test cobre esse caso).
+  it("o diálogo avisa que cancela a VAGA INTEIRA; sem titular aceito, não aponta o 'Desvincular'", () => {
     render(ui());
     abrirTabela();
     fireEvent.click(screen.getAllByTitle("Ver")[0]);
     fireEvent.click(screen.getByRole("button", { name: "Cancelar Vaga" }));
 
     const aviso = screen.getByTestId("cancelar-vaga-inteira-aviso");
-    expect(aviso).toHaveTextContent(
-      'Isto cancela a VAGA INTEIRA. Para tirar só o freelancer, volte e use "Desvincular da vaga" no cartão dele.',
-    );
+    expect(aviso).toHaveTextContent("Isto cancela a VAGA INTEIRA.");
+    // Os candidatos desta tela vêm vazios: não há "Desvincular da vaga" para apontar.
+    expect(aviso).not.toHaveTextContent("Desvincular");
     // O estorno fica no texto de cima e nas opções ("Nenhum", 50%, fatura): o aviso não promete estorno.
     expect(aviso).not.toHaveTextContent("estorno");
   });

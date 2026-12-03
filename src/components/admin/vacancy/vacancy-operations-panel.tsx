@@ -8,6 +8,7 @@ import {
   agoraFrase,
   avisosDoSuporte,
   casaDaVaga,
+  motivoSemDesvincular,
   numerosDoFreelancer,
   pagamentoFalhou,
   passoChegada,
@@ -58,7 +59,8 @@ const BTN =
  * "Desvincular da vaga" à vista no cartão do Titular (02/12: escondido no "⋯", o suporte cancelou
  * a VAGA INTEIRA querendo só tirar o freelancer). Tira só a pessoa; abre o mesmo diálogo de
  * confirmação do modo antigo. Contorno vermelho e ícone de pessoa saindo, diferente do "Cancelar
- * Vaga" do rodapé. Com o serviço já começado a API recusa: o botão fica apagado, com o porquê.
+ * Vaga" do rodapé. Com o serviço começado ou concluído, ou com repasse, a API recusa: o botão fica
+ * apagado, com o porquê (`motivoSemDesvincular`).
  */
 function DesvincularBotao({
   nome,
@@ -233,6 +235,11 @@ export interface WhoWorksProps {
   /** "Desvincular da vaga" do Titular (o diálogo de confirmação é da página). */
   onUnlink?: (input: { candidacyId: string; providerName: string }) => void;
   /**
+   * Status do serviço na lista de vagas (`raw.job?.status`): com IN_PROGRESS ou COMPLETED a API
+   * recusa o desvínculo, mesmo sem início gravado (serviço concluído sem "Iniciar").
+   */
+  jobStatus?: string | null;
+  /**
    * A seção Suplentes tem agora o "Mudar suplentes no lugar da empresa" (lista valendo, sem
    * chamada aberta). Com ele, o atalho abaixo dos suplentes diz "Tirar ou trocar suplente".
    */
@@ -268,13 +275,9 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
   // O "Desfazer início automático" do passo "Iniciou" (as mesmas condições de quando ele aparece).
   const podeDesfazer =
     !!props.undoAutoStartVacancyId && !props.operationsError && podeDesfazerInicioAutomatico(ctx);
-  // Serviço começado (inclusive pelo início automático): a API recusa o desvínculo.
-  const comecou = !!(ctx.operations?.start?.startedAt ?? ctx.ops.presence?.startedAt);
-  const motivoSemDesvincular = comecou
-    ? podeDesfazer
-      ? 'O serviço já começou. Não dá para desvincular. Se ele não está lá, use "Desfazer início automático" abaixo.'
-      : "O serviço já começou. Não dá para desvincular."
-    : null;
+  // Serviço começado (inclusive pelo início automático), concluído ou com repasse: a API recusa o
+  // desvínculo, e o botão fica apagado com o porquê.
+  const motivoApagado = motivoSemDesvincular(props.jobStatus, ctx, { podeDesfazerInicio: podeDesfazer });
 
   const porCandidatura = new Map((props.candidacies ?? []).map((c) => [c.id, c]));
   const suplentes = [...(props.reserves ?? [])].sort((a, b) => a.position - b.position);
@@ -344,7 +347,7 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
             {titular && props.onUnlink ? (
               <DesvincularBotao
                 nome={nomeTitular}
-                motivoApagado={motivoSemDesvincular}
+                motivoApagado={motivoApagado}
                 onClick={() => props.onUnlink?.({ candidacyId: titular.id, providerName: nomeTitular })}
               />
             ) : null}

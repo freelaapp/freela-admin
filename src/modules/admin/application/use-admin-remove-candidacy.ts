@@ -26,10 +26,15 @@ export function useAdminRemoveCandidacy() {
     //
     // As reservas também: tirar o titular muda o que a seção Suplentes mostra (o escolhido
     // some de lá). Esta rota não mexe na lista de suplentes.
+    //
+    // E o detalhe `/operations` do modo operacional: o `principal` dele vem da candidatura
+    // aceita. Sem reler, o cartão seguia mostrando a pessoa removida como Titular (com WhatsApp e
+    // Ligar) até a releitura de 60 s, em vez de "Vaga sem titular" (revisão de 02/12).
     onSettled: (_data, _error, { vacancyId }) => {
       qc.invalidateQueries({ queryKey: ["admin", "vacancies"] });
       qc.invalidateQueries({ queryKey: ["admin", "vacancy-candidacies"] });
       qc.invalidateQueries({ queryKey: ["admin", "vacancy-reserves", vacancyId] });
+      qc.invalidateQueries({ queryKey: ["admin", "vacancy-operations", vacancyId] });
     },
   });
 }
