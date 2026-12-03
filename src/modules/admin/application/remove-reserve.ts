@@ -13,8 +13,13 @@ import type { VacancyReservesView } from "../infrastructure/admin-api";
  * e só manda se ela ainda for a que o diálogo mostrou (`mesmaLista`).
  */
 export type PlanoTirarSuplente =
-  /** Dá para tirar: `ids` = quem fica, na ordem de chamada (vazio tira o único suplente). */
-  | { tipo: "tirar"; ids: string[]; ficam: string[] }
+  /**
+   * Dá para tirar: `ids` = quem fica, na ordem de chamada (vazio tira o único suplente).
+   * `tambemSaem` = suplentes do GRUPO de vagas iguais (mesma empresa, função e horário) que não
+   * são candidatos desta vaga: a lista é do grupo e o PUT só aceita candidatos desta vaga, então
+   * eles saem junto. O diálogo avisa pelo nome.
+   */
+  | { tipo: "tirar"; ids: string[]; ficam: string[]; tambemSaem: string[] }
   /** A pessoa já não está na lista (saiu, foi chamada e aceitou, a lista mudou). */
   | { tipo: "fora"; mensagem: string }
   /** Está na lista, mas a lista não pode mudar agora; `mensagem` diz o porquê. */
@@ -47,10 +52,48 @@ export function planoTirarSuplente(
     tipo: "tirar",
     ids: ficam.map((r) => r.candidacyId),
     ficam: ficam.map((r) => r.name?.trim() || "Suplente"),
+    tambemSaem: suplentesSoDeOutraVaga(view, lista),
   };
+}
+
+/**
+ * Suplentes do grupo de vagas iguais que não estão na lista desta vaga. A posição é a do grupo
+ * (a mesma em todas as vagas iguais) e a pessoa é a mesma pelo `providerGlobalId`; API anterior
+ * sem `groupReserves`: ninguém.
+ */
+function suplentesSoDeOutraVaga(
+  view: VacancyReservesView,
+  lista: Array<{ position: number; providerGlobalId?: string | null }>,
+): string[] {
+  return [...(view.groupReserves ?? [])]
+    .sort((a, b) => a.position - b.position)
+    .filter(
+      (g) =>
+        !lista.some(
+          (r) =>
+            r.position === g.position ||
+            (g.providerGlobalId != null && r.providerGlobalId === g.providerGlobalId),
+        ),
+    )
+    .map((g) => g.name?.trim() || "Suplente de outra vaga igual");
 }
 
 /** A lista que vai no PUT é a mesma que o diálogo mostrou (mesmas pessoas, mesma ordem). */
 export function mesmaLista(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((id, i) => id === b[i]);
+}
+
+/**
+ * Releitura na hora de confirmar: o PUT do suporte não confere a versão da lista, então só manda
+ * se quem fica E quem sai junto (das vagas iguais) ainda são os que o diálogo mostrou.
+ */
+export function mesmoPlano(
+  agora: PlanoTirarSuplente,
+  antes: { ids: string[]; tambemSaem: string[] },
+): boolean {
+  return (
+    agora.tipo === "tirar" &&
+    mesmaLista(agora.ids, antes.ids) &&
+    mesmaLista(agora.tambemSaem, antes.tambemSaem)
+  );
 }

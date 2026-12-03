@@ -986,6 +986,8 @@ export async function adminConfirmPrestartByPhone(
 export interface VacancyReservePerson {
   candidacyId: string;
   name: string;
+  /** A pessoa (o mesmo em todas as vagas iguais); a API manda no cartão desde o rodízio. */
+  providerGlobalId?: string | null;
   averageRating?: number | null;
   city?: string | null;
   matchScore?: number | null;
@@ -1112,6 +1114,12 @@ export interface VacancyReservesView {
    * chamada aberta. API anterior: ausente (o botão não aparece).
    */
   canReinstate?: boolean;
+  /**
+   * A lista do GRUPO de vagas iguais (mesma empresa, função e horário), uma linha por pessoa, na
+   * posição do grupo. Quem está aqui e não em `chosen` é suplente de outra vaga igual. API
+   * anterior: ausente.
+   */
+  groupReserves?: Array<{ position: number; name: string; providerGlobalId: string | null }>;
   /** @deprecated contrato antigo: `chosen` só com a vaga paga. */
   reserves: VacancyReserveItem[];
   /** @deprecated sempre vazio desde 28/10. */

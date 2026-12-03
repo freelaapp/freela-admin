@@ -119,7 +119,11 @@ describe("RemoveReserveAction: Desvincular suplente", () => {
     expect(dialog).toHaveTextContent("A candidatura continua na vaga.");
     expect(dialog).toHaveTextContent("Ana Souza continua como titular.");
     expect(dialog).toHaveTextContent("Fica na lista: 1 Cai Rocha.");
-    expect(dialog).toHaveTextContent("o sistema põe o próximo candidato na lista sozinho");
+    // "tenta": o preenchimento automático pode não achar ninguém (e aí a empresa não é avisada).
+    expect(dialog).toHaveTextContent(
+      "o sistema tenta pôr o próximo candidato na lista sozinho; se conseguir, a empresa recebe o aviso.",
+    );
+    expect(within(dialog).queryByTestId("suplentes-saem-junto")).toBeNull();
     expect(dialog).toHaveTextContent("Se Bia Lima já sabia que era suplente, recebe uma mensagem");
     // Quem fica na lista entra na ordem aprovada em nome da empresa: o aviso da troca automática.
     expect(within(dialog).getByTestId("reserve-auto-swap-notice")).toBeInTheDocument();
@@ -148,7 +152,7 @@ describe("RemoveReserveAction: Desvincular suplente", () => {
     renderAcao();
     fireEvent.click(await screen.findByRole("button", { name: "Desvincular suplente: Bia Lima" }));
     const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("A vaga fica sem suplente.");
+    expect(dialog).toHaveTextContent("Agora a vaga fica sem suplente.");
     expect(within(dialog).queryByTestId("reserve-auto-swap-notice")).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Tirar da lista" }));
     await waitFor(() => expect(api.adminReplaceReserves).toHaveBeenCalledWith("v1", []));
@@ -238,7 +242,7 @@ describe("RemoveReserveAction: Desvincular suplente", () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
-  it("outro erro: mostra a mensagem da API", async () => {
+  it("outro erro: mostra a mensagem da API e fecha o diálogo (a lista relida pode ser outra)", async () => {
     api.adminReplaceReserves.mockRejectedValueOnce(
       axiosErro(409, "RESERVE_CALL_OPEN", "Um suplente foi chamado e ainda não respondeu. Espere a resposta para trocar."),
     );
@@ -249,5 +253,72 @@ describe("RemoveReserveAction: Desvincular suplente", () => {
         "Um suplente foi chamado e ainda não respondeu. Espere a resposta para trocar.",
       ),
     );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("vagas iguais: quem é suplente só da outra vaga sai junto, e o diálogo avisa pelo nome", async () => {
+    api.getVacancyReserves.mockResolvedValue({
+      ...VIEW,
+      groupReserves: [
+        { position: 1, name: "Bia Lima", providerGlobalId: null },
+        { position: 2, name: "Cai Rocha", providerGlobalId: null },
+        { position: 3, name: "Edu Paz", providerGlobalId: "p-edu" },
+      ],
+    });
+    renderAcao();
+    fireEvent.click(await screen.findByRole("button", { name: "Desvincular suplente: Bia Lima" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByTestId("suplentes-saem-junto")).toHaveTextContent(
+      "Também sai da lista: Edu Paz. É suplente de outra vaga igual a esta (mesma empresa, função e horário)",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tirar da lista" }));
+    await waitFor(() => expect(api.adminReplaceReserves).toHaveBeenCalledWith("v1", ["c-cai"]));
+  });
+
+  it("na releitura entrou alguém na outra vaga igual (sairia junto sem aviso): nada é mandado", async () => {
+    renderAcao();
+    fireEvent.click(await screen.findByRole("button", { name: "Desvincular suplente: Bia Lima" }));
+    api.getVacancyReserves.mockResolvedValue({
+      ...VIEW,
+      groupReserves: [
+        { position: 1, name: "Bia Lima", providerGlobalId: null },
+        { position: 2, name: "Cai Rocha", providerGlobalId: null },
+        { position: 3, name: "Edu Paz", providerGlobalId: null },
+      ],
+    });
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Tirar da lista" }));
+    await waitFor(() =>
+      expect(toast.info).toHaveBeenCalledWith("A lista de suplentes mudou agora há pouco. Confira e tente de novo."),
+    );
+    expect(api.adminReplaceReserves).not.toHaveBeenCalled();
+  });
+
+  it("a releitura falha: avisa, nada é mandado e o botão continua lá", async () => {
+    renderAcao();
+    fireEvent.click(await screen.findByRole("button", { name: "Desvincular suplente: Bia Lima" }));
+    api.getVacancyReserves.mockRejectedValueOnce(axiosErro(503, "UNAVAILABLE", "Fora do ar."));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Tirar da lista" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    expect(api.adminReplaceReserves).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Desvincular suplente: Bia Lima" })).toBeInTheDocument();
+  });
+
+  it("autorização: relê antes de reenviar; com a lista mudada, não reenvia", async () => {
+    api.adminReplaceReserves.mockRejectedValueOnce(
+      axiosErro(422, "SUPPORT_AUTHORIZATION_REQUIRED", "Registre quem da empresa autorizou."),
+    );
+    renderAcao();
+    await abrirETirar();
+    const auth = await screen.findByRole("dialog", { name: "Quem da empresa autorizou" });
+    api.getVacancyReserves.mockResolvedValue({
+      ...VIEW,
+      chosen: [linha("c-bia", "Bia Lima", 1), linha("c-dan", "Dan Reis", 2)],
+    });
+    fireEvent.click(within(auth).getByRole("button", { name: "Confirmar autorização" }));
+    await waitFor(() =>
+      expect(toast.info).toHaveBeenCalledWith("A lista de suplentes mudou agora há pouco. Confira e tente de novo."),
+    );
+    expect(api.adminReplaceReserves).toHaveBeenCalledTimes(1);
+    expect(toast.success).not.toHaveBeenCalled();
   });
 });

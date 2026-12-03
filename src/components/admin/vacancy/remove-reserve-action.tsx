@@ -18,7 +18,7 @@ import {
 import { SupportAuthorizationDialog } from "@/app/(auth)/fila-do-suporte/_components/support-authorization-dialog";
 import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-cancel-vacancy";
 import { useReplaceReserves, useVacancyReserves } from "@/modules/admin/application/use-vacancy-reserves";
-import { mesmaLista, planoTirarSuplente } from "@/modules/admin/application/remove-reserve";
+import { mesmoPlano, planoTirarSuplente } from "@/modules/admin/application/remove-reserve";
 import { getVacancyReserves, type VacancyReservesView } from "@/modules/admin/infrastructure/admin-api";
 import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import { ReserveAutoSwapNotice } from "./reserve-auto-swap-notice";
@@ -51,7 +51,11 @@ export function RemoveReserveAction({
   const trocar = useReplaceReserves(vacancyId);
   const [aberto, setAberto] = useState(false);
   const [conferindo, setConferindo] = useState(false);
-  const [autorizando, setAutorizando] = useState<{ ids: string[]; ficam: string[] } | null>(null);
+  const [autorizando, setAutorizando] = useState<{
+    ids: string[];
+    ficam: string[];
+    tambemSaem: string[];
+  } | null>(null);
 
   if (!view) return null;
   const plano = planoTirarSuplente(view, candidacyId, nome);
@@ -59,10 +63,21 @@ export function RemoveReserveAction({
   const apagado = plano.tipo === "travada";
   const ocupado = conferindo || trocar.isPending;
   const ficam = plano.tipo === "tirar" ? plano.ficam : [];
+  const tambemSaem = plano.tipo === "tirar" ? plano.tambemSaem : [];
   const titularNome = view.principal?.name?.trim() || null;
+  const chave = ["admin", "vacancy-reserves", vacancyId];
 
-  const recarregar = () =>
-    void queryClient.invalidateQueries({ queryKey: ["admin", "vacancy-reserves", vacancyId] });
+  const recarregar = () => void queryClient.invalidateQueries({ queryKey: chave });
+
+  /**
+   * Relê a lista direto da API (não pela query: uma falha aqui não pode apagar a seção) e guarda
+   * a resposta no cache, para a tela mostrar a lista de agora.
+   */
+  async function reler(): Promise<VacancyReservesView> {
+    const agora = await getVacancyReserves(vacancyId);
+    queryClient.setQueryData(chave, agora);
+    return agora;
+  }
 
   function tirado() {
     toast.success(`${nome} saiu da lista de suplentes.`);
@@ -77,11 +92,7 @@ export function RemoveReserveAction({
       // lista que o diálogo mostrou.
       let agora: VacancyReservesView;
       try {
-        agora = await queryClient.fetchQuery({
-          queryKey: ["admin", "vacancy-reserves", vacancyId],
-          queryFn: () => getVacancyReserves(vacancyId),
-          staleTime: 0,
-        });
+        agora = await reler();
       } catch (e) {
         toast.error(getAxiosErrorMessage(e, "Não foi possível conferir a lista de suplentes."));
         return;
@@ -92,7 +103,7 @@ export function RemoveReserveAction({
         setAberto(false);
         return;
       }
-      if (!mesmaLista(novo.ids, plano.ids)) {
+      if (!mesmoPlano(novo, plano)) {
         toast.info(LISTA_MUDOU);
         setAberto(false);
         return;
@@ -105,10 +116,12 @@ export function RemoveReserveAction({
         if (api.status === 422 && api.code === AUTORIZACAO_EXIGIDA) {
           // F2.1: nada foi gravado; o diálogo reenvia a mesma lista com quem autorizou.
           setAberto(false);
-          setAutorizando({ ids: novo.ids, ficam: novo.ficam });
+          setAutorizando({ ids: novo.ids, ficam: novo.ficam, tambemSaem: novo.tambemSaem });
           return;
         }
         recarregar();
+        // O diálogo fecha em qualquer erro: a lista relida pode já ser outra.
+        setAberto(false);
         // A API confere de novo quem FICA na lista: o erro pode ser do outro suplente.
         const outroId = (api.extra.details as { candidacyId?: unknown } | undefined)?.candidacyId;
         const outro =
@@ -128,10 +141,14 @@ export function RemoveReserveAction({
     }
   }
 
-  const listaQueFica =
-    ficam.length > 0
-      ? `Fica na lista: ${ficam.map((n, i) => `${i + 1} ${n}`).join(" · ")}.`
-      : "A vaga fica sem suplente.";
+  const listaQueFica = (nomes: string[]) =>
+    nomes.length > 0
+      ? `Fica na lista: ${nomes.map((n, i) => `${i + 1} ${n}`).join(" · ")}.`
+      : "Agora a vaga fica sem suplente.";
+  const saemJunto = (nomes: string[]) =>
+    `Também sai da lista: ${nomes.join(", ")}. ${
+      nomes.length === 1 ? "É suplente" : "São suplentes"
+    } de outra vaga igual a esta (mesma empresa, função e horário), e a lista de suplentes é uma só para essas vagas.`;
 
   return (
     <>
@@ -155,31 +172,48 @@ export function RemoveReserveAction({
       </div>
 
       <Dialog open={aberto} onOpenChange={(open) => !open && !ocupado && setAberto(false)}>
-        <DialogContent role="dialog" aria-modal="true" aria-labelledby={tituloId}>
+        <DialogContent
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={tituloId}
+          className="max-h-[90dvh] overflow-y-auto"
+        >
           <DialogClose onClick={() => !ocupado && setAberto(false)} />
           <DialogHeader>
-            <DialogTitle id={tituloId}>{`Tirar ${nome} da lista de suplentes?`}</DialogTitle>
+            <DialogTitle id={tituloId}>
+              {/* pr-8: o X de fechar fica no canto; nome comprido quebra em vez de passar por baixo. */}
+              <span className="block pr-8 break-words">{`Tirar ${nome} da lista de suplentes?`}</span>
+            </DialogTitle>
             <DialogDescription>
               Tira só da lista de suplentes. A candidatura continua na vaga.
             </DialogDescription>
           </DialogHeader>
-          <div className="max-h-[55vh] space-y-3 overflow-y-auto pr-1">
+          <div className="space-y-3">
             <div className="rounded-md bg-[#f7f7f7] p-3 text-xs text-[#1d1d1b]">
               <p className="font-semibold">Ao confirmar:</p>
               <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                <li>{`${nome} deixa de ser suplente desta vaga.`}</li>
+                <li>{`${nome} deixa de ser suplente desta vaga (e das vagas iguais a esta, se também estiver nelas).`}</li>
                 {titularNome ? <li>{`${titularNome} continua como titular.`}</li> : null}
-                <li>{listaQueFica}</li>
+                <li>{listaQueFica(ficam)}</li>
                 {view.autoFill ? (
                   <li>
-                    Com a vaga paga, o sistema põe o próximo candidato na lista sozinho, e a empresa
-                    recebe o aviso.
+                    Com a vaga paga, o sistema tenta pôr o próximo candidato na lista sozinho; se
+                    conseguir, a empresa recebe o aviso.
                   </li>
                 ) : null}
                 <li>{`Se ${nome} já sabia que era suplente, recebe uma mensagem dizendo que saiu da lista.`}</li>
                 <li>Fica registrado que foi o suporte.</li>
               </ul>
             </div>
+            {tambemSaem.length > 0 ? (
+              <p
+                role="note"
+                data-testid="suplentes-saem-junto"
+                className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"
+              >
+                {saemJunto(tambemSaem)}
+              </p>
+            ) : null}
             {ficam.length > 0 ? (
               <ReserveAutoSwapNotice approvalActive={view.approvalRequests !== undefined} />
             ) : null}
@@ -217,14 +251,23 @@ export function RemoveReserveAction({
           title={`Tirar ${nome} da lista de suplentes em nome da empresa?`}
           facts={[
             `${nome} deixa de ser suplente desta vaga.`,
-            autorizando.ficam.length > 0
-              ? `Fica na lista: ${autorizando.ficam.map((n, i) => `${i + 1} ${n}`).join(" · ")}.`
-              : "A vaga fica sem suplente.",
+            listaQueFica(autorizando.ficam),
+            ...(autorizando.tambemSaem.length > 0 ? [saemJunto(autorizando.tambemSaem)] : []),
           ]}
           done="lista guardada"
           confirmLabel="Tirar da lista"
           onConfirm={async (authorization) => {
-            await trocar.mutateAsync({ candidacyIds: autorizando.ids, authorization });
+            // O preenchimento da autorização leva tempo: relê e só reenvia a mesma lista.
+            const novo = planoTirarSuplente(await reler(), candidacyId, nome);
+            if (novo.tipo !== "tirar") {
+              toast.info(novo.mensagem);
+              return;
+            }
+            if (!mesmoPlano(novo, autorizando)) {
+              toast.info(LISTA_MUDOU);
+              return;
+            }
+            await trocar.mutateAsync({ candidacyIds: novo.ids, authorization });
             toast.success(`${nome} saiu da lista de suplentes.`);
           }}
           onClose={() => setAutorizando(null)}

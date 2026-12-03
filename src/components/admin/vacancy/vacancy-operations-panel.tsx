@@ -430,7 +430,7 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
           <div className="h-10 animate-pulse rounded bg-[#f0f0f0]" aria-busy="true" />
         ) : suplentes.length === 0 ? (
           <p className="text-xs text-[#737373]">
-            Sem suplente. A empresa não escolheu suplentes.{" "}
+            Sem suplente agora.{" "}
             <a href="#suplentes-da-vaga" className="font-semibold underline underline-offset-2">
               Ver a seção Suplentes
             </a>

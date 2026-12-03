@@ -408,7 +408,9 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
 
   it("sem suplente / erro nos suplentes", () => {
     renderBlock({ reserves: [] });
-    expect(screen.getByText(/Sem suplente. A empresa não escolheu suplentes./)).toBeInTheDocument();
+    // "agora": depois do "Desvincular suplente" a empresa pode ter escolhido e o suporte tirado.
+    expect(screen.getByText(/Sem suplente agora\./)).toBeInTheDocument();
+    expect(screen.queryByText(/A empresa não escolheu suplentes/)).toBeNull();
   });
 
   it("erro nos suplentes: aviso e Tentar de novo", () => {

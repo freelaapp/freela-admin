@@ -6,6 +6,7 @@ import {
   SUPLENTE_LISTA_FECHADA,
   SUPLENTES_DESLIGADOS,
   mesmaLista,
+  mesmoPlano,
   planoTirarSuplente,
 } from "./remove-reserve";
 
@@ -40,6 +41,7 @@ describe("planoTirarSuplente (Desvincular suplente, 03/12)", () => {
       tipo: "tirar",
       ids: ["c-cai"],
       ficam: ["Cai Rocha"],
+      tambemSaem: [],
     });
   });
 
@@ -48,17 +50,18 @@ describe("planoTirarSuplente (Desvincular suplente, 03/12)", () => {
       tipo: "tirar",
       ids: ["c-bia"],
       ficam: ["Bia Lima"],
+      tambemSaem: [],
     });
   });
 
   it("único suplente: a lista vai vazia (tira todos)", () => {
     const view = { ...VIEW, chosen: [linha("c-bia", "Bia Lima", 1)] };
-    expect(planoTirarSuplente(view, "c-bia", "Bia Lima")).toEqual({ tipo: "tirar", ids: [], ficam: [] });
+    expect(planoTirarSuplente(view, "c-bia", "Bia Lima")).toEqual({ tipo: "tirar", ids: [], ficam: [], tambemSaem: [] });
   });
 
   it("API anterior (sem `chosen`): usa `reserves`", () => {
     const view = { ...VIEW, chosen: undefined, reserves: [linha("c-bia", "Bia Lima", 1)] };
-    expect(planoTirarSuplente(view, "c-bia", "Bia Lima")).toEqual({ tipo: "tirar", ids: [], ficam: [] });
+    expect(planoTirarSuplente(view, "c-bia", "Bia Lima")).toEqual({ tipo: "tirar", ids: [], ficam: [], tambemSaem: [] });
   });
 
   it("quem já não está na lista: 'fora', com a frase", () => {
@@ -91,6 +94,49 @@ describe("planoTirarSuplente (Desvincular suplente, 03/12)", () => {
       tipo: "travada",
       mensagem: SUPLENTES_DESLIGADOS,
     });
+  });
+});
+
+describe("planoTirarSuplente: a lista é do grupo de vagas iguais", () => {
+  const grupo = (...g: Array<[number, string, string | null]>) =>
+    g.map(([position, name, providerGlobalId]) => ({ position, name, providerGlobalId }));
+
+  it("suplente só de outra vaga igual: sai junto, e o diálogo diz o nome", () => {
+    const view = {
+      ...VIEW,
+      chosen: [linha("c-bia", "Bia Lima", 1)],
+      groupReserves: grupo([1, "Bia Lima", "p-bia"], [2, "Edu Paz", "p-edu"]),
+    };
+    expect(planoTirarSuplente(view, "c-bia", "Bia Lima")).toEqual({
+      tipo: "tirar",
+      ids: [],
+      ficam: [],
+      tambemSaem: ["Edu Paz"],
+    });
+  });
+
+  it("todos do grupo estão nesta vaga (pela posição ou pela pessoa): ninguém sai junto", () => {
+    const view = {
+      ...VIEW,
+      chosen: [linha("c-bia", "Bia Lima", 1), { ...linha("c-cai", "Cai Rocha", 2), providerGlobalId: "p-cai" }],
+      // A posição do grupo de Cai veio diferente (lista mudando): a pessoa é a mesma pelo id global.
+      groupReserves: grupo([1, "Bia Lima", "p-bia"], [3, "Cai Rocha", "p-cai"]),
+    };
+    expect(planoTirarSuplente(view, "c-bia", "Bia Lima")).toMatchObject({ tambemSaem: [] });
+  });
+
+  it("API anterior sem `groupReserves`: ninguém sai junto", () => {
+    expect(planoTirarSuplente({ ...VIEW, groupReserves: undefined }, "c-bia", "Bia")).toMatchObject({
+      tambemSaem: [],
+    });
+  });
+
+  it("mesmoPlano: muda se entrou alguém em outra vaga igual (sai junto agora)", () => {
+    const antes = { ids: ["c-cai"], tambemSaem: [] };
+    expect(mesmoPlano(planoTirarSuplente(VIEW, "c-bia", "Bia"), antes)).toBe(true);
+    const depois = { ...VIEW, groupReserves: grupo([1, "Bia Lima", null], [2, "Cai Rocha", null], [3, "Edu Paz", null]) };
+    expect(mesmoPlano(planoTirarSuplente(depois, "c-bia", "Bia"), antes)).toBe(false);
+    expect(mesmoPlano({ tipo: "fora", mensagem: "x" }, antes)).toBe(false);
   });
 });
 
