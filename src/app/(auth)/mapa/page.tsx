@@ -17,6 +17,7 @@ import {
   type MapPerson,
   type MapVacancy,
 } from "@/modules/admin/infrastructure/map-api";
+import { NEARBY_ICON_COLOR, houseIconSvg, personIconSvg } from "@/modules/admin/application/map-icons";
 import {
   AWAITING_CONFIRMATION_LABEL,
   AWAITING_CONFIRMATION_MARK,
@@ -46,6 +47,11 @@ import { LeafletMap } from "./_components/leaflet-map";
  * freelancers ativos em volta (só os da vaga selecionada, para não pesar). Clique na pessoa abre
  * o cartão com perfil e mensagem pronta; clique na vaga abre o "Detalhes da vaga" do quadro.
  */
+/** Miniatura de ícone na legenda: o SVG vem de funções puras com cores fixas (sem dado do banco). */
+function IconSwatch({ svg }: { svg: string }) {
+  return <span aria-hidden className="mr-1 inline-block align-middle leading-none" dangerouslySetInnerHTML={{ __html: svg }} />;
+}
+
 export default function MapaPage() {
   const { isChecking, allowed } = useAreaGuard("JOBS");
   const { hasPermission } = useAuth();
@@ -338,7 +344,10 @@ export default function MapaPage() {
           Raio em volta: {radiusKm} km
           <input type="range" min={1} max={50} value={radiusKm} onChange={(e) => setRadiusKm(Number(e.target.value))} />
         </label>
-        <div className="flex flex-wrap gap-3 text-xs text-[#475569]">
+        <div className="flex flex-wrap gap-x-3 gap-y-1.5 text-xs text-[#475569]">
+          <span data-testid="legenda-vaga" className="font-medium text-[#0F172A]">
+            <IconSwatch svg={houseIconSvg({ color: "#64748b", size: 16, label: "Vaga" })} />Casinha = vaga (cor = situação):
+          </span>
           {(Object.keys(STATE_LABEL) as (keyof typeof STATE_LABEL)[])
             // "Cancelada" só existe no mapa v2 (com a caixa "Mostrar canceladas").
             .filter((k) => k !== "CANCELLED" || v2)
@@ -358,9 +367,9 @@ export default function MapaPage() {
               {AWAITING_CONFIRMATION_LABEL}
             </span>
           )}
-          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-full" style={{ background: ROLE_COLOR.TITULAR }} />Titular</span>
-          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-full" style={{ background: ROLE_COLOR.RESERVE }} />Suplentes</span>
-          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-full" style={{ background: ROLE_COLOR.NEARBY }} />Em volta</span>
+          <span data-testid="legenda-titular"><IconSwatch svg={personIconSvg({ color: ROLE_COLOR.TITULAR, size: 16, badge: "T", label: "Titular" })} />Titular (T)</span>
+          <span data-testid="legenda-suplente"><IconSwatch svg={personIconSvg({ color: ROLE_COLOR.RESERVE, size: 16, badge: "R1", label: "Suplente" })} />Suplentes (R1, R2)</span>
+          <span data-testid="legenda-em-volta"><IconSwatch svg={personIconSvg({ color: NEARBY_ICON_COLOR, size: 14, label: "Freelancer por perto" })} />Freelancer por perto</span>
         </div>
       </div>
       {v2 && data?.counts && (

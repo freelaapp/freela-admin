@@ -49,7 +49,7 @@ export function hasAwaitingConfirmationField(vacancies: Pick<MapVacancy, "awaiti
   return vacancies.some((v) => typeof v.awaitingConfirmation === "boolean");
 }
 
-export const ROLE_COLOR = { TITULAR: "#0f766e", RESERVE: "#7c3aed", NEARBY: "#94a3b8" } as const;
+export const ROLE_COLOR = { TITULAR: "#0f766e", RESERVE: "#7c3aed", NEARBY: "#475569" } as const;
 
 export const ROLE_LABEL = { TITULAR: "Titular", RESERVE: "Suplente", NEARBY: "Freelancer da região" } as const;
 
