@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DashboardIndicators2 } from "../infrastructure/dashboard-api";
-import { buildBusinessCards } from "./dashboard-business-presentation";
+import { buildBusinessCards, businessIndicatorsSubtitle } from "./dashboard-business-presentation";
 import { buildTotalCards } from "./dashboard-presentation";
 
 const ratio = (numerator: number, denominator: number) => ({
@@ -97,6 +97,170 @@ describe("indicadores de negócio", () => {
     for (const c of cards) {
       expect(c.details.calc.length).toBeGreaterThan(20);
       expect(c.details.source.length).toBeGreaterThan(20);
+    }
+  });
+});
+
+describe("API antiga (sem o bloco cutoff): textos de antes", () => {
+  it("vaga que ainda vai acontecer aparece como antes, e o subtítulo não fala das futuras", () => {
+    const cards = buildBusinessCards({
+      ...indicators,
+      validVacancies: pair({ ...valid, valid: 6, notYetDone: 2, completedOfValid: ratio(4, 6) }),
+    });
+    const c = cards.find((x) => x.id === "B-VALID")!;
+    expect(c.caption).toBe("4 de 6 vagas válidas · 2 ainda vão acontecer");
+    expect(c.details.calc).toContain("Vaga que ainda vai acontecer ou está em andamento");
+    expect(c.listNote).toBeUndefined();
+    expect(businessIndicatorsSubtitle(indicators)).not.toContain("já começou");
+    expect(businessIndicatorsSubtitle(undefined)).toBe(businessIndicatorsSubtitle(indicators));
+  });
+
+  it("nenhum card fala em vaga que já começou", () => {
+    for (const c of buildBusinessCards(indicators)) {
+      expect(`${c.caption} ${c.details.calc} ${c.details.source}`).not.toContain("já começou");
+    }
+    const rc = buildBusinessCards(indicators).find((x) => x.id === "B-RECURRENCE")!;
+    expect(rc.details.calc).toContain("até o fim de novembro/2026");
+  });
+});
+
+describe("API nova (02/12/2026): só vagas cujo serviço já começou", () => {
+  const dezembro: DashboardIndicators2 = {
+    ...indicators,
+    period: {
+      ...indicators.period,
+      start: "2026-12-01T03:00:00.000Z",
+      end: "2027-01-01T03:00:00.000Z",
+      previousStart: "2026-11-01T03:00:00.000Z",
+      previousEnd: "2026-12-01T03:00:00.000Z",
+      label: "dezembro/2026 (até agora)",
+      previousLabel: "novembro/2026 (mês inteiro)",
+    },
+    validVacancies: {
+      current: {
+        official: 9,
+        cancelled: 1,
+        valid: 8,
+        completed: 5,
+        notYetDone: 3,
+        completedOfValid: ratio(5, 8),
+        futureExcluded: 38,
+      },
+      previous: { ...valid, futureExcluded: 0 },
+    },
+    cutoff: {
+      at: "2026-12-02T15:00:00.000Z",
+      applied: true,
+      futureVacancies: 38,
+      futurePaidVacancies: 12,
+    },
+  };
+  const cards = buildBusinessCards(dezembro);
+  const byId = (id: string) => cards.find((c) => c.id === id)!;
+
+  it("concluídas sobre válidas: em andamento e futuras fora da conta, com a conta explicada", () => {
+    const c = byId("B-VALID");
+    expect(c.caption).toBe("5 de 8 vagas válidas · 3 em andamento · 38 futuras fora da conta");
+    expect(c.details.calc).toContain("9 vagas oficiais cujo serviço já começou − 1 cancelada = 8 válidas");
+    expect(c.details.calc).toContain("3 vagas estão em andamento (o serviço já começou e a vaga ainda não foi encerrada)");
+    expect(c.details.calc).toContain("38 vagas oficiais do período ainda não começaram e ficam fora da conta");
+    expect(c.details.calc).not.toContain("ainda vai acontecer ou está em andamento");
+    expect(c.meta).toContain("dezembro/2026 (até agora)");
+    expect(c.listGroup).toBe("VALID");
+    expect(c.listNote).toContain("Só as vagas cujo serviço já começou");
+  });
+
+  it("singular: 1 em andamento e 1 futura", () => {
+    const one = buildBusinessCards({
+      ...dezembro,
+      validVacancies: {
+        ...dezembro.validVacancies,
+        current: { ...dezembro.validVacancies.current, notYetDone: 1, futureExcluded: 1 },
+      },
+      cutoff: { ...dezembro.cutoff!, futureVacancies: 1, futurePaidVacancies: 1 },
+    });
+    const c = one.find((x) => x.id === "B-VALID")!;
+    expect(c.caption).toBe("5 de 8 vagas válidas · 1 em andamento · 1 futura fora da conta");
+    expect(c.details.calc).toContain("1 vaga está em andamento");
+    expect(c.details.calc).toContain("1 vaga oficial do período ainda não começou e fica fora da conta");
+    const t = one.find((x) => x.id === "B-TICKET")!;
+    expect(t.details.calc).toContain("Ficaram fora 1 vaga paga do período com serviço ainda por vir; ela entra");
+  });
+
+  it("sem nada em andamento nem futuro, a legenda fica só com as válidas", () => {
+    const zero = buildBusinessCards({
+      ...dezembro,
+      validVacancies: {
+        ...dezembro.validVacancies,
+        current: { ...dezembro.validVacancies.current, notYetDone: 0, futureExcluded: 0 },
+      },
+      cutoff: { ...dezembro.cutoff!, futureVacancies: 0, futurePaidVacancies: 0 },
+    });
+    const c = zero.find((x) => x.id === "B-VALID")!;
+    expect(c.caption).toBe("5 de 8 vagas válidas");
+    expect(c.details.calc).not.toContain("em andamento");
+    expect(c.details.calc).not.toContain("ainda não começ");
+    expect(zero.find((x) => x.id === "B-TICKET")!.details.calc).not.toContain("Ficaram fora");
+  });
+
+  it("sem futureExcluded na vaga, usa o número do bloco cutoff", () => {
+    const c = buildBusinessCards({
+      ...dezembro,
+      validVacancies: {
+        ...dezembro.validVacancies,
+        current: { ...dezembro.validVacancies.current, futureExcluded: undefined },
+      },
+    }).find((x) => x.id === "B-VALID")!;
+    expect(c.caption).toContain("38 futuras fora da conta");
+  });
+
+  it("ticket diz quantas vagas pagas futuras ficaram fora e que o 'desde o início' também só conta as já começadas", () => {
+    const t = byId("B-TICKET");
+    expect(t.details.calc).toContain("4 vagas pagas de dezembro/2026 (até agora) com o serviço já começado");
+    expect(t.details.calc).toContain("Ficaram fora 12 vagas pagas do período com serviço ainda por vir; elas entram na conta na hora do serviço");
+    expect(t.details.calc).toContain("Desde o início: R$");
+    expect(t.details.calc).toContain("vagas cujo serviço já começou");
+    expect(t.details.source).toContain("as que ainda vão acontecer ficam fora até a hora do serviço");
+  });
+
+  it("contratação, receita, margem e conversão do contratante só contam vagas já começadas", () => {
+    expect(byId("B-HIRING").details.calc).toContain("com o serviço já começado");
+    expect(byId("B-HIRING").details.source).toContain("só as vagas cujo serviço já começou");
+    expect(byId("B-REVENUE").details.calc).toContain("Só entram as vagas cujo serviço já começou");
+    expect(byId("B-REVENUE").details.source).toContain("só as vagas cujo serviço já começou");
+    expect(byId("B-MARGIN").details.source).toContain("vagas cujo serviço já começou");
+    expect(byId("B-MARGIN").details.source).toContain("mensalidades pagas no período, pela data do pagamento");
+    const cc = byId("B-CONV-CT");
+    expect(cc.caption).toBe("1 de 3 (33,3%) com vaga paga que já começou");
+    expect(cc.details.calc).toContain("vaga paga cujo serviço já começou");
+    expect(cc.details.calc).toContain("só pagou vaga que ainda vai acontecer passa a contar na hora do serviço");
+    expect(byId("B-CONV-FL").details.source).toContain("o 1º serviço só conta depois de concluído");
+  });
+
+  it("recorrência: 'até agora' com o período em curso; 'até o fim de' com o período já encerrado", () => {
+    expect(byId("B-RECURRENCE").details.calc).toContain("com alguma vaga paga até agora");
+    expect(byId("B-RECURRENCE").details.calc).not.toContain("até o fim de");
+    const passado = buildBusinessCards({
+      ...indicators,
+      cutoff: { at: "2026-12-02T15:00:00.000Z", applied: false, futureVacancies: 0, futurePaidVacancies: 0 },
+    });
+    const rc = passado.find((x) => x.id === "B-RECURRENCE")!;
+    expect(rc.details.calc).toContain("até o fim de novembro/2026");
+    expect(rc.details.calc).toContain("Só entram as vagas cujo serviço já começou");
+  });
+
+  it("subtítulo diz que só entram vagas que já começaram e que as futuras ficam fora", () => {
+    const sub = businessIndicatorsSubtitle(dezembro);
+    expect(sub).toContain("Só entram as vagas cujo serviço já começou (em andamento ou que já aconteceram)");
+    expect(sub).toContain("as vagas que ainda vão acontecer ficam fora da conta até a hora do serviço");
+    expect(sub).toContain("Ver a conta");
+  });
+
+  it("todo card tem a conta e a fonte, sem jargão", () => {
+    for (const c of cards) {
+      expect(c.details.calc.length).toBeGreaterThan(20);
+      expect(c.details.source.length).toBeGreaterThan(20);
+      expect(`${c.caption} ${c.details.calc} ${c.details.source}`).not.toMatch(/cutoff|corte|janela/i);
     }
   });
 });

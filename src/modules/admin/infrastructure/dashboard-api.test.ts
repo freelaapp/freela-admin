@@ -10,6 +10,7 @@ vi.mock("@/modules/shared/infrastructure/authed-client", () => ({
 import {
   DashboardUnavailableError,
   getAdminDashboard,
+  getDashboardIndicators,
   getVacancyStages,
   hasShiftEndedStage,
   visibleStageKeys,
@@ -269,5 +270,134 @@ describe("getVacancyStages", () => {
     const stages = { S6: { count: 5, alerts: 0, vacancies: [], truncated: false } };
     expect(hasShiftEndedStage(stages)).toBe(false);
     expect(visibleStageKeys(stages)).toEqual(["S1", "S2", "S3", "S4", "S5", "S6", "S7"]);
+  });
+});
+
+describe("getDashboardIndicators: só vagas cujo serviço já começou (02/12/2026)", () => {
+  const paid = { vacancies: 4, cents: 65000, averageTicketCents: 16250, contractors: 2 };
+  const hiring = {
+    vacanciesPerContractor: ratio(4, 2),
+    revenuePerContractorCents: 32500,
+    revenuePerContractorCheckCents: 32500,
+    appRevenuePerContractorCents: 4370,
+  };
+  const margin = {
+    revenueCents: 8740,
+    costCents: 170,
+    marginCents: 8570,
+    margin: ratio(8570, 8740),
+    revenueLines: [],
+    costLines: [],
+    notMeasured: [],
+  };
+  const valid = {
+    official: 5,
+    cancelled: 1,
+    valid: 4,
+    completed: 4,
+    notYetDone: 0,
+    completedOfValid: ratio(4, 4),
+  };
+  const pair = <T,>(v: T) => ({ current: v, previous: v });
+  const oldPayload = {
+    generatedAt: "2026-12-02T15:00:00.000Z",
+    period: {
+      preset: "this_month",
+      start: "2026-12-01T03:00:00.000Z",
+      end: "2027-01-01T03:00:00.000Z",
+      previousStart: "2026-11-01T03:00:00.000Z",
+      previousEnd: "2026-12-01T03:00:00.000Z",
+      label: "dezembro/2026 (mês inteiro)",
+      previousLabel: "novembro/2026 (mês inteiro)",
+    },
+    billing: {
+      current: paid,
+      previous: paid,
+      allTime: paid,
+      change: null,
+      appRevenueCents: pair(8740),
+    },
+    ticketByContractor: { rows: [], truncated: false },
+    hiring: pair(hiring),
+    recurrence: pair({ ...ratio(1, 2), recurring: 1 }),
+    conversion: {
+      contractor: pair(ratio(1, 3)),
+      freelancer: pair({ registered: 10, released: ratio(6, 10), served: ratio(2, 10) }),
+    },
+    margin: pair(margin),
+    validVacancies: pair(valid),
+  };
+
+  it("API antiga (sem cutoff nem futureExcluded) segue funcionando", async () => {
+    get.mockResolvedValue({ data: { data: oldPayload } });
+    const out = await getDashboardIndicators({ period: "this_month" });
+    expect(out.cutoff).toBeUndefined();
+    expect(out.validVacancies.current.futureExcluded).toBeUndefined();
+    expect(out.billing.current.vacancies).toBe(4);
+  });
+
+  it("API nova: guarda o bloco cutoff e as vagas futuras fora da conta", async () => {
+    get.mockResolvedValue({
+      data: {
+        data: {
+          ...oldPayload,
+          period: { ...oldPayload.period, label: "dezembro/2026 (até agora)" },
+          validVacancies: {
+            current: { ...valid, futureExcluded: 38 },
+            previous: { ...valid, futureExcluded: 0 },
+          },
+          cutoff: {
+            at: "2026-12-02T15:00:00.000Z",
+            applied: true,
+            futureVacancies: 38,
+            futurePaidVacancies: 12,
+          },
+        },
+      },
+    });
+    const out = await getDashboardIndicators({ period: "this_month" });
+    expect(out.cutoff).toEqual({
+      at: "2026-12-02T15:00:00.000Z",
+      applied: true,
+      futureVacancies: 38,
+      futurePaidVacancies: 12,
+    });
+    expect(out.validVacancies.current.futureExcluded).toBe(38);
+    expect(out.validVacancies.previous.futureExcluded).toBe(0);
+    expect(out.period.label).toBe("dezembro/2026 (até agora)");
+  });
+
+  it("bloco cutoff malformado vira undefined e não derruba os indicadores", async () => {
+    get.mockResolvedValue({
+      data: {
+        data: {
+          ...oldPayload,
+          validVacancies: pair({ ...valid, futureExcluded: "muitas" }),
+          cutoff: { applied: "sim" },
+        },
+      },
+    });
+    const out = await getDashboardIndicators({});
+    expect(out.cutoff).toBeUndefined();
+    expect(out.validVacancies.current.futureExcluded).toBeUndefined();
+    expect(out.validVacancies.current.valid).toBe(4);
+  });
+
+  it("contagem malformada dentro do cutoff vira 0 e o bloco continua", async () => {
+    get.mockResolvedValue({
+      data: {
+        data: {
+          ...oldPayload,
+          cutoff: { at: "2026-12-02T15:00:00.000Z", applied: true, futureVacancies: null },
+        },
+      },
+    });
+    const out = await getDashboardIndicators({});
+    expect(out.cutoff).toEqual({
+      at: "2026-12-02T15:00:00.000Z",
+      applied: true,
+      futureVacancies: 0,
+      futurePaidVacancies: 0,
+    });
   });
 });

@@ -403,8 +403,14 @@ const validVacanciesSchema = z.object({
   cancelled: count,
   valid: count,
   completed: count,
+  /** API antiga: ainda vão acontecer ou em andamento. API nova (com `cutoff`): só as em andamento. */
   notYetDone: count,
   completedOfValid: ratioSchema,
+  /**
+   * Vagas oficiais do período que ainda não começaram e ficaram fora da conta (API de 02/12/2026).
+   * API antiga não manda; valor malformado vira `undefined`.
+   */
+  futureExcluded: count.optional().catch(undefined),
 });
 
 const pair = <T extends z.ZodTypeAny>(schema: T) => z.object({ current: schema, previous: schema });
@@ -420,6 +426,22 @@ const contractorTicketSchema = z.object({
 });
 
 const recurrenceSchema = ratioSchema.extend({ recurring: count });
+
+/**
+ * Só vagas cujo serviço já começou (pedido do Denner, 02/12/2026): os indicadores principais
+ * contam só vaga com início até agora (em andamento ou que já aconteceu); as futuras ficam fora
+ * até a hora do serviço. `applied` = o período escolhido ainda não acabou (então a conta para em
+ * `at`, o "agora" da API). API antiga não manda o bloco, e a tela mostra os textos de antes:
+ * a presença do bloco é o que diz qual regra a API seguiu.
+ */
+const cutoffSchema = z.object({
+  at: z.string(),
+  applied: z.boolean(),
+  /** Vagas oficiais do período que ainda não começaram (= `validVacancies.current.futureExcluded`). */
+  futureVacancies: count.catch(0),
+  /** Vagas pagas do período com serviço ainda por vir, fora do ticket e das outras contas. */
+  futurePaidVacancies: count.catch(0),
+});
 
 const indicatorsSchema = z.object({
   generatedAt: z.string(),
@@ -445,9 +467,12 @@ const indicatorsSchema = z.object({
   }),
   margin: pair(grossMarginSchema),
   validVacancies: pair(validVacanciesSchema),
+  /** API de antes de 02/12/2026 não manda: os textos dos cards ficam como eram. */
+  cutoff: optional(cutoffSchema),
 });
 
 export type DashboardIndicators2 = z.infer<typeof indicatorsSchema>;
+export type DashboardIndicatorsCutoff = z.infer<typeof cutoffSchema>;
 export type DashboardContractorTicket = z.infer<typeof contractorTicketSchema>;
 export type DashboardGrossMargin = z.infer<typeof grossMarginSchema>;
 

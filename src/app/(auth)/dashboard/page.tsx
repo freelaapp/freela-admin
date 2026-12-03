@@ -50,7 +50,9 @@ export default function DashboardPage() {
   const [period, setPeriod] = useState<AdminMetricsPeriodPreset>("this_month");
   const [from, setFrom] = useState(() => isoDayBrasilia(29));
   const [to, setTo] = useState(() => isoDayBrasilia(0));
-  const [openList, setOpenList] = useState<{ group: string; title: string } | null>(null);
+  const [openList, setOpenList] = useState<{ group: string; title: string; note?: string } | null>(
+    null,
+  );
   const { data, isLoading, isError, error, isFetching } = useAdminDashboard({ period, from, to });
   const unavailable = error instanceof DashboardUnavailableError;
 
@@ -130,7 +132,7 @@ export default function DashboardPage() {
         <>
           <BusinessIndicatorsSection
             params={{ period, from, to }}
-            onOpenList={(group, title) => setOpenList({ group, title })}
+            onOpenList={(group, title, note) => setOpenList({ group, title, note })}
           />
 
           <p className="mb-4 text-xs text-[#737373]">
@@ -176,6 +178,7 @@ export default function DashboardPage() {
             <VacancyListDialog
               group={openList.group}
               title={openList.title}
+              note={openList.note}
               params={{ period, from, to }}
               onClose={() => setOpenList(null)}
             />

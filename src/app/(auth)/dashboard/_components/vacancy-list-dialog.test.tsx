@@ -76,4 +76,18 @@ describe("VacancyListDialog", () => {
     render(<VacancyListDialog group="CANCELLED" title="Canceladas" params={{}} onClose={() => {}} />);
     expect(screen.getByText(/nenhum motivo foi registrado/)).toBeInTheDocument();
   });
+
+  it("mostra a frase que o card manda (só vagas cujo serviço já começou)", () => {
+    state.result = { data: list, isLoading: false, isError: false, isFetching: false };
+    render(
+      <VacancyListDialog
+        group="VALID"
+        title="Concluídas sobre vagas válidas"
+        params={{}}
+        note="Só as vagas cujo serviço já começou; as que ainda vão acontecer ficam fora até a hora do serviço."
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByText(/Só as vagas cujo serviço já começou/)).toBeInTheDocument();
+  });
 });

@@ -77,17 +77,20 @@ function VacancyRow({ v }: { v: VacancyListItem }) {
 /**
  * Lista das vagas atrás de um card do dashboard (pedido do Diego, 25/11/2026): empresa, cargo, data,
  * valor pago e situação; nas canceladas, quem cancelou, quando e o motivo. Pela data do serviço, 20
- * por página, com a altura limitada (`max-h-[55vh]`) para rolar dentro do diálogo.
+ * por página, com a altura limitada (`max-h-[55vh]`) para rolar dentro do diálogo. `note` é a frase
+ * a mais que o card manda (ex.: "concluídas sobre válidas" só lista vagas cujo serviço já começou).
  */
 export function VacancyListDialog({
   group,
   title,
   params,
+  note,
   onClose,
 }: {
   group: string;
   title: string;
   params: AdminDashboardParams;
+  note?: string;
   onClose: () => void;
 }) {
   const [page, setPage] = useState(1);
@@ -110,6 +113,7 @@ export function VacancyListDialog({
             {data && data.total > 0
               ? ` · pago pelas empresas: ${formatCurrencyCents(data.paidCentsTotal)}`
               : ""}
+            {note && <span className="mt-1 block">{note}</span>}
           </DialogDescription>
         </DialogHeader>
         <div className="max-h-[55vh] overflow-y-auto pr-1">

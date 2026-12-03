@@ -12,6 +12,11 @@ import {
  * receita média por contratante, conversão, recorrência, margem bruta e concluídas sobre válidas.
  * Nenhuma conta nova acontece aqui: a API manda cada número e cada razão pronta; a tela só formata
  * e monta a frase do "Ver a conta" (o que é, a conta com os números e de onde veio).
+ *
+ * Desde 02/12/2026 (pedido do Denner) a API conta só as vagas cujo serviço já começou e manda o
+ * bloco `cutoff`. Com ele, os textos dizem que as vagas futuras ficam fora até a hora do serviço;
+ * sem ele (API antiga, janela de deploy), os textos ficam como eram. O rótulo do período vem
+ * pronto da API ("dezembro/2026 (até agora)"); a tela não monta rótulo.
  */
 
 const NOTE = "contas internas e vagas de QA (cargo Teste) ficam fora";
@@ -19,19 +24,46 @@ const PROPOSED = "Definição proposta, ainda a confirmar com o Diego.";
 const SERVICE_BASE =
   "Vagas de Empresa + Casa pela data do serviço (o dia, em Brasília, em que o turno começa)";
 
+/** Frase dos cards com a API nova: só vagas cujo serviço já começou. */
+const STARTED_ONLY =
+  "só as vagas cujo serviço já começou (em andamento ou que já aconteceram); as que ainda vão acontecer ficam fora até a hora do serviço";
+
 const pluralize = (n: number, one: string, many: string) => (n === 1 ? one : many);
 const pctLine = (r: { numerator: number; denominator: number; value: number | null }) =>
   `${formatInteger(r.numerator)} de ${formatInteger(r.denominator)} (${formatPercent(r.value)})`;
 
+/** Ticket com a API nova: quantas vagas pagas com serviço ainda por vir ficaram fora. */
+const futurePaidText = (n: number) =>
+  n > 0
+    ? ` Ficaram fora ${formatInteger(n)} ${pluralize(n, "vaga paga", "vagas pagas")} do período com serviço ainda por vir; ${pluralize(n, "ela entra", "elas entram")} na conta na hora do serviço.`
+    : "";
+
 export type BusinessCard = DashboardCardModel & {
   /** `tickets` abre a tabela de ticket por contratante. */
   opens?: "tickets";
+  /** Frase a mais no topo da lista de vagas que o card abre. */
+  listNote?: string;
 };
+
+const HOW_TO_READ = "Toque em “Ver a conta” para saber o que é cada número, a conta e de onde veio.";
+
+/**
+ * Linha logo abaixo do título "Indicadores principais". Sem os dados ainda, ou com a API antiga
+ * (sem `cutoff`), o texto de antes.
+ */
+export function businessIndicatorsSubtitle(ind?: DashboardIndicators2): string {
+  const base = "Pelo que as empresas pagaram, na data do serviço do período escolhido.";
+  if (!ind?.cutoff) return `${base} ${HOW_TO_READ}`;
+  return `${base} Só entram as vagas cujo serviço já começou (em andamento ou que já aconteceram): as vagas que ainda vão acontecer ficam fora da conta até a hora do serviço. ${HOW_TO_READ}`;
+}
 
 export function buildBusinessCards(ind: DashboardIndicators2): BusinessCard[] {
   const label = ind.period.label;
   const prevLabel = ind.period.previousLabel;
   const b = ind.billing;
+  /** API nova (02/12/2026): só vagas cujo serviço já começou. */
+  const cutoff = ind.cutoff;
+  const started = cutoff !== undefined;
   const meta = (previousText: string) => ({
     meta: `${label} · antes: ${previousText} em ${prevLabel}`,
     metaColor: "text-[#737373]",
@@ -44,10 +76,15 @@ export function buildBusinessCards(ind: DashboardIndicators2): BusinessCard[] {
     value: formatCurrencyCents(b.current.averageTicketCents),
     caption: `${formatCurrencyCents(b.current.cents)} em ${formatInteger(b.current.vacancies)} ${pluralize(b.current.vacancies, "vaga paga", "vagas pagas")}`,
     ...meta(formatCurrencyCents(b.previous.averageTicketCents)),
-    details: {
-      calc: `${formatCurrencyCents(b.current.cents)} pagos pelas empresas ÷ ${formatInteger(b.current.vacancies)} vagas pagas com serviço em ${label} = ${formatCurrencyCents(b.current.averageTicketCents)}. Desde o início: ${formatCurrencyCents(b.allTime.cents)} ÷ ${formatInteger(b.allTime.vacancies)} vagas = ${formatCurrencyCents(b.allTime.averageTicketCents)}. Toque em "Ver o ticket por contratante" para a lista de cada empresa.`,
-      source: `Pagamentos concluídos (estornado sai) das vagas com serviço no período. Uma vaga com dois pagamentos conta uma vez. ${SERVICE_BASE}; ${NOTE}.`,
-    },
+    details: started
+      ? {
+          calc: `${formatCurrencyCents(b.current.cents)} pagos pelas empresas ÷ ${formatInteger(b.current.vacancies)} ${pluralize(b.current.vacancies, "vaga paga", "vagas pagas")} de ${label} com o serviço já começado = ${formatCurrencyCents(b.current.averageTicketCents)}.${futurePaidText(cutoff.futurePaidVacancies)} Desde o início: ${formatCurrencyCents(b.allTime.cents)} ÷ ${formatInteger(b.allTime.vacancies)} vagas cujo serviço já começou = ${formatCurrencyCents(b.allTime.averageTicketCents)}. Toque em "Ver o ticket por contratante" para a lista de cada empresa.`,
+          source: `Pagamentos concluídos (estornado sai) das vagas com serviço no período, ${STARTED_ONLY}. Uma vaga com dois pagamentos conta uma vez. ${SERVICE_BASE}; ${NOTE}.`,
+        }
+      : {
+          calc: `${formatCurrencyCents(b.current.cents)} pagos pelas empresas ÷ ${formatInteger(b.current.vacancies)} vagas pagas com serviço em ${label} = ${formatCurrencyCents(b.current.averageTicketCents)}. Desde o início: ${formatCurrencyCents(b.allTime.cents)} ÷ ${formatInteger(b.allTime.vacancies)} vagas = ${formatCurrencyCents(b.allTime.averageTicketCents)}. Toque em "Ver o ticket por contratante" para a lista de cada empresa.`,
+          source: `Pagamentos concluídos (estornado sai) das vagas com serviço no período. Uma vaga com dois pagamentos conta uma vez. ${SERVICE_BASE}; ${NOTE}.`,
+        },
   };
 
   const h = ind.hiring.current;
@@ -58,10 +95,15 @@ export function buildBusinessCards(ind: DashboardIndicators2): BusinessCard[] {
     value: formatDecimal(h.vacanciesPerContractor.value, 1),
     caption: `${formatInteger(h.vacanciesPerContractor.numerator)} vagas pagas ÷ ${formatInteger(h.vacanciesPerContractor.denominator)} ${pluralize(h.vacanciesPerContractor.denominator, "contratante", "contratantes")}`,
     ...meta(formatDecimal(hp.vacanciesPerContractor.value, 1)),
-    details: {
-      calc: `${formatInteger(h.vacanciesPerContractor.numerator)} vagas pagas com serviço em ${label} ÷ ${formatInteger(h.vacanciesPerContractor.denominator)} contratantes que pagaram ao menos uma = ${formatDecimal(h.vacanciesPerContractor.value, 1)} vagas por contratante. A unidade é a vaga (a mesma do ticket médio); o card "Contratação média por contratante" mais abaixo conta freelancers contratados.`,
-      source: `Pagamentos concluídos por contratante (Empresa + Casa, cada usuário uma vez). ${SERVICE_BASE}; ${NOTE}. ${PROPOSED}`,
-    },
+    details: started
+      ? {
+          calc: `${formatInteger(h.vacanciesPerContractor.numerator)} vagas pagas de ${label} com o serviço já começado ÷ ${formatInteger(h.vacanciesPerContractor.denominator)} contratantes que pagaram ao menos uma delas = ${formatDecimal(h.vacanciesPerContractor.value, 1)} vagas por contratante. A unidade é a vaga (a mesma do ticket médio); o card "Contratação média por contratante" mais abaixo conta freelancers contratados.`,
+          source: `Pagamentos concluídos por contratante (Empresa + Casa, cada usuário uma vez), ${STARTED_ONLY}. ${SERVICE_BASE}; ${NOTE}. ${PROPOSED}`,
+        }
+      : {
+          calc: `${formatInteger(h.vacanciesPerContractor.numerator)} vagas pagas com serviço em ${label} ÷ ${formatInteger(h.vacanciesPerContractor.denominator)} contratantes que pagaram ao menos uma = ${formatDecimal(h.vacanciesPerContractor.value, 1)} vagas por contratante. A unidade é a vaga (a mesma do ticket médio); o card "Contratação média por contratante" mais abaixo conta freelancers contratados.`,
+          source: `Pagamentos concluídos por contratante (Empresa + Casa, cada usuário uma vez). ${SERVICE_BASE}; ${NOTE}. ${PROPOSED}`,
+        },
   };
 
   const revenue: BusinessCard = {
@@ -71,8 +113,10 @@ export function buildBusinessCards(ind: DashboardIndicators2): BusinessCard[] {
     caption: `Receita do app por contratante: ${formatCurrencyCents(h.appRevenuePerContractorCents)}`,
     ...meta(formatCurrencyCents(hp.revenuePerContractorCents)),
     details: {
-      calc: `Contratação média ${formatDecimal(h.vacanciesPerContractor.value, 1)} × ticket médio ${formatCurrencyCents(b.current.averageTicketCents)} = ${formatCurrencyCents(h.revenuePerContractorCents)}. Conferência: ${formatCurrencyCents(b.current.cents)} pagos ÷ ${formatInteger(b.current.contractors)} contratantes = ${formatCurrencyCents(h.revenuePerContractorCheckCents)}. Da parte do Freela nesse valor: ${formatCurrencyCents(h.appRevenuePerContractorCents)} por contratante.`,
-      source: `Conta do Diego (contratação média × ticket médio) sobre os pagamentos concluídos do período; ${NOTE}. ${PROPOSED}`,
+      calc: `Contratação média ${formatDecimal(h.vacanciesPerContractor.value, 1)} × ticket médio ${formatCurrencyCents(b.current.averageTicketCents)} = ${formatCurrencyCents(h.revenuePerContractorCents)}. Conferência: ${formatCurrencyCents(b.current.cents)} pagos ÷ ${formatInteger(b.current.contractors)} contratantes = ${formatCurrencyCents(h.revenuePerContractorCheckCents)}. Da parte do Freela nesse valor: ${formatCurrencyCents(h.appRevenuePerContractorCents)} por contratante.${started ? " Só entram as vagas cujo serviço já começou." : ""}`,
+      source: started
+        ? `Conta do Diego (contratação média × ticket médio) sobre os pagamentos concluídos do período, ${STARTED_ONLY}; ${NOTE}. ${PROPOSED}`
+        : `Conta do Diego (contratação média × ticket médio) sobre os pagamentos concluídos do período; ${NOTE}. ${PROPOSED}`,
     },
   };
 
@@ -81,12 +125,19 @@ export function buildBusinessCards(ind: DashboardIndicators2): BusinessCard[] {
     id: "B-CONV-CT",
     title: "Conversão do contratante",
     value: formatPercent(cc.current.value),
-    caption: `${pctLine(cc.current)} pagaram a 1ª vaga`,
+    caption: started
+      ? `${pctLine(cc.current)} com vaga paga que já começou`
+      : `${pctLine(cc.current)} pagaram a 1ª vaga`,
     ...meta(formatPercent(cc.previous.value)),
-    details: {
-      calc: `Das ${formatInteger(cc.current.denominator)} empresas cadastradas em ${label}, ${formatInteger(cc.current.numerator)} já pagaram ao menos uma vaga = ${formatPercent(cc.current.value)}. Quem se cadastrou nos últimos dias ainda pode pagar.`,
-      source: `Cadastro de contratante (data do primeiro cadastro do usuário, Empresa ou Casa) cruzado com pagamentos concluídos até agora; ${NOTE}. ${PROPOSED}`,
-    },
+    details: started
+      ? {
+          calc: `Das ${formatInteger(cc.current.denominator)} empresas cadastradas em ${label}, ${formatInteger(cc.current.numerator)} já tiveram ao menos uma vaga paga cujo serviço já começou = ${formatPercent(cc.current.value)}. A empresa que só pagou vaga que ainda vai acontecer passa a contar na hora do serviço; quem se cadastrou nos últimos dias ainda pode pagar.`,
+          source: `Cadastro de contratante (data do primeiro cadastro do usuário, Empresa ou Casa) cruzado com os pagamentos concluídos até agora de vagas cujo serviço já começou; ${NOTE}. ${PROPOSED}`,
+        }
+      : {
+          calc: `Das ${formatInteger(cc.current.denominator)} empresas cadastradas em ${label}, ${formatInteger(cc.current.numerator)} já pagaram ao menos uma vaga = ${formatPercent(cc.current.value)}. Quem se cadastrou nos últimos dias ainda pode pagar.`,
+          source: `Cadastro de contratante (data do primeiro cadastro do usuário, Empresa ou Casa) cruzado com pagamentos concluídos até agora; ${NOTE}. ${PROPOSED}`,
+        },
   };
 
   const fc = ind.conversion.freelancer.current;
@@ -99,7 +150,7 @@ export function buildBusinessCards(ind: DashboardIndicators2): BusinessCard[] {
     ...meta(formatPercent(fp.served.value)),
     details: {
       calc: `Cadastrados em ${label}: ${formatInteger(fc.registered)}. Liberados (aula/orientação aprovada): ${pctLine(fc.released)}. Com o 1º serviço concluído: ${pctLine(fc.served)}. O número grande é o último degrau (cadastrado → 1º serviço).`,
-      source: `Cadastro global de freelancers, status da orientação e candidatura aceita em vaga com serviço concluído (Empresa + Casa); ${NOTE}. A safra recente ainda pode avançar. ${PROPOSED}`,
+      source: `Cadastro global de freelancers, status da orientação e candidatura aceita em vaga com serviço concluído (Empresa + Casa); ${NOTE}. A safra recente ainda pode avançar.${started ? " Vaga que ainda vai acontecer nunca entra aqui: o 1º serviço só conta depois de concluído." : ""} ${PROPOSED}`,
     },
   };
 
@@ -110,10 +161,15 @@ export function buildBusinessCards(ind: DashboardIndicators2): BusinessCard[] {
     value: formatPercent(rc.value),
     caption: `${pctLine({ numerator: rc.recurring, denominator: rc.denominator, value: rc.value })} voltaram`,
     ...meta(formatPercent(ind.recurrence.previous.value)),
-    details: {
-      calc: `${formatInteger(rc.recurring)} contratantes com vaga paga em 2 ou mais meses diferentes ÷ ${formatInteger(rc.denominator)} contratantes com alguma vaga paga até o fim de ${label} = ${formatPercent(rc.value)}.`,
-      source: `Pagamentos concluídos agrupados pelo mês (Brasília) do serviço, Empresa + Casa, desde o início até o fim do período; ${NOTE}. ${PROPOSED}`,
-    },
+    details: started
+      ? {
+          calc: `${formatInteger(rc.recurring)} contratantes com vaga paga em 2 ou mais meses diferentes ÷ ${formatInteger(rc.denominator)} contratantes com alguma vaga paga ${cutoff.applied ? "até agora" : `até o fim de ${label}`} = ${formatPercent(rc.value)}. Só entram as vagas cujo serviço já começou.`,
+          source: `Pagamentos concluídos agrupados pelo mês (Brasília) do serviço, Empresa + Casa, desde o início ${cutoff.applied ? "até agora" : "até o fim do período"}, ${STARTED_ONLY}; ${NOTE}. ${PROPOSED}`,
+        }
+      : {
+          calc: `${formatInteger(rc.recurring)} contratantes com vaga paga em 2 ou mais meses diferentes ÷ ${formatInteger(rc.denominator)} contratantes com alguma vaga paga até o fim de ${label} = ${formatPercent(rc.value)}.`,
+          source: `Pagamentos concluídos agrupados pelo mês (Brasília) do serviço, Empresa + Casa, desde o início até o fim do período; ${NOTE}. ${PROPOSED}`,
+        },
   };
 
   const mg = ind.margin.current;
@@ -127,24 +183,64 @@ export function buildBusinessCards(ind: DashboardIndicators2): BusinessCard[] {
     ...meta(formatPercent(ind.margin.previous.margin.value)),
     details: {
       calc: `(receita do app ${formatCurrencyCents(mg.revenueCents)} − custos diretos ${formatCurrencyCents(mg.costCents)}) ÷ receita do app = ${formatPercent(mg.margin.value)}. Receita: ${lines(mg.revenueLines)}. Custos medidos: ${lines(mg.costLines)}.${mg.notMeasured.length > 0 ? ` Ainda NÃO medidos (não entram na conta): ${mg.notMeasured.join("; ")}.` : ""}`,
-      source: `Pagamentos concluídos, mensalidades pagas, NFS-e emitidas e bônus pagos no banco; taxa Pix de R$ 0,85 e NFS-e de R$ 0,49 por unidade (valores fixos, mesma aproximação do painel financeiro); ${NOTE}. ${PROPOSED}`,
+      source: started
+        ? `Pagamentos concluídos das vagas cujo serviço já começou, com a NFS-e e o bônus pago de cada uma (as vagas que ainda vão acontecer ficam fora até a hora do serviço), e mensalidades pagas no período, pela data do pagamento, com a NFS-e de cada uma; taxa Pix de R$ 0,85 e NFS-e de R$ 0,49 por unidade (valores fixos, mesma aproximação do painel financeiro); ${NOTE}. ${PROPOSED}`
+        : `Pagamentos concluídos, mensalidades pagas, NFS-e emitidas e bônus pagos no banco; taxa Pix de R$ 0,85 e NFS-e de R$ 0,49 por unidade (valores fixos, mesma aproximação do painel financeiro); ${NOTE}. ${PROPOSED}`,
     },
   };
 
   const v = ind.validVacancies.current;
   const vp = ind.validVacancies.previous;
-  const valid: BusinessCard = {
-    id: "B-VALID",
-    listGroup: "VALID",
-    title: "Concluídas sobre vagas válidas",
-    value: formatPercent(v.completedOfValid.value),
-    caption: `${formatInteger(v.completed)} de ${formatInteger(v.valid)} vagas válidas${v.notYetDone > 0 ? ` · ${formatInteger(v.notYetDone)} ainda ${pluralize(v.notYetDone, "vai acontecer", "vão acontecer")}` : ""}`,
-    ...meta(formatPercent(vp.completedOfValid.value)),
-    details: {
-      calc: `${formatInteger(v.official)} vagas oficiais − ${formatInteger(v.cancelled)} ${pluralize(v.cancelled, "cancelada", "canceladas")} = ${formatInteger(v.valid)} válidas. ${formatInteger(v.completed)} concluídas ÷ ${formatInteger(v.valid)} válidas = ${formatPercent(v.completedOfValid.value)}. Exemplo: dia com 5 vagas e 1 cancelada, as outras 4 concluídas = 4 de 4 (100%).${v.notYetDone > 0 ? " Vaga que ainda vai acontecer ou está em andamento entra nas válidas e ainda não está concluída." : ""}`,
-      source: `Cancelada = a empresa cancelou depois de escolher, escolheu e não pagou, ou o suporte/sistema cancelou. ${SERVICE_BASE}, na situação de agora; sem as vagas falsas e as de teste. ${PROPOSED}`,
-    },
-  };
+  const cancelledText = `${formatInteger(v.cancelled)} ${pluralize(v.cancelled, "cancelada", "canceladas")}`;
+  const ratioText = `${formatInteger(v.completed)} concluídas ÷ ${formatInteger(v.valid)} válidas = ${formatPercent(v.completedOfValid.value)}. Exemplo: dia com 5 vagas e 1 cancelada, as outras 4 concluídas = 4 de 4 (100%).`;
+  const cancelledDefinition =
+    "Cancelada = a empresa cancelou depois de escolher, escolheu e não pagou, ou o suporte/sistema cancelou.";
+  let valid: BusinessCard;
+  if (started) {
+    // API nova: `notYetDone` são só as vagas que já começaram e ainda não foram encerradas.
+    const ongoing = v.notYetDone;
+    const future = v.futureExcluded ?? cutoff.futureVacancies;
+    const captionParts = [`${formatInteger(v.completed)} de ${formatInteger(v.valid)} vagas válidas`];
+    if (ongoing > 0) captionParts.push(`${formatInteger(ongoing)} em andamento`);
+    if (future > 0)
+      captionParts.push(
+        `${formatInteger(future)} ${pluralize(future, "futura fora da conta", "futuras fora da conta")}`,
+      );
+    const ongoingText =
+      ongoing > 0
+        ? ` ${formatInteger(ongoing)} ${pluralize(ongoing, "vaga está em andamento (o serviço já começou e a vaga ainda não foi encerrada): entra nas válidas e ainda não está concluída", "vagas estão em andamento (o serviço já começou e a vaga ainda não foi encerrada): entram nas válidas e ainda não estão concluídas")}.`
+        : "";
+    const futureText =
+      future > 0
+        ? ` ${formatInteger(future)} ${pluralize(future, "vaga oficial do período ainda não começou e fica", "vagas oficiais do período ainda não começaram e ficam")} fora da conta até a hora do serviço.`
+        : "";
+    valid = {
+      id: "B-VALID",
+      listGroup: "VALID",
+      listNote: `Só as vagas cujo serviço já começou; as que ainda vão acontecer ficam fora até a hora do serviço.`,
+      title: "Concluídas sobre vagas válidas",
+      value: formatPercent(v.completedOfValid.value),
+      caption: captionParts.join(" · "),
+      ...meta(formatPercent(vp.completedOfValid.value)),
+      details: {
+        calc: `${formatInteger(v.official)} vagas oficiais cujo serviço já começou − ${cancelledText} = ${formatInteger(v.valid)} válidas. ${ratioText}${ongoingText}${futureText}`,
+        source: `${cancelledDefinition} ${SERVICE_BASE}, na situação de agora; ${STARTED_ONLY}; sem as vagas falsas e as de teste. ${PROPOSED}`,
+      },
+    };
+  } else {
+    valid = {
+      id: "B-VALID",
+      listGroup: "VALID",
+      title: "Concluídas sobre vagas válidas",
+      value: formatPercent(v.completedOfValid.value),
+      caption: `${formatInteger(v.completed)} de ${formatInteger(v.valid)} vagas válidas${v.notYetDone > 0 ? ` · ${formatInteger(v.notYetDone)} ainda ${pluralize(v.notYetDone, "vai acontecer", "vão acontecer")}` : ""}`,
+      ...meta(formatPercent(vp.completedOfValid.value)),
+      details: {
+        calc: `${formatInteger(v.official)} vagas oficiais − ${cancelledText} = ${formatInteger(v.valid)} válidas. ${ratioText}${v.notYetDone > 0 ? " Vaga que ainda vai acontecer ou está em andamento entra nas válidas e ainda não está concluída." : ""}`,
+        source: `${cancelledDefinition} ${SERVICE_BASE}, na situação de agora; sem as vagas falsas e as de teste. ${PROPOSED}`,
+      },
+    };
+  }
 
   return [ticket, valid, hiring, revenue, convContractor, convFreelancer, recurrence, margin];
 }

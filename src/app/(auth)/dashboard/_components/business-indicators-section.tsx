@@ -4,7 +4,10 @@ import { useState } from "react";
 import { DollarSign, Loader2 } from "lucide-react";
 import { KpiCard } from "@/components/shared/kpi-card";
 import { useDashboardIndicators } from "@/modules/admin/application/use-admin-dashboard";
-import { buildBusinessCards } from "@/modules/admin/application/dashboard-business-presentation";
+import {
+  buildBusinessCards,
+  businessIndicatorsSubtitle,
+} from "@/modules/admin/application/dashboard-business-presentation";
 import {
   DashboardUnavailableError,
   type AdminDashboardParams,
@@ -14,15 +17,17 @@ import { TicketByContractorDialog } from "./ticket-by-contractor-dialog";
 /**
  * Indicadores principais (pedido do Diego, 25/11/2026): ticket médio, contratação média ao lado da
  * receita média por contratante, conversão, recorrência, margem bruta e concluídas sobre válidas.
- * Segue a barra de período, pela data do serviço. A lista de vagas do card "concluídas sobre
- * válidas" abre pela mesma tela dos outros cards (`onOpenList`).
+ * Segue a barra de período, pela data do serviço. Desde 02/12/2026 a API conta só as vagas cujo
+ * serviço já começou; o subtítulo diz isso quando a API manda o bloco `cutoff`. A lista de vagas
+ * do card "concluídas sobre válidas" abre pela mesma tela dos outros cards (`onOpenList`), com a
+ * frase do card (`listNote`) no topo.
  */
 export function BusinessIndicatorsSection({
   params,
   onOpenList,
 }: {
   params: AdminDashboardParams;
-  onOpenList: (group: string, title: string) => void;
+  onOpenList: (group: string, title: string, note?: string) => void;
 }) {
   const { data, isLoading, isError, error } = useDashboardIndicators(params);
   const [tickets, setTickets] = useState(false);
@@ -32,10 +37,7 @@ export function BusinessIndicatorsSection({
       <h2 id="indicadores-principais" className="mb-1 text-base font-semibold text-[#1d1d1b]">
         Indicadores principais
       </h2>
-      <p className="mb-3 text-xs text-[#737373]">
-        Pelo que as empresas pagaram, na data do serviço do período escolhido. Toque em &ldquo;Ver a
-        conta&rdquo; para saber o que é cada número, a conta e de onde veio.
-      </p>
+      <p className="mb-3 text-xs text-[#737373]">{businessIndicatorsSubtitle(data)}</p>
       {isLoading && !data ? (
         <div className="flex h-24 items-center justify-center">
           <Loader2 className="h-6 w-6 animate-spin text-[#eca826]" />
@@ -65,7 +67,7 @@ export function BusinessIndicatorsSection({
                   card.opens === "tickets"
                     ? () => setTickets(true)
                     : card.listGroup
-                      ? () => onOpenList(card.listGroup as string, card.title)
+                      ? () => onOpenList(card.listGroup as string, card.title, card.listNote)
                       : undefined
                 }
                 openLabel={card.opens === "tickets" ? "Ver o ticket por contratante" : undefined}
