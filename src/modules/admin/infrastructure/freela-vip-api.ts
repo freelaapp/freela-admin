@@ -47,6 +47,8 @@ export interface VipCycle {
   enrollmentCap: number | null;
   /** Folga de convites em % (pré-seleção v2); nulo = padrão da configuração. */
   slackPercent?: number | null;
+  /** Nota de corte do ciclo (0 a 5); nulo = a da configuração; 0 = sem corte. Ausente = API antiga. */
+  minAverageRating?: number | null;
   active: boolean;
   createdByAdminId: string;
   createdAt: string;
@@ -73,6 +75,8 @@ export interface CreateVipCycleInput {
   /** Folga de convites em % (0 a 300). Só vale com a pré-seleção v2 ligada. */
   /** Na edição, `null` limpa a folga (volta ao padrão da configuração). */
   slackPercent?: number | null;
+  /** Nota de corte do ciclo (0 a 5); na edição `null` volta à da configuração; 0 = sem corte. */
+  minAverageRating?: number | null;
 }
 
 export type UpdateVipCycleInput = Partial<Omit<CreateVipCycleInput, "targetContractorUserId">> & {
@@ -132,12 +136,18 @@ export interface VipPreselectedResult {
   invitesRemaining?: number;
   weights?: Record<string, number>;
   notes?: string[];
+  /** Nota de corte que valeu (do ciclo ou da configuração); `null` = sem corte. Ausente = API antiga. */
+  minAverageRating?: number | null;
+  /** Quantos saíram pela nota de corte. */
+  excludedByRating?: number;
 }
 
 export interface VipPreselectionConfig {
   weights: Record<string, number>;
   defaultSlackPercent: number;
   defaultTargetMembers: number;
+  /** Nota de corte (média mínima); `null` = sem corte. Ausente = API antiga (sem o campo). */
+  minAverageRating?: number | null;
   persisted: boolean;
   updatedAt: string | null;
   /** Chave VIP_PRESELECTION_V2 ligada na API. */
@@ -364,8 +374,26 @@ export async function putVipPreselectionConfig(input: {
   weights: Record<string, number>;
   defaultSlackPercent: number;
   defaultTargetMembers: number;
+  /** `null` = sem corte; ausente = mantém a gravada. */
+  minAverageRating?: number | null;
 }): Promise<VipPreselectionConfig> {
   const res = await api.put("/preselection-config", input);
+  return res.data.data;
+}
+
+/** Sugestão de funções do ciclo: as que as lojas mais abriram nos últimos 90 dias. */
+export interface VipRoleSuggestions {
+  days: number;
+  since: string;
+  /** `role` = slug (vai para o ciclo); `label` = nome; `vacancies` = vagas abertas na janela. */
+  roles: { role: string; label: string; vacancies: number }[];
+  totalVacancies: number;
+  outsideCatalogVacancies: number;
+  /** A conta, em português. */
+  explanation: string;
+}
+export async function getVipRoleSuggestions(storeUserIds: string[]): Promise<VipRoleSuggestions> {
+  const res = await api.get("/role-suggestions", { params: { stores: storeUserIds.join(",") } });
   return res.data.data;
 }
 export async function sendVipInvites(id: string, candidateIds: string[]): Promise<VipInviteResult> {

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CycleDialog } from "./cycle-dialog";
 import type { VipCycle } from "@/modules/admin/infrastructure/freela-vip-api";
 
-const h = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn() }));
+const h = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn(), suggest: vi.fn() }));
 
 vi.mock("@/modules/admin/application/use-freela-vip", () => ({
   useVipContractors: () => ({
@@ -21,6 +21,7 @@ vi.mock("@/modules/admin/application/use-freela-vip", () => ({
     create: { mutate: h.create, isPending: false },
     update: { mutate: h.update, isPending: false },
   }),
+  useVipRoleSuggestions: () => ({ mutate: h.suggest, isPending: false }),
 }));
 
 const CYCLE = {
@@ -70,6 +71,7 @@ describe("CycleDialog (1+ lojas)", () => {
   beforeEach(() => {
     h.create.mockReset();
     h.update.mockReset();
+    h.suggest.mockReset();
   });
 
   it("achado 2: na edição a loja principal fica travada e não dá para desmarcar", () => {
@@ -125,5 +127,83 @@ describe("CycleDialog (1+ lojas)", () => {
       expect.objectContaining({ targetContractorUserIds: ["l2", "l1"], name: "Rodada rede" }),
     );
     expect(h.create.mock.calls[0][0]).not.toHaveProperty("targetContractorUserId");
+  });
+
+  describe("rede: funções livres, sugestão e nota de corte", () => {
+    function fillBasics() {
+      fireEvent.click(screen.getByRole("checkbox", { name: /Coco Bambu Jundiaí/ }));
+      fireEvent.click(screen.getByRole("checkbox", { name: /Coco Bambu Campinas/ }));
+      fireEvent.change(screen.getByLabelText("Nome do ciclo"), { target: { value: "VIP rede" } });
+      fireEvent.change(screen.getByLabelText("Cidades (separe por vírgula)"), { target: { value: "Campinas" } });
+    }
+
+    it("Livre: sem função digitada salva com roles vazio", async () => {
+      open();
+      fillBasics();
+      expect(screen.getByText(/Informe ao menos uma função ou marque/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("switch", { name: "Livre (qualquer função)" }));
+      expect(screen.getByLabelText("Funções (slugs, separe por vírgula)")).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: /Criar|Salvar/ }));
+      await waitFor(() => expect(h.create).toHaveBeenCalled());
+      expect(h.create.mock.calls[0][0].roles).toEqual([]);
+    });
+
+    it("um clique em Sugerir busca pelas lojas marcadas e preenche as funções mais abertas", async () => {
+      h.suggest.mockImplementation((_stores: string[], opts: { onSuccess: (r: unknown) => void }) =>
+        opts.onSuccess({
+          days: 90,
+          since: "2026-09-04T00:00:00Z",
+          roles: [
+            { role: "garcom", label: "Garçom", vacancies: 20 },
+            { role: "cumim", label: "Cumim", vacancies: 12 },
+          ],
+          totalVacancies: 32,
+          outsideCatalogVacancies: 0,
+          explanation: "Nos últimos 90 dias as 2 lojas abriram 32 vagas; aqui estão as funções mais abertas (até 8).",
+        }),
+      );
+      open();
+      fillBasics();
+      fireEvent.click(screen.getByRole("button", { name: "Sugerir pelas vagas das lojas" }));
+      expect(h.suggest.mock.calls[0][0]).toEqual(["l1", "l2"]);
+      expect(screen.getByLabelText("Funções (slugs, separe por vírgula)")).toHaveValue("garcom, cumim");
+      expect(screen.getByRole("status")).toHaveTextContent("Garçom (20), Cumim (12).");
+      fireEvent.click(screen.getByRole("button", { name: /Criar|Salvar/ }));
+      await waitFor(() => expect(h.create).toHaveBeenCalled());
+      expect(h.create.mock.calls[0][0].roles).toEqual(["garcom", "cumim"]);
+    });
+
+    it("Sugerir fica desligado sem loja marcada", () => {
+      open();
+      expect(screen.getByRole("button", { name: "Sugerir pelas vagas das lojas" })).toBeDisabled();
+    });
+
+    it("nota de corte do ciclo aceita vírgula na criação; vazia é omitida", async () => {
+      open();
+      fillBasics();
+      fireEvent.change(screen.getByLabelText("Funções (slugs, separe por vírgula)"), { target: { value: "garcom" } });
+      fireEvent.change(screen.getByLabelText("Nota de corte do ciclo (opcional)"), { target: { value: "4,5" } });
+      fireEvent.click(screen.getByRole("button", { name: /Criar|Salvar/ }));
+      await waitFor(() => expect(h.create).toHaveBeenCalled());
+      expect(h.create.mock.calls[0][0].minAverageRating).toBe(4.5);
+    });
+
+    it("nota de corte inválida bloqueia o salvar com a mensagem", () => {
+      open();
+      fillBasics();
+      fireEvent.change(screen.getByLabelText("Nota de corte do ciclo (opcional)"), { target: { value: "4,55" } });
+      expect(screen.getByText(/nota de corte deve ser de 0 a 5/)).toBeInTheDocument();
+    });
+
+    it("na edição: ciclo sem função abre como Livre; apagar a nota manda null (volta à da configuração)", async () => {
+      openEdit({ ...CYCLE, roles: [], minAverageRating: 4.8 } as VipCycle);
+      expect(screen.getByRole("switch", { name: "Livre (qualquer função)" })).toHaveAttribute("aria-checked", "true");
+      expect(screen.getByLabelText("Nota de corte do ciclo (opcional)")).toHaveValue("4,8");
+      fireEvent.change(screen.getByLabelText("Nota de corte do ciclo (opcional)"), { target: { value: "" } });
+      fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+      await waitFor(() => expect(h.update).toHaveBeenCalled());
+      expect(h.update.mock.calls[0][0].input).toHaveProperty("minAverageRating", null);
+      expect(h.update.mock.calls[0][0].input.roles).toEqual([]);
+    });
   });
 });

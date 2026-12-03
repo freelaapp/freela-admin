@@ -11,6 +11,7 @@ import { cycleInviteBudget, vipHistoryLabel, type VipHistoryLabel } from "@/modu
 import { isScoredCandidate, type VipCycle, type VipInviteResult, type VipPreselectedCandidate, type VipScoredCandidate } from "@/modules/admin/infrastructure/freela-vip-api";
 import { QueryError } from "./query-error";
 import { vipInviteBudget } from "@/modules/admin/application/freela-vip-flow";
+import { formatRatingCut } from "@/modules/admin/application/freela-vip-preselection";
 
 const HISTORY_TITLES: Record<VipHistoryLabel["label"], string> = {
   "sem histórico": "Ainda não fez serviço pelo app",
@@ -125,6 +126,9 @@ export function PreselectedTab({ cycle, onSent }: { cycle: VipCycle; onSent?: ()
           {v2 && data?.invitesFormula ? data.invitesFormula : `${cycle.targetVacancies} vagas × ${cycle.invitesPerVacancy}`})
           {data?.alreadyInvited !== undefined && <> · já convidados: <strong>{data.alreadyInvited}</strong> · faltam: <strong>{budgetStatus.remaining}</strong></>}
           {" "}· encontrados: {data?.total ?? "—"}
+          {v2 && data?.minAverageRating !== undefined && (
+            <> · nota de corte: <strong>{data.minAverageRating === null ? "sem corte" : formatRatingCut(data.minAverageRating)}</strong></>
+          )}
         </p>
         <div className="ml-auto flex flex-wrap gap-2">
           <Button variant="outline" size="sm" disabled={selectableIds.length === 0} onClick={() => setSelected(new Set(selectableIds))}>

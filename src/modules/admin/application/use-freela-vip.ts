@@ -38,6 +38,7 @@ import {
   approveVipStandby,
   getVipMemberActivity,
   getVipPreselectionConfig,
+  getVipRoleSuggestions,
   getVipStandby,
   getVipStandbyConfig,
   notApproveVipStandby,
@@ -279,6 +280,13 @@ export function useSaveVipScoringConfig() {
     mutationFn: (config: VipScoringConfig) => putVipScoringConfig(config),
     onSuccess: () => { qc.invalidateQueries({ queryKey: VIP_KEYS.scoring }); toast.success("Configuração de nota salva (nova versão)."); },
     onError: fail("Erro ao salvar a configuração de nota."),
+  });
+}
+/** "Sugerir funções": busca na hora do clique (as lojas mudam no formulário), sem cache. */
+export function useVipRoleSuggestions() {
+  return useMutation({
+    mutationFn: getVipRoleSuggestions,
+    onError: fail("Erro ao buscar as funções das lojas."),
   });
 }
 export function useVipPreselectionConfig() {
