@@ -25,6 +25,7 @@ import type { VacancyCandidacyItem, VacancyReserveItem } from "@/modules/admin/i
 import { CandidateAvatar } from "./candidate-summary";
 import { CandidateProfileDialog, type CandidateVacancySummary } from "./candidate-profile-dialog";
 import { PrestartCheckStatus } from "./prestart-check-status";
+import { RemoveReserveAction } from "./remove-reserve-action";
 import { UndoAutoStartAction } from "./undo-auto-start-action";
 
 /**
@@ -241,9 +242,14 @@ export interface WhoWorksProps {
   jobStatus?: string | null;
   /**
    * A seção Suplentes tem agora o "Mudar suplentes no lugar da empresa" (lista valendo, sem
-   * chamada aberta). Com ele, o atalho abaixo dos suplentes diz "Tirar ou trocar suplente".
+   * chamada aberta). Com ele, o atalho abaixo dos suplentes diz "Trocar suplente".
    */
   canChangeReserves?: boolean;
+  /**
+   * 03/12: a vaga para o "Desvincular suplente" de cada linha (tira da lista de suplentes pela
+   * troca da lista, a rota do "Mudar suplentes"). Ausente = sem o botão.
+   */
+  reservesVacancyId?: string;
   vacancy?: CandidateVacancySummary;
   /**
    * Residual API-6: a vaga para o "Desfazer início automático" no passo "Iniciou". A página só
@@ -456,21 +462,30 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
                   phone={c?.providerPhone ?? null}
                   onPerfil={c?.provider ? () => setPerfil(c) : undefined}
                 />
+                {props.reservesVacancyId ? (
+                  <RemoveReserveAction
+                    vacancyId={props.reservesVacancyId}
+                    candidacyId={s.candidacyId}
+                    nome={nome}
+                  />
+                ) : null}
               </article>
             );
           })
         )}
-        {/* Suplente sai pela lista de suplentes, não pelo "Desvincular" (revisão de 02/12): a rota
-            da candidatura reabria a vaga com o titular nela e não tirava ninguém da lista. */}
+        {/* Suplente sai pela TROCA DA LISTA ("Desvincular suplente" na linha), nunca pela rota de
+            desvincular a candidatura (revisão de 02/12: ela não tira ninguém da lista na hora).
+            Trocar ou pôr outro continua na seção Suplentes. */}
         {!props.reservesError && suplentes.length > 0 ? (
           <div data-testid="atalho-suplentes" className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
             <a href="#suplentes-da-vaga" className={BTN}>
               <ListOrdered className="h-3.5 w-3.5" aria-hidden />
-              {props.canChangeReserves ? "Tirar ou trocar suplente" : "Ver a seção Suplentes"}
+              {props.canChangeReserves ? "Trocar suplente" : "Ver a seção Suplentes"}
             </a>
             {props.canChangeReserves ? (
               <span className="text-xs text-[#525252]">
-                Na seção Suplentes, use &quot;Mudar suplentes no lugar da empresa&quot;.
+                Para trocar ou pôr outro, na seção Suplentes use &quot;Mudar suplentes no lugar da
+                empresa&quot;.
               </span>
             ) : null}
           </div>

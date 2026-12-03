@@ -968,6 +968,8 @@ export default function JobsPage() {
           // O "Mudar suplentes no lugar da empresa" da seção Suplentes (mesma regra de lá).
           canChangeReserves:
             !!reservasDaVaga?.enabled && reservasDaVaga.canChoose === true && !reservasDaVaga.openCall,
+          // 03/12: "Desvincular suplente" em cada linha (mesma consulta de suplentes da página).
+          reservesVacancyId: modalDetalhesId ?? undefined,
           // Residual API-6: "Desfazer início automático" (a rota exige JOBS, como esta tela).
           undoAutoStartVacancyId: hasPermission?.("JOBS") === true ? modalDetalhes.raw.id : undefined,
           vacancy: {
