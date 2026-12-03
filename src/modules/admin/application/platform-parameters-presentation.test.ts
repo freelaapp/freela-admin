@@ -200,3 +200,13 @@ describe("platform-parameters-presentation: dias sem taxa para empresa nova", ()
     ).toBe('02/12/2026, 14:05 · Ana · Desligado → 7 dias · "Pedido do Denner"');
   });
 });
+
+describe("Meta do mês nos parâmetros", () => {
+  it("grupo próprio e troca que vale a partir do próximo mês", () => {
+    expect(parameterGroupLabel("monthly_goal.block_size")).toBe("Meta do mês");
+    expect(parameterGroupLabel("monthly_goal.block_amount_reais")).toBe("Meta do mês");
+    expect(changeScopeNote("monthly_goal.block_amount_reais", "R$ 100")).toBe(
+      "Vale a partir do próximo mês. O mês em andamento continua com R$ 100 (a regra de cada mês fica gravada).",
+    );
+  });
+});

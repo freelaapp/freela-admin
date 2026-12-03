@@ -39,6 +39,7 @@ import {
   BadgePercent,
   Network,
   Gift,
+  Trophy,
   Send,
   Repeat,
   ShieldCheck,
@@ -158,6 +159,13 @@ const navItems: NavItem[] = [
     label: "Indicações",
     icon: Gift,
     path: "/indicacoes",
+    permission: "REFERRALS",
+  },
+  // Meta do mês (API ADR-034): aprovar = pagar o bônus. Mesma chave das Indicações.
+  {
+    label: "Bônus do mês",
+    icon: Trophy,
+    path: "/bonus-do-mes",
     permission: "REFERRALS",
   },
   {
