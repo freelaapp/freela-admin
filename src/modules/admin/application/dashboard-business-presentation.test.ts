@@ -158,19 +158,28 @@ describe("API nova (02/12/2026): só vagas cujo serviço já começou", () => {
   const cards = buildBusinessCards(dezembro);
   const byId = (id: string) => cards.find((c) => c.id === id)!;
 
-  it("concluídas sobre válidas: em andamento e futuras fora da conta, com a conta explicada", () => {
+  it("concluídas sobre válidas: sem desfecho e futuras fora da conta, com a conta explicada", () => {
     const c = byId("B-VALID");
-    expect(c.caption).toBe("5 de 8 vagas válidas · 3 em andamento · 38 futuras fora da conta");
+    expect(c.caption).toBe("5 de 8 vagas válidas · 3 ainda sem desfecho · 38 futuras fora da conta");
+    // `notYetDone` também tem paga sem check-in, turno acabado e vaga aberta: não é só "em andamento".
+    expect(c.caption).not.toContain("em andamento");
     expect(c.details.calc).toContain("9 vagas oficiais cujo serviço já começou − 1 cancelada = 8 válidas");
-    expect(c.details.calc).toContain("3 vagas estão em andamento (o serviço já começou e a vaga ainda não foi encerrada)");
+    expect(c.details.calc).toContain(
+      "3 vagas já passaram da hora de início e ainda não têm desfecho: entram nas válidas e ainda não estão concluídas.",
+    );
+    expect(c.details.calc).toContain(
+      "Entram nesse número: em andamento; turno acabou e falta encerrar; paga e o freelancer ainda sem check-in (na lista, “Pagas, aguardando o dia”); escolhida aguardando pagamento; ainda aberta, com ou sem candidato.",
+    );
+    expect(c.details.calc).not.toContain("vagas estão em andamento");
     expect(c.details.calc).toContain("38 vagas oficiais do período ainda não começaram e ficam fora da conta");
     expect(c.details.calc).not.toContain("ainda vai acontecer ou está em andamento");
     expect(c.meta).toContain("dezembro/2026 (até agora)");
     expect(c.listGroup).toBe("VALID");
     expect(c.listNote).toContain("Só as vagas cujo serviço já começou");
+    expect(c.listNote).toContain("“Pagas, aguardando o dia” é a vaga paga cuja hora de início já passou");
   });
 
-  it("singular: 1 em andamento e 1 futura", () => {
+  it("singular: 1 sem desfecho, 1 futura e 1 vaga paga que ficou fora", () => {
     const one = buildBusinessCards({
       ...dezembro,
       validVacancies: {
@@ -180,14 +189,17 @@ describe("API nova (02/12/2026): só vagas cujo serviço já começou", () => {
       cutoff: { ...dezembro.cutoff!, futureVacancies: 1, futurePaidVacancies: 1 },
     });
     const c = one.find((x) => x.id === "B-VALID")!;
-    expect(c.caption).toBe("5 de 8 vagas válidas · 1 em andamento · 1 futura fora da conta");
-    expect(c.details.calc).toContain("1 vaga está em andamento");
+    expect(c.caption).toBe("5 de 8 vagas válidas · 1 ainda sem desfecho · 1 futura fora da conta");
+    expect(c.details.calc).toContain(
+      "1 vaga já passou da hora de início e ainda não tem desfecho: entra nas válidas e ainda não está concluída.",
+    );
     expect(c.details.calc).toContain("1 vaga oficial do período ainda não começou e fica fora da conta");
     const t = one.find((x) => x.id === "B-TICKET")!;
-    expect(t.details.calc).toContain("Ficaram fora 1 vaga paga do período com serviço ainda por vir; ela entra");
+    expect(t.details.calc).toContain("Ficou fora 1 vaga paga do período com serviço ainda por vir; ela entra");
+    expect(t.details.calc).not.toContain("Ficaram fora 1 ");
   });
 
-  it("sem nada em andamento nem futuro, a legenda fica só com as válidas", () => {
+  it("sem nada sem desfecho nem futuro, a legenda fica só com as válidas", () => {
     const zero = buildBusinessCards({
       ...dezembro,
       validVacancies: {
@@ -198,9 +210,29 @@ describe("API nova (02/12/2026): só vagas cujo serviço já começou", () => {
     });
     const c = zero.find((x) => x.id === "B-VALID")!;
     expect(c.caption).toBe("5 de 8 vagas válidas");
-    expect(c.details.calc).not.toContain("em andamento");
+    expect(c.details.calc).not.toContain("sem desfecho");
+    expect(c.details.calc).not.toContain("Entram nesse número");
     expect(c.details.calc).not.toContain("ainda não começ");
-    expect(zero.find((x) => x.id === "B-TICKET")!.details.calc).not.toContain("Ficaram fora");
+    expect(zero.find((x) => x.id === "B-TICKET")!.details.calc).not.toMatch(/Fic(ou|aram) fora/);
+  });
+
+  it("período já encerrado (corte não aplicado): turno acabado e não encerrado não vira 'em andamento'", () => {
+    // "Ontem": cutoff presente com applied=false; o que sobra em `notYetDone` é turno acabado
+    // esperando encerrar (SHIFT_ENDED_AWAITING_CLOSE), que na lista aparece como "Turno acabou, falta encerrar".
+    const ontem = buildBusinessCards({
+      ...indicators,
+      period: { ...indicators.period, preset: "yesterday", label: "ontem", previousLabel: "anteontem" },
+      validVacancies: {
+        current: { ...valid, official: 6, valid: 5, notYetDone: 1, completedOfValid: ratio(4, 5), futureExcluded: 0 },
+        previous: { ...valid, futureExcluded: 0 },
+      },
+      cutoff: { at: "2026-12-02T15:00:00.000Z", applied: false, futureVacancies: 0, futurePaidVacancies: 0 },
+    });
+    const c = ontem.find((x) => x.id === "B-VALID")!;
+    expect(c.caption).toBe("4 de 5 vagas válidas · 1 ainda sem desfecho");
+    expect(c.caption).not.toContain("em andamento");
+    expect(c.details.calc).toContain("1 vaga já passou da hora de início e ainda não tem desfecho");
+    expect(c.details.calc).toContain("turno acabou e falta encerrar");
   });
 
   it("sem futureExcluded na vaga, usa o número do bloco cutoff", () => {

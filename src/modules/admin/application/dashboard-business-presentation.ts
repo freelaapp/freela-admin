@@ -35,7 +35,7 @@ const pctLine = (r: { numerator: number; denominator: number; value: number | nu
 /** Ticket com a API nova: quantas vagas pagas com serviço ainda por vir ficaram fora. */
 const futurePaidText = (n: number) =>
   n > 0
-    ? ` Ficaram fora ${formatInteger(n)} ${pluralize(n, "vaga paga", "vagas pagas")} do período com serviço ainda por vir; ${pluralize(n, "ela entra", "elas entram")} na conta na hora do serviço.`
+    ? ` ${pluralize(n, "Ficou", "Ficaram")} fora ${formatInteger(n)} ${pluralize(n, "vaga paga", "vagas pagas")} do período com serviço ainda por vir; ${pluralize(n, "ela entra", "elas entram")} na conta na hora do serviço.`
     : "";
 
 export type BusinessCard = DashboardCardModel & {
@@ -197,18 +197,22 @@ export function buildBusinessCards(ind: DashboardIndicators2): BusinessCard[] {
     "Cancelada = a empresa cancelou depois de escolher, escolheu e não pagou, ou o suporte/sistema cancelou.";
   let valid: BusinessCard;
   if (started) {
-    // API nova: `notYetDone` são só as vagas que já começaram e ainda não foram encerradas.
-    const ongoing = v.notYetDone;
+    // API nova: `notYetDone` são as vagas cuja hora de início já passou e que ainda não têm
+    // desfecho. Não é só "em andamento": entram também o turno que acabou e falta encerrar, a vaga
+    // paga sem check-in do freelancer ("Pagas, aguardando o dia" na lista) e a vaga que continua
+    // aberta ou aguardando pagamento depois do início. Por isso a legenda usa "sem desfecho", que
+    // não contradiz o nome que cada vaga tem na lista e no bloco Vagas.
+    const unresolved = v.notYetDone;
     const future = v.futureExcluded ?? cutoff.futureVacancies;
     const captionParts = [`${formatInteger(v.completed)} de ${formatInteger(v.valid)} vagas válidas`];
-    if (ongoing > 0) captionParts.push(`${formatInteger(ongoing)} em andamento`);
+    if (unresolved > 0) captionParts.push(`${formatInteger(unresolved)} ainda sem desfecho`);
     if (future > 0)
       captionParts.push(
         `${formatInteger(future)} ${pluralize(future, "futura fora da conta", "futuras fora da conta")}`,
       );
-    const ongoingText =
-      ongoing > 0
-        ? ` ${formatInteger(ongoing)} ${pluralize(ongoing, "vaga está em andamento (o serviço já começou e a vaga ainda não foi encerrada): entra nas válidas e ainda não está concluída", "vagas estão em andamento (o serviço já começou e a vaga ainda não foi encerrada): entram nas válidas e ainda não estão concluídas")}.`
+    const unresolvedText =
+      unresolved > 0
+        ? ` ${formatInteger(unresolved)} ${pluralize(unresolved, "vaga já passou da hora de início e ainda não tem desfecho: entra nas válidas e ainda não está concluída", "vagas já passaram da hora de início e ainda não têm desfecho: entram nas válidas e ainda não estão concluídas")}. Entram nesse número: em andamento; turno acabou e falta encerrar; paga e o freelancer ainda sem check-in (na lista, “Pagas, aguardando o dia”); escolhida aguardando pagamento; ainda aberta, com ou sem candidato.`
         : "";
     const futureText =
       future > 0
@@ -217,13 +221,14 @@ export function buildBusinessCards(ind: DashboardIndicators2): BusinessCard[] {
     valid = {
       id: "B-VALID",
       listGroup: "VALID",
-      listNote: `Só as vagas cujo serviço já começou; as que ainda vão acontecer ficam fora até a hora do serviço.`,
+      listNote:
+        "Só as vagas cujo serviço já começou (a hora de início já passou); as que ainda vão acontecer ficam fora até a hora do serviço. Cada vaga aparece com o mesmo nome do bloco Vagas: aqui, “Pagas, aguardando o dia” é a vaga paga cuja hora de início já passou e o freelancer ainda não fez check-in.",
       title: "Concluídas sobre vagas válidas",
       value: formatPercent(v.completedOfValid.value),
       caption: captionParts.join(" · "),
       ...meta(formatPercent(vp.completedOfValid.value)),
       details: {
-        calc: `${formatInteger(v.official)} vagas oficiais cujo serviço já começou − ${cancelledText} = ${formatInteger(v.valid)} válidas. ${ratioText}${ongoingText}${futureText}`,
+        calc: `${formatInteger(v.official)} vagas oficiais cujo serviço já começou − ${cancelledText} = ${formatInteger(v.valid)} válidas. ${ratioText}${unresolvedText}${futureText}`,
         source: `${cancelledDefinition} ${SERVICE_BASE}, na situação de agora; ${STARTED_ONLY}; sem as vagas falsas e as de teste. ${PROPOSED}`,
       },
     };
