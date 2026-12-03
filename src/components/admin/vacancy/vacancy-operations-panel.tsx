@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { CalendarCheck, Loader2, MessageCircle, MoreHorizontal, Phone, UserRound, XCircle } from "lucide-react";
+import { CalendarCheck, Loader2, MessageCircle, Phone, UserMinus, UserRound } from "lucide-react";
 
 import {
   agoraFrase,
@@ -53,6 +53,30 @@ export function whatsappHref(phone: string): string {
 
 const BTN =
   "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-[#e5e5e5] bg-white px-3 text-xs font-semibold text-[#1d1d1b] transition-colors hover:bg-[#f7f7f7] sm:min-h-9";
+
+/**
+ * "Desvincular da vaga" à vista (02/12: escondido no "⋯", o suporte cancelou a VAGA INTEIRA
+ * querendo só tirar o freelancer). Tira só a pessoa; abre o mesmo diálogo de confirmação do modo
+ * antigo. Contorno vermelho e ícone de pessoa saindo, diferente do "Cancelar Vaga" do rodapé.
+ */
+function DesvincularBotao({ nome, onClick }: { nome: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`Desvincular da vaga: ${nome}`}
+      className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-red-200 bg-white px-3 text-xs font-semibold text-red-700 transition-colors hover:bg-red-50 sm:min-h-9"
+    >
+      <UserMinus className="h-3.5 w-3.5" aria-hidden />
+      Desvincular da vaga
+    </button>
+  );
+}
+
+/** Mesma regra do modo antigo (lista de candidatos): só candidatura ativa tem vínculo a desfazer. */
+function temVinculo(c: VacancyCandidacyItem | undefined): c is VacancyCandidacyItem {
+  return !!c && (c.status === "ACCEPTED" || c.status === "PENDING");
+}
 
 function Linha({ line, children }: { line: OpsLine; children?: ReactNode }) {
   return (
@@ -133,10 +157,13 @@ function Contatos({
   nome,
   phone,
   onPerfil,
+  children,
 }: {
   nome: string;
   phone: string | null;
   onPerfil?: () => void;
+  /** Ação a mais no fim da linha (o "Desvincular" do suplente). */
+  children?: ReactNode;
 }) {
   return (
     <div className="mt-2 flex flex-wrap gap-2">
@@ -166,6 +193,7 @@ function Contatos({
           Ver perfil
         </button>
       ) : null}
+      {children}
     </div>
   );
 }
@@ -205,7 +233,6 @@ export interface WhoWorksProps {
 export function VacancyWhoWorksBlock(props: WhoWorksProps) {
   const { ctx, titular } = props;
   const [perfil, setPerfil] = useState<VacancyCandidacyItem | null>(null);
-  const [menuAberto, setMenuAberto] = useState(false);
 
   const nomeTitular = titular?.providerName ?? ctx.operations?.principal?.name ?? ctx.nome ?? "Titular";
   const phone = titular?.providerPhone ?? ctx.operations?.principal?.phone ?? null;
@@ -272,44 +299,25 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
       ) : (
         <article data-testid="cartao-titular" className="mt-2">
           <p className="text-[10px] font-bold uppercase tracking-wide text-[#737373]">Titular</p>
-          <div className="mt-1 flex items-start gap-3">
-            <CandidateAvatar name={nomeTitular} src={p?.profileImage ?? null} size={48} />
-            <div className="min-w-0 flex-1">
-              <p className="break-words text-sm font-semibold text-[#1d1d1b]">{nomeTitular}</p>
-              {p ? (
-                <>
-                  <p className="text-xs text-[#525252]">{numerosDoFreelancer(p)}</p>
-                  <p className="text-xs text-[#525252]">{casaDaVaga(p)}</p>
-                </>
-              ) : null}
-            </div>
-            {titular && props.onUnlink ? (
-              <div className="relative">
-                <button
-                  type="button"
-                  aria-label={`Mais ações para ${nomeTitular}`}
-                  aria-expanded={menuAberto}
-                  onClick={() => setMenuAberto((v) => !v)}
-                  className={BTN}
-                >
-                  <MoreHorizontal className="h-4 w-4" aria-hidden />
-                </button>
-                {menuAberto ? (
-                  <div className="absolute right-0 z-10 mt-1 w-48 rounded-md border border-[#e5e5e5] bg-white p-1 shadow-lg">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuAberto(false);
-                        props.onUnlink?.({ candidacyId: titular.id, providerName: nomeTitular });
-                      }}
-                      className="flex min-h-11 w-full items-center gap-1.5 rounded px-2 text-left text-xs font-medium text-red-600 hover:bg-red-50 sm:min-h-9"
-                    >
-                      <XCircle className="h-3.5 w-3.5" aria-hidden />
-                      Desvincular da vaga
-                    </button>
-                  </div>
+          {/* No computador o "Desvincular" fica ao lado do nome; no celular desce para a linha de baixo. */}
+          <div className="mt-1 flex flex-wrap items-start gap-3">
+            <div className="flex min-w-0 flex-[1_1_14rem] items-start gap-3">
+              <CandidateAvatar name={nomeTitular} src={p?.profileImage ?? null} size={48} />
+              <div className="min-w-0 flex-1">
+                <p className="break-words text-sm font-semibold text-[#1d1d1b]">{nomeTitular}</p>
+                {p ? (
+                  <>
+                    <p className="text-xs text-[#525252]">{numerosDoFreelancer(p)}</p>
+                    <p className="text-xs text-[#525252]">{casaDaVaga(p)}</p>
+                  </>
                 ) : null}
               </div>
+            </div>
+            {titular && props.onUnlink ? (
+              <DesvincularBotao
+                nome={nomeTitular}
+                onClick={() => props.onUnlink?.({ candidacyId: titular.id, providerName: nomeTitular })}
+              />
             ) : null}
           </div>
 
@@ -415,7 +423,16 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
                   nome={nome}
                   phone={c?.providerPhone ?? null}
                   onPerfil={c?.provider ? () => setPerfil(c) : undefined}
-                />
+                >
+                  {/* Como no modo antigo: só com candidatura ativa (aceita ou pendente). Depois do
+                      pagamento o suplente costuma estar "não selecionado" e a API recusaria. */}
+                  {props.onUnlink && temVinculo(c) ? (
+                    <DesvincularBotao
+                      nome={nome}
+                      onClick={() => props.onUnlink?.({ candidacyId: c.id, providerName: nome })}
+                    />
+                  ) : null}
+                </Contatos>
               </article>
             );
           })

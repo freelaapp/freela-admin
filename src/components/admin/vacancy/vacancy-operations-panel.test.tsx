@@ -134,14 +134,64 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
     expect(screen.getByTestId("cartao-titular")).toHaveTextContent("Confirmou às 14h10");
   });
 
-  it("'Desvincular da vaga' mora no menu ⋯", () => {
+  // 02/12: escondido no "⋯", o suporte cancelou a vaga inteira querendo só tirar o freelancer.
+  it("'Desvincular da vaga' à vista no cartão do titular, sem abrir menu", () => {
     const props = renderBlock();
-    expect(screen.queryByRole("button", { name: /Desvincular da vaga/ })).toBeNull();
-    const mais = screen.getByRole("button", { name: "Mais ações para Ana Souza" });
-    expect(mais).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(mais);
-    fireEvent.click(screen.getByRole("button", { name: /Desvincular da vaga/ }));
+    const cartao = screen.getByTestId("cartao-titular");
+    expect(within(cartao).queryByRole("button", { name: /Mais ações para/ })).toBeNull();
+    const desvincular = within(cartao).getByRole("button", { name: "Desvincular da vaga: Ana Souza" });
+    expect(desvincular).toBeVisible();
+    expect(desvincular).toHaveTextContent("Desvincular da vaga");
+    // Alvo de toque de 44px no celular; a linha quebra e o botão desce para baixo do nome.
+    expect(desvincular.className).toContain("min-h-11");
+    expect(desvincular.parentElement).toHaveClass("flex-wrap");
+    fireEvent.click(desvincular);
+    expect(props.onUnlink).toHaveBeenCalledTimes(1);
     expect(props.onUnlink).toHaveBeenCalledWith({ candidacyId: "cand-ana", providerName: "Ana Souza" });
+  });
+
+  it("sem a ação (a tela não manda onUnlink): sem o 'Desvincular'", () => {
+    renderBlock({ onUnlink: undefined });
+    expect(screen.queryByRole("button", { name: /Desvincular da vaga/ })).toBeNull();
+  });
+
+  it("'Desvincular da vaga' à vista no suplente com candidatura pendente (mesma regra do modo antigo)", () => {
+    const props = renderBlock();
+    const linha = screen.getByTestId("linha-suplente");
+    const desvincular = within(linha).getByRole("button", { name: "Desvincular da vaga: João Lima" });
+    expect(desvincular).toBeVisible();
+    expect(desvincular.className).toContain("min-h-11");
+    fireEvent.click(desvincular);
+    expect(props.onUnlink).toHaveBeenCalledWith({ candidacyId: "cand-joao", providerName: "João Lima" });
+    expect(props.onUnlink).not.toHaveBeenCalledWith(expect.objectContaining({ candidacyId: "cand-ana" }));
+  });
+
+  it("dois suplentes: cada 'Desvincular' chama com a candidatura da própria linha", () => {
+    const maria: VacancyCandidacyItem = { ...joao, id: "cand-maria", providerId: "p-maria", providerName: "Maria Reis" };
+    const props = renderBlock({
+      candidacies: [ana, joao, maria],
+      reserves: [{ ...reserva, reserveId: "r2", candidacyId: "cand-maria", name: "Maria Reis", position: 2 }, reserva],
+    });
+    const [primeira, segunda] = screen.getAllByTestId("linha-suplente");
+    expect(primeira).toHaveTextContent("Suplente 1");
+    expect(segunda).toHaveTextContent("Suplente 2");
+    fireEvent.click(within(segunda).getByRole("button", { name: /Desvincular da vaga/ }));
+    expect(props.onUnlink).toHaveBeenCalledWith({ candidacyId: "cand-maria", providerName: "Maria Reis" });
+  });
+
+  it("suplente 'não selecionado' (depois do pagamento): sem o 'Desvincular', que a API recusaria", () => {
+    renderBlock({ candidacies: [ana, { ...joao, status: "NOT_SELECTED" }] });
+    const linha = screen.getByTestId("linha-suplente");
+    expect(within(linha).queryByRole("button", { name: /Desvincular da vaga/ })).toBeNull();
+    // O do titular continua.
+    expect(
+      within(screen.getByTestId("cartao-titular")).getByRole("button", { name: /Desvincular da vaga/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("suplente fora da lista de candidatos: sem o 'Desvincular' (não há candidatura para desfazer)", () => {
+    renderBlock({ candidacies: [ana] });
+    expect(within(screen.getByTestId("linha-suplente")).queryByRole("button", { name: /Desvincular/ })).toBeNull();
   });
 
   it("sem telefone: 'Sem telefone no cadastro' e sem os botões", () => {
@@ -284,7 +334,7 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
     expect(cartao).not.toHaveTextContent("Ainda não confirmou");
     expect(cartao).not.toHaveTextContent("Sem telefone no cadastro");
     expect(screen.queryByRole("button", { name: /Confirmar presença por ele/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Mais ações para/ })).toBeNull();
+    expect(within(cartao).queryByRole("button", { name: /Desvincular da vaga/ })).toBeNull();
     // Os suplentes continuam.
     expect(screen.getAllByTestId("linha-suplente")).toHaveLength(1);
   });

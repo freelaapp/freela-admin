@@ -343,6 +343,18 @@ describe("Vagas Empresa — 'Cancelar Vaga' no celular", () => {
     const titulo = screen.getByRole("heading", { name: "Cancelar Vaga" });
     expect(titulo.closest(".overflow-y-auto")).toHaveClass("max-h-[88vh]");
   });
+
+  // 02/12: o suporte cancelou a vaga inteira querendo só tirar o freelancer.
+  it("o diálogo avisa que cancela a VAGA INTEIRA e aponta o 'Desvincular da vaga'", () => {
+    render(ui());
+    abrirTabela();
+    fireEvent.click(screen.getAllByTitle("Ver")[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar Vaga" }));
+
+    const aviso = screen.getByTestId("cancelar-vaga-inteira-aviso");
+    expect(aviso).toHaveTextContent("Isto cancela a VAGA INTEIRA, com estorno à empresa se ela já pagou.");
+    expect(aviso).toHaveTextContent('Para tirar só o freelancer, volte e use "Desvincular da vaga" no cartão dele.');
+  });
 });
 
 describe("Vagas Empresa — ordenação inicial", () => {

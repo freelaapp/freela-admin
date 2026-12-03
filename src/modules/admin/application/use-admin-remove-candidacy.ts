@@ -23,9 +23,13 @@ export function useAdminRemoveCandidacy() {
     // uma profissional desistiu as 19:12, a tela seguiu exibindo-a como
     // vinculada, e o botao "Confirmar desvinculo" foi clicado DEZ vezes contra
     // um vinculo que nao existia mais.
-    onSettled: () => {
+    //
+    // As reservas também: o bloco "Quem vai trabalhar" desenha os suplentes por elas, e quem foi
+    // desvinculado não pode continuar na tela como "Suplente N".
+    onSettled: (_data, _error, { vacancyId }) => {
       qc.invalidateQueries({ queryKey: ["admin", "vacancies"] });
       qc.invalidateQueries({ queryKey: ["admin", "vacancy-candidacies"] });
+      qc.invalidateQueries({ queryKey: ["admin", "vacancy-reserves", vacancyId] });
     },
   });
 }

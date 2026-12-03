@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -207,6 +207,12 @@ function abrirModal() {
   return screen.getByTestId("modal-vaga-corpo");
 }
 
+/** O painel do diálogo "Desvincular freelancer" (título → cabeçalho → painel). */
+function dialogoDesvincular(): HTMLElement {
+  const titulo = screen.getByRole("heading", { name: "Desvincular freelancer" });
+  return titulo.parentElement!.parentElement!;
+}
+
 describe("detalhe da vaga: modo operacional", () => {
   it("chave desligada (sem ops): modal de hoje e nenhum pedido a /operations", () => {
     abrirModal();
@@ -255,6 +261,43 @@ describe("detalhe da vaga: modo operacional", () => {
     expect(lista.compareDocumentPosition(screen.getByTestId("detalhes-vaga")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // O titular sai do resumo (subiu para o cartão).
     expect(screen.getByTestId("resumo-vaga")).not.toHaveTextContent("Freelancer alocado");
+  });
+
+  // 02/12: o "Desvincular" escondido no "⋯" fez o suporte cancelar a vaga inteira.
+  it("'Desvincular da vaga' à vista no titular abre o diálogo de desvincular (não o de cancelar a vaga)", () => {
+    state.vacancies = [
+      {
+        ...vagaFechada(),
+        job: { id: "job-1", status: "SCHEDULED" },
+        ops: opsCom({ presence: presencaCom("SCHEDULED", "Aguardando início") }),
+      },
+    ];
+    abrirModal();
+    const cartao = screen.getByTestId("cartao-titular");
+    fireEvent.click(within(cartao).getByRole("button", { name: "Desvincular da vaga: Ana Souza" }));
+    expect(within(dialogoDesvincular()).getByText("Ana Souza")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Cancelar Vaga" })).toBeNull();
+  });
+
+  it("suplente pendente: 'Desvincular da vaga' à vista abre o mesmo diálogo com o nome dele", () => {
+    const JOAO = { ...ANA, id: "cand-joao", providerId: "p-joao", providerName: "João Lima", providerPhone: null, status: "PENDING" };
+    titular.list = [ANA, JOAO];
+    reservas.data = {
+      chosen: [
+        { reserveId: "r1", candidacyId: "cand-joao", name: "João Lima", position: 1, status: "HELD", designatedBy: "CONTRACTOR" },
+      ],
+    };
+    state.vacancies = [
+      {
+        ...vagaFechada(),
+        job: { id: "job-1", status: "SCHEDULED" },
+        ops: opsCom({ presence: presencaCom("SCHEDULED", "Aguardando início") }),
+      },
+    ];
+    abrirModal();
+    const linha = screen.getByTestId("linha-suplente");
+    fireEvent.click(within(linha).getByRole("button", { name: "Desvincular da vaga: João Lima" }));
+    expect(within(dialogoDesvincular()).getByText("João Lima")).toBeInTheDocument();
   });
 
   it("sem Financeiro: a linha Pagamento não aparece", () => {

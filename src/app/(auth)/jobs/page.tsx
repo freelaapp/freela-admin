@@ -1969,6 +1969,11 @@ export default function JobsPage() {
               Esta ação cancela todas as candidaturas e, quando houver pagamento, aplica o estorno
               que você escolher abaixo. A ação não pode ser desfeita.
             </DialogDescription>
+            {/* 02/12: o suporte cancelou a vaga inteira querendo só tirar o freelancer. */}
+            <p data-testid="cancelar-vaga-inteira-aviso" className="text-sm font-medium text-red-800">
+              Isto cancela a VAGA INTEIRA, com estorno à empresa se ela já pagou. Para tirar só o
+              freelancer, volte e use &quot;Desvincular da vaga&quot; no cartão dele.
+            </p>
           </DialogHeader>
           {cancelTarget && (
             <div className="space-y-3">
