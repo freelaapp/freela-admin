@@ -126,7 +126,7 @@ export default function BonusDoMesPage() {
     status: status || undefined,
     page,
     pageSize: PAGE_SIZE,
-  });
+  }, { enabled: allowed && !isChecking });
   const approveMutation = useApproveMonthlyGoal();
   const refuseMutation = useRefuseMonthlyGoal();
 

@@ -19,9 +19,11 @@ function retryUnlessClientError(failureCount: number, error: unknown): boolean {
 }
 
 /** A fila "Bônus do mês". A contagem de agora vem em cada pedido, então a lista recarrega a cada minuto. */
-export function useMonthlyGoalRequests(filter: MonthlyGoalRequestFilter) {
+export function useMonthlyGoalRequests(filter: MonthlyGoalRequestFilter, opts: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: [...MONTHLY_GOAL_KEY, "requests", filter],
+    // Sem permissão (ou ainda checando) não busca: evita um 403 inútil.
+    enabled: opts.enabled ?? true,
     queryFn: () => listMonthlyGoalRequests(filter),
     placeholderData: keepPreviousData,
     staleTime: 15000,
