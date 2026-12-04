@@ -230,7 +230,7 @@ describe("LeafletMap — reunião de 30/11 (A3): enquadrar, redimensionar e vaga
     await waitFor(() => expect(map.fitBounds).toHaveBeenCalledTimes(1));
   });
 
-  it("vagas no mesmo local viram pinos deslocados (nó DOM, sem HTML em texto); vaga sozinha segue círculo", async () => {
+  it("vagas no mesmo local viram casinhas deslocadas (nó DOM, sem HTML em texto); vaga sozinha também é casinha", async () => {
     const { L, tooltips } = installFakeLeaflet();
     render(
       <LeafletMap
@@ -244,18 +244,18 @@ describe("LeafletMap — reunião de 30/11 (A3): enquadrar, redimensionar e vaga
         fitKey="k"
       />,
     );
-    await waitFor(() => expect(L.marker).toHaveBeenCalledTimes(2));
-    // Os dois pinos do mesmo local: divIcon com nó DOM, sem a caixa branca padrão, âncoras diferentes.
-    const icons = L.divIcon.mock.calls.map((c) => c[0] as { html: unknown; className: string; iconAnchor: number[] });
-    expect(icons).toHaveLength(2);
+    await waitFor(() => expect(L.marker).toHaveBeenCalledTimes(3));
+    const icons = L.divIcon.mock.calls.map((c) => c[0] as { html: HTMLElement; className: string; iconAnchor: number[]; iconSize: number[] });
+    expect(icons).toHaveLength(3);
     expect(icons.every((i) => i.html instanceof HTMLElement && i.className === "")).toBe(true);
+    expect(icons.every((i) => i.html.querySelector("svg") !== null)).toBe(true);
+    // Os dois do mesmo local têm âncoras diferentes e fora do centro; a sozinha fica centrada (30 px).
     expect(icons[0].iconAnchor).not.toEqual(icons[1].iconAnchor);
-    // O de cima tapava o de baixo: agora os dois ficam fora do centro (âncora ≠ metade do pino).
-    expect(icons.every((i) => i.iconAnchor[0] !== 12 || i.iconAnchor[1] !== 12)).toBe(true);
-    // Círculos: a vaga sozinha (12 px) e o pontinho do local de verdade (3 px).
-    const raios = L.circleMarker.mock.calls.map((c) => c[1].radius).sort((x, y) => x - y);
-    expect(raios).toEqual([3, 12]);
-    // O tooltip diz quantas vagas há no local, e o título do banco continua sendo só texto.
+    expect(icons.slice(0, 2).every((i) => i.iconAnchor[0] !== 14 || i.iconAnchor[1] !== 14)).toBe(true);
+    expect(icons[2].iconSize).toEqual([30, 30]);
+    expect(icons[2].iconAnchor).toEqual([15, 15]);
+    // Só o pontinho do local de verdade é círculo.
+    expect(L.circleMarker.mock.calls.map((c) => c[1].radius)).toEqual([3]);
     expect(tooltips.some((t) => t.textContent?.includes("2 vagas no mesmo local"))).toBe(true);
     expect(document.querySelectorAll("img")).toHaveLength(0);
     expect((window as unknown as { __xss?: number }).__xss).toBeUndefined();
@@ -270,8 +270,10 @@ describe("LeafletMap — mapa v2 (lote de 30/11): reposição e canceladas", () 
     FakeResizeObserver.last = null;
   });
 
+  /** O texto do selo: no SVG é o <text>; o <title> é só rótulo. */
+  const marca = (el: HTMLElement) => el.querySelector("text")?.textContent ?? (el.querySelector("svg") ? "" : el.textContent);
   const textos = (L: ReturnType<typeof installFakeLeaflet>["L"]) =>
-    L.divIcon.mock.calls.map((c) => ((c[0] as { html: HTMLElement }).html as HTMLElement).textContent);
+    L.divIcon.mock.calls.map((c) => marca((c[0] as { html: HTMLElement }).html));
 
   it("reposição: freelancers numerados na ordem da lista, quem saiu com ×, e a vaga vira a casa", async () => {
     const { L, tooltips } = installFakeLeaflet();
@@ -291,13 +293,16 @@ describe("LeafletMap — mapa v2 (lote de 30/11): reposição e canceladas", () 
       />,
     );
     await waitFor(() => expect(L.divIcon).toHaveBeenCalledTimes(3));
-    expect(textos(L)).toEqual(["1", "×", "⌂"]);
+    // Numerados e ×: pinos redondos de sempre; a vaga vira a casinha (SVG).
+    expect(textos(L).slice(0, 2)).toEqual(["1", "×"]);
+    const casa = (L.divIcon.mock.calls[2][0] as { html: HTMLElement }).html;
+    expect(casa.querySelector("svg")?.getAttribute("aria-label")).toContain("Garçom");
     expect(tooltips.some((t) => t.textContent === "1. Carla, 1,0 km")).toBe(true);
     // Nome do banco continua texto (sem HTML).
     expect(document.querySelectorAll("img")).toHaveLength(0);
   });
 
-  it("vaga cancelada: pino cinza com × e 'Cancelada' no balão", async () => {
+  it("vaga cancelada: casinha cinza com × e 'Cancelada' no balão", async () => {
     const { L, tooltips } = installFakeLeaflet();
     render(
       <LeafletMap
@@ -311,10 +316,12 @@ describe("LeafletMap — mapa v2 (lote de 30/11): reposição e canceladas", () 
     );
     await waitFor(() => expect(L.divIcon).toHaveBeenCalledTimes(1));
     expect(textos(L)).toEqual(["×"]);
+    const svg = (L.divIcon.mock.calls[0][0] as { html: HTMLElement }).html.querySelector("svg");
+    expect(svg?.innerHTML).toContain("#9ca3af");
     expect(tooltips.some((t) => t.textContent?.endsWith("· Cancelada"))).toBe(true);
   });
 
-  it("sem reposição, os freelancers em volta seguem os círculos de antes", async () => {
+  it("sem reposição, os freelancers em volta são bonequinhos cinza (18 px), sem círculos", async () => {
     const { L } = installFakeLeaflet();
     render(
       <LeafletMap
@@ -326,8 +333,34 @@ describe("LeafletMap — mapa v2 (lote de 30/11): reposição e canceladas", () 
         onSelectPerson={() => {}}
       />,
     );
-    await waitFor(() => expect(L.circleMarker).toHaveBeenCalled());
-    expect(L.divIcon).not.toHaveBeenCalled();
+    await waitFor(() => expect(L.divIcon).toHaveBeenCalledTimes(2));
+    expect(L.circleMarker).not.toHaveBeenCalled();
+    const nearby = (L.divIcon.mock.calls[0][0] as { html: HTMLElement; iconSize: number[] });
+    expect(nearby.iconSize).toEqual([18, 18]);
+    expect(nearby.html.innerHTML).toContain("#475569");
+  });
+
+  it("titular e suplente: bonequinho na cor do papel com T e R2; linha tracejada mantida", async () => {
+    const { L } = installFakeLeaflet();
+    render(
+      <LeafletMap
+        vacancies={[
+          vacancy({
+            titulars: [person({ role: "TITULAR", userId: "t" })],
+            reserves: [person({ role: "RESERVE", userId: "r", position: 2, latitude: -23.02 })],
+          }),
+        ]}
+        nearby={[]}
+        selectedId={null}
+        fitKey="k"
+        onSelectVacancy={() => {}}
+        onSelectPerson={() => {}}
+      />,
+    );
+    await waitFor(() => expect(L.divIcon).toHaveBeenCalledTimes(3));
+    const html = L.divIcon.mock.calls.map((c) => (c[0] as { html: HTMLElement }).html.innerHTML);
+    expect(html.some((h) => h.includes("#0f766e") && h.includes(">T</text>"))).toBe(true);
+    expect(html.some((h) => h.includes("#7c3aed") && h.includes(">R2</text>"))).toBe(true);
   });
 });
 
@@ -341,11 +374,11 @@ describe("LeafletMap — turno acabou · falta confirmar", () => {
     FakeResizeObserver.last = null;
   });
 
+  const marca = (el: HTMLElement) => el.querySelector("text")?.textContent ?? "";
   const icones = (L: ReturnType<typeof installFakeLeaflet>["L"]) =>
     L.divIcon.mock.calls.map((c) => (c[0] as { html: HTMLElement }).html as HTMLElement);
-  const AZUL = "rgb(37, 99, 235)"; // STATE_COLOR.IN_PROGRESS (#2563eb)
 
-  it("vaga sozinha: pino azul com '!' e o texto no balão; a em andamento sem o campo segue o círculo", async () => {
+  it("vaga sozinha: casinha azul com '!' e o texto no balão; a em andamento sem o campo é só a casinha", async () => {
     const { L, tooltips } = installFakeLeaflet();
     render(
       <LeafletMap
@@ -360,13 +393,14 @@ describe("LeafletMap — turno acabou · falta confirmar", () => {
         onSelectPerson={() => {}}
       />,
     );
-    await waitFor(() => expect(L.divIcon).toHaveBeenCalledTimes(1));
-    const [pino] = icones(L);
-    expect(pino.textContent).toBe("!");
-    expect(pino.style.background).toBe(AZUL);
+    // A vaga com turno acabado leva o "!"; a outra (em andamento) é só a casinha azul.
+    await waitFor(() => expect(L.divIcon).toHaveBeenCalledTimes(2));
+    const [pino, normal] = icones(L);
+    expect(marca(pino)).toBe("!");
+    expect(pino.innerHTML).toContain("#2563eb");
+    expect(marca(normal)).toBe("");
     expect(tooltips.some((t) => t.textContent === "Garçom · Casa · Turno acabou · falta confirmar")).toBe(true);
-    // A outra (turno correndo) é o círculo azul de sempre, sem o texto novo.
-    expect(L.circleMarker).toHaveBeenCalledTimes(1);
+    // A outra (turno correndo) é a casinha azul de sempre, sem o texto novo.
     expect(tooltips.some((t) => t.textContent === "Garçom · Casa")).toBe(true);
   });
 
@@ -387,8 +421,8 @@ describe("LeafletMap — turno acabou · falta confirmar", () => {
     );
     await waitFor(() => expect(L.divIcon).toHaveBeenCalledTimes(2));
     const pinos = icones(L);
-    expect(pinos.map((p) => p.textContent).sort()).toEqual(["", "!"]);
-    expect(pinos.every((p) => p.style.background === AZUL)).toBe(true);
+    expect(pinos.map((p) => marca(p)).sort()).toEqual(["", "!"]);
+    expect(pinos.every((p) => p.innerHTML.includes("#2563eb"))).toBe(true);
   });
 });
 

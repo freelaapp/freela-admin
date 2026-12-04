@@ -6,12 +6,12 @@ import {
   AWAITING_CONFIRMATION_LABEL,
   AWAITING_CONFIRMATION_MARK,
   ROLE_COLOR,
-  STATE_COLOR,
   formatKm,
   isAwaitingConfirmation,
   personRoleLabel,
   stackOffsets,
 } from "@/modules/admin/application/map-presentation";
+import { houseIconFor, personIconFor } from "@/modules/admin/application/map-icons";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const LEAFLET_VERSION = "1.9.4";
@@ -61,40 +61,20 @@ function textTip(text: string): HTMLElement {
 }
 
 /**
- * Pino de vaga que divide o local com outras: um `divIcon` deslocado alguns pixels (o deslocamento
- * em pixels fica igual em qualquer zoom). O conteúdo é um NÓ DOM com estilo inline — nada de string
- * HTML (o Leaflet gravaria `innerHTML`) — e `className: ""` tira a caixa branca padrão do divIcon.
+ * Ícone SVG (casinha ou bonequinho) num `divIcon`. O SVG vem das funções puras de `map-icons`
+ * (só cores das constantes e rótulos curtos, tudo escapado); o rótulo com nome do banco entra
+ * escapado em atributo, nunca como HTML solto. `dx`/`dy` deslocam o pino em pixels (vagas no mesmo
+ * local); a âncora puxada ao contrário é que desloca. `className: ""` tira a caixa branca do divIcon.
  */
-function stackedPinIcon(L: any, color: string, diameter: number, dx: number, dy: number, text?: string): any {
-  const pin = document.createElement("div");
-  // Texto opcional (o "!" do turno acabado), sempre por `textContent`.
-  if (text) pin.textContent = text;
-  Object.assign(pin.style, {
-    width: `${diameter}px`,
-    height: `${diameter}px`,
-    borderRadius: "50%",
-    background: color,
-    border: "2px solid #fff",
-    boxSizing: "border-box",
-    boxShadow: "0 0 0 1px rgba(15, 23, 42, 0.35)",
-    ...(text
-      ? {
-          color: "#fff",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontSize: `${Math.round(diameter * 0.5)}px`,
-          fontWeight: "700",
-          lineHeight: "1",
-        }
-      : {}),
-  });
+function svgIcon(L: any, svg: string, width: number, height: number, dx = 0, dy = 0): any {
+  const box = document.createElement("div");
+  box.innerHTML = svg;
+  box.style.lineHeight = "0";
   return L.divIcon({
     className: "",
-    html: pin,
-    iconSize: [diameter, diameter],
-    // A âncora é o ponto do ícone que cai em cima do local: puxá-la ao contrário desloca o pino.
-    iconAnchor: [diameter / 2 - dx, diameter / 2 - dy],
+    html: box,
+    iconSize: [width, height],
+    iconAnchor: [width / 2 - dx, height / 2 - dy],
   });
 }
 
@@ -206,9 +186,13 @@ export function LeafletMap({
     const layer = layerRef.current;
     if (!ready || !L || !map || !layer) return;
     layer.clearLayers();
-    const dot = (lat: number, lng: number, color: string, radius: number, tip: string) =>
-      L.circleMarker([lat, lng], { radius, color: "#fff", weight: 2, fillColor: color, fillOpacity: 0.95 })
-        .bindTooltip(textTip(tip))
+    // Casinha da vaga (30 px; 36 quando escolhida) e bonequinho da pessoa (26 / 18 px em volta).
+    const house = (v: MapVacancy, label: string, size: number, badge?: string, dx = 0, dy = 0) =>
+      L.marker([v.latitude, v.longitude], {
+        icon: svgIcon(L, houseIconFor(v.state, label, { size, badge }), size, size, dx, dy),
+        keyboard: false,
+      })
+        .bindTooltip(textTip(label))
         .addTo(layer);
 
     // Vagas no mesmo local: cada uma ganha um deslocamento, para nenhuma ficar escondida.
@@ -240,13 +224,18 @@ export function LeafletMap({
             dashArray: "4 6",
           }).addTo(layer);
         }
-        dot(
-          p.latitude,
-          p.longitude,
-          ROLE_COLOR[p.role],
-          p.role === "NEARBY" ? 6 : 9,
-          `${p.name ?? "Freelancer"} · ${personRoleLabel(p)} · ${formatKm(p)}`,
-        ).on("click", () => onSelectPerson(p, v));
+        const personTip = `${p.name ?? "Freelancer"} · ${personRoleLabel(p)} · ${formatKm(p)}`;
+        const w = p.role === "NEARBY" ? 18 : 34;
+        const h = p.role === "NEARBY" ? 18 : 26;
+        L.marker([p.latitude, p.longitude], {
+          icon: svgIcon(L, personIconFor(p, personTip), w, h),
+          keyboard: false,
+          // Titular/suplente por cima de quem está em volta.
+          zIndexOffset: p.role === "NEARBY" ? 0 : 200,
+        })
+          .bindTooltip(textTip(personTip))
+          .on("click", () => onSelectPerson(p, v))
+          .addTo(layer);
       }
       // Lote de 01/12, item 1: em andamento com o turno acabado = mesma cor, "!" no pino e o texto
       // no balão (só quando a API manda o campo).
@@ -255,30 +244,16 @@ export function LeafletMap({
       const stack = stacks.get(v.id);
       // Mapa v2: a cancelada é um pino cinza com "×" (abre só os detalhes, pela lista).
       if (v.state === "CANCELLED") {
-        L.marker([v.latitude, v.longitude], { icon: labelPinIcon(L, "×", STATE_COLOR.CANCELLED, 20) })
-          .bindTooltip(textTip(`${tip} · Cancelada`))
-          .addTo(layer);
+        house(v, `${tip} · Cancelada`, 24, "×");
         continue;
       }
       // Modo reposição: a vaga é a casa (a empresa), na cor da situação.
       if (houseId && v.id === houseId) {
-        L.marker([v.latitude, v.longitude], { icon: labelPinIcon(L, "⌂", STATE_COLOR[v.state], 32) })
-          .bindTooltip(textTip(tip))
-          .on("click", () => onSelectVacancy(v.id))
-          .addTo(layer);
-        continue;
-      }
-      if (!stack && turnoAcabou) {
-        L.marker([v.latitude, v.longitude], {
-          icon: labelPinIcon(L, AWAITING_CONFIRMATION_MARK, STATE_COLOR[v.state], selected ? 30 : 24),
-        })
-          .bindTooltip(textTip(tip))
-          .on("click", () => onSelectVacancy(v.id))
-          .addTo(layer);
+        house(v, tip, 36).on("click", () => onSelectVacancy(v.id));
         continue;
       }
       if (!stack) {
-        dot(v.latitude, v.longitude, STATE_COLOR[v.state], selected ? 15 : 12, tip).on("click", () =>
+        house(v, tip, selected ? 36 : 30, turnoAcabou ? AWAITING_CONFIRMATION_MARK : undefined).on("click", () =>
           onSelectVacancy(v.id),
         );
         continue;
@@ -296,20 +271,11 @@ export function LeafletMap({
           interactive: false,
         }).addTo(layer);
       }
-      L.marker([v.latitude, v.longitude], {
-        icon: stackedPinIcon(
-          L,
-          STATE_COLOR[v.state],
-          selected ? 30 : 24,
-          stack.dx,
-          stack.dy,
-          turnoAcabou ? AWAITING_CONFIRMATION_MARK : undefined,
-        ),
-        keyboard: false,
-      })
-        .bindTooltip(textTip(`${tip} · ${stack.count} vagas no mesmo local`))
-        .on("click", () => onSelectVacancy(v.id))
-        .addTo(layer);
+      const stackTip = `${tip} · ${stack.count} vagas no mesmo local`;
+      house(v, stackTip, selected ? 34 : 28, turnoAcabou ? AWAITING_CONFIRMATION_MARK : undefined, stack.dx, stack.dy).on(
+        "click",
+        () => onSelectVacancy(v.id),
+      );
     }
   }, [ready, vacancies, nearby, selectedId, onSelectPerson, onSelectVacancy, numbered, houseId]);
 

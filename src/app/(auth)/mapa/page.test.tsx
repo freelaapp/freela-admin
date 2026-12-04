@@ -224,5 +224,14 @@ describe("página do Mapa", () => {
     expect(legenda).toHaveTextContent("!Turno acabou · falta confirmar");
     expect(legenda.querySelector("i")).toHaveStyle({ background: "#2563eb" });
   });
+
+  it("legenda mostra os ícones novos: casinha = vaga, bonequinho T/R1 e freelancer por perto", async () => {
+    renderPage();
+    await screen.findByText("pino vaga v1");
+    expect(screen.getByTestId("legenda-vaga")).toHaveTextContent("Casinha = vaga");
+    expect(screen.getByTestId("legenda-titular").querySelector("svg")?.innerHTML).toContain(">T</text>");
+    expect(screen.getByTestId("legenda-suplente").querySelector("svg")?.innerHTML).toContain(">R1</text>");
+    expect(screen.getByTestId("legenda-em-volta")).toHaveTextContent("Freelancer por perto");
+  });
 });
 
