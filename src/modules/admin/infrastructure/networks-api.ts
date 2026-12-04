@@ -133,6 +133,33 @@ export interface CreateUnitsResult {
   summary: { created: number; alreadyInNetwork: number; failed: number };
 }
 
+export interface NetworkListStore {
+  storeId: string;
+  name: string;
+  cnpj: string | null;
+  city: string | null;
+  uf: string | null;
+  isActive: boolean;
+  isMatriz: boolean;
+}
+
+export interface NetworkListItem {
+  organizationId: string;
+  name: string;
+  owner: { userId: string; name: string | null; email: string | null };
+  planCode: string;
+  storeCount: number;
+  feeWaiver: { active: boolean; endsAt: string | null; untilDate: string | null };
+  stores: NetworkListStore[];
+}
+
+export interface NetworkList {
+  items: NetworkListItem[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
 // ─── Funções ────────────────────────────────────────────────────────────────
 
 export async function searchOwnerCandidates(search: string): Promise<OwnerCandidate[]> {
@@ -165,5 +192,10 @@ export async function createNetworkUnits(
 
 export async function getNetworkDetail(organizationId: string): Promise<NetworkDetail> {
   const res = await networksApi.get(`/${organizationId}`);
+  return res.data.data;
+}
+
+export async function listNetworks(params: { search?: string; page?: number; pageSize?: number }): Promise<NetworkList> {
+  const res = await networksApi.get("", { params: { ...params, search: params.search || undefined } });
   return res.data.data;
 }

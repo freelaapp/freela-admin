@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
+import { NetworkList } from "./_components/network-list";
 import { NetworkDetailView } from "./_components/network-detail";
 import { NetworkWizard } from "./_components/network-wizard";
 
@@ -50,8 +51,9 @@ function RedesContent() {
     <div>
       <PageHeader
         title="Redes"
-        description="Monte a rede de um cliente ou abra uma que já existe: busque o dono abaixo. A semana sem taxa se dá e se encerra dentro da rede."
+        description="Veja as redes cadastradas e as lojas de cada uma, ou monte a rede de um cliente: busque o dono abaixo. A semana sem taxa se dá e se encerra dentro da rede."
       />
+      <NetworkList onOpenNetwork={(id) => openNetwork(id)} />
       <NetworkWizard onOpenNetwork={openNetwork} />
     </div>
   );
