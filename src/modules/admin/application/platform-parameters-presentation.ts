@@ -61,6 +61,7 @@ export function stateLabel(
 /** O título pequeno do grupo de um parâmetro que não é das frentes com grupo próprio. */
 export function parameterGroupLabel(key: string): string | null {
   if (key.startsWith("fee_waiver.")) return "Semana sem taxa";
+  if (key.startsWith("monthly_goal.")) return "Meta do mês";
   return null;
 }
 
@@ -73,6 +74,9 @@ export function rangeHint(param: Pick<PlatformParameter, "key" | "min" | "max">)
 /** A partir de quando a troca vale (o rodapé do diálogo). `today` = o valor de hoje já formatado. */
 export function changeScopeNote(key: string, today: string): string {
   if (key.startsWith("rotation.")) return "Vale para as próximas escolhas. Turnos já confirmados não mudam.";
+  if (key.startsWith("monthly_goal.")) {
+    return `Vale a partir do próximo mês. O mês em andamento continua com ${today} (a regra de cada mês fica gravada).`;
+  }
   if (key === NEW_STORE_FEE_WAIVER_KEY) {
     return (
       "Vale para as empresas que se cadastrarem daqui em diante (leva até 1 minuto). Quem já se cadastrou " +
