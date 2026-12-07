@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PlatformParametersCard } from "./platform-parameters-card";
+import { ParametersPanel } from "./parameters-panel";
 
 const api = vi.hoisted(() => ({
   getPlatformParameters: vi.fn(),
@@ -38,26 +38,28 @@ const ROTATION = [
   { ...base, key: "rotation.warn_pct", label: "Aviso à empresa a partir de", unit: "%", value: 75, defaultValue: 75, min: 50, max: 100 },
 ];
 
-function renderCard() {
+function renderCard(grupo: string | null = "rodizio") {
+  window.history.replaceState({}, "", grupo ? `/configuracoes/regras?grupo=${grupo}` : "/configuracoes/regras");
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <PlatformParametersCard />
+      <ParametersPanel />
     </QueryClientProvider>,
   );
 }
 
-describe("PlatformParametersCard: grupo do rodízio (F3, A5)", () => {
+describe("ParametersPanel: grupo do rodízio (F3, A5)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.history.replaceState({}, "", "/");
     api.getParameterChanges.mockResolvedValue([]);
   });
 
   it("sem as chaves rotation.* (chave desligada): o grupo não aparece e o resumo nem é pedido", async () => {
     api.getPlatformParameters.mockResolvedValue([WORKED]);
-    renderCard();
+    renderCard("selecao");
     expect(await screen.findByText("Já trabalhou aqui: teto")).toBeInTheDocument();
-    expect(screen.queryByText(/LIMITE DE TURNOS COM A MESMA EMPRESA/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Rodízio: limite de turnos com a mesma empresa/ })).not.toBeInTheDocument();
     expect(screen.queryByTestId("rotation-group-header")).not.toBeInTheDocument();
     expect(screen.queryByText("Valor inicial, pendente do Dr. José")).not.toBeInTheDocument();
     expect(rot.getRotationSummary).not.toHaveBeenCalled();
@@ -73,7 +75,7 @@ describe("PlatformParametersCard: grupo do rodízio (F3, A5)", () => {
       sentence: "Hoje: no máximo 3 turnos em qualquer período de 7 dias e 15 em qualquer período de 30 dias. O aviso aparece no 12º turno em 30 dias.",
     });
     renderCard();
-    expect(await screen.findByText("LIMITE DE TURNOS COM A MESMA EMPRESA (RODÍZIO)")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Rodízio: limite de turnos com a mesma empresa/ })).toBeInTheDocument();
     expect(await screen.findByText("Situação: só contando, não tira ninguém de lista (teste)")).toBeInTheDocument();
     expect(screen.getByText(/O aviso aparece no 12º turno em 30 dias\./)).toBeInTheDocument();
     expect(screen.getAllByText("Valor inicial, pendente do Dr. José")).toHaveLength(5);

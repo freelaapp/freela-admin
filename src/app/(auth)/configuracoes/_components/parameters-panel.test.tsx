@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PlatformParametersCard } from "./platform-parameters-card";
+import { ParametersPanel } from "./parameters-panel";
 
 const api = vi.hoisted(() => ({
   getPlatformParameters: vi.fn(),
@@ -45,11 +45,12 @@ function apiError(status: number, code: string, message: string, fields?: object
   return err;
 }
 
-function renderCard() {
+function renderCard(grupo: string | null = "selecao") {
+  window.history.replaceState({}, "", grupo ? `/configuracoes/regras?grupo=${grupo}` : "/configuracoes/regras");
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <PlatformParametersCard />
+      <ParametersPanel />
     </QueryClientProvider>,
   );
 }
@@ -58,9 +59,10 @@ async function openEdit() {
   fireEvent.click(await screen.findByRole("button", { name: /Alterar/ }));
 }
 
-describe("PlatformParametersCard", () => {
+describe("ParametersPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.history.replaceState({}, "", "/");
     auth.isSuperAdmin = true;
     api.getPlatformParameters.mockResolvedValue([PARAM]);
     api.getParameterChanges.mockResolvedValue([]);
@@ -237,24 +239,26 @@ describe("PlatformParametersCard", () => {
       prazo("reserve_approval.near_hours", "Turno 'perto': menos de", 6, "h", 1, 24, inEffect),
     ];
 
-    it("mostra o grupo 'PRAZO PARA A EMPRESA APROVAR' uma vez, com os rótulos da API e a ajuda", async () => {
+    it("mostra o grupo 'Suplente: prazo da empresa para aprovar' uma vez, com os rótulos da API e a ajuda uma vez só", async () => {
       api.getPlatformParameters.mockResolvedValue(GRUPO());
-      renderCard();
+      renderCard("suplente");
       expect(await screen.findByText("Prazo da empresa: turno em mais de 24 h")).toBeInTheDocument();
-      expect(screen.getAllByText("PRAZO PARA A EMPRESA APROVAR")).toHaveLength(1);
+      expect(screen.getAllByRole("button", { name: /Suplente: prazo da empresa para aprovar/ })).toHaveLength(1);
       expect(screen.getByText("Prazo da empresa: turno entre 6 e 24 h")).toBeInTheDocument();
       expect(screen.getByText("Prazo da empresa: turno em menos de 6 h")).toBeInTheDocument();
       expect(screen.getByText("Turno 'longe': mais de")).toBeInTheDocument();
       expect(screen.getByText("Turno 'perto': menos de")).toBeInTheDocument();
       expect(screen.getByText("120 min")).toBeInTheDocument();
-      expect(screen.getAllByText(/Quanto tempo a empresa tem para aprovar/)).toHaveLength(5);
-      // O cartão do teto continua com o rótulo de sempre.
-      expect(screen.getByText("Ordem da sugestão")).toBeInTheDocument();
+      // A ajuda é a mesma nas 5 regras: aparece uma vez, no topo do grupo (antes eram 5).
+      expect(screen.getAllByText(/Quanto tempo a empresa tem para aprovar/)).toHaveLength(1);
+      expect(screen.queryByRole("button", { name: "Como funciona" })).not.toBeInTheDocument();
+      // O teto continua no grupo dele, fechado.
+      expect(screen.getByRole("button", { name: /Seleção e pré-seleção/ })).toHaveAttribute("aria-expanded", "false");
     });
 
     it("chave da F2 desligada: Guardado; regra desligada também no grupo", async () => {
       api.getPlatformParameters.mockResolvedValue(GRUPO(false).slice(1));
-      renderCard();
+      renderCard("suplente");
       await screen.findByText("Prazo da empresa: turno em mais de 24 h");
       expect(screen.getAllByText("Guardado; regra desligada")).toHaveLength(5);
     });
@@ -266,7 +270,7 @@ describe("PlatformParametersCard", () => {
           value: "O limite de 'longe' (5 h) precisa ser maior que o de 'perto' (6 h).",
         }),
       );
-      renderCard();
+      renderCard("suplente");
       const section = await screen.findByRole("region", { name: "Turno 'longe': mais de" });
       fireEvent.click(within(section).getByRole("button", { name: /Alterar/ }));
       fireEvent.change(screen.getByLabelText("Novo valor"), { target: { value: "8" } });
@@ -280,7 +284,107 @@ describe("PlatformParametersCard", () => {
     it("gêmeo campo ausente: sem as chaves novas, nenhum grupo novo aparece", async () => {
       renderCard();
       expect(await screen.findByText("Já trabalhou aqui: teto")).toBeInTheDocument();
-      expect(screen.queryByText("PRAZO PARA A EMPRESA APROVAR")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Suplente: prazo da empresa para aprovar/ })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("grupos por assunto, busca e Sim / Não (F6)", () => {
+    const FLAG = {
+      ...PARAM,
+      key: "cancellation.retain_insurance",
+      label: "Cancelamento em cima da hora: reter o seguro",
+      help: "1 = a Freela fica com o seguro da vaga.",
+      unit: "0 ou 1",
+      value: 0,
+      defaultValue: 0,
+      min: 0,
+      max: 1,
+    };
+    const TAXA = { ...PARAM, key: "fee_waiver.new_store_days", label: "Dias sem taxa para empresa nova", unit: "dias", value: 7, defaultValue: 0, min: 0, max: 31 };
+
+    it("os grupos nascem fechados, na ordem dos assuntos, com a contagem", async () => {
+      api.getPlatformParameters.mockResolvedValue([TAXA, FLAG, PARAM]);
+      renderCard(null);
+      const headers = await screen.findAllByRole("button", { name: /regra/ });
+      expect(headers.map((h) => h.textContent)).toEqual([
+        "Seleção e pré-seleção1 regra · em vigor",
+        "Cancelamento e desistência1 regra · em vigor",
+        "Taxa e bônus1 regra · em vigor",
+      ]);
+      for (const h of headers) expect(h).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByText("Já trabalhou aqui: teto")).not.toBeInTheDocument();
+    });
+
+    it("?grupo=taxa abre o grupo; abrir outro troca o endereço", async () => {
+      api.getPlatformParameters.mockResolvedValue([TAXA, FLAG]);
+      renderCard("taxa");
+      expect(await screen.findByText("Dias sem taxa para empresa nova")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /Cancelamento e desistência/ }));
+      expect(window.location.search).toBe("?grupo=cancelamento");
+      expect(screen.queryByText("Dias sem taxa para empresa nova")).not.toBeInTheDocument();
+    });
+
+    it("valor de 0 ou 1 aparece como Sim / Não e o diálogo escolhe com pílulas, mandando 0 ou 1", async () => {
+      api.getPlatformParameters.mockResolvedValue([FLAG]);
+      api.updatePlatformParameter.mockResolvedValue({ ...FLAG, value: 1, version: 1, isDefault: false });
+      renderCard("cancelamento");
+      const card = within(await screen.findByRole("region", { name: FLAG.label }));
+      expect(card.getByText("Não")).toBeInTheDocument();
+      expect(card.getByText(/Padrão: Não · Escolha: Sim ou Não/)).toBeInTheDocument();
+      expect(card.queryByText(/0 ou 1/)).not.toBeInTheDocument();
+      fireEvent.click(card.getByRole("button", { name: /Alterar/ }));
+      const dialog = within(screen.getByRole("dialog"));
+      expect(dialog.getByText("Hoje: Não")).toBeInTheDocument();
+      expect(dialog.queryByLabelText("Novo valor", { selector: "input" })).not.toBeInTheDocument();
+      fireEvent.click(dialog.getByRole("radio", { name: "Sim" }));
+      fireEvent.change(dialog.getByLabelText(/Motivo/), { target: { value: "Quadro Resumo atualizado" } });
+      fireEvent.click(dialog.getByRole("button", { name: "Salvar Sim" }));
+      await waitFor(() =>
+        expect(api.updatePlatformParameter).toHaveBeenCalledWith("cancellation.retain_insurance", {
+          value: 1,
+          reason: "Quadro Resumo atualizado",
+          expectedVersion: 0,
+        }),
+      );
+    });
+
+    it("a ajuda de cada regra fica atrás de Como funciona", async () => {
+      renderCard();
+      expect(await screen.findByText("Já trabalhou aqui: teto")).toBeInTheDocument();
+      expect(screen.queryByText("Entre os 10 pré-selecionados.")).not.toBeInTheDocument();
+      const botao = screen.getByRole("button", { name: "Como funciona" });
+      expect(botao).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(botao);
+      expect(screen.getByText("Entre os 10 pré-selecionados.")).toBeInTheDocument();
+      expect(botao).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("a busca junta tudo numa lista simples, com o assunto, e acha pela ajuda e sem acento", async () => {
+      api.getPlatformParameters.mockResolvedValue([TAXA, FLAG, PARAM]);
+      renderCard(null);
+      fireEvent.change(await screen.findByLabelText("Buscar regra"), { target: { value: "SEGURO" } });
+      expect(screen.getByText(FLAG.label)).toBeInTheDocument();
+      expect(screen.getByText("Cancelamento e desistência")).toBeInTheDocument();
+      expect(screen.queryByText(PARAM.label)).not.toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("Buscar regra"), { target: { value: "pre-selecionados" } });
+      expect(screen.getByText(PARAM.label)).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("Buscar regra"), { target: { value: "xyz" } });
+      expect(screen.getByText(/Nenhuma regra com “xyz”/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Limpar busca" }));
+      expect(screen.getByRole("button", { name: /Taxa e bônus/ })).toBeInTheDocument();
+    });
+
+    it("só leitura: a faixa aparece uma vez, no topo", async () => {
+      auth.isSuperAdmin = false;
+      renderCard();
+      await screen.findByText("Já trabalhou aqui: teto");
+      expect(screen.getAllByText(/Só leitura\./)).toHaveLength(1);
+    });
+
+    it("carregando: esqueleto", () => {
+      api.getPlatformParameters.mockReturnValue(new Promise(() => {}));
+      renderCard();
+      expect(screen.getByRole("status", { name: "Carregando regras" })).toBeInTheDocument();
     });
   });
 });

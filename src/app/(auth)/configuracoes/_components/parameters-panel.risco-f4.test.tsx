@@ -1,9 +1,9 @@
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PlatformParametersCard } from "./platform-parameters-card";
+import { ParametersPanel } from "./parameters-panel";
 
 /**
  * Risco trabalhista F4 (A2): o cartão de parâmetros não ganha código novo. `penalty.min_notice_hours`
@@ -58,18 +58,20 @@ const RETENTION = {
   max: 20,
 };
 
-function renderCard() {
+function renderCard(grupo: string | null = "selecao") {
+  window.history.replaceState({}, "", grupo ? `/configuracoes/regras?grupo=${grupo}` : "/configuracoes/regras");
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <PlatformParametersCard />
+      <ParametersPanel />
     </QueryClientProvider>,
   );
 }
 
-describe("PlatformParametersCard: parâmetros da F4 (A2)", () => {
+describe("ParametersPanel: parâmetros da F4 (A2)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.history.replaceState({}, "", "/");
     api.getParameterChanges.mockResolvedValue([]);
     rot.getRotationSummary.mockResolvedValue({ mode: "OFF", shadowSince: null, params: null, warnAt: null, sentence: null });
   });
@@ -84,8 +86,9 @@ describe("PlatformParametersCard: parâmetros da F4 (A2)", () => {
 
   it("com as chaves (a API manda os dois): os dois aparecem, sem código novo no cartão", async () => {
     api.getPlatformParameters.mockResolvedValue([WORKED, MIN_NOTICE, RETENTION]);
-    renderCard();
+    renderCard("cancelamento");
     expect(await screen.findByText("Antecedência mínima para desistir sem perder pontos")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Privacidade e registros/ }));
     expect(screen.getByText("Guardar os registros das contratações por")).toBeInTheDocument();
   });
 });

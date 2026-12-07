@@ -1,8 +1,8 @@
 "use client";
 
-import { PlatformParametersCard } from "../_components/platform-parameters-card";
+import { ParametersPanel } from "../_components/parameters-panel";
 
 /** Aba "Regras": números que o suporte ajusta sem versão nova do site ou do app. */
 export default function ConfiguracoesRegrasPage() {
-  return <PlatformParametersCard />;
+  return <ParametersPanel />;
 }

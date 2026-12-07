@@ -8,8 +8,16 @@ import {
 
 /** Textos do cartão "Parâmetros das regras" (ux.md §1). Puro, sem React. */
 
-/** "50%" (a unidade colada) ou "2 turnos" (separada). */
+/** A API marca os parâmetros de ligar/desligar com esta unidade; a tela mostra Sim / Não e manda 0 ou 1. */
+export const FLAG_UNIT = "0 ou 1";
+
+export function isFlagParameter(param: Pick<PlatformParameter, "unit">): boolean {
+  return param.unit === FLAG_UNIT;
+}
+
+/** "50%" (a unidade colada), "2 turnos" (separada) ou "Sim" / "Não" (parâmetro de 0 ou 1). */
 export function formatParameterValue(value: number, unit: string): string {
+  if (unit === FLAG_UNIT) return value === 1 ? "Sim" : "Não";
   if (!unit) return String(value);
   return unit === "%" ? `${value}%` : `${value} ${unit}`;
 }
@@ -58,15 +66,59 @@ export function stateLabel(
   return param.inEffect ? "Em vigor" : "Guardado; regra desligada";
 }
 
-/** O título pequeno do grupo de um parâmetro que não é das frentes com grupo próprio. */
-export function parameterGroupLabel(key: string): string | null {
-  if (key.startsWith("fee_waiver.")) return "Semana sem taxa";
-  if (key.startsWith("monthly_goal.")) return "Meta do mês";
-  return null;
+export type ParameterSubjectId =
+  | "selecao"
+  | "suplente"
+  | "cancelamento"
+  | "faltas"
+  | "rodizio"
+  | "taxa"
+  | "privacidade"
+  | "outras";
+
+/** Os grupos da aba Regras, por assunto (e não pela chave técnica), na ordem da tela. */
+export const PARAMETER_SUBJECTS: ReadonlyArray<{ id: ParameterSubjectId; title: string }> = [
+  { id: "selecao", title: "Seleção e pré-seleção" },
+  { id: "suplente", title: "Suplente: prazo da empresa para aprovar" },
+  { id: "cancelamento", title: "Cancelamento e desistência" },
+  { id: "faltas", title: "Faltas, chegada e contestação" },
+  { id: "rodizio", title: "Rodízio: limite de turnos com a mesma empresa" },
+  { id: "taxa", title: "Taxa e bônus" },
+  { id: "privacidade", title: "Privacidade e registros" },
+  { id: "outras", title: "Outras regras" },
+];
+
+/** O assunto de um parâmetro. Chave nova que ninguém classificou cai em "Outras regras". */
+export function parameterSubjectOf(key: string): ParameterSubjectId {
+  if (key === "ranking.worked_here_cap_pct" || key.startsWith("vip.")) return "selecao";
+  if (key.startsWith("reserve_approval.")) return "suplente";
+  if (key === "penalty.min_notice_hours" || key.startsWith("cancellation.")) return "cancelamento";
+  if (
+    key.startsWith("penalty.") ||
+    key.startsWith("arrival.") ||
+    key.startsWith("attendance.") ||
+    key.startsWith("contest.")
+  ) {
+    return "faltas";
+  }
+  if (key.startsWith("rotation.")) return "rodizio";
+  if (key.startsWith("fee_waiver.") || key.startsWith("monthly_goal.")) return "taxa";
+  if (key.startsWith("privacy.") || key.startsWith("records.")) return "privacidade";
+  return "outras";
+}
+
+export function parameterSubjectTitle(id: ParameterSubjectId): string {
+  return PARAMETER_SUBJECTS.find((s) => s.id === id)?.title ?? "Outras regras";
+}
+
+/** "Faixa: 0 a 100" ou, para Sim / Não, "Escolha: Sim ou Não". */
+export function rangeSummary(param: Pick<PlatformParameter, "unit" | "min" | "max">): string {
+  return isFlagParameter(param) ? "Escolha: Sim ou Não" : `Faixa: ${param.min} a ${param.max}`;
 }
 
 /** Linha da faixa: "Entre 0 e 31." e, quando 0 desliga, "0 = desligado". */
-export function rangeHint(param: Pick<PlatformParameter, "key" | "min" | "max">): string {
+export function rangeHint(param: Pick<PlatformParameter, "key" | "min" | "max"> & { unit?: string }): string {
+  if (param.unit === FLAG_UNIT) return "Escolha Sim ou Não.";
   const base = `Entre ${param.min} e ${param.max}.`;
   return param.min === 0 && zeroMeansOff(param.key) ? `${base} 0 = desligado.` : base;
 }

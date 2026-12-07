@@ -8,7 +8,11 @@ import {
   formatParameterValue,
   lastChangeLabel,
   parameterAmount,
-  parameterGroupLabel,
+  parameterSubjectOf,
+  parameterSubjectTitle,
+  isFlagParameter,
+  rangeSummary,
+  formatParameterValue,
   parameterIsOn,
   parameterValueLabel,
   rangeHint,
@@ -158,8 +162,8 @@ describe("platform-parameters-presentation: dias sem taxa para empresa nova", ()
   });
 
   it("grupo, faixa e a partir de quando vale", () => {
-    expect(parameterGroupLabel(NEW_STORE_FEE_WAIVER_KEY)).toBe("Semana sem taxa");
-    expect(parameterGroupLabel("ranking.worked_here_cap_pct")).toBeNull();
+    expect(parameterSubjectOf(NEW_STORE_FEE_WAIVER_KEY)).toBe("taxa");
+    expect(parameterSubjectOf("ranking.worked_here_cap_pct")).toBe("selecao");
     expect(rangeHint(newStore())).toBe("Entre 0 e 31. 0 = desligado.");
     expect(rangeHint(param())).toBe("Entre 0 e 100.");
     expect(changeScopeNote(NEW_STORE_FEE_WAIVER_KEY, "Desligado")).toBe(
@@ -203,10 +207,51 @@ describe("platform-parameters-presentation: dias sem taxa para empresa nova", ()
 
 describe("Meta do mês nos parâmetros", () => {
   it("grupo próprio e troca que vale a partir do próximo mês", () => {
-    expect(parameterGroupLabel("monthly_goal.block_size")).toBe("Meta do mês");
-    expect(parameterGroupLabel("monthly_goal.block_amount_reais")).toBe("Meta do mês");
+    expect(parameterSubjectOf("monthly_goal.block_size")).toBe("taxa");
+    expect(parameterSubjectOf("monthly_goal.block_amount_reais")).toBe("taxa");
     expect(changeScopeNote("monthly_goal.block_amount_reais", "R$ 100")).toBe(
       "Vale a partir do próximo mês. O mês em andamento continua com R$ 100 (a regra de cada mês fica gravada).",
     );
+  });
+});
+
+describe("assuntos da aba Regras", () => {
+  it.each([
+    ["ranking.worked_here_cap_pct", "selecao"],
+    ["vip.preselection_max_inactive_months", "selecao"],
+    ["reserve_approval.far_hours", "suplente"],
+    ["penalty.min_notice_hours", "cancelamento"],
+    ["cancellation.retain_insurance", "cancelamento"],
+    ["penalty.suspension_from_no_show", "faltas"],
+    ["arrival.not_arrived_review_hours", "faltas"],
+    ["attendance.provider_answer_hours", "faltas"],
+    ["contest.window_hours", "faltas"],
+    ["rotation.warn_pct", "rodizio"],
+    ["fee_waiver.new_store_days", "taxa"],
+    ["monthly_goal.block_size", "taxa"],
+    ["privacy.inactive_months", "privacidade"],
+    ["records.retention_years", "privacidade"],
+    ["qualquer.coisa_nova", "outras"],
+  ] as const)("%s → %s", (key, subject) => {
+    expect(parameterSubjectOf(key)).toBe(subject);
+  });
+
+  it("título do assunto", () => {
+    expect(parameterSubjectTitle("taxa")).toBe("Taxa e bônus");
+    expect(parameterSubjectTitle("outras")).toBe("Outras regras");
+  });
+});
+
+describe("parâmetros de 0 ou 1", () => {
+  const flag = { unit: "0 ou 1", min: 0, max: 1 };
+  it("aparecem como Sim / Não", () => {
+    expect(isFlagParameter(flag)).toBe(true);
+    expect(isFlagParameter({ unit: "dias" })).toBe(false);
+    expect(formatParameterValue(1, "0 ou 1")).toBe("Sim");
+    expect(formatParameterValue(0, "0 ou 1")).toBe("Não");
+    expect(parameterAmount(flag, 1)).toBe("Sim");
+    expect(rangeSummary(flag)).toBe("Escolha: Sim ou Não");
+    expect(rangeSummary({ unit: "%", min: 0, max: 100 })).toBe("Faixa: 0 a 100");
+    expect(rangeHint({ key: "cancellation.retain_insurance", ...flag })).toBe("Escolha Sim ou Não.");
   });
 });

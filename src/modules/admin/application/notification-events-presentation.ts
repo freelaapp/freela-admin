@@ -1,4 +1,7 @@
 import type { NotificationEventView, TemplateStatus } from "../infrastructure/notification-events-api";
+import { normalizeText } from "./search-text";
+
+export { normalizeText };
 
 /**
  * Como a tela de Configurações organiza as mensagens do WhatsApp oficial (desenho de 07/12/2026):
@@ -157,11 +160,6 @@ export function needsAttention(row: Pick<NotificationEventView, "metaEnabled" | 
   if (status === "REJECTED" || status === "PAUSED" || status === "DISABLED") return true;
   if (row.categoryWarning) return true;
   return row.metaEnabled && status !== "APPROVED";
-}
-
-/** Minúsculas e sem acento: "ultimo" acha "Último". */
-export function normalizeText(text: string): string {
-  return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 }
 
 /** Busca no nome na tela, no `label` da API, no código (W32), no modelo e no nome do grupo. */

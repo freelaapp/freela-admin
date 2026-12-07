@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PlatformParametersCard } from "./platform-parameters-card";
+import { ParametersPanel } from "./parameters-panel";
 
 /**
  * Dias sem taxa para empresa nova (API `fee_waiver.new_store_days`, 02/12/2026). O cartão é o
@@ -45,11 +45,12 @@ const NEW_STORE = {
   updatedBy: null,
 };
 
-function renderCard() {
+function renderCard(grupo: string | null = "taxa") {
+  window.history.replaceState({}, "", grupo ? `/configuracoes/regras?grupo=${grupo}` : "/configuracoes/regras");
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <PlatformParametersCard />
+      <ParametersPanel />
     </QueryClientProvider>,
   );
 }
@@ -58,9 +59,10 @@ async function section() {
   return within(await screen.findByRole("region", { name: "Dias sem taxa para empresa nova" }));
 }
 
-describe("PlatformParametersCard: dias sem taxa para empresa nova", () => {
+describe("ParametersPanel: dias sem taxa para empresa nova", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.history.replaceState({}, "", "/");
     auth.isSuperAdmin = true;
     api.getParameterChanges.mockResolvedValue([]);
   });
@@ -69,11 +71,14 @@ describe("PlatformParametersCard: dias sem taxa para empresa nova", () => {
     api.getPlatformParameters.mockResolvedValue([NEW_STORE]);
     renderCard();
     const card = await section();
-    expect(card.getByText("Semana sem taxa")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Taxa e bônus/ })).toHaveAttribute("aria-expanded", "true");
     expect(card.getByText("0 dias")).toBeInTheDocument();
     const pill = card.getByText("Desligado");
     expect(pill.className).toContain("bg-[#f7f7f7]");
     expect(card.queryByText("Em vigor")).not.toBeInTheDocument();
+    // A ajuda da regra fica atrás de "Como funciona".
+    expect(card.queryByText(HELP)).not.toBeInTheDocument();
+    fireEvent.click(card.getByRole("button", { name: "Como funciona" }));
     expect(card.getByText(HELP)).toBeInTheDocument();
     expect(card.getByText(/Padrão: Desligado · Faixa: 0 a 31/)).toBeInTheDocument();
   });
@@ -181,10 +186,13 @@ describe("PlatformParametersCard: dias sem taxa para empresa nova", () => {
       },
       NEW_STORE,
     ]);
-    renderCard();
+    renderCard("selecao");
     const cap = within(await screen.findByRole("region", { name: "Já trabalhou aqui: teto" }));
-    expect(cap.getByText("Ordem da sugestão")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Seleção e pré-seleção/ })).toBeInTheDocument();
     expect(cap.getByText("Em vigor")).toBeInTheDocument();
-    expect((await section()).getByText("Semana sem taxa")).toBeInTheDocument();
+    // Um grupo aberto por vez: o do teto fecha quando se abre o da taxa.
+    fireEvent.click(screen.getByRole("button", { name: /Taxa e bônus/ }));
+    expect((await section()).getByText("0 dias")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Já trabalhou aqui: teto" })).not.toBeInTheDocument();
   });
 });
