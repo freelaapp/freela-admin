@@ -24,7 +24,16 @@ export const VIP_HEALTH_KEYS = {
 
 /** Resumo de todos os grupos. `{ available: false }` = API ainda sem a rota nova (usar as telas de hoje). */
 export function useVipOverview(enabled = true) {
-  return useQuery({ queryKey: VIP_HEALTH_KEYS.overview, queryFn: getVipOverview, enabled, staleTime: 30_000 });
+  // A visão geral roda dezenas de consultas na API (servidor pequeno): sem releitura em foco/reconexão,
+  // e no máximo uma a cada 60 s. As ações invalidam a chave e trazem o dado novo na hora.
+  return useQuery({
+    queryKey: VIP_HEALTH_KEYS.overview,
+    queryFn: getVipOverview,
+    enabled,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
 }
 
 export function useVipHealthDetail(contractorUserId: string, enabled = true) {
@@ -32,7 +41,9 @@ export function useVipHealthDetail(contractorUserId: string, enabled = true) {
     queryKey: VIP_HEALTH_KEYS.detail(contractorUserId),
     queryFn: () => getVipGroupHealth(contractorUserId),
     enabled: enabled && !!contractorUserId,
-    staleTime: 15_000,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 }
 
