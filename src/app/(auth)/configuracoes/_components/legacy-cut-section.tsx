@@ -2,7 +2,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Loader2, Scissors } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, Loader2, Scissors } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
@@ -51,11 +51,26 @@ function formatWhen(iso: string): string {
   });
 }
 
+/** "02/10": só dia e mês, para a linha recolhida. */
+function formatDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" });
+}
+
 export function LegacyCutSection({ readOnly = false }: { readOnly?: boolean } = {}) {
   const { data, isLoading, isError } = useLegacyCut();
   const setCut = useSetLegacyCut();
   const [pending, setPending] = useState<boolean | null>(null);
+  // O corte foi ligado uma vez e não muda: a seção nasce recolhida, em uma linha com a situação.
+  const [open, setOpen] = useState(false);
+  const [showItems, setShowItems] = useState(false);
   const enabled = data?.enabled ?? false;
+  const summary = !data
+    ? isError
+      ? "não foi possível carregar"
+      : "carregando"
+    : `${data.enabled ? "ligado" : "desligado"}${data.updatedAt ? ` em ${formatDay(data.updatedAt)}` : ""}${
+        data.updatedAt && data.updatedBy ? ` por ${data.updatedBy}` : ""
+      }`;
 
   function confirm() {
     if (pending === null) return;
@@ -73,44 +88,74 @@ export function LegacyCutSection({ readOnly = false }: { readOnly?: boolean } = 
   }
 
   return (
-    <section className="mt-6 border-t border-[#e5e5e5] pt-5" aria-labelledby="legacy-cut-title">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <h4 id="legacy-cut-title" className="flex items-center gap-2 text-sm font-semibold text-[#1d1d1b]">
-            <Scissors className="h-4 w-4 text-[#eca826]" />
-            Cortar WhatsApp antigo
-          </h4>
-          <p className="mt-1 text-xs text-[#737373]">
-            Ligado, os avisos abaixo param de sair pela Z-API. O push e o e-mail de cada um continuam. Desligar volta ao envio antigo em até 1 minuto.
-          </p>
+    <section className="mt-6 border-t border-[#e5e5e5] pt-2" aria-label="Corte do WhatsApp antigo">
+      <h3 className="m-0">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls="legacy-cut-body"
+          onClick={() => setOpen((v) => !v)}
+          className="flex min-h-11 w-full items-center gap-2 py-2 text-left text-sm sm:min-h-0"
+        >
+          {open ? <ChevronDown className="h-4 w-4 shrink-0" aria-hidden /> : <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />}
+          <Scissors className="h-4 w-4 shrink-0 text-[#eca826]" aria-hidden />
+          <span className="font-semibold text-[#1d1d1b]">Corte do WhatsApp antigo:</span>
+          <span className="text-xs font-normal text-[#737373]">{summary}</span>
+        </button>
+      </h3>
+      {open && (
+        <div id="legacy-cut-body" className="pt-2">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <h4 id="legacy-cut-title" className="text-sm font-semibold text-[#1d1d1b]">
+                Cortar WhatsApp antigo
+              </h4>
+              <p className="mt-1 text-xs text-[#737373]">
+                Ligado, os avisos abaixo param de sair pela Z-API. O push e o e-mail de cada um continuam. Desligar volta ao envio antigo em até 1 minuto.
+              </p>
+            </div>
+            <Switch
+              aria-label="Cortar WhatsApp antigo"
+              checked={enabled}
+              className="before:absolute before:-inset-3 before:content-['']"
+              disabled={readOnly || isLoading || isError || setCut.isPending}
+              title={readOnly ? SUPER_ADMIN_ONLY_HINT : undefined}
+              onCheckedChange={(next) => setPending(next)}
+            />
+          </div>
+
+          {data && !data.enabled && (
+            <p className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              Ligue só depois de ativar SPF/DKIM no domínio de e-mail.
+            </p>
+          )}
+
+          {data?.updatedAt && (
+            <p className="mt-2 text-xs text-[#737373]">
+              {data.enabled ? "Ligado" : "Desligado"} por {data.updatedBy ?? "alguém da equipe"} em {formatWhen(data.updatedAt)}
+            </p>
+          )}
+          {isError && <p className="mt-2 text-xs text-red-600">Não foi possível carregar o corte.</p>}
+
+          <button
+            type="button"
+            aria-expanded={showItems}
+            aria-controls="legacy-cut-items"
+            onClick={() => setShowItems((v) => !v)}
+            className="mt-3 min-h-11 text-xs font-medium text-[#1d1d1b] underline underline-offset-2 sm:min-h-0"
+          >
+            {showItems ? "Esconder os 18 avisos cortados" : "Ver os 18 avisos cortados"}
+          </button>
+          {showItems && (
+            <ul id="legacy-cut-items" className="mt-2 list-disc space-y-1 pl-5 text-xs text-[#525252]">
+              {LEGACY_CUT_ITEMS.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          )}
         </div>
-        <Switch
-          aria-label="Cortar WhatsApp antigo"
-          checked={enabled}
-          className="before:absolute before:-inset-3 before:content-['']"
-          disabled={readOnly || isLoading || isError || setCut.isPending}
-          title={readOnly ? SUPER_ADMIN_ONLY_HINT : undefined}
-          onCheckedChange={(next) => setPending(next)}
-        />
-      </div>
-
-      <p className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-        Ligue só depois de ativar SPF/DKIM no domínio de e-mail.
-      </p>
-
-      {data?.updatedAt && (
-        <p className="mt-2 text-xs text-[#737373]">
-          {data.enabled ? "Ligado" : "Desligado"} por {data.updatedBy ?? "alguém da equipe"} em {formatWhen(data.updatedAt)}
-        </p>
       )}
-      {isError && <p className="mt-2 text-xs text-red-600">Não foi possível carregar o corte.</p>}
-
-      <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-[#525252]">
-        {LEGACY_CUT_ITEMS.map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </ul>
 
       <Dialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
         <DialogContent>

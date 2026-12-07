@@ -79,7 +79,8 @@ describe("MetaEventsPanel", () => {
     expect(screen.getByRole("note")).toHaveTextContent("Só leitura. Só super administradores podem mudar.");
 
     const aviso = screen.getByRole("switch", { name: /Aprovado na vaga/ });
-    const corte = screen.getByRole("switch", { name: "Cortar WhatsApp antigo" });
+    fireEvent.click(screen.getByRole("button", { name: /Corte do WhatsApp antigo/ }));
+    const corte = await screen.findByRole("switch", { name: "Cortar WhatsApp antigo" });
     const enviarModelo = screen.getByRole("button", { name: "Enviar para aprovação" });
     const teste = screen.getByRole("button", { name: /Enviar teste de/ });
     for (const el of [aviso, corte, enviarModelo, teste]) {
@@ -257,6 +258,7 @@ describe("MetaEventsPanel", () => {
     expect(await screen.findByText("Código de verificação (Freela VIP)")).toBeInTheDocument();
     expect(screen.getByText("Autenticação")).toBeInTheDocument();
     expect(screen.queryByText(/A Meta mudou a categoria/)).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: /Corte do WhatsApp antigo/ }));
     expect(await screen.findByText("Cortar WhatsApp antigo")).toBeInTheDocument();
     expect(api.fetchNotificationEvents).toHaveBeenCalledTimes(1);
   });
