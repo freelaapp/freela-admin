@@ -45,7 +45,7 @@ export function PrimaryActionButton({
 }) {
   const action = primaryActionFor(code, label, ctx.autoCallEnabled);
   const { ensure, applyDetails } = useVipGroupMutations(ctx.contractorUserId);
-  const { readGroup } = useVipHealthMutations(ctx.contractorUserId);
+  const { readGroup, addPhones } = useVipHealthMutations(ctx.contractorUserId);
   const [dialog, setDialog] = useState<"reconnect" | "create" | "apply" | null>(null);
   const size = `h-11 md:h-9 ${className}`;
 
@@ -111,9 +111,13 @@ export function PrimaryActionButton({
               : `Os ${ctx.membersInGroup ?? 0} membros veem a descrição nova e os números padrão viram admins. Ninguém recebe mensagem particular.`
           }
           confirmLabel={action.code === "ADD_DEFAULT_PHONES" ? "Colocar no grupo" : "Aplicar no grupo"}
-          pending={applyDetails.isPending}
+          pending={action.code === "ADD_DEFAULT_PHONES" ? addPhones.isPending : applyDetails.isPending}
           onClose={close}
-          onConfirm={() => applyDetails.mutate([], { onSuccess: (details) => { close(); ctx.onManual?.(details.manualDescription ? details : null); } })}
+          onConfirm={() =>
+            action.code === "ADD_DEFAULT_PHONES"
+              ? addPhones.mutate(undefined, { onSettled: close })
+              : applyDetails.mutate([], { onSuccess: (details) => { close(); ctx.onManual?.(details.manualDescription ? details : null); } })
+          }
         />
       )}
     </>

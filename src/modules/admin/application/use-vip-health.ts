@@ -3,8 +3,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { getAxiosErrorMessage } from "./use-admin-cancel-vacancy";
-import { inviteErrorText } from "./vip-health-presentation";
+import { defaultPhonesResultText, inviteErrorText } from "./vip-health-presentation";
 import {
+  addDefaultPhones,
   callNearest,
   getVipGroupHealth,
   getVipOverview,
@@ -93,5 +94,26 @@ export function useVipHealthMutations(contractorUserId: string) {
     onError: (e) => toast.error(inviteErrorText(vipErrorCode(e), getAxiosErrorMessage(e, "Não foi possível enviar os convites."))),
   });
 
-  return { saveConfig, readGroup, call };
+  /** Coloca no grupo os números padrão que faltam (quem chama abre a confirmação antes). */
+  const addPhones = useMutation({
+    mutationFn: () => addDefaultPhones(contractorUserId),
+    onSuccess: (r) => {
+      invalidate();
+      const text = defaultPhonesResultText(r);
+      if (r.error || r.notAdded.length > 0) toast.warning(text, { duration: 12_000 });
+      else toast.success(text);
+    },
+    onError: (e) => {
+      const code = vipErrorCode(e);
+      toast.error(
+        code === "ZAPI_DISCONNECTED"
+          ? "O WhatsApp do Freela está desconectado. Reconecte no painel da Z-API e tente de novo."
+          : code === "VIP_GROUP_READ_FAILED"
+            ? "Não consegui ler o grupo agora, então nada foi feito. Tente de novo em alguns minutos."
+            : getAxiosErrorMessage(e, "Não foi possível colocar os números no grupo."),
+      );
+    },
+  });
+
+  return { saveConfig, readGroup, call, addPhones };
 }

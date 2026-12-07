@@ -240,6 +240,24 @@ export async function readVipGroup(contractorUserId: string): Promise<GroupSumma
   return parsed.success ? parsed.data : null;
 }
 
+export const defaultPhonesResultSchema = z.object({
+  added: z.number(),
+  /** Números (mascarados) que não apareceram no grupo logo depois do pedido; podem ter recebido só o convite. */
+  notAdded: z.array(z.string()).default([]),
+  /** Mensagem da Z-API quando o pedido de adicionar deu erro (números mascarados). */
+  error: z.string().nullable().optional(),
+});
+export type DefaultPhonesResult = z.infer<typeof defaultPhonesResultSchema>;
+
+/**
+ * "Colocar os números padrão que faltam": rota nova `POST /:id/default-phones` (API #764). A `apply-details`
+ * antiga só PROMOVE a admin quem já está no grupo; não coloca quem falta.
+ */
+export async function addDefaultPhones(contractorUserId: string): Promise<DefaultPhonesResult> {
+  const res = await api.post(`/${enc(contractorUserId)}/default-phones`);
+  return defaultPhonesResultSchema.parse(unwrapEnvelope(res.data));
+}
+
 /** Código do erro da API (`{ error: { code } }`), para tratar 409 `ZAPI_DISCONNECTED` e `VIP_KEY_OFF`. */
 export function vipErrorCode(e: unknown): string | null {
   if (!axios.isAxiosError(e)) return null;

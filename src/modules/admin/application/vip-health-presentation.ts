@@ -333,3 +333,16 @@ export function whatsappLine(g: GroupSummary, whatsappConnected: boolean | null)
   if (issues.length > 0) return `WhatsApp: ${issues.join("; ")}`;
   return g.wa.lastSyncAt ? `WhatsApp: tudo certo (lido ${formatBrasilia(g.wa.lastSyncAt)})` : "WhatsApp: tudo certo (grupo ainda não lido)";
 }
+
+/** Resultado de "Colocar os números padrão que faltam", em uma frase. */
+export function defaultPhonesResultText(r: { added: number; notAdded: string[]; error?: string | null }): string {
+  const partes: string[] = [];
+  if (r.added > 0) partes.push(`${r.added} ${r.added === 1 ? "número entrou" : "números entraram"} no grupo.`);
+  if (r.notAdded.length > 0)
+    partes.push(
+      `${r.notAdded.length === 1 ? "Este ainda não aparece" : "Estes ainda não aparecem"} no grupo (pode ter recebido só o convite): ${r.notAdded.join(", ")}.`,
+    );
+  if (r.error) partes.push(`O WhatsApp respondeu: ${r.error}`);
+  if (partes.length === 0) partes.push("Nenhum número padrão estava faltando.");
+  return partes.join(" ");
+}

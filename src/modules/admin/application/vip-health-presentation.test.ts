@@ -14,6 +14,7 @@ import {
   sendBlockReason,
   sortGroupsByHealth,
   totalsLabel,
+  defaultPhonesResultText,
 } from "./vip-health-presentation";
 
 describe("selo por código (§5)", () => {
@@ -103,5 +104,14 @@ describe("Chamar os mais próximos", () => {
   it("conta o que sobra do teto depois do envio", () => {
     expect(remainingAfterSend({ dailyCap: 20, sentToday: 0 }, 19)).toBe(1);
     expect(inviteConfirmText("VIP Spoleto", 1)).toContain("hoje ainda cabe 1 convite");
+  });
+});
+
+describe("defaultPhonesResultText", () => {
+  it("diz quantos entraram, quem ainda não aparece e o erro do WhatsApp", () => {
+    expect(defaultPhonesResultText({ added: 1, notAdded: [], error: null })).toBe("1 número entrou no grupo.");
+    expect(defaultPhonesResultText({ added: 0, notAdded: ["(11) 9****-1234"], error: "falhou" })).toContain("pode ter recebido só o convite");
+    expect(defaultPhonesResultText({ added: 0, notAdded: [], error: "falhou" })).toContain("O WhatsApp respondeu: falhou");
+    expect(defaultPhonesResultText({ added: 0, notAdded: [] })).toBe("Nenhum número padrão estava faltando.");
   });
 });

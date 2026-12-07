@@ -4,6 +4,7 @@ const h = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
 vi.mock("@/modules/shared/infrastructure/authed-client", () => ({ createAuthedClient: () => h }));
 
 import {
+  addDefaultPhones,
   callNearest,
   getVipOverview,
   groupSummarySchema,
@@ -88,5 +89,20 @@ describe("readVipGroup (D2: só lê o grupo)", () => {
     expect(h.post).toHaveBeenCalledTimes(1);
     expect(h.post).toHaveBeenCalledWith("/loja-1/group-sync");
     expect(out?.groupId).toBe(sampleGroup().groupId);
+  });
+});
+
+describe("addDefaultPhones (coloca no grupo os números padrão que faltam)", () => {
+  beforeEach(() => h.post.mockReset());
+
+  it("chama /default-phones (a apply-details antiga só promove quem já está no grupo)", async () => {
+    h.post.mockResolvedValue({ data: { data: { added: 2, notAdded: ["(11) 9****-1234"], error: null } } });
+    await expect(addDefaultPhones("loja-1")).resolves.toEqual({ added: 2, notAdded: ["(11) 9****-1234"], error: null });
+    expect(h.post).toHaveBeenCalledWith("/loja-1/default-phones");
+  });
+
+  it("aceita resposta sem `error` (API anterior ao ajuste)", async () => {
+    h.post.mockResolvedValue({ data: { added: 0, notAdded: [] } });
+    await expect(addDefaultPhones("loja-1")).resolves.toMatchObject({ added: 0, notAdded: [] });
   });
 });
