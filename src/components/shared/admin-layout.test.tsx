@@ -295,3 +295,18 @@ describe("menu do painel: Endereços a conferir (lote 01/12, item 7)", () => {
     expect(auth.addressReviewAskedWith.every((v) => v === false)).toBe(true);
   });
 });
+
+describe("rolagem: a página nunca rola junto com o conteúdo (07/12)", () => {
+  it("o esqueleto e a área que rola são o ponto de referência dos elementos posicionados", () => {
+    // Sem `relative`, um elemento `absolute` do conteúdo (ex.: texto só para leitor de tela)
+    // tomava a página inteira como referência e a esticava: ao rolar até o fim, a página toda
+    // descia e sobrava o pé da tela com um vazio embaixo (print do Denner no dashboard).
+    const { container } = render(
+      <AdminLayout>
+        <div />
+      </AdminLayout>,
+    );
+    expect(container.firstElementChild).toHaveClass("relative", "h-screen", "overflow-hidden");
+    expect(container.querySelector("main")).toHaveClass("relative", "overflow-y-auto");
+  });
+});

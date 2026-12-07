@@ -246,7 +246,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   const initials = getInitials(displayName || displayEmail || "AD");
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#f7f7f7] print:block print:h-auto print:overflow-visible print:bg-white">
+    <div className="relative flex h-screen overflow-hidden bg-[#f7f7f7] print:block print:h-auto print:overflow-visible print:bg-white">
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
@@ -436,7 +436,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Content */}
-        <main className="flex-1 overflow-y-auto p-4 lg:p-6 print:overflow-visible print:p-0">
+        <main className="relative flex-1 overflow-y-auto p-4 lg:p-6 print:static print:overflow-visible print:p-0">
           <div className="animate-in fade-in duration-200">{children}</div>
         </main>
       </div>
