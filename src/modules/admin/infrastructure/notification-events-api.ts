@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 
 const api = createAuthedClient("/v1/admins/notification-events");
@@ -13,8 +14,10 @@ export interface LegacyCutView {
 }
 
 /**
- * Saúde do envio pela Meta (API-1 do desenho de 07/12/2026). Ainda não existe na API: sem o campo,
- * a tela não mostra a faixa vermelha. `FAILING` = as últimas 20 tentativas (sem testes) foram todas recusadas.
+ * Saúde do envio pela Meta (API de 07/12/2026, ramo feat/admin-meta-health). Vem no GET da lista
+ * (campo opcional `metaHealth`) e na rota leve `/meta-health`. Regra da API: só WhatsApp pela Meta,
+ * sem os envios de teste, últimos 7 dias; `FAILING` = 5 recusas seguidas depois do último envio
+ * aceito; `UNKNOWN` = nenhuma tentativa em 7 dias. Datas em ISO (UTC); a tela formata em Brasília.
  */
 export interface MetaHealthView {
   state: "OK" | "FAILING" | "UNKNOWN";
@@ -54,6 +57,23 @@ export async function fetchNotificationEvents(): Promise<NotificationEventsPaylo
     legacyCut: res.data.legacyCut ?? { enabled: false, updatedAt: null, updatedBy: null },
     ...(res.data.metaHealth ? { metaHealth: res.data.metaHealth as MetaHealthView } : {}),
   };
+}
+
+const metaHealthSchema = z.object({
+  state: z.enum(["OK", "FAILING", "UNKNOWN"]),
+  since: z.string().datetime().nullable(),
+  lastOkAt: z.string().datetime().nullable(),
+  lastError: z.object({ code: z.number().nullable(), text: z.string() }).nullable(),
+  last24h: z.object({ attempts: z.number(), sent: z.number(), failed: z.number() }),
+}) satisfies z.ZodType<MetaHealthView>;
+
+/**
+ * Rota leve (só a saúde), consultada pela faixa vermelha de todas as telas. Resposta fora do contrato
+ * vira erro (a faixa não aparece) em vez de uma data inválida quebrar o layout.
+ */
+export async function fetchMetaHealth(signal?: AbortSignal): Promise<MetaHealthView> {
+  const res = await api.get("/meta-health", { signal });
+  return metaHealthSchema.parse(res.data?.data);
 }
 
 export async function setNotificationEvent(eventKey: string, enabled: boolean): Promise<void> {

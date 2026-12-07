@@ -209,7 +209,14 @@ function getInitials(value: string): string {
   return value.slice(0, 2).toUpperCase();
 }
 
-export function AdminLayout({ children }: { children: React.ReactNode }) {
+export function AdminLayout({
+  children,
+  notice,
+}: {
+  children: React.ReactNode;
+  /** Faixa de aviso acima da barra do topo, em todas as telas (ex.: Meta parada). */
+  notice?: React.ReactNode;
+}) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [productMenuOpen, setProductMenuOpen] = useState(false);
@@ -375,6 +382,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
 
       {/* Main area */}
       <div className="flex-1 flex flex-col min-w-0 print:block">
+        {notice}
         {/* Top bar */}
         <header className="h-16 bg-white border-b border-[#e5e5e5] flex items-center px-4 lg:px-6 gap-4 shrink-0 print:hidden">
           <button

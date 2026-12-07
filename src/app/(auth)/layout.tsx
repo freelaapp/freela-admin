@@ -1,6 +1,7 @@
 "use client";
 
 import { AdminLayout } from "@/components/shared/admin-layout";
+import { MetaHealthStrip } from "@/components/shared/meta-health-strip";
 import { useAuthGuard } from "@/modules/auth/application/use-auth-guard";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -25,5 +26,6 @@ export default function AuthLayout({
     );
   }
 
-  return <AdminLayout>{children}</AdminLayout>;
+  // Faixa vermelha quando a Meta recusa as mensagens (07/12/2026): vale em todas as telas do painel.
+  return <AdminLayout notice={<MetaHealthStrip />}>{children}</AdminLayout>;
 }
