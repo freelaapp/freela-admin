@@ -92,3 +92,14 @@ describe("cartão da Fila: contestação de presença", () => {
     expect(screen.queryByTestId("caso-escalado")).toBeNull();
   });
 });
+
+describe("cartão da Fila: serviço não iniciado (06/12)", () => {
+  it("mostra o motivo, a ação e o link para decidir; sem 'Fechar caso'", () => {
+    renderCard({ reason: "NOT_STARTED", jobId: "job-88", escalatedAt: null });
+    expect(screen.getByText("Serviço não iniciado · empresa sem resposta")).toBeInTheDocument();
+    expect(screen.getByText(/decidir em Verificação de serviços/)).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: /Decidir em Verificação de serviços/ });
+    expect(link).toHaveAttribute("href", "/verificacao-servicos?job=job-88");
+    expect(screen.queryByRole("button", { name: /Fechar caso/ })).not.toBeInTheDocument();
+  });
+});

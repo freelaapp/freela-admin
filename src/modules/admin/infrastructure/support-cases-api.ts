@@ -31,7 +31,13 @@ export type SupportCaseReason =
    * chegou" e a falta só é registrada depois que o suporte confere. Decide-se no próprio caso
    * ("Falta confirmada" ou "Não foi falta"); a API recusa o "Fechar caso" comum.
    */
-  | "NOT_ARRIVED_REVIEW";
+  | "NOT_ARRIVED_REVIEW"
+  /**
+   * 06/12 (API, migração 20261206120000): o serviço nunca foi iniciado e a empresa não respondeu ao
+   * "Compareceu?"; o pagamento está retido. Decide-se em Verificação de serviços, como a
+   * contestação; o caso fecha sozinho depois da decisão (a API recusa o "Fechar caso" à mão).
+   */
+  | "NOT_STARTED";
 export type SupportCaseRisk =
   | "NO_PRINCIPAL"
   | "PRINCIPAL_UNCONFIRMED"
