@@ -100,4 +100,24 @@ describe("SupportContactCard", () => {
     expect(await screen.findByText("E-mail recusado pela API.")).toBeInTheDocument();
     expect(toast.error).not.toHaveBeenCalled();
   });
+
+  it("perfil sem acesso (403 FORBIDDEN_ROLE): diz por quê e não mostra campos nem Tentar de novo", async () => {
+    const err = new AxiosError("fail");
+    err.response = { status: 403, data: { error: { code: "FORBIDDEN_ROLE", message: "x" } } } as AxiosError["response"];
+    api.getSupportContact.mockRejectedValue(err);
+    renderCard();
+    expect(await screen.findByText("Seu perfil não pode ver nem mudar o contato do suporte.")).toBeInTheDocument();
+    expect(screen.queryByText("Não consegui carregar o número atual.")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Novo número (celular com DDD)")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Salvar WhatsApp" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Tentar de novo/ })).not.toBeInTheDocument();
+  });
+
+  it("o link Testar no WhatsApp usa cor escura e sublinhado (contraste)", async () => {
+    renderCard();
+    fireEvent.change(await screen.findByLabelText("Novo número (celular com DDD)"), { target: { value: "11988887777" } });
+    const link = screen.getByRole("link", { name: /Testar no WhatsApp/ });
+    expect(link.className).toContain("text-[#1d1d1b]");
+    expect(link.className).toContain("underline");
+  });
 });

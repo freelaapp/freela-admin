@@ -34,6 +34,11 @@ function apiErrorCode(error: unknown): string | undefined {
   return axios.isAxiosError(error) ? error.response?.data?.error?.code : undefined;
 }
 
+/** Perfil sem acesso (ex.: RECRUITER): a API recusa até a leitura com 403 `FORBIDDEN_ROLE`. */
+function isForbidden(error: unknown): boolean {
+  return axios.isAxiosError(error) && (error.response?.status === 403 || error.response?.data?.error?.code === "FORBIDDEN_ROLE");
+}
+
 /**
  * Contato de suporte (WhatsApp e e-mail) que site, app e mensagens mostram. Troca aqui vale em
  * até 5 minutos em todo lugar — sem deploy e sem versão nova do app.
@@ -46,6 +51,7 @@ export function SupportContactCard() {
   const [confirming, setConfirming] = useState<Field | null>(null);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
 
+  const forbidden = current.isError && isForbidden(current.error);
   const e164 = normalizeSupportWhatsapp(value);
   const typed = value.trim().length > 0;
   const unchanged = !!e164 && e164 === current.data?.whatsappE164;
@@ -101,7 +107,12 @@ export function SupportContactCard() {
 
           <div className="mt-3 text-sm">
             {current.isLoading ? (
-              <Loader2 className="h-4 w-4 animate-spin text-neutral-400" />
+              <div role="status" aria-label="Carregando o contato" className="space-y-2">
+                <div className="h-6 w-40 animate-pulse rounded bg-[#f0f0f0]" />
+                <div className="h-4 w-64 animate-pulse rounded bg-[#f0f0f0]" />
+              </div>
+            ) : forbidden ? (
+              <p className="text-sm text-[#525252]">Seu perfil não pode ver nem mudar o contato do suporte.</p>
             ) : current.data ? (
               <>
                 <p className="text-lg font-bold text-[#1d1d1b]">{current.data.display}</p>
@@ -118,6 +129,8 @@ export function SupportContactCard() {
             )}
           </div>
 
+          {!forbidden && (
+            <>
           <div className="mt-4 flex flex-wrap items-end gap-2">
             <div className="min-w-[220px] flex-1 space-y-1">
               <Label htmlFor="support-whatsapp">Novo número (celular com DDD)</Label>
@@ -142,7 +155,7 @@ export function SupportContactCard() {
                 href={whatsappTestUrl(e164)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-9 items-center gap-1 text-sm text-[#c97b0e] hover:underline"
+                className="inline-flex min-h-11 items-center gap-1 text-sm text-[#1d1d1b] underline underline-offset-2 sm:min-h-9"
               >
                 Testar no WhatsApp <ExternalLink className="h-3.5 w-3.5" />
               </a>
@@ -190,6 +203,8 @@ export function SupportContactCard() {
               Salvar e-mail
             </Button>
           </div>
+            </>
+          )}
         </div>
       </div>
 
