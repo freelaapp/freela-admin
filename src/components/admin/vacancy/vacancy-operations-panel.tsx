@@ -362,14 +362,18 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
       <h3 id="quem-vai-trabalhar-titulo" className="text-xs font-semibold uppercase tracking-wide text-[#737373]">
         Quem vai trabalhar
       </h3>
-      {listaCarregada && !props.candidaciesError ? (
+      {listaCarregada && !props.candidaciesError && !props.candidaciesLoading ? (
         <p data-testid="contagem-da-vaga" className="mt-0.5 text-xs text-[#525252]">
           {contagemDaVaga(temTitular, suplentes.length)}
         </p>
       ) : null}
 
-      {props.candidaciesError ? (
-        <div className="mt-2 text-xs text-red-800" role="alert">
+      {/* O erro e o esqueleto do titular ficam na linha do titular: os suplentes, o aviso e quem
+          saiu da vaga aparecem mesmo assim (cada um tem a sua própria consulta). */}
+      <ol className="mt-2 space-y-3" aria-label="Quem vai trabalhar, na ordem de chamada">
+          <li>
+            {props.candidaciesError ? (
+              <div className="mt-2 text-xs text-red-800" role="alert">
           Não foi possível carregar quem vai trabalhar. Verifique a conexão e tente de novo.{" "}
           <button
             type="button"
@@ -379,8 +383,8 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
             Tentar de novo
           </button>
         </div>
-      ) : props.candidaciesLoading && !titular ? (
-        <div data-testid="titular-esqueleto" className="mt-2 flex animate-pulse gap-3" aria-busy="true">
+            ) : props.candidaciesLoading && !titular ? (
+              <div data-testid="titular-esqueleto" className="mt-2 flex animate-pulse gap-3" aria-busy="true">
           <div className="h-12 w-12 rounded-full bg-[#f0f0f0]" />
           <div className="flex-1 space-y-2">
             {[0, 1, 2, 3, 4].map((i) => (
@@ -388,10 +392,7 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
             ))}
           </div>
         </div>
-      ) : (
-        <ol className="mt-2 space-y-3" aria-label="Quem vai trabalhar, na ordem de chamada">
-          <li>
-            {!temTitular ? (
+            ) : !temTitular ? (
               // Vaga reaberta com o serviço marcado (titular desvinculado depois do pagamento): nada de
               // selo, contato ou "Confirmar presença" de alguém que não existe (revisão ADM-2).
               <article data-testid="cartao-titular">
@@ -653,8 +654,7 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
               </li>
             );
           })}
-        </ol>
-      )}
+      </ol>
 
       {listaCarregada && saiuDaLista > 0 ? (
         <p data-testid="saidas-da-lista" className="mt-2 text-xs text-[#525252]">

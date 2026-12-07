@@ -1,6 +1,5 @@
 "use client";
 
-import { MOTIVO, POR_QUEM } from "@/modules/admin/application/reserve-history-labels";
 import { useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -16,6 +15,7 @@ import {
 import { toast } from "sonner";
 
 import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-cancel-vacancy";
+import { MOTIVO, POR_QUEM } from "@/modules/admin/application/reserve-history-labels";
 import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import {
   useCancelReserveCall,
@@ -466,7 +466,10 @@ export function VacancyReservesSection({
     setFormInterno(aberto);
     onCallFormOpenChange?.(aberto);
   };
-  const [escolhendo, setEscolhendo] = useState(false);
+  const [escolhendoEstado, setEscolhendo] = useState(false);
+  // O formulário de chamada pode abrir de fora ("Chamar agora" do cartão): os dois fluxos nunca
+  // aparecem juntos, e a escolha em andamento volta quando o formulário fecha.
+  const escolhendo = escolhendoEstado && !formAberto;
   const [selecao, setSelecao] = useState<string[]>([]);
   // Nenhum motivo vem marcado: o suporte escolhe (09/11, o padrão "Não confirmou presença"
   // punia freelancer que já tinha confirmado).

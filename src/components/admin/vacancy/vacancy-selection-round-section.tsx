@@ -77,24 +77,9 @@ export function VacancySelectionRoundSection({ vacancyId }: { vacancyId: string 
     <section aria-labelledby={`selecao-titulo-${vacancyId}`} className="rounded-lg border border-[#e5e5e5]">
       {/* Fechada por padrão (desenho de 07/12): a história da seleção não disputa lugar com quem
           está na vaga agora. O resumo já diz quantas pessoas foram perguntadas e em que pé está. */}
-      <details data-testid="rodada-de-selecao" className="group">
-        <summary className="flex min-h-11 cursor-pointer list-none items-start gap-2 px-3 py-2 text-xs [&::-webkit-details-marker]:hidden">
-          <ChevronRight
-            className="mt-0.5 h-4 w-4 shrink-0 transition-transform group-open:rotate-90"
-            aria-hidden
-          />
-          <span className="min-w-0 break-words">
-            <span
-              id={`selecao-titulo-${vacancyId}`}
-              className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wide text-[#737373]"
-            >
-              <ListChecks className="h-3.5 w-3.5" aria-hidden />
-              Rodada de seleção
-            </span>
-            <span className="text-[#525252]"> · {resumo}</span>
-          </span>
-        </summary>
-        <div className="space-y-3 p-3 pt-0">
+      {/* O que pede ação (erro com "Tentar de novo" e "Liberar a lista agora") fica FORA do
+          `<details>` fechado: nada que o suporte precise tocar some atrás do resumo. */}
+      {(loadError || company) && <div className="space-y-3 p-3 pb-0">
       {loadError}
 
       {company && (
@@ -131,6 +116,25 @@ export function VacancySelectionRoundSection({ vacancyId }: { vacancyId: string 
         onClose={() => setReleaseOpen(false)}
       />
 
+      </div>}
+      <details data-testid="rodada-de-selecao" className="group">
+        <summary className="flex min-h-11 cursor-pointer list-none items-start gap-2 px-3 py-2 text-xs [&::-webkit-details-marker]:hidden">
+          <ChevronRight
+            className="mt-0.5 h-4 w-4 shrink-0 transition-transform group-open:rotate-90"
+            aria-hidden
+          />
+          <span className="min-w-0 break-words">
+            <span
+              id={`selecao-titulo-${vacancyId}`}
+              className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wide text-[#737373]"
+            >
+              <ListChecks className="h-3.5 w-3.5" aria-hidden />
+              Rodada de seleção
+            </span>
+            <span className="text-[#525252]"> · {resumo}</span>
+          </span>
+        </summary>
+        <div className="space-y-3 p-3 pt-0">
       {data && !data.round && (
         <p className="text-xs text-[#737373]">
           {company ? "Ainda sem rodada de seleção." : "Esta vaga não teve rodada de seleção."}

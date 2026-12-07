@@ -261,11 +261,10 @@ export default function JobsPage() {
   // Só o id: a linha do modal é relida da lista a cada render (ver `modalDetalhes`).
   const [modalDetalhesId, setModalDetalhesId] = useState<string | null>(null);
   // O formulário "Chamar suplente" da seção Suplentes, aberto também pelo "Chamar agora" do cartão.
-  const [formChamarAberto, setFormChamarAberto] = useState(false);
-  useEffect(() => {
-    // Outra vaga (ou modal fechado): o formulário começa fechado.
-    setFormChamarAberto(false);
-  }, [modalDetalhesId]);
+  // Guarda DE QUAL vaga ele está aberto: outra vaga (ou o modal fechado) começa com ele fechado.
+  const [formChamarVaga, setFormChamarVaga] = useState<string | null>(null);
+  const formChamarAberto = formChamarVaga !== null && formChamarVaga === modalDetalhesId;
+  const setFormChamarAberto = (aberto: boolean) => setFormChamarVaga(aberto ? modalDetalhesId : null);
   const [modalBuscarId, setModalBuscarId] = useState(false);
   const [buscaIdInput, setBuscaIdInput] = useState("");
 

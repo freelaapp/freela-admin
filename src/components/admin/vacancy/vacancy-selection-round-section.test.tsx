@@ -397,4 +397,21 @@ describe("VacancySelectionRoundSection fechada (07/12)", () => {
     await vi.waitFor(() => expect(container).toBeEmptyDOMElement());
     expect(screen.queryByTestId("rodada-de-selecao")).toBeNull();
   });
+
+  it('"Liberar a lista agora" e o cartão "A empresa vê" ficam fora do details fechado', async () => {
+    api.getVacancySelectionRound.mockResolvedValue({
+      round: null,
+      people: [],
+      companyView: {
+        mode: "HIDDEN", curated: true, stage: "RECEIVING", optionsBy: "2099-01-05T17:00:00.000Z", reason: null,
+        releasedAt: null, applicants: 8, asked: null, options: 0, listReleasedByKind: null, listReleaseNote: null, openTrigger: null,
+      },
+    });
+    render(ui());
+    const detalhes = await screen.findByTestId("rodada-de-selecao");
+    expect(detalhes).not.toHaveAttribute("open");
+    const botao = screen.getByRole("button", { name: "Liberar a lista agora" });
+    expect(botao.closest("details")).toBeNull();
+    expect(screen.getByTestId("company-view").closest("details")).toBeNull();
+  });
 });

@@ -300,13 +300,38 @@ describe("contagem e saídas da lista", () => {
     expect(contagemDaVaga(false, 2)).toBe("Sem titular e 2 suplentes");
   });
 
-  it("saidasDaLista ignora 'desfazer a escolha' e conta cada pessoa uma vez", () => {
-    const l = (candidacyId: string, releaseReason: string | null, releasedAt: string | null) =>
-      ({ candidacyId, releaseReason, releasedAt }) as VacancyReserveChange;
+  it("saidasDaLista: conta cada pessoa uma vez, sem 'desfazer a escolha' e sem quem está na lista agora", () => {
+    const l = (candidacyId: string, releaseReason: string | null, releasedAt: string | null, designatedAt = "2026-12-07T10:00:00Z") =>
+      ({ candidacyId, releaseReason, releasedAt, designatedAt }) as VacancyReserveChange;
     const view = {
-      history: { calls: [], principalChanges: [], reserveChanges: [l("a", "HOLD_ENDED", "2026-12-07T13:00:00Z"), l("a", "REORDERED", "2026-12-07T12:00:00Z"), l("b", "CHOICE_UNDONE", "2026-12-07T12:00:00Z"), l("c", null, null)] },
+      chosen: [{ candidacyId: "d" }],
+      history: {
+        calls: [],
+        principalChanges: [],
+        reserveChanges: [
+          l("a", "HOLD_ENDED", "2026-12-07T13:00:00Z", "2026-12-07T10:00:00Z"),
+          l("a", "REORDERED", "2026-12-07T12:00:00Z", "2026-12-07T09:00:00Z"),
+          l("b", "CHOICE_UNDONE", "2026-12-07T12:00:00Z"),
+          l("c", null, null),
+          // Reordenada ou recolocada: a linha antiga tem saída, mas a pessoa está na lista agora.
+          l("d", "REORDERED", "2026-12-07T12:00:00Z", "2026-12-07T08:00:00Z"),
+          // Saiu e voltou: a linha mais recente (sem saída) vale.
+          l("e", "REORDERED", "2026-12-07T11:00:00Z", "2026-12-07T08:00:00Z"),
+          l("e", null, null, "2026-12-07T11:00:00Z"),
+        ],
+      },
     } as unknown as VacancyReservesView;
     expect(saidasDaLista(view)).toBe(1);
+  });
+
+  it("recolocar não vira 'ninguém ativo': todo mundo que saiu está na lista de novo", () => {
+    const view = {
+      enabled: true,
+      holdUntil: "2026-12-07T23:00:00-03:00",
+      chosen: [{ candidacyId: "a" }],
+      history: { calls: [], principalChanges: [], reserveChanges: [{ candidacyId: "a", releaseReason: "REORDERED", releasedAt: "2026-12-07T12:00:00Z", designatedAt: "2026-12-07T09:00:00Z" }] },
+    } as unknown as VacancyReservesView;
+    expect(saidasDaLista(view)).toBe(0);
   });
 });
 

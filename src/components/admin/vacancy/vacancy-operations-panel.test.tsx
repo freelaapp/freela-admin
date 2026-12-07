@@ -360,7 +360,11 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
         attendanceDetail: null,
         reserves: [],
       };
-      return ctx({ now: brt("18:30"), ops: operations, operations });
+      return ctx({
+        now: brt("18:30"),
+        ops: { ...operations, presence: presencaCom("STARTED", "Em andamento", { startedBy, startedAt: brt("18:15").toISOString() }) },
+        operations,
+      });
     };
 
     it("aparece perto do selo (fora dos passos) quando o sistema iniciou e a tela manda a vaga (JOBS)", () => {
@@ -368,6 +372,8 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
       const botao = screen.getByRole("button", { name: "Desfazer início automático" });
       expect(botao).toBeInTheDocument();
       expect(botao.closest("details")).toBeNull();
+      // O selo e o botão andam juntos (§2.4): "Em andamento" pelo sistema + "Desfazer início automático".
+      expect(within(screen.getByTestId("cartao-titular")).getByTestId("selo-pessoa")).toHaveTextContent("Em andamento");
     });
 
     it("não aparece sem a permissão (a tela não manda a vaga) nem quando o início foi do freelancer", () => {
@@ -549,7 +555,7 @@ describe("Quem vai trabalhar: selos, ordem de chamada e aviso de falta de suplen
     const selo = within(cartao).getByTestId("selo-pessoa");
     expect(selo).toHaveTextContent("Ainda não iniciou");
     expect(selo).toHaveTextContent("⚠");
-    expect(cartao).not.toHaveTextContent(/^Confirmou$/);
+    expect(selo.textContent?.trim()).not.toMatch(/Confirmou/);
     expect(within(cartao).queryAllByTestId("selo-pessoa")).toHaveLength(1);
     expect(within(cartao).getByTestId("detalhe-do-selo")).toHaveTextContent("O turno começou há 1h (18h). Sem sinal de chegada.");
     // Sem suplente e prazo vencido com titular em risco: aviso vermelho, com o mapa e o contratante.
@@ -751,5 +757,30 @@ describe("Chamar agora e Cancelar a chamada (07/12)", () => {
     const botao = screen.getByRole("button", { name: "Cancelar a chamada (manter Ana)" });
     expect(botao.className).toContain("min-h-11");
     expect(botao.closest("details")).toBeNull();
+  });
+});
+
+describe("erro ou carregamento do titular não esconde o resto (07/12)", () => {
+  it("erro nos candidatos: o erro fica na linha do titular e os suplentes, o aviso e 'saiu da vaga' continuam", () => {
+    renderBlock({
+      titular: null,
+      candidaciesError: true,
+      reserves: [reserva],
+      reservesView: { enabled: true, max: 2, holdUntil: brt("17:30").toISOString(), principal: null, reserves: [], eligible: [], openCall: null, history: { calls: [], principalChanges: [] } } as never,
+    });
+    expect(screen.getByText(/Não foi possível carregar quem vai trabalhar/)).toBeInTheDocument();
+    expect(screen.getByTestId("linha-suplente")).toHaveTextContent("João Lima");
+  });
+
+  it("carregando o titular: esqueleto no lugar do cartão, suplentes à mostra", () => {
+    renderBlock({ titular: null, candidaciesLoading: true, candidacies: undefined, reserves: [reserva] });
+    expect(screen.getByTestId("titular-esqueleto")).toBeInTheDocument();
+    expect(screen.getByTestId("linha-suplente")).toBeInTheDocument();
+  });
+
+  it("sem lista de suplentes por erro: o titular continua na tela (e o aviso de falta não inventa causa)", () => {
+    renderBlock({ reserves: undefined, reservesError: true });
+    expect(screen.getByTestId("cartao-titular")).toBeInTheDocument();
+    expect(screen.queryByTestId("aviso-sem-suplente")).toBeNull();
   });
 });

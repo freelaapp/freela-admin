@@ -362,13 +362,28 @@ export function contagemDaVaga(temTitular: boolean, suplentes: number): string {
   return suplentes === 0 ? "1 titular e 0 suplentes agora" : `1 titular e ${s}`;
 }
 
-/** Quantas pessoas já saíram da lista de suplentes (sem contar o "desfazer a escolha"). */
-export function saidasDaLista(view: Pick<VacancyReservesView, "history"> | undefined): number {
+/**
+ * Quantas pessoas saíram da lista de suplentes e não estão nela agora: a linha mais recente de
+ * cada pessoa, sem quem está na lista de agora (um "Recolocar" ou a troca de ordem deixam a linha
+ * antiga com a saída gravada) e sem o "desfazer a escolha".
+ */
+export function saidasDaLista(
+  view: Pick<VacancyReservesView, "history" | "chosen" | "reserves"> | undefined,
+): number {
+  const naListaAgora = new Set((view?.chosen ?? view?.reserves ?? []).map((r) => r.candidacyId));
+  const linhas = [...(view?.history?.reserveChanges ?? [])].sort(
+    (x, y) => (msOf(y.designatedAt) ?? 0) - (msOf(x.designatedAt) ?? 0),
+  );
   const vistos = new Set<string>();
-  for (const l of view?.history?.reserveChanges ?? []) {
-    if (l.releasedAt && l.releaseReason !== "CHOICE_UNDONE") vistos.add(l.candidacyId);
+  let n = 0;
+  for (const l of linhas) {
+    if (vistos.has(l.candidacyId)) continue;
+    vistos.add(l.candidacyId);
+    if (!l.releasedAt || l.releaseReason === "CHOICE_UNDONE") continue;
+    if (naListaAgora.has(l.candidacyId)) continue;
+    n += 1;
   }
-  return vistos.size;
+  return n;
 }
 
 export function frasePessoasSairam(n: number): string {
@@ -471,9 +486,8 @@ export function motivoSemSuplente(input: {
   const candidatos = view.candidates?.length ?? 0;
   const podeEscolher = view.canChoose === true && candidatos > 0;
 
-  const naoCancelaram = saidas.filter((l) => l.releaseReason !== "CHOICE_UNDONE");
-  if (naoCancelaram.length > 0) {
-    const n = saidasDaLista(view);
+  const n = saidasDaLista(view);
+  if (n > 0) {
     const acoes: AcaoSemSuplente[] = [];
     if (view.canReinstate === true) acoes.push("RECOLOCAR");
     if (podeEscolher) acoes.push("ESCOLHER");
