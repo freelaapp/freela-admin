@@ -4,7 +4,7 @@ const api = createAuthedClient("/v1/admins/notification-events");
 
 export type TemplateStatus = "APPROVED" | "PENDING" | "REJECTED" | "PAUSED" | "DISABLED" | "MISSING";
 
-export type TemplateCategory = "UTILITY" | "AUTHENTICATION";
+export type TemplateCategory = "UTILITY" | "AUTHENTICATION" | "MARKETING";
 
 export interface LegacyCutView {
   enabled: boolean;

@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -81,8 +81,8 @@ describe("MetaEventsPanel", () => {
     const aviso = screen.getByRole("switch", { name: /Aprovado na vaga/ });
     const corte = screen.getByRole("switch", { name: "Cortar WhatsApp antigo" });
     const enviarModelo = screen.getByRole("button", { name: "Enviar para aprovação" });
-    const teste = screen.getByRole("button", { name: /Enviar teste/ });
-    for (const el of [aviso, corte, enviarModelo, teste, screen.getByLabelText("Seu WhatsApp para os testes")]) {
+    const teste = screen.getByRole("button", { name: /Enviar teste de/ });
+    for (const el of [aviso, corte, enviarModelo, teste]) {
       expect(el).toBeDisabled();
       expect(el).toHaveAttribute("title", "Só super administradores podem mudar.");
     }
@@ -164,17 +164,74 @@ describe("MetaEventsPanel", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("A Meta recusou: nome inválido"));
   });
 
-  it("envia o teste para o telefone informado e mostra o motivo se não saiu", async () => {
+  it("envia o teste pelo diálogo, com o telefone como foi digitado, e mostra o motivo se não saiu", async () => {
     mockEvents([row()]);
     api.sendNotificationTest.mockRejectedValue(apiError("Número sem consentimento"));
     renderCard();
     await mostrarLinha("W01");
-    const teste = await screen.findByRole("button", { name: /Enviar teste/ });
-    expect(teste).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Seu WhatsApp para os testes"), { target: { value: "(11) 98888-7777" } });
-    fireEvent.click(teste);
+    fireEvent.click(await screen.findByRole("button", { name: /Enviar teste de/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/Enviar teste de “Aprovado na vaga: confirme”/)).toBeInTheDocument();
+    const confirmar = within(dialog).getByRole("button", { name: /^Enviar teste/ });
+    expect(confirmar).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText("Seu WhatsApp (com DDD)"), { target: { value: "(11) 98888-7777" } });
+    expect(within(dialog).getByRole("button", { name: "Enviar teste para (11) 98888-7777" })).toBeEnabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Enviar teste para (11) 98888-7777" }));
     await waitFor(() => expect(api.sendNotificationTest).toHaveBeenCalledWith("W01_VAGA_APROVADA", "(11) 98888-7777"));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Número sem consentimento"));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Número sem consentimento");
+  });
+
+  it("teste enviado fecha o diálogo e o número fica guardado para o próximo teste", async () => {
+    mockEvents([row()]);
+    api.sendNotificationTest.mockResolvedValue(undefined);
+    renderCard();
+    await mostrarLinha("W01");
+    fireEvent.click(await screen.findByRole("button", { name: /Enviar teste de/ }));
+    fireEvent.change(await screen.findByLabelText("Seu WhatsApp (com DDD)"), { target: { value: "(11) 98888-7777" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar teste para (11) 98888-7777" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Teste enviado."));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /Enviar teste de/ }));
+    expect(await screen.findByLabelText("Seu WhatsApp (com DDD)")).toHaveValue("(11) 98888-7777");
+  });
+
+  it("o corpo do diálogo de teste tem altura limitada com rolagem", async () => {
+    mockEvents([row()]);
+    renderCard();
+    await mostrarLinha("W01");
+    fireEvent.click(await screen.findByRole("button", { name: /Enviar teste de/ }));
+    const body = (await screen.findByLabelText("Seu WhatsApp (com DDD)")).parentElement!;
+    expect(body.className).toContain("max-h-[55vh]");
+    expect(body.className).toContain("overflow-y-auto");
+  });
+
+  it("ligar avisa com Desfazer por 5 s, e Desfazer chama a rota de novo com o valor anterior", async () => {
+    mockEvents([row()]);
+    api.setNotificationEvent.mockResolvedValue(undefined);
+    renderCard();
+    await mostrarLinha("W01");
+    fireEvent.click(await screen.findByRole("switch", { name: /Aprovado na vaga/ }));
+    await waitFor(() => expect(api.setNotificationEvent).toHaveBeenCalledWith("W01_VAGA_APROVADA", true));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    const [texto, opcoes] = toast.success.mock.calls.at(-1)!;
+    expect(texto).toBe("“Aprovado na vaga: confirme” agora sai pelo WhatsApp oficial.");
+    expect(opcoes.duration).toBe(5000);
+    expect(opcoes.action.label).toBe("Desfazer");
+    opcoes.action.onClick();
+    await waitFor(() => expect(api.setNotificationEvent).toHaveBeenLastCalledWith("W01_VAGA_APROVADA", false));
+    expect(api.setNotificationEvent).toHaveBeenCalledTimes(2);
+  });
+
+  it("desligar também avisa com Desfazer", async () => {
+    mockEvents([row({ metaEnabled: true })]);
+    api.setNotificationEvent.mockResolvedValue(undefined);
+    renderCard();
+    fireEvent.click(await screen.findByRole("button", { name: /Confirmação da vaga/ }));
+    fireEvent.click(await screen.findByRole("switch", { name: /Aprovado na vaga/ }));
+    await waitFor(() => expect(api.setNotificationEvent).toHaveBeenCalledWith("W01_VAGA_APROVADA", false));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(toast.success.mock.calls.at(-1)![0]).toBe("“Aprovado na vaga: confirme” voltou ao caminho antigo e ao push.");
   });
 
   it("mostra a mensagem da API quando ligar o aviso é recusado", async () => {
@@ -247,8 +304,9 @@ describe("MetaEventsPanel", () => {
       expect(linha).toHaveTextContent(modelo);
       expect(linha).toHaveTextContent("Ainda não enviado");
       // Nasce desligada e só liga depois de aprovada; o envio para aprovação já está disponível.
-      expect(screen.getByRole("switch", { name: nome })).not.toBeChecked();
-      expect(screen.getByRole("switch", { name: nome })).toBeDisabled();
+      const chave = screen.getByRole("switch", { name: `Enviar “${nome}” pelo WhatsApp oficial` });
+      expect(chave).not.toBeChecked();
+      expect(chave).toBeDisabled();
     }
     // O código do W09B continua "W09B" (o W09C não se confunde com ele).
     expect(linhaDe("W09B")).toHaveTextContent("Compareceu? (início não marcado)");

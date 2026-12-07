@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { NotificationEventView } from "../infrastructure/notification-events-api";
 import {
   catalogLooksUnavailable,
+  categoryChangedText,
   eventCode,
   eventGroupOf,
   eventName,
@@ -10,6 +11,7 @@ import {
   normalizeText,
   placementOf,
   refusalBanner,
+  rejectionText,
   sortByCatalog,
 } from "./notification-events-presentation";
 
@@ -138,5 +140,15 @@ describe("faixas", () => {
     expect(catalogLooksUnavailable([m("MISSING"), m("MISSING")])).toBe(true);
     expect(catalogLooksUnavailable([m("MISSING"), m("APPROVED")])).toBe(false);
     expect(catalogLooksUnavailable([])).toBe(false);
+  });
+});
+
+describe("textos da linha", () => {
+  it("rejectionText traduz o código conhecido e mantém o original", () => {
+    expect(rejectionText("INVALID_FORMAT")).toBe("A Meta recusou: formato inválido (INVALID_FORMAT).");
+    expect(rejectionText("OUTRO")).toBe("A Meta recusou: OUTRO.");
+  });
+  it("categoryChangedText", () => {
+    expect(categoryChangedText("MARKETING")).toBe("A Meta passou este modelo para Marketing: cada mensagem custa mais.");
   });
 });

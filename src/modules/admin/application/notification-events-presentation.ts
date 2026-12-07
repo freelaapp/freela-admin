@@ -215,3 +215,25 @@ export function refusalBanner(rows: ReadonlyArray<Pick<NotificationEventView, "l
 export function catalogLooksUnavailable(rows: ReadonlyArray<Pick<NotificationEventView, "template">>): boolean {
   return rows.length > 0 && rows.every((r) => r.template.status === "MISSING");
 }
+
+const REJECTION_TEXT: Record<string, string> = {
+  INVALID_FORMAT: "formato inválido",
+  ABUSIVE_CONTENT: "conteúdo considerado abusivo",
+  INCORRECT_CATEGORY: "categoria incorreta",
+  TAG_CONTENT_MISMATCH: "o conteúdo não bate com a categoria",
+  SCAM: "suspeita de golpe",
+};
+
+/** "A Meta recusou: formato inválido (INVALID_FORMAT)." Códigos fora da lista aparecem como a Meta mandou. */
+export function rejectionText(reason: string): string {
+  const known = REJECTION_TEXT[reason];
+  return known ? `A Meta recusou: ${known} (${reason}).` : `A Meta recusou: ${reason}.`;
+}
+
+const CATEGORY_NAME: Record<string, string> = { MARKETING: "Marketing", UTILITY: "Utilidade", AUTHENTICATION: "Autenticação" };
+
+/** "A Meta passou este modelo para Marketing: cada mensagem custa mais." */
+export function categoryChangedText(category: string | null): string {
+  const name = category ? (CATEGORY_NAME[category] ?? category) : "outra categoria";
+  return `A Meta passou este modelo para ${name}: cada mensagem custa mais.`;
+}

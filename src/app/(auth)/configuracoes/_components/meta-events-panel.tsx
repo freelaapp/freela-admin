@@ -13,6 +13,7 @@ import {
   EVENT_GROUPS,
   eventGroupOf,
   eventGroupTitle,
+  eventName,
   matchesSearch,
   needsAttention,
   placementOf,
@@ -21,6 +22,7 @@ import {
   type Placement,
 } from "@/modules/admin/application/notification-events-presentation";
 import type { NotificationEventView } from "@/modules/admin/infrastructure/notification-events-api";
+import { SendTestDialog } from "./send-test-dialog";
 import { LegacyCutSection } from "./legacy-cut-section";
 import { MetaEventRow } from "./meta-event-row";
 import { SUPER_ADMIN_ONLY_HINT } from "./super-admin-hint";
@@ -68,6 +70,7 @@ export function MetaEventsPanel() {
   const { data, isLoading, isError } = useNotificationEvents();
   const setEvent = useSetNotificationEvent();
   const [testPhone, setTestPhone] = useState("");
+  const [testing, setTesting] = useState<NotificationEventView | null>(null);
   // Mesmo critério das outras telas: ligar/desligar aviso, corte, modelo e teste são só de super-admin na API.
   const { isSuperAdmin } = useAuth();
   const readOnly = !isSuperAdmin;
@@ -98,10 +101,20 @@ export function MetaEventsPanel() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  function toggle(row: NotificationEventView, enabled: boolean) {
+  // Vale na hora (a mesma chamada de sempre); o aviso oferece "Desfazer" por 5 s, que chama a rota
+  // de novo com o valor anterior. A mutação mora aqui: a linha pode sair da tela antes dos 5 s.
+  function toggle(row: NotificationEventView, enabled: boolean, canUndo = true) {
+    const name = eventName(row);
     setEvent.mutate(
       { eventKey: row.eventKey, enabled },
-      { onError: (err) => toast.error(getAxiosErrorMessage(err, "Não foi possível alterar o aviso.")) },
+      {
+        onSuccess: () =>
+          toast.success(
+            enabled ? `“${name}” agora sai pelo WhatsApp oficial.` : `“${name}” voltou ao caminho antigo e ao push.`,
+            canUndo ? { duration: 5000, action: { label: "Desfazer", onClick: () => toggle(row, !enabled, false) } } : undefined,
+          ),
+        onError: (err) => toast.error(getAxiosErrorMessage(err, "Não foi possível alterar o aviso.")),
+      },
     );
   }
 
@@ -121,10 +134,10 @@ export function MetaEventsPanel() {
     <MetaEventRow
       key={row.eventKey}
       row={row}
-      testPhone={testPhone}
       readOnly={readOnly}
       groupTag={withTag ? eventGroupTitle(eventGroupOf(row)) : undefined}
       onToggle={toggle}
+      onTest={setTesting}
     />
   );
 
@@ -151,20 +164,6 @@ export function MetaEventsPanel() {
           Só leitura. {SUPER_ADMIN_ONLY_HINT}
         </p>
       )}
-
-      <label htmlFor="meta-test-phone" className="mb-1 mt-4 block text-xs font-medium text-[#737373]">
-        Seu WhatsApp para os testes
-      </label>
-      <Input
-        id="meta-test-phone"
-        className="mb-3 max-w-xs"
-        placeholder="(11) 98888-7777"
-        inputMode="tel"
-        value={testPhone}
-        disabled={readOnly}
-        title={readOnly ? SUPER_ADMIN_ONLY_HINT : undefined}
-        onChange={(e) => setTestPhone(e.target.value)}
-      />
 
       {isLoading && <Loader2 className="h-4 w-4 animate-spin text-neutral-400" />}
       {isError && <p className="text-xs text-red-600">Não foi possível carregar os avisos.</p>}
@@ -278,6 +277,15 @@ export function MetaEventsPanel() {
         </>
       )}
       <LegacyCutSection readOnly={readOnly} />
+      {testing && (
+        <SendTestDialog
+          eventKey={testing.eventKey}
+          name={eventName(testing)}
+          phone={testPhone}
+          onPhoneChange={setTestPhone}
+          onClose={() => setTesting(null)}
+        />
+      )}
     </div>
   );
 }

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ComponentType } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, Send } from "lucide-react";
+import { Ban, Check, Clock, Loader2, Minus, Pause, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
@@ -10,120 +10,144 @@ import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-canc
 import { NOTIFICATION_EVENTS_KEY } from "@/modules/admin/application/use-notification-events";
 import {
   audienceLabel,
+  categoryChangedText,
   eventCode,
   eventName,
+  rejectionText,
 } from "@/modules/admin/application/notification-events-presentation";
 import {
-  sendNotificationTest,
   submitNotificationTemplate,
   type NotificationEventView,
   type TemplateStatus,
 } from "@/modules/admin/infrastructure/notification-events-api";
 import { SUPER_ADMIN_ONLY_HINT } from "./super-admin-hint";
 
-const STATUS_LABEL: Record<TemplateStatus, string> = {
-  APPROVED: "Aprovado",
-  PENDING: "Em análise na Meta",
-  REJECTED: "Recusado",
-  PAUSED: "Pausado pela Meta",
-  DISABLED: "Desativado pela Meta",
-  MISSING: "Ainda não enviado",
-};
-
-const STATUS_CLASS: Record<TemplateStatus, string> = {
-  APPROVED: "bg-green-50 text-green-700",
-  PENDING: "bg-amber-50 text-amber-700",
-  REJECTED: "bg-red-50 text-red-700",
-  PAUSED: "bg-red-50 text-red-700",
-  DISABLED: "bg-red-50 text-red-700",
-  MISSING: "bg-[#f7f7f7] text-[#737373]",
+const STATUS: Record<TemplateStatus, { label: string; className: string; Icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }> }> = {
+  APPROVED: { label: "Aprovado", className: "bg-green-50 text-green-700", Icon: Check },
+  PENDING: { label: "Em análise na Meta", className: "bg-amber-50 text-amber-800", Icon: Clock },
+  REJECTED: { label: "Recusado", className: "bg-red-50 text-red-700", Icon: X },
+  PAUSED: { label: "Pausado pela Meta", className: "bg-red-50 text-red-700", Icon: Pause },
+  DISABLED: { label: "Desativado pela Meta", className: "bg-red-50 text-red-700", Icon: Ban },
+  MISSING: { label: "Ainda não enviado", className: "bg-[#f7f7f7] text-[#525252]", Icon: Minus },
 };
 
 export interface MetaEventRowProps {
   row: NotificationEventView;
-  testPhone: string;
   /** Não é super-admin: vê tudo, não muda nada. */
   readOnly: boolean;
   /** Na lista simples (busca ou filtro), o grupo da linha aparece como etiqueta. */
   groupTag?: string;
   onToggle: (row: NotificationEventView, enabled: boolean) => void;
+  onTest: (row: NotificationEventView) => void;
 }
 
-export function MetaEventRow({ row, testPhone, readOnly, groupTag, onToggle }: MetaEventRowProps) {
+export function MetaEventRow({ row, readOnly, groupTag, onToggle, onTest }: MetaEventRowProps) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const approved = row.template.status === "APPROVED";
   const canSubmit = row.template.status === "MISSING" || row.template.status === "REJECTED";
   const name = eventName(row);
+  const status = STATUS[row.template.status];
 
-  async function run(action: () => Promise<void>, ok: string, fail: string, refresh = false) {
+  async function submit() {
     setBusy(true);
     try {
-      await action();
-      toast.success(ok);
+      await submitNotificationTemplate(row.eventKey);
+      toast.success("Modelo enviado para a Meta. A linha fica “Em análise na Meta” até a resposta.");
       // A situação do modelo mudou na Meta: recarrega a lista para mostrar "Em análise".
-      if (refresh) await qc.invalidateQueries({ queryKey: NOTIFICATION_EVENTS_KEY });
+      await qc.invalidateQueries({ queryKey: NOTIFICATION_EVENTS_KEY });
     } catch (err) {
-      toast.error(getAxiosErrorMessage(err, fail));
+      toast.error(getAxiosErrorMessage(err, "Não foi possível enviar o modelo."));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <li className="flex flex-col gap-2 border-b border-[#e5e5e5] py-3 last:border-0 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-[#1d1d1b]">
-          <span className="mr-2 rounded bg-[#f0f0f0] px-1.5 py-0.5 font-mono text-xs text-[#525252]">{eventCode(row.eventKey)}</span>
-          <span>{name}</span>
-          <span className="ml-2 break-all font-mono text-xs font-normal text-[#737373]">{row.template.name}</span>
-        </p>
-        <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#737373]">
-          <span className={`rounded-full px-2 py-0.5 font-medium ${STATUS_CLASS[row.template.status]}`}>{STATUS_LABEL[row.template.status]}</span>
-          <span>{audienceLabel(row.audience)}</span>
-          {groupTag && <span className="rounded bg-[#f7f7f7] px-1.5 py-0.5">{groupTag}</span>}
-          {row.templateCategory === "AUTHENTICATION" && (
-            <span className="rounded-full bg-blue-50 px-2 py-0.5 font-medium text-blue-700">Autenticação</span>
-          )}
-          {row.template.rejectedReason && <span>Motivo: {row.template.rejectedReason}</span>}
-          {row.categoryWarning && <span className="text-red-700">A Meta mudou a categoria para {row.template.category} (custo maior)</span>}
-          <span>
-            7 dias: {row.last7Days.sent} saíram · {row.last7Days.delivered} entregues · {row.last7Days.read} lidas · {row.last7Days.failed} recusadas
-          </span>
-        </p>
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        {canSubmit && (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy || readOnly}
-            title={readOnly ? SUPER_ADMIN_ONLY_HINT : undefined}
-            onClick={() => run(() => submitNotificationTemplate(row.eventKey), "Modelo enviado para aprovação.", "Não foi possível enviar o modelo.", true)}
-          >
-            {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-            Enviar para aprovação
-          </Button>
-        )}
-        {approved && (
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={busy || readOnly || testPhone.replace(/\D/g, "").length < 10}
-            title={readOnly ? SUPER_ADMIN_ONLY_HINT : undefined}
-            onClick={() => run(() => sendNotificationTest(row.eventKey, testPhone), "Teste enviado.", "O teste não saiu.")}
-          >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Enviar teste
-          </Button>
-        )}
+    <li className="border-b border-[#e5e5e5] py-3 last:border-0">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-[#1d1d1b]">{name}</p>
+          <p className="mt-0.5 text-xs text-[#737373]">
+            <span className="rounded bg-[#f0f0f0] px-1.5 py-0.5 font-mono text-[#525252]">{eventCode(row.eventKey)}</span>
+            <span className="mx-1" aria-hidden>·</span>
+            <span className="break-all font-mono">{row.template.name}</span>
+            <span className="mx-1" aria-hidden>·</span>
+            <span>{audienceLabel(row.audience)}</span>
+            {groupTag && (
+              <>
+                <span className="mx-1" aria-hidden>·</span>
+                <span>{groupTag}</span>
+              </>
+            )}
+          </p>
+        </div>
         <Switch
-          aria-label={name}
+          aria-label={`Enviar “${name}” pelo WhatsApp oficial`}
           checked={row.metaEnabled}
+          className="before:absolute before:-inset-3 before:content-['']"
           disabled={readOnly || (!approved && !row.metaEnabled)}
           title={readOnly ? SUPER_ADMIN_ONLY_HINT : undefined}
           onCheckedChange={(enabled) => onToggle(row, enabled)}
         />
       </div>
+
+      <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#737373]">
+        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${status.className}`}>
+          <status.Icon className="h-3 w-3" aria-hidden />
+          {status.label}
+        </span>
+        {row.templateCategory === "AUTHENTICATION" && (
+          <span className="rounded-full bg-blue-50 px-2 py-0.5 font-medium text-blue-700">Autenticação</span>
+        )}
+        {row.templateCategory === "MARKETING" && (
+          <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800">Marketing: custa mais</span>
+        )}
+        <span>
+          7 dias: {row.last7Days.sent} saíram · {row.last7Days.delivered} entregues · {row.last7Days.read} lidas ·{" "}
+          {row.last7Days.failed > 0 ? (
+            <span className="inline-flex items-center gap-0.5 font-medium text-red-700">
+              <X className="h-3 w-3" aria-hidden />
+              {row.last7Days.failed} recusadas
+            </span>
+          ) : (
+            "0 recusadas"
+          )}
+        </span>
+      </p>
+      {row.template.rejectedReason && <p className="mt-1 text-xs text-red-700">{rejectionText(row.template.rejectedReason)}</p>}
+      {row.categoryWarning && <p className="mt-1 text-xs text-red-700">{categoryChangedText(row.template.category)}</p>}
+
+      {(canSubmit || approved) && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {canSubmit && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="min-h-11 sm:min-h-0"
+              disabled={busy || readOnly}
+              title={readOnly ? SUPER_ADMIN_ONLY_HINT : undefined}
+              onClick={submit}
+            >
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+              Enviar para aprovação
+            </Button>
+          )}
+          {approved && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="min-h-11 sm:min-h-0"
+              aria-label={`Enviar teste de “${name}”`}
+              disabled={readOnly}
+              title={readOnly ? SUPER_ADMIN_ONLY_HINT : undefined}
+              onClick={() => onTest(row)}
+            >
+              <Send className="h-4 w-4" /> Enviar teste
+            </Button>
+          )}
+        </div>
+      )}
     </li>
   );
 }
