@@ -1,0 +1,79 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const h = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
+vi.mock("@/modules/shared/infrastructure/authed-client", () => ({ createAuthedClient: () => h }));
+
+import {
+  callNearest,
+  getVipOverview,
+  groupSummarySchema,
+  overviewSchema,
+  parseVipDetail,
+  unwrapEnvelope,
+} from "./vip-health-api";
+import { sampleDetailBody, sampleGroup, sampleOverview } from "./vip-health.fixtures";
+
+const axiosErr = (status: number) => Object.assign(new Error("x"), { isAxiosError: true, response: { status, data: {} } });
+
+describe("contrato do Freela VIP (Zod)", () => {
+  beforeEach(() => {
+    h.get.mockReset();
+    h.post.mockReset();
+  });
+
+  it("aceita o exemplo do contrato e um código de ação novo (string, não enum)", () => {
+    expect(overviewSchema.safeParse(sampleOverview()).success).toBe(true);
+    const novo = sampleGroup({ nextAction: { code: "ALGO_NOVO", label: "Fazer algo", also: [] } });
+    expect(groupSummarySchema.safeParse(novo).success).toBe(true);
+  });
+
+  it("rejeita corpo fora do contrato", () => {
+    expect(overviewSchema.safeParse({ groups: [{ groupId: 1 }] }).success).toBe(false);
+  });
+
+  it("desembrulha { data } e aceita o corpo puro", () => {
+    const o = sampleOverview();
+    expect(unwrapEnvelope({ data: o })).toBe(o);
+    expect(unwrapEnvelope(o)).toBe(o);
+  });
+
+  it("overview: 404 vira { available: false } sem lançar", async () => {
+    h.get.mockRejectedValue(axiosErr(404));
+    await expect(getVipOverview()).resolves.toEqual({ available: false, reason: "not-found" });
+  });
+
+  it("overview: corpo fora do contrato vira { available: false }", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    h.get.mockResolvedValue({ data: { data: { groups: "nada" } } });
+    await expect(getVipOverview()).resolves.toEqual({ available: false, reason: "schema" });
+  });
+
+  it("overview: 500 continua erro de verdade", async () => {
+    h.get.mockRejectedValue(axiosErr(500));
+    await expect(getVipOverview()).rejects.toBeDefined();
+  });
+
+  it("overview: corpo válido volta com available: true", async () => {
+    h.get.mockResolvedValue({ data: { data: sampleOverview() } });
+    const r = await getVipOverview();
+    expect(r.available && r.overview.groups[0].groupName).toBe("VIP Spoleto");
+  });
+
+  it("detalhe: 'members' como lista (contagens recalculadas) ou como contagens + lista separada", () => {
+    const a = parseVipDetail(sampleDetailBody());
+    expect(a.members).toHaveLength(1);
+    expect(a.summary.members.inGroup).toBe(1);
+    const { members, ...rest } = sampleDetailBody();
+    const b = parseVipDetail({ ...rest, members: { inGroup: 5, invited: 0, left: 0, removePending: 0, removed: 0 }, memberList: members });
+    expect(b.summary.members.inGroup).toBe(5);
+    expect(b.members[0].phoneMasked).toBe("(11) 9****-1234");
+  });
+
+  it("callNearest nunca manda lista vazia (vazio = a leva inteira na API)", async () => {
+    await expect(callNearest("u1", [])).rejects.toThrow();
+    expect(h.post).not.toHaveBeenCalled();
+    h.post.mockResolvedValue({ data: { data: { invited: 1, skipped: [] } } });
+    await expect(callNearest("u1", ["p1"])).resolves.toEqual({ invited: 1, skipped: [] });
+    expect(h.post).toHaveBeenCalledWith("/u1/call-nearest", { providerGlobalIds: ["p1"] });
+  });
+});

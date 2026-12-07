@@ -43,7 +43,7 @@ function CycleScreen() {
   if (isError || !cycle) {
     return (
       <div className="flex flex-col gap-4 px-4 pb-8 sm:px-6">
-        <Button variant="outline" onClick={() => router.push("/freela-vip")}><ArrowLeft className="mr-1 h-4 w-4" aria-hidden />Ciclos</Button>
+        <Button variant="outline" onClick={() => router.push("/freela-vip/avancado")}><ArrowLeft className="mr-1 h-4 w-4" aria-hidden />Ciclos</Button>
         <QueryError message="Não foi possível carregar o ciclo." onRetry={() => refetch()} />
       </div>
     );
@@ -72,7 +72,7 @@ function CycleScreen() {
         description={`${redesLabel(contractors, cycle)} · ${cycle.cities.join(", ")} · ${cycle.roles.join(", ")} · ${cycle.targetVacancies} vagas · ${cycleInviteBudget(cycle)} convites · ${formatDate(cycle.startsAt)} – ${formatDate(cycle.endsAt)}`}
         action={
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => router.push("/freela-vip")}><ArrowLeft className="mr-1 h-4 w-4" aria-hidden />Ciclos</Button>
+            <Button variant="outline" onClick={() => router.push("/freela-vip/avancado")}><ArrowLeft className="mr-1 h-4 w-4" aria-hidden />Ciclos</Button>
             <Button
               variant="outline"
               onClick={copyPublicUrl}
