@@ -235,3 +235,45 @@ export function categoryChangedText(category: string | null): string {
   const name = category ? (CATEGORY_NAME[category] ?? category) : "outra categoria";
   return `A Meta passou este modelo para ${name}: cada mensagem custa mais.`;
 }
+
+/** "04/12 às 08h28" (horário de Brasília). */
+export function formatSince(iso: string): string {
+  const parts = new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date(iso));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("day")}/${get("month")} às ${get("hour")}h${get("minute")}`;
+}
+
+/** Por que a Meta está recusando, em palavras do dia a dia. Código fora da lista: o texto da Meta. */
+export function metaFailureReason(error: { code: number | null; text: string } | null): string {
+  switch (error?.code) {
+    case 131042:
+      return "por pagamento pendente na conta (erro 131042)";
+    case 190:
+      return "porque a chave de acesso da Meta venceu (erro 190)";
+    case 131031:
+      return "porque a conta foi bloqueada pela Meta (erro 131031)";
+    case 131048:
+      return "porque o número atingiu o limite de spam (erro 131048)";
+    default:
+      return error ? `(erro ${error.code ?? "desconhecido"}: ${error.text})` : "";
+  }
+}
+
+/** O que fazer, por código. Só a Meta resolve; a tela não sugere caminho alternativo. */
+export function metaFailureAction(code: number | null | undefined): string {
+  switch (code) {
+    case 131042:
+      return "regularizar o pagamento na conta da Meta.";
+    case 190:
+      return "gerar uma chave de acesso nova na conta da Meta.";
+    default:
+      return "pedir ajuda a quem cuida da conta da Meta.";
+  }
+}

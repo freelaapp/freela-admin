@@ -12,9 +12,25 @@ export interface LegacyCutView {
   updatedBy: string | null;
 }
 
+/**
+ * Saúde do envio pela Meta (API-1 do desenho de 07/12/2026). Ainda não existe na API: sem o campo,
+ * a tela não mostra a faixa vermelha. `FAILING` = as últimas 20 tentativas (sem testes) foram todas recusadas.
+ */
+export interface MetaHealthView {
+  state: "OK" | "FAILING" | "UNKNOWN";
+  /** 1ª falha da sequência atual (ISO). */
+  since: string | null;
+  /** Última mensagem que saiu (ISO). */
+  lastOkAt: string | null;
+  lastError: { code: number | null; text: string } | null;
+  last24h: { attempts: number; sent: number; failed: number };
+}
+
 export interface NotificationEventsPayload {
   events: NotificationEventView[];
   legacyCut: LegacyCutView;
+  /** Só vem com a API-1; ausente = a tela não mostra a faixa vermelha. */
+  metaHealth?: MetaHealthView;
 }
 
 export interface NotificationEventView {
@@ -36,6 +52,7 @@ export async function fetchNotificationEvents(): Promise<NotificationEventsPaylo
   return {
     events: res.data.data,
     legacyCut: res.data.legacyCut ?? { enabled: false, updatedAt: null, updatedBy: null },
+    ...(res.data.metaHealth ? { metaHealth: res.data.metaHealth as MetaHealthView } : {}),
   };
 }
 

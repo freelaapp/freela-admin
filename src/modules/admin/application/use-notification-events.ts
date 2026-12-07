@@ -20,6 +20,10 @@ export function useLegacyCut() {
   return useQuery({ queryKey: KEY, queryFn: fetchNotificationEvents, staleTime: 30_000, select: (p) => p.legacyCut });
 }
 
+export function useMetaHealth() {
+  return useQuery({ queryKey: KEY, queryFn: fetchNotificationEvents, staleTime: 30_000, select: (p) => p.metaHealth });
+}
+
 export function useSetLegacyCut() {
   const qc = useQueryClient();
   return useMutation({

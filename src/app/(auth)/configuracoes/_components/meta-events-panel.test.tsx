@@ -498,4 +498,53 @@ describe("MetaEventsPanel", () => {
       expect(screen.queryByText(/Não conseguimos consultar a Meta/)).not.toBeInTheDocument();
     });
   });
+
+  describe("faixa vermelha da Meta (F7, só com metaHealth da API)", () => {
+    const on = row({ metaEnabled: true });
+    const failing = (over: object = {}) => ({
+      state: "FAILING",
+      since: "2026-12-04T11:28:00.000Z",
+      lastOkAt: "2026-12-04T11:20:00.000Z",
+      lastError: { code: 131042, text: "Business eligibility payment issue" },
+      last24h: { attempts: 412, sent: 0, failed: 412 },
+      ...over,
+    });
+    const comSaude = (metaHealth?: object) =>
+      api.fetchNotificationEvents.mockResolvedValue({
+        events: [on],
+        legacyCut: { enabled: false, updatedAt: null, updatedBy: null },
+        ...(metaHealth ? { metaHealth } : {}),
+      });
+
+    it("FAILING com 131042: faixa com a data, o motivo e o que fazer, sem citar a Z-API", async () => {
+      comSaude(failing());
+      renderCard();
+      const alerta = await screen.findByRole("alert");
+      expect(alerta).toHaveTextContent("O WhatsApp oficial está parado desde 04/12 às 08h28.");
+      expect(alerta).toHaveTextContent("A Meta está recusando todas as mensagens por pagamento pendente na conta (erro 131042).");
+      expect(alerta).toHaveTextContent("Últimas 24 h: 0 de 412 mensagens saíram.");
+      expect(alerta).toHaveTextContent("O que fazer: regularizar o pagamento na conta da Meta.");
+      expect(alerta).not.toHaveTextContent(/Z-API/);
+    });
+
+    it("outro código: texto genérico com o código e o texto da Meta", async () => {
+      comSaude(failing({ lastError: { code: 131999, text: "Algo novo" } }));
+      renderCard();
+      expect(await screen.findByRole("alert")).toHaveTextContent("(erro 131999: Algo novo)");
+    });
+
+    it("sem o campo metaHealth: nenhuma faixa vermelha", async () => {
+      comSaude();
+      renderCard();
+      await screen.findByRole("button", { name: /Confirmação da vaga/ });
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("state OK: nenhuma faixa vermelha", async () => {
+      comSaude(failing({ state: "OK" }));
+      renderCard();
+      await screen.findByRole("button", { name: /Confirmação da vaga/ });
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+  });
 });

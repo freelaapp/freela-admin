@@ -9,7 +9,7 @@ import { ChoicePills } from "@/components/ui/choice-pills";
 import { cn } from "@/lib/utils";
 import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-cancel-vacancy";
 import { useAuth } from "@/modules/auth/application/use-auth";
-import { useNotificationEvents, useSetNotificationEvent } from "@/modules/admin/application/use-notification-events";
+import { useMetaHealth, useNotificationEvents, useSetNotificationEvent } from "@/modules/admin/application/use-notification-events";
 import {
   EVENT_GROUPS,
   eventGroupOf,
@@ -70,6 +70,7 @@ function countLabel(n: number) {
 /** A aba "Mensagens": o que o Freela manda sozinho pelo WhatsApp oficial. */
 export function MetaEventsPanel() {
   const { data, isLoading, isError, refetch } = useNotificationEvents();
+  const health = useMetaHealth().data;
   const setEvent = useSetNotificationEvent();
   const [testPhone, setTestPhone] = useState("");
   const [testing, setTesting] = useState<NotificationEventView | null>(null);
@@ -184,7 +185,7 @@ export function MetaEventsPanel() {
       )}
       {data && (
         <>
-          <MetaHealthBanner rows={rows} />
+          <MetaHealthBanner rows={rows} health={health} />
           <div className="relative mt-2">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#737373]" aria-hidden />
             <Input
