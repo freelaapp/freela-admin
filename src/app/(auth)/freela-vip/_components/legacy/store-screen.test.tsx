@@ -10,7 +10,6 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({ useParams: () => ({ contractorUserId: "u1" }), useRouter: () => ({ push: vi.fn() }) }));
-vi.mock("../../_components/vip-guard", () => ({ VipGuard: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock("@/modules/auth/application/use-auth", () => ({ useAuth: () => ({ isSuperAdmin: false }) }));
 vi.mock("@/modules/admin/application/use-freela-vip", () => ({
   useVipRole: () => ({ canAdmin: true, canApprove: false, canBackground: false, readOnly: false, canView: true }),
@@ -33,9 +32,9 @@ vi.mock("@/modules/admin/application/use-vip-groups", () => ({
     };
   },
 }));
-vi.mock("../../_components/add-vip-dialog", () => ({ AddVipDialog: () => null }));
+vi.mock("../add-vip-dialog", () => ({ AddVipDialog: () => null }));
 
-import VipGroupStorePage from "./page";
+import { StoreScreen } from "./store-screen";
 
 const group = (status: string) => ({
   id: "g1",
@@ -63,7 +62,7 @@ describe("tela da loja do Grupo VIP", () => {
 
   it("achado 1: 'Aplicar descrição e admins' mostra o texto para copiar quando o WhatsApp recusou", async () => {
     h.applyDetails.mockImplementation((_p, opts) => opts.onSuccess(details));
-    render(<VipGroupStorePage />);
+    render(<StoreScreen />);
     fireEvent.click(screen.getByRole("button", { name: "Aplicar descrição e admins" }));
     await waitFor(() => expect(screen.getByLabelText("Descrição para colar no grupo")).toHaveValue(TEXT));
     expect(screen.getByRole("button", { name: "Copiar descrição" })).toBeInTheDocument();
@@ -72,21 +71,21 @@ describe("tela da loja do Grupo VIP", () => {
   it("achado 1: 'Tentar criar de novo' também mostra o texto", async () => {
     h.detail = { ...h.detail, group: group("FAILED") };
     h.ensure.mockImplementation((_v, opts) => opts.onSuccess({ group: group("ACTIVE"), details }));
-    render(<VipGroupStorePage />);
+    render(<StoreScreen />);
     fireEvent.click(screen.getByRole("button", { name: "Tentar criar de novo" }));
     await waitFor(() => expect(screen.getByLabelText("Descrição para colar no grupo")).toHaveValue(TEXT));
   });
 
   it("achado 1: sem texto manual (WhatsApp aceitou), nada aparece", async () => {
     h.applyDetails.mockImplementation((_p, opts) => opts.onSuccess({ ...details, warnings: [], manualDescription: null }));
-    render(<VipGroupStorePage />);
+    render(<StoreScreen />);
     fireEvent.click(screen.getByRole("button", { name: "Aplicar descrição e admins" }));
     expect(screen.queryByLabelText("Descrição para colar no grupo")).not.toBeInTheDocument();
   });
 
   it("achado 5: com só convites enviados (INVITED), o botão de conferir quem entrou aparece", () => {
     h.detail = { ...h.detail, members: [member("INVITED")] };
-    render(<VipGroupStorePage />);
+    render(<StoreScreen />);
     fireEvent.click(screen.getByRole("button", { name: /Conferir quem entrou \(1\)/ }));
     expect(h.sync).toHaveBeenCalled();
   });

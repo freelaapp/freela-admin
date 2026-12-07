@@ -26,7 +26,7 @@ export default function VipConfigPage() {
       <PageHeader
         title="Configuração do Freela VIP"
         description="Banco de perguntas por função, pesos e cortes da nota, pesos e folga da pré-seleção, mensagens de cada momento, descrição do grupo de WhatsApp e os tempos da janela do grupo VIP — sem deploy."
-        action={<Button variant="outline" onClick={() => router.push("/freela-vip")}><ArrowLeft className="mr-1 h-4 w-4" aria-hidden />Ciclos</Button>}
+        action={<Button variant="outline" onClick={() => router.push("/freela-vip/avancado")}><ArrowLeft className="mr-1 h-4 w-4" aria-hidden />Ciclos</Button>}
       />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex-wrap">

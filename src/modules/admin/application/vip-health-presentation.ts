@@ -1,0 +1,335 @@
+import { formatInstantDateTime } from "@/lib/date.utils";
+import type { GroupSummary, MemberState, Num, VipOverview } from "../infrastructure/vip-health-api";
+
+/**
+ * Apresentação da tela nova do Freela VIP. A regra "o que fazer agora" (tabela da §5 da spec) mora na API:
+ * `nextAction` chega pronto e aqui só se traduz em selo, botão e texto. Nada é recalculado.
+ */
+
+export type HealthBadge = "STOPPED" | "ACTION" | "OK";
+
+export const HEALTH_BADGE_META: Record<HealthBadge, { icon: string; label: string; variant: "destructive" | "warning" | "success"; rank: number }> = {
+  STOPPED: { icon: "✗", label: "Parado", variant: "destructive", rank: 0 },
+  ACTION: { icon: "!", label: "Precisa de ação", variant: "warning", rank: 1 },
+  OK: { icon: "✓", label: "Em dia", variant: "success", rank: 2 },
+};
+
+const STOPPED_CODES = new Set(["RECONNECT_WHATSAPP", "CREATE_GROUP", "RETRY_GROUP", "BOT_OUT", "APPLY_DETAILS"]);
+
+/** Selo a partir do código (§5): ✗ Parado, ! Precisa de ação, ✓ Em dia. Código desconhecido = "Precisa de ação". */
+export function badgeForCode(code: string): HealthBadge {
+  if (code === "UP_TO_DATE") return "OK";
+  return STOPPED_CODES.has(code) ? "STOPPED" : "ACTION";
+}
+
+export type VipSection = "lojas" | "membros" | "chamar" | "whatsapp" | "config" | "historico";
+export const VIP_SECTIONS: Array<{ id: VipSection; label: string }> = [
+  { id: "lojas", label: "Lojas" },
+  { id: "membros", label: "Membros" },
+  { id: "chamar", label: "Chamar os mais próximos" },
+  { id: "whatsapp", label: "WhatsApp" },
+  { id: "config", label: "Configuração" },
+  { id: "historico", label: "Histórico" },
+];
+
+export function parseSection(value: string | null | undefined): VipSection | null {
+  return VIP_SECTIONS.find((s) => s.id === value)?.id ?? null;
+}
+
+/** Seção para onde o botão principal aponta; sem ela, abre Membros (§2.2). */
+export function sectionForCode(code: string): VipSection {
+  switch (code) {
+    case "CALL_NEAREST":
+    case "WAIT_TOMORROW":
+      return "chamar";
+    case "CHOOSE_ROLES":
+    case "WIDEN_RADIUS":
+      return "config";
+    case "REMOVE_PENDING":
+    case "UP_TO_DATE":
+      return "membros";
+    case "BOT_OUT":
+    case "APPLY_DETAILS":
+    case "ADD_DEFAULT_PHONES":
+    case "SYNC_GROUP":
+    case "RETRY_GROUP":
+    case "CREATE_GROUP":
+    case "RECONNECT_WHATSAPP":
+    case "CHECK_WHATSAPP":
+      return "whatsapp";
+    default:
+      return "membros";
+  }
+}
+
+export type PrimaryKind =
+  | "reconnect" // abre o diálogo com os passos
+  | "check" // conferir o WhatsApp de novo (refaz a leitura)
+  | "create" // criar / tentar criar de novo (confirma)
+  | "apply" // aplicar descrição e admins (confirma)
+  | "sync" // ler o grupo (não manda mensagem)
+  | "goto" // só abre a seção
+  | "none"; // sem botão: texto
+
+export interface PrimaryAction {
+  code: string;
+  kind: PrimaryKind;
+  label: string;
+  section: VipSection;
+  /** Filtro de Membros ao abrir (ex.: gente a tirar no WhatsApp). */
+  memberFilter?: MemberState;
+}
+
+/**
+ * Traduz o `nextAction` da API em botão. O texto vem da API; a única troca é a de "Chamar os mais próximos"
+ * por "Ver os mais próximos" enquanto o envio estiver desligado no servidor (§5, linha 9).
+ */
+export function primaryActionFor(code: string, label: string, autoCallEnabled: boolean): PrimaryAction {
+  const section = sectionForCode(code);
+  switch (code) {
+    case "RECONNECT_WHATSAPP":
+      return { code, kind: "reconnect", label, section };
+    case "CHECK_WHATSAPP":
+      return { code, kind: "check", label, section };
+    case "CREATE_GROUP":
+    case "RETRY_GROUP":
+      return { code, kind: "create", label, section };
+    case "APPLY_DETAILS":
+    case "ADD_DEFAULT_PHONES":
+      return { code, kind: "apply", label, section };
+    case "SYNC_GROUP":
+      return { code, kind: "sync", label, section };
+    case "WAIT_TOMORROW":
+    case "UP_TO_DATE":
+      return { code, kind: "none", label, section };
+    case "CALL_NEAREST":
+      return { code, kind: "goto", label: autoCallEnabled ? label : "Ver os mais próximos", section };
+    case "REMOVE_PENDING":
+      return { code, kind: "goto", label, section, memberFilter: "REMOVE_PENDING" };
+    default:
+      return { code, kind: "goto", label, section };
+  }
+}
+
+/** Mais urgente primeiro (✗ → ! → ✓); empate mantém a ordem da API. */
+export function sortGroupsByHealth(groups: GroupSummary[]): GroupSummary[] {
+  return groups
+    .map((g, i) => ({ g, i }))
+    .sort((a, b) => HEALTH_BADGE_META[badgeForCode(a.g.nextAction.code)].rank - HEALTH_BADGE_META[badgeForCode(b.g.nextAction.code)].rank || a.i - b.i)
+    .map((x) => x.g);
+}
+
+export interface HealthTotals {
+  groups: number;
+  stopped: number;
+  action: number;
+  ok: number;
+}
+
+/** Lojas sem grupo contam como "parado" (linha 3 da §5); WhatsApp fora conta todas como paradas. */
+export function healthTotals(overview: VipOverview): HealthTotals {
+  const whatsappDown = overview.whatsapp.connected === false;
+  let stopped = 0;
+  let action = 0;
+  let ok = 0;
+  for (const g of overview.groups) {
+    const b = whatsappDown ? "STOPPED" : badgeForCode(g.nextAction.code);
+    if (b === "STOPPED") stopped++;
+    else if (b === "ACTION") action++;
+    else ok++;
+  }
+  stopped += overview.premiumStoresWithoutGroup.length;
+  return { groups: overview.groups.length + overview.premiumStoresWithoutGroup.length, stopped, action, ok };
+}
+
+export function totalsLabel(t: HealthTotals): string {
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  return [
+    plural(t.groups, "grupo", "grupos"),
+    plural(t.stopped, "parado", "parados"),
+    t.action === 1 ? "1 precisa de ação" : `${t.action} precisam de ação`,
+    `${t.ok} em dia`,
+  ].join(" · ");
+}
+
+/** Loja Premium sem grupo: a API não manda `nextAction` para ela, então só aqui "WhatsApp fora" ganha de "Criar grupo". */
+export function noGroupAction(whatsappConnected: boolean | null): { code: string; label: string } {
+  if (whatsappConnected === false) return { code: "RECONNECT_WHATSAPP", label: "Reconectar o WhatsApp (QR)" };
+  if (whatsappConnected === null) return { code: "CHECK_WHATSAPP", label: "Conferir de novo" };
+  return { code: "CREATE_GROUP", label: "Criar grupo" };
+}
+
+/** Quando o WhatsApp principal está fora, ele ganha de qualquer outra linha: uma correção vale para todos os grupos. */
+export function effectiveNextAction(group: GroupSummary, whatsappConnected: boolean | null): { code: string; label: string } {
+  if (whatsappConnected === false) return { code: "RECONNECT_WHATSAPP", label: "Reconectar o WhatsApp (QR)" };
+  return { code: group.nextAction.code, label: group.nextAction.label };
+}
+
+// ---------- números ----------
+
+export interface NumHelpText {
+  how: string;
+  source: string;
+}
+
+/** Texto de "como contamos" de um `Num` da API (vem pronto; o front só mostra). */
+export function numHelp(n: Num): NumHelpText {
+  return { how: n.how, source: n.source };
+}
+
+/** "0 de 18 (0%)" a partir de numerador/denominador; sem eles, só o valor. */
+export function numRatioText(n: Num, asPercent = true): string {
+  if (n.numerator !== undefined && n.denominator !== undefined) {
+    const pct = asPercent ? ` (${Math.round(n.denominator === 0 ? 0 : (n.numerator / n.denominator) * 100)}%)` : "";
+    return `${n.numerator} de ${n.denominator}${pct}`;
+  }
+  return asPercent && n.value <= 1 ? `${Math.round(n.value * 100)}%` : String(n.value);
+}
+
+export function vacanciesText(n: Num): string {
+  return `${n.value} ${n.value === 1 ? "vaga" : "vagas"} em 30 dias`;
+}
+
+/** Números que a API manda como inteiro puro (não `Num`): a explicação segue o texto da §4 da spec. */
+export function plainNumberHelp(kind: "inGroup" | "invited" | "candidates", g: GroupSummary): NumHelpText {
+  const last = g.wa.lastSyncAt ? formatBrasilia(g.wa.lastSyncAt) : "nunca lido";
+  switch (kind) {
+    case "inGroup":
+      return {
+        how: `Pessoas que estavam no grupo do WhatsApp na última leitura (${last}), achadas pelo telefone do cadastro. ${g.target} é a meta do grupo (Configuração).`,
+        source: "leitura do grupo no WhatsApp",
+      };
+    case "invited":
+      return {
+        how: "Receberam o convite (notificação no app + WhatsApp com o link) e não estavam no grupo na última leitura.",
+        source: "convites enviados e leitura do grupo",
+      };
+    case "candidates":
+      return {
+        how: "Freelas que passam agora no filtro do grupo (raio, funções, nota mínima, ativos, sem bloqueio) e que ainda não foram chamados para este grupo.",
+        source: "cadastro dos freelas e Configuração do grupo",
+      };
+  }
+}
+
+// ---------- datas e textos ----------
+
+/** Data e hora de Brasília ("07/12/2026 14:10"), sempre no fuso de São Paulo. */
+export function formatBrasilia(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  return formatInstantDateTime(iso);
+}
+
+/** "há 3 dias", em dias corridos entre dois instantes. */
+export function daysAgoText(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  const days = Math.floor((now.getTime() - d.getTime()) / 86_400_000);
+  if (days <= 0) return "hoje";
+  return days === 1 ? "há 1 dia" : `há ${days} dias`;
+}
+
+export function distanceText(km: number | null, store: string | null): string {
+  if (km === null) return "—";
+  const n = km.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return store ? `${n} km · ${store}` : `${n} km`;
+}
+
+export function ratingText(rating: number | null, count?: number): string {
+  if (rating === null) return "sem nota";
+  const r = rating.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return count === undefined ? `★ ${r}` : `★ ${r} (${count})`;
+}
+
+export const MEMBER_STATE_LABELS: Record<MemberState, string> = {
+  IN_GROUP: "No grupo",
+  INVITED: "Convidado",
+  LEFT: "Saiu",
+  REMOVE_PENDING: "Tirar no WhatsApp",
+  REMOVED: "Removido",
+  FAILED: "Com problema",
+  PENDING: "Na fila",
+};
+
+export const MEMBER_FILTERS: Array<{ id: "ALL" | MemberState; label: string; states: MemberState[] | null }> = [
+  { id: "ALL", label: "Todos", states: null },
+  { id: "IN_GROUP", label: "No grupo", states: ["IN_GROUP"] },
+  { id: "INVITED", label: "Convidados", states: ["INVITED"] },
+  { id: "LEFT", label: "Saíram", states: ["LEFT"] },
+  { id: "REMOVE_PENDING", label: "Tirar no WhatsApp", states: ["REMOVE_PENDING"] },
+  { id: "REMOVED", label: "Removidos", states: ["REMOVED"] },
+  { id: "FAILED", label: "Com problema", states: ["FAILED", "PENDING"] },
+];
+
+export function countMembers(members: Array<{ state: MemberState }>, states: MemberState[] | null): number {
+  return states === null ? members.length : members.filter((m) => states.includes(m.state)).length;
+}
+
+export const HISTORY_ACTION_LABELS: Record<string, string> = {
+  CALL_NEAREST: "Chamou os mais próximos",
+  CONFIG_UPDATED: "Mudou a configuração",
+  SYNC: "Leu o grupo",
+  ENSURE_GROUP: "Criou o grupo",
+  APPLY_DETAILS: "Aplicou descrição e admins",
+  ADD_MEMBER: "Adicionou uma pessoa",
+  REMOVE_MEMBER: "Tirou uma pessoa do VIP",
+};
+
+export function historyActionLabel(action: string): string {
+  return HISTORY_ACTION_LABELS[action] ?? action;
+}
+
+// ---------- Chamar os mais próximos ----------
+
+/** Por que o botão de envio não funciona agora (o envio inteiro é bloqueado só com `connected === false`; `null` não é fora do ar). */
+export function sendBlockReason(args: { connected: boolean | null; selected: number }): string | null {
+  if (args.connected === false) {
+    return "Os convites saem pelo WhatsApp principal, que está desconectado. Reconecte e tente de novo. Sua seleção continua aqui.";
+  }
+  if (args.selected === 0) return "Marque pelo menos uma pessoa para enviar.";
+  return null;
+}
+
+/** Convites que ainda cabem hoje depois de enviar `selected`. */
+export function remainingAfterSend(wave: { dailyCap: number; sentToday: number }, selected: number): number {
+  return Math.max(0, wave.dailyCap - wave.sentToday - selected);
+}
+
+export function inviteConfirmTitle(n: number): string {
+  return `Enviar convite para ${n} ${n === 1 ? "pessoa" : "pessoas"}?`;
+}
+
+export function inviteConfirmText(groupName: string, remaining: number): string {
+  const rest = remaining === 0 ? "hoje não cabe mais nenhum convite" : remaining === 1 ? "hoje ainda cabe 1 convite" : `hoje ainda cabem ${remaining} convites`;
+  return `Cada pessoa recebe agora uma notificação no app e uma mensagem no WhatsApp do número principal com o link do grupo ${groupName}. As mensagens saem na hora e não dá para desfazer. Depois deste envio, ${rest}.`;
+}
+
+export function inviteSendLabel(n: number): string {
+  return `Enviar ${n} ${n === 1 ? "convite" : "convites"}`;
+}
+
+export function inviteResultText(invited: number, skipped: number): string {
+  const base = `${invited} ${invited === 1 ? "convite saiu" : "convites saíram"}.`;
+  const sk = skipped > 0 ? ` ${skipped} ${skipped === 1 ? "pessoa foi pulada" : "pessoas foram puladas"} (veja o histórico).` : "";
+  return `${base}${sk} Quem entrar no grupo aparece em Membros na próxima leitura.`;
+}
+
+export function inviteErrorText(code: string | null, fallback = "Não foi possível enviar os convites."): string {
+  if (code === "ZAPI_DISCONNECTED") return "O WhatsApp principal está desconectado, então nenhum convite saiu. Reconecte e tente de novo.";
+  if (code === "VIP_KEY_OFF") return "O envio de convites ainda não está ligado no servidor. Nenhum convite saiu.";
+  return fallback;
+}
+
+/** Linha de WhatsApp do cartão: descreve o que a API mediu (não decide a ação, que vem em `nextAction`). */
+export function whatsappLine(g: GroupSummary, whatsappConnected: boolean | null): string {
+  if (whatsappConnected === false) return "WhatsApp principal desconectado";
+  const issues: string[] = [];
+  if (g.status === "FAILED") issues.push("grupo com falha");
+  else if (g.status === "PENDING") issues.push("grupo ainda sendo criado");
+  if (g.wa.botInGroup === false) issues.push("o número principal saiu do grupo");
+  else if (g.wa.botIsAdmin === false) issues.push("o número principal não é admin");
+  if ((g.wa.defaultPhonesMissing ?? 0) > 0) issues.push(`${g.wa.defaultPhonesMissing} número(s) padrão fora do grupo`);
+  if (issues.length > 0) return `WhatsApp: ${issues.join("; ")}`;
+  return g.wa.lastSyncAt ? `WhatsApp: tudo certo (lido ${formatBrasilia(g.wa.lastSyncAt)})` : "WhatsApp: tudo certo (grupo ainda não lido)";
+}

@@ -16,7 +16,7 @@ export default function VipStandbyPage() {
           title="Stand-by do Freela VIP"
           description="Pessoas que aceitaram o convite e esperam a análise da equipe. Quem está aqui ainda não vê as vagas VIP."
           action={
-            <Button variant="outline" onClick={() => router.push("/freela-vip")}>
+            <Button variant="outline" onClick={() => router.push("/freela-vip/avancado")}>
               <ArrowLeft className="mr-1 h-4 w-4" aria-hidden /> Ciclos
             </Button>
           }
