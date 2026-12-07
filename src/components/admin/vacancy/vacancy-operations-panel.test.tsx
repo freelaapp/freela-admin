@@ -713,3 +713,43 @@ describe("Quem vai trabalhar: selos, ordem de chamada e aviso de falta de suplen
     expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível carregar os suplentes. Verifique a conexão.");
   });
 });
+
+describe("Chamar agora e Cancelar a chamada (07/12)", () => {
+  const viewCall = (over: Record<string, unknown> = {}) =>
+    ({
+      enabled: true,
+      max: 2,
+      holdUntil: brt("17:30").toISOString(),
+      principal: null,
+      reserves: [],
+      eligible: [],
+      openCall: null,
+      canCall: true,
+      history: { calls: [], principalChanges: [] },
+      ...over,
+    }) as never;
+  const joaoTel: VacancyCandidacyItem = { ...joao, providerPhone: "11922223333" };
+
+  it("com onCallNow, 'Chamar agora' é um botão que abre o formulário da seção", () => {
+    const onCallNow = vi.fn();
+    renderBlock({ candidacies: [ana, joaoTel], reservesView: viewCall(), onCallNow });
+    const botao = screen.getByRole("button", { name: "Chamar João Lima, suplente 1, agora" });
+    expect(botao.className).toContain("min-h-11");
+    fireEvent.click(botao);
+    expect(onCallNow).toHaveBeenCalledTimes(1);
+  });
+
+  it("suplente chamado: 'Cancelar a chamada (manter Ana)' com 44 px", () => {
+    renderBlock({
+      candidacies: [ana, joaoTel],
+      reservesVacancyId: "vac-1",
+      reserves: [{ ...reserva, status: "OFFERED" }],
+      reservesView: viewCall({
+        openCall: { callId: "call-1", status: "OPEN", reason: "X", closeReason: null, createdAt: brt("15:00").toISOString(), offeredTo: { candidacyId: "cand-joao", name: "João Lima", position: 1, expiresAt: brt("18:32").toISOString() } },
+      }),
+    });
+    const botao = screen.getByRole("button", { name: "Cancelar a chamada (manter Ana)" });
+    expect(botao.className).toContain("min-h-11");
+    expect(botao.closest("details")).toBeNull();
+  });
+});

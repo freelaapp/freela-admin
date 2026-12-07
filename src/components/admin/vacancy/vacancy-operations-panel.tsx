@@ -38,6 +38,7 @@ import type {
 } from "@/modules/admin/infrastructure/admin-api";
 import { CandidateAvatar } from "./candidate-summary";
 import { CandidateProfileDialog, type CandidateVacancySummary } from "./candidate-profile-dialog";
+import { CancelReserveCallButton } from "./cancel-reserve-call-button";
 import { PersonStateChip } from "./person-state-chip";
 import { PrestartCheckStatus } from "./prestart-check-status";
 import { RemoveReserveAction } from "./remove-reserve-action";
@@ -297,6 +298,11 @@ export interface WhoWorksProps {
   undoAutoStartVacancyId?: string;
   /** Link do mapa para repor a vaga (`/mapa?vaga=…&dia=…&repor=1`); ausente = sem o botão. */
   mapaHref?: string;
+  /**
+   * "Chamar agora" do suplente 1: a página abre o formulário "Chamar suplente" da seção Suplentes e
+   * rola até ele. Ausente = o botão vira um link para a seção.
+   */
+  onCallNow?: () => void;
   /** Telefone do contratante, para o "WhatsApp do contratante" do aviso de falta de suplente. */
   contractorPhone?: string | null;
 }
@@ -575,16 +581,37 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
                       onPerfil={c?.provider ? () => setPerfil(c) : undefined}
                     >
                       {chamarAgora ? (
-                        <a
-                          href={LINK_SECAO}
-                          aria-label={`Chamar ${nome}, suplente ${s.position}, agora`}
-                          className={`${BTN_GRADE} border-amber-300 text-amber-900 hover:bg-amber-50`}
-                        >
-                          <PhoneCall className="h-3.5 w-3.5" aria-hidden />
-                          Chamar agora
-                        </a>
+                        props.onCallNow ? (
+                          <button
+                            type="button"
+                            onClick={props.onCallNow}
+                            aria-label={`Chamar ${nome}, suplente ${s.position}, agora`}
+                            className={`${BTN_GRADE} border-amber-300 text-amber-900 hover:bg-amber-50`}
+                          >
+                            <PhoneCall className="h-3.5 w-3.5" aria-hidden />
+                            Chamar agora
+                          </button>
+                        ) : (
+                          <a
+                            href={LINK_SECAO}
+                            aria-label={`Chamar ${nome}, suplente ${s.position}, agora`}
+                            className={`${BTN_GRADE} border-amber-300 text-amber-900 hover:bg-amber-50`}
+                          >
+                            <PhoneCall className="h-3.5 w-3.5" aria-hidden />
+                            Chamar agora
+                          </a>
+                        )
                       ) : null}
                     </Contatos>
+                    {chip.kind === "SUPLENTE_CHAMADO" && props.reservesVacancyId && view?.openCall?.callId ? (
+                      <div className="mt-2">
+                        <CancelReserveCallButton
+                          vacancyId={props.reservesVacancyId}
+                          callId={view.openCall.callId}
+                          titularNome={temTitular ? primeiroNomeDe(nomeTitular) : null}
+                        />
+                      </div>
+                    ) : null}
                     {props.reservesVacancyId ? (
                       <RemoveReserveAction
                         vacancyId={props.reservesVacancyId}

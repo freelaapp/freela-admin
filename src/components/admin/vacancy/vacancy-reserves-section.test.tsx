@@ -1381,3 +1381,34 @@ describe("VacancyReservesSection: OK da empresa para o suplente (F2, E6)", () =>
     expect(screen.queryByRole("button", { name: "Aprovar em nome da empresa" })).not.toBeInTheDocument();
   });
 });
+
+// Desenho de 07/12: o "Chamar agora" do cartão do suplente 1 abre este mesmo formulário.
+describe("VacancyReservesSection: formulário de chamada controlado pela página (07/12)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function renderControlado(callFormOpen: boolean, onChange = vi.fn()) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <VacancyReservesSection vacancyId="v1" callFormOpen={callFormOpen} onCallFormOpenChange={onChange} />
+      </QueryClientProvider>,
+    );
+    return onChange;
+  }
+
+  it("com a prop aberta, o formulário já aparece, sem clicar em 'Chamar suplente'", async () => {
+    api.getVacancyReserves.mockResolvedValue(VIEW);
+    renderControlado(true);
+    expect(await screen.findByRole("group", { name: "Chamar suplente" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Chamar suplente" })).toBeNull();
+  });
+
+  it("com a prop fechada, o botão avisa a página ao abrir", async () => {
+    api.getVacancyReserves.mockResolvedValue(VIEW);
+    const onChange = renderControlado(false);
+    fireEvent.click(await screen.findByRole("button", { name: "Chamar suplente" }));
+    expect(onChange).toHaveBeenCalledWith(true);
+  });
+});

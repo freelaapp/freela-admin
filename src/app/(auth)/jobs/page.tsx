@@ -260,6 +260,12 @@ export default function JobsPage() {
 
   // Só o id: a linha do modal é relida da lista a cada render (ver `modalDetalhes`).
   const [modalDetalhesId, setModalDetalhesId] = useState<string | null>(null);
+  // O formulário "Chamar suplente" da seção Suplentes, aberto também pelo "Chamar agora" do cartão.
+  const [formChamarAberto, setFormChamarAberto] = useState(false);
+  useEffect(() => {
+    // Outra vaga (ou modal fechado): o formulário começa fechado.
+    setFormChamarAberto(false);
+  }, [modalDetalhesId]);
   const [modalBuscarId, setModalBuscarId] = useState(false);
   const [buscaIdInput, setBuscaIdInput] = useState("");
 
@@ -941,6 +947,13 @@ export default function JobsPage() {
             ? (reservasDaVaga.chosen ?? reservasDaVaga.reserves ?? [])
             : undefined,
           reservesView: reservasDaVaga ?? undefined,
+          onCallNow: () => {
+            setFormChamarAberto(true);
+            // Espera o formulário abrir e leva a tela até a seção (um formulário só).
+            requestAnimationFrame(() =>
+              document.getElementById("suplentes-da-vaga")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+            );
+          },
           reservesError: !!erroReservas,
           onRetryReserves: () => void recarregarReservas?.(),
           mapaHref: mapaHref({ id: modalDetalhes.raw.id }, vacancyDayISO(modalDetalhes.raw.date)),
@@ -1593,6 +1606,8 @@ export default function JobsPage() {
                     key={`reservas-${modalDetalhes.raw.id}`}
                     vacancyId={modalDetalhes.raw.id}
                     candidacies={candidacies}
+                    callFormOpen={formChamarAberto}
+                    onCallFormOpenChange={setFormChamarAberto}
                   />
                 </div>
               )}

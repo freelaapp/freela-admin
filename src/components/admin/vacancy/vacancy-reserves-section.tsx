@@ -442,16 +442,30 @@ function linhaDoTempo(
 export function VacancyReservesSection({
   vacancyId,
   candidacies,
+  callFormOpen,
+  onCallFormOpenChange,
 }: {
   vacancyId: string;
   candidacies?: VacancyCandidacyItem[];
+  /**
+   * O formulário "Chamar suplente" aberto, controlado pela página (o "Chamar agora" do cartão do
+   * suplente 1 abre este mesmo formulário: motivo, nota e o 422 de autorização ficam num lugar só).
+   * Ausente = o estado é da própria seção, como antes.
+   */
+  callFormOpen?: boolean;
+  onCallFormOpenChange?: (open: boolean) => void;
 }) {
   const { data: view, isError } = useVacancyReserves(vacancyId);
   const chamar = useOpenReserveCall(vacancyId);
   const cancelar = useCancelReserveCall(vacancyId);
   const trocar = useReplaceReserves(vacancyId);
   const recolocar = useReinstateReserve(vacancyId);
-  const [formAberto, setFormAberto] = useState(false);
+  const [formInterno, setFormInterno] = useState(false);
+  const formAberto = callFormOpen ?? formInterno;
+  const setFormAberto = (aberto: boolean) => {
+    setFormInterno(aberto);
+    onCallFormOpenChange?.(aberto);
+  };
   const [escolhendo, setEscolhendo] = useState(false);
   const [selecao, setSelecao] = useState<string[]>([]);
   // Nenhum motivo vem marcado: o suporte escolhe (09/11, o padrão "Não confirmou presença"
