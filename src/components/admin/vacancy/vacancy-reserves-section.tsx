@@ -1,5 +1,6 @@
 "use client";
 
+import { MOTIVO, POR_QUEM } from "@/modules/admin/application/reserve-history-labels";
 import { useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -68,16 +69,6 @@ type Autorizando =
       comChamada: boolean;
     };
 
-const MOTIVO: Record<string, string> = {
-  PRESTART_NO_RESPONSE: "Não confirmou presença",
-  PRESTART_DECLINED: "Avisou que não vai",
-  PRINCIPAL_UNCONFIRMED: "Não confirmou o aceite",
-  PRINCIPAL_WITHDREW: 'Desistiu da vaga ("Não vou mais")',
-  CONTRACTOR_CHOICE: "Outro motivo",
-  // Fluxo v2, fatia F1 (lote 3: o código cru aparecia no histórico).
-  PRINCIPAL_NOT_ARRIVED: "Não chegou (a empresa avisou)",
-};
-
 /** Motivos que o suporte pode escolher (a API recusa os outros). */
 const MOTIVOS_DO_SUPORTE: AdminReserveCallReason[] = [
   "PRESTART_NO_RESPONSE",
@@ -90,13 +81,6 @@ const QUEM: Record<string, string> = {
   CONTRACTOR: "a empresa",
   ADMIN: "o suporte",
   SYSTEM: "o sistema",
-};
-
-/** "pela empresa" / "pelo suporte" / "pelo sistema" (lote 3: antes saía "por a empresa"). */
-const POR_QUEM: Record<string, string> = {
-  CONTRACTOR: "pela empresa",
-  ADMIN: "pelo suporte",
-  SYSTEM: "pelo sistema",
 };
 
 const SITUACAO_CHAMADA: Record<string, string> = {
