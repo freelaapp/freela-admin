@@ -280,7 +280,7 @@ export function motivoSemDesvincular(
     jobStatus === "IN_PROGRESS" || !!(ctx?.operations?.start?.startedAt ?? ctx?.ops.presence?.startedAt);
   if (!comecou) return null;
   return opcoes.podeDesfazerInicio
-    ? 'O serviço já começou. Não dá para desvincular. Se ele não está lá, use "Desfazer início automático" abaixo.'
+    ? 'O serviço já começou. Não dá para desvincular. Se ele não está lá, use "Desfazer início automático" logo acima.'
     : "O serviço já começou. Não dá para desvincular.";
 }
 

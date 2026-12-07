@@ -110,7 +110,8 @@ function dado(id: string, nivel: Nivel, someQuando: string, extra: Partial<Suppo
   return { ...inicial, ...extra, nivel, tique: false, someQuando };
 }
 
-function mapaHref(v: VagaRevista, dia?: string | null): string {
+/** `/mapa?vaga={id}&dia={dia}&repor=1`: o atalho de repor a vaga (ação B22 e aviso de falta de suplente). */
+export function mapaHref(v: { id: string }, dia?: string | null): string {
   const params = new URLSearchParams({ vaga: v.id, ...(dia ? { dia } : {}), repor: "1" });
   return `/mapa?${params.toString()}`;
 }

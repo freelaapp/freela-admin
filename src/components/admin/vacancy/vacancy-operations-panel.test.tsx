@@ -149,9 +149,9 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
     const desvincular = within(cartao).getByRole("button", { name: "Desvincular da vaga: Ana Souza" });
     expect(desvincular).toBeVisible();
     expect(desvincular).toHaveTextContent("Desvincular da vaga");
-    // Alvo de toque de 44px no celular; a linha quebra e o botão desce para baixo do nome.
+    // Alvo de toque de 44px no celular; o botão fica na própria linha, fora dos passos fechados.
     expect(desvincular.className).toContain("min-h-11");
-    expect(desvincular.parentElement?.parentElement).toHaveClass("flex-wrap");
+    expect(desvincular.closest("details")).toBeNull();
     expect(desvincular).toBeEnabled();
     fireEvent.click(desvincular);
     expect(props.onUnlink).toHaveBeenCalledTimes(1);
@@ -363,10 +363,11 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
       return ctx({ now: brt("18:30"), ops: operations, operations });
     };
 
-    it("aparece no passo 'Iniciou' quando o sistema iniciou e a tela manda a vaga (JOBS)", () => {
+    it("aparece perto do selo (fora dos passos) quando o sistema iniciou e a tela manda a vaga (JOBS)", () => {
       renderBlock({ ctx: iniciado("SYSTEM_GEO"), undoAutoStartVacancyId: "vac-1" });
-      const passos = screen.getByRole("list", { name: "Passos de Ana Souza" });
-      expect(within(passos).getByRole("button", { name: "Desfazer início automático" })).toBeInTheDocument();
+      const botao = screen.getByRole("button", { name: "Desfazer início automático" });
+      expect(botao).toBeInTheDocument();
+      expect(botao.closest("details")).toBeNull();
     });
 
     it("não aparece sem a permissão (a tela não manda a vaga) nem quando o início foi do freelancer", () => {
@@ -384,7 +385,7 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
       const desvincular = screen.getByRole("button", { name: "Desvincular da vaga: Ana Souza" });
       expect(desvincular).toBeDisabled();
       expect(desvincular).toHaveAccessibleDescription(
-        'O serviço já começou. Não dá para desvincular. Se ele não está lá, use "Desfazer início automático" abaixo.',
+        'O serviço já começou. Não dá para desvincular. Se ele não está lá, use "Desfazer início automático" logo acima.',
       );
     });
 
@@ -402,7 +403,9 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
     expect(linha).toHaveTextContent("Suplente 1");
     expect(linha).toHaveTextContent("João Lima");
     expect(linha).toHaveTextContent("★ 4,6 (12)");
-    expect(linha).toHaveTextContent("Casa a 6,1 km da vaga · Em espera");
+    expect(linha).toHaveTextContent("Casa a 6,1 km da vaga");
+    expect(linha).toHaveTextContent("Suplente 1 · aguardando");
+    expect(linha).toHaveTextContent("Só recebe mensagem se houver chamada.");
     expect(linha).toHaveTextContent("Sem telefone no cadastro");
   });
 
@@ -420,10 +423,14 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
     expect(props.onRetryReserves).toHaveBeenCalled();
   });
 
-  it("erro no detalhe de presença: passos 3 e 5 dizem 'Sem dado de presença agora'", () => {
+  it("erro no detalhe de presença: 'Sem dado' + Tentar de novo fora dos passos; dentro deles só texto", () => {
     const props = renderBlock({ operationsError: true });
-    expect(screen.getAllByText("Sem dado de presença agora")).toHaveLength(2);
-    fireEvent.click(screen.getAllByRole("button", { name: "Tentar de novo" })[0]);
+    // 1 aviso fora dos passos (com o botão) + passos 3 e 5 (só texto).
+    expect(screen.getAllByText("Sem dado de presença agora")).toHaveLength(3);
+    const retentar = screen.getAllByRole("button", { name: "Tentar de novo" });
+    expect(retentar).toHaveLength(1);
+    expect(retentar[0].closest("details")).toBeNull();
+    fireEvent.click(retentar[0]);
     expect(props.onRetryOperations).toHaveBeenCalled();
   });
 
@@ -501,5 +508,208 @@ describe("bloco Agora", () => {
     expect(within(bloco).getByRole("heading", { name: "Agora" })).toBeInTheDocument();
     expect(bloco).toHaveTextContent("Começa em 2h10 (18h). Ana confirmou às 14h10.");
     expect(bloco.querySelector("[aria-live='polite']")).not.toBeNull();
+  });
+});
+
+// Desenho de 07/12 (01-tela-vaga-reservas.md): um selo por pessoa, botões à vista, passos fechados.
+describe("Quem vai trabalhar: selos, ordem de chamada e aviso de falta de suplente (07/12)", () => {
+  const maria: VacancyReserveItem = { ...reserva, reserveId: "r2", candidacyId: "cand-maria", name: "Maria Alves", position: 2 };
+  const mariaC: VacancyCandidacyItem = { ...joao, id: "cand-maria", providerName: "Maria Alves", providerPhone: "11911112222" };
+  const joaoComTel: VacancyCandidacyItem = { ...joao, providerPhone: "11922223333" };
+
+  const viewBase = (over: Record<string, unknown> = {}) =>
+    ({
+      enabled: true,
+      max: 2,
+      holdUntil: brt("17:30").toISOString(),
+      principal: null,
+      reserves: [],
+      eligible: [],
+      openCall: null,
+      history: { calls: [], principalChanges: [] },
+      ...over,
+    }) as never;
+
+  it("o caso do print: confirmou, turno começou há 1h, sem sinal de chegada: 'Ainda não iniciou', nunca 'Confirmou'", () => {
+    renderBlock({
+      ctx: ctx({
+        now: brt("19:00"),
+        confirmedAt: brt("20:34").toISOString().replace("2026-11-29", "2026-11-27"),
+        ops: opsCom({
+          presence: presencaCom("AWAITING_START", "Ainda não iniciou"),
+          arrivalCheck: { askedAt: brt("18:15").toISOString(), answer: null, answeredAt: null, outcome: null, autoStartedAt: null, autoStartUndoneAt: null },
+        }),
+      }),
+      reserves: [],
+      reservesView: viewBase({ holdUntil: brt("17:45").toISOString(), history: { calls: [], principalChanges: [] } }),
+      mapaHref: "/mapa?vaga=v1&dia=2026-11-29&repor=1",
+      contractorPhone: "11955556666",
+    });
+    const cartao = screen.getByTestId("cartao-titular");
+    const selo = within(cartao).getByTestId("selo-pessoa");
+    expect(selo).toHaveTextContent("Ainda não iniciou");
+    expect(selo).toHaveTextContent("⚠");
+    expect(cartao).not.toHaveTextContent(/^Confirmou$/);
+    expect(within(cartao).queryAllByTestId("selo-pessoa")).toHaveLength(1);
+    expect(within(cartao).getByTestId("detalhe-do-selo")).toHaveTextContent("O turno começou há 1h (18h). Sem sinal de chegada.");
+    // Sem suplente e prazo vencido com titular em risco: aviso vermelho, com o mapa e o contratante.
+    const aviso = screen.getByTestId("aviso-sem-suplente");
+    expect(aviso).toHaveTextContent("Sem suplente para chamar. O prazo dos suplentes acabou às 17h45.");
+    expect(within(aviso).getByRole("link", { name: /Achar substituto no mapa/ })).toHaveAttribute("href", "/mapa?vaga=v1&dia=2026-11-29&repor=1");
+    expect(within(aviso).getByRole("link", { name: /WhatsApp do contratante/ })).toHaveAttribute("href", "https://wa.me/5511955556666");
+    expect(screen.getByTestId("contagem-da-vaga")).toHaveTextContent("1 titular e 0 suplentes agora");
+    // O "Desvincular da vaga" continua à vista.
+    expect(screen.getByRole("button", { name: "Desvincular da vaga: Ana Souza" })).toBeVisible();
+  });
+
+  it("ordem T, S1, S2 e quem saiu; lista ordenada com nome acessível", () => {
+    renderBlock({
+      candidacies: [ana, joaoComTel, mariaC],
+      reserves: [maria, reserva],
+      reservesView: viewBase({
+        history: {
+          calls: [],
+          principalChanges: [
+            { id: "t1", kind: "SUBSTITUTED", fromCandidacyId: "cand-bruno", toCandidacyId: "cand-ana", reason: "PRINCIPAL_WITHDREW", note: null, actorKind: "ADMIN", occurredAt: brt("14:40").toISOString() },
+          ],
+        },
+      }),
+    });
+    const lista = screen.getByRole("list", { name: "Quem vai trabalhar, na ordem de chamada" });
+    const rotulos = within(lista)
+      .getAllByRole("article")
+      .map((a) => a.getAttribute("data-testid"));
+    expect(rotulos).toEqual(["cartao-titular", "linha-suplente", "linha-suplente", "linha-saiu"]);
+    const suplentes = screen.getAllByTestId("linha-suplente");
+    expect(suplentes[0]).toHaveTextContent("João Lima");
+    expect(suplentes[1]).toHaveTextContent("Maria Alves");
+    const saiu = screen.getByTestId("linha-saiu");
+    expect(saiu).toHaveTextContent("Saiu da vaga");
+    expect(saiu).toHaveTextContent("Desistiu da vaga");
+    expect(saiu).toHaveTextContent("pelo suporte");
+    expect(screen.getByTestId("contagem-da-vaga")).toHaveTextContent("1 titular e 2 suplentes");
+  });
+
+  it("selo é texto com ícone, não só cor", () => {
+    renderBlock();
+    const selo = within(screen.getByTestId("cartao-titular")).getByTestId("selo-pessoa");
+    expect(selo.textContent).toMatch(/Não respondeu|Confirmou/);
+    expect(selo.querySelector("[aria-hidden]")).not.toBeNull();
+  });
+
+  it("'Chamar agora' só no primeiro suplente aguardando e com canCall", () => {
+    renderBlock({
+      candidacies: [ana, joaoComTel, mariaC],
+      reserves: [reserva, maria],
+      reservesView: viewBase({ canCall: true }),
+    });
+    const [s1, s2] = screen.getAllByTestId("linha-suplente");
+    const botao = within(s1).getByRole("link", { name: "Chamar João Lima, suplente 1, agora" });
+    expect(botao).toHaveTextContent("Chamar agora");
+    expect(botao.className).toContain("min-h-11");
+    expect(within(s2).queryByText("Chamar agora")).toBeNull();
+  });
+
+  it("sem canCall, ou com chamada aberta: sem 'Chamar agora'", () => {
+    renderBlock({ candidacies: [ana, joaoComTel], reserves: [reserva], reservesView: viewBase({ canCall: false }) });
+    expect(screen.queryByText("Chamar agora")).toBeNull();
+  });
+
+  it("suplente chamado mostra o selo com a hora do prazo", () => {
+    renderBlock({
+      candidacies: [ana, joaoComTel],
+      reserves: [{ ...reserva, status: "OFFERED" }],
+      reservesView: viewBase({
+        canCall: true,
+        openCall: { callId: "c", status: "OPEN", reason: "X", closeReason: null, createdAt: brt("15:00").toISOString(), offeredTo: { candidacyId: "cand-joao", name: "João Lima", position: 1, expiresAt: brt("18:32").toISOString() } },
+      }),
+    });
+    const linha = screen.getByTestId("linha-suplente");
+    expect(linha).toHaveTextContent("Chamado · até 18h32");
+    expect(linha).toHaveTextContent("Se não aceitar até 18h32, chamamos o próximo.");
+    expect(within(linha).queryByText("Chamar agora")).toBeNull();
+  });
+
+  it("passos fechados e nada que peça toque dentro deles", () => {
+    renderBlock();
+    const passos = screen.getByTestId("passos-do-titular");
+    expect(passos).not.toHaveAttribute("open");
+    expect(passos).toHaveTextContent("Ver os 5 passos de Ana");
+    expect(within(passos).queryAllByRole("button")).toHaveLength(0);
+    const confirmar = screen.getByRole("button", { name: /Confirmar presença por ele/ });
+    expect(confirmar.closest("details")).toBeNull();
+    expect(confirmar.className).toContain("min-h-11");
+  });
+
+  it("'Confirmar por telefone' fora dos passos, com 44 px, quando a confirmação do dia não foi respondida", () => {
+    const props = renderBlock({
+      ctx: ctx({ confirmedAt: brt("10:00").toISOString(), ops: opsCom({ presence: presencaCom("SCHEDULED", "Agendado") }) }),
+      titular: { ...ana, prestartCheck: { status: "NO_RESPONSE", skipReason: null, voidReason: null, sentAt: brt("14:00").toISOString(), deadlineAt: brt("15:00").toISOString(), answeredAt: null, answerChannel: null, answeredLate: false, contractorDecision: null } },
+      onPrestartConfirm: vi.fn(),
+    });
+    const botao = screen.getByRole("button", { name: "Confirmar por telefone" });
+    expect(botao.closest("details")).toBeNull();
+    expect(botao.className).toContain("min-h-11");
+    fireEvent.click(botao);
+    expect(props.onPrestartConfirm).toHaveBeenCalledWith("cand-ana", "Ana Souza");
+  });
+
+  it("'Pagamento:' e os avisos do suporte ficam fora dos passos fechados", () => {
+    renderBlock({
+      payment: <span>nenhum pagamento ao freelancer gerado ainda.</span>,
+      ctx: ctx({
+        ops: opsCom({
+          openSupportCases: [{ id: "c1", reason: "NO_SHOW", status: "OPEN", openedAt: brt("15:00").toISOString(), escalatedAt: null }],
+          openContestation: true,
+        }),
+      }),
+    });
+    expect(screen.getByTestId("linha-pagamento").closest("details")).toBeNull();
+    expect(screen.getByTestId("avisos-do-suporte").closest("details")).toBeNull();
+  });
+
+  it("botões de contato em grade, com 44 px no celular", () => {
+    renderBlock();
+    const ligar = screen.getByRole("link", { name: "Ligar para Ana Souza" });
+    expect(ligar.className).toContain("min-h-11");
+    expect(ligar.parentElement).toHaveClass("grid", "grid-cols-2", "gap-2");
+  });
+
+  it("sem suplente e com candidatos: aviso âmbar com 'Escolher suplentes no lugar da empresa'", () => {
+    renderBlock({ reserves: [], reservesView: viewBase({ canChoose: true, candidates: [{}, {}] }) });
+    const aviso = screen.getByTestId("aviso-sem-suplente");
+    expect(aviso).toHaveTextContent("Esta vaga não tem suplente. Se Ana faltar, não há quem chamar. 2 candidatos podem entrar na lista.");
+    expect(aviso).toHaveTextContent("Só a pedido da empresa. Fica registrado que foi o suporte.");
+    expect(within(aviso).getByRole("link", { name: "Escolher suplentes no lugar da empresa" })).toHaveAttribute("href", "#suplentes-da-vaga");
+  });
+
+  it("sem a lista de suplentes carregada o aviso cai no padrão e não inventa causa", () => {
+    renderBlock({ reserves: [] });
+    expect(screen.getByTestId("aviso-sem-suplente")).toHaveTextContent("Sem suplente agora.");
+  });
+
+  it("pessoas que saíram da lista viram uma frase com link para o histórico", () => {
+    renderBlock({
+      reserves: [],
+      reservesView: viewBase({
+        history: {
+          calls: [],
+          principalChanges: [],
+          reserveChanges: [
+            { candidacyId: "a", releaseReason: "ACCEPTED_ELSEWHERE", releasedAt: brt("09:00").toISOString() },
+            { candidacyId: "b", releaseReason: "HOLD_ENDED", releasedAt: brt("10:00").toISOString() },
+          ],
+        },
+      }),
+    });
+    const frase = screen.getByTestId("saidas-da-lista");
+    expect(frase).toHaveTextContent("2 pessoas saíram da lista de suplentes");
+    expect(within(frase).getByRole("link", { name: "Ver no histórico" })).toHaveAttribute("href", "#suplentes-da-vaga");
+  });
+
+  it("erro nos suplentes: o titular continua na tela", () => {
+    renderBlock({ reserves: undefined, reservesError: true });
+    expect(screen.getByTestId("cartao-titular")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível carregar os suplentes. Verifique a conexão.");
   });
 });

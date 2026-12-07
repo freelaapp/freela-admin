@@ -597,7 +597,7 @@ describe("por que não dá para desvincular o titular", () => {
     });
     expect(motivoSemDesvincular(undefined, ctx({ ops: peloDetalhe, operations: peloDetalhe }))).toBe(JA_COMECOU);
     expect(motivoSemDesvincular("IN_PROGRESS", ctx(), { podeDesfazerInicio: true })).toBe(
-      'O serviço já começou. Não dá para desvincular. Se ele não está lá, use "Desfazer início automático" abaixo.',
+      'O serviço já começou. Não dá para desvincular. Se ele não está lá, use "Desfazer início automático" logo acima.',
     );
   });
 });

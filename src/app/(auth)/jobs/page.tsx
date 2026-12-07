@@ -111,6 +111,7 @@ import { IssueReportQueue } from "@/components/admin/vacancy/issue-report-queue"
 import { IssueReportResolution } from "@/components/admin/vacancy/issue-report-resolution";
 import { useOpenIssueReports } from "@/modules/admin/application/use-issue-reports";
 import { formatVacancyDate, formatVacancyTime, formatInstantDateTime, vacancyDayISO } from "@/lib/date.utils";
+import { mapaHref } from "./_components/support-actions-revistas";
 
 const formatDate = formatVacancyDate;
 const formatTime = formatVacancyTime;
@@ -939,8 +940,14 @@ export default function JobsPage() {
           reserves: reservasDaVaga
             ? (reservasDaVaga.chosen ?? reservasDaVaga.reserves ?? [])
             : undefined,
+          reservesView: reservasDaVaga ?? undefined,
           reservesError: !!erroReservas,
           onRetryReserves: () => void recarregarReservas?.(),
+          mapaHref: mapaHref({ id: modalDetalhes.raw.id }, vacancyDayISO(modalDetalhes.raw.date)),
+          contractorPhone:
+            detalheOperacional?.contractor.contactPhone ??
+            contractorMap.get(modalDetalhes.raw.contractorId)?.contactPhone ??
+            null,
           operationsError: operacoes.isError,
           onRetryOperations: () => void operacoes.refetch(),
           payment: podeVerPagamento ? (
@@ -1579,15 +1586,6 @@ export default function JobsPage() {
                 />
               )}
 
-              {/* Rodada de seleção (fluxo v2, fatia E, piloto): só leitura. Sem a chave da API
-                  (404 FEATURE_DISABLED), a seção não aparece. Chave própria (`selecao-`). */}
-              {modalDetalhes.raw?.id && (
-                <VacancySelectionRoundSection
-                  key={`selecao-${modalDetalhes.raw.id}`}
-                  vacancyId={modalDetalhes.raw.id}
-                />
-              )}
-
               {/* Reservas: quem está guardado, "Chamar reserva" e o histórico de trocas. */}
               {modalDetalhes.raw?.id && (
                 <div id="suplentes-da-vaga">
@@ -1601,6 +1599,17 @@ export default function JobsPage() {
 
                 </div>
               </div>
+
+              {/* Rodada de seleção (fluxo v2, fatia E, piloto): só leitura, fechada e na largura
+                  toda, abaixo de quem está na vaga (desenho de 07/12). O `<details>` fechado fica
+                  dentro do componente: sem a chave da API (404) ele devolve nada, e a página não
+                  deixa uma caixa vazia. Chave própria (`selecao-`). */}
+              {modalDetalhes.raw?.id && (
+                <VacancySelectionRoundSection
+                  key={`selecao-${modalDetalhes.raw.id}`}
+                  vacancyId={modalDetalhes.raw.id}
+                />
+              )}
 
               {/* Modo operacional (telas.md a.8): os outros candidatos, atrás do botão. */}
               {modoOperacional && quemVaiTrabalharProps ? listaDeCandidatos : null}

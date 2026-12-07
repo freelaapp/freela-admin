@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { CalendarCheck, ListOrdered, Loader2, MessageCircle, Phone, UserMinus, UserRound } from "lucide-react";
+import { CalendarCheck, ListOrdered, Loader2, MapPin, MessageCircle, Phone, PhoneCall, UserMinus, UserRound } from "lucide-react";
 
 import {
   agoraFrase,
@@ -16,14 +16,29 @@ import {
   passoConfirmou,
   passoInicio,
   podeDesfazerInicioAutomatico,
-  situacaoDoSuplente,
   type OpsContext,
   type OpsLine,
   type OpsTone,
 } from "@/modules/admin/application/vacancy-operations-presentation";
-import type { VacancyCandidacyItem, VacancyReserveItem } from "@/modules/admin/infrastructure/admin-api";
+import {
+  confirmacoesPorTelefone,
+  contagemDaVaga,
+  frasePessoasSairam,
+  motivoSemSuplente,
+  quemSaiuDaVaga,
+  saidasDaLista,
+  seloDoSuplente,
+  seloDoTitular,
+  type AcaoSemSuplente,
+} from "@/modules/admin/application/who-works-chips";
+import type {
+  VacancyCandidacyItem,
+  VacancyReserveItem,
+  VacancyReservesView,
+} from "@/modules/admin/infrastructure/admin-api";
 import { CandidateAvatar } from "./candidate-summary";
 import { CandidateProfileDialog, type CandidateVacancySummary } from "./candidate-profile-dialog";
+import { PersonStateChip } from "./person-state-chip";
 import { PrestartCheckStatus } from "./prestart-check-status";
 import { RemoveReserveAction } from "./remove-reserve-action";
 import { UndoAutoStartAction } from "./undo-auto-start-action";
@@ -31,7 +46,8 @@ import { UndoAutoStartAction } from "./undo-auto-start-action";
 /**
  * Modo operacional do detalhe da vaga (lote da reunião de 30/11; telas.md a.2, a.5, a.6 e a.7).
  * Dois blocos: "Agora" (uma frase com a situação, o relógio e quem deve a próxima resposta) e
- * "Quem vai trabalhar" (Titular com os 5 passos e os contatos; Suplente 1 e 2 compactos).
+ * "Quem vai trabalhar" (desenho de 07/12: uma lista na ordem de chamada, com UM selo por pessoa,
+ * os botões à vista e os 5 passos do titular fechados; sem suplente, o aviso diz por quê).
  *
  * Só aparece quando a lista de vagas trouxe o bloco `ops` (chave `ADMIN_VACANCY_OPS_ENABLED` na
  * API) e a vaga tem titular aceito ou serviço. Os textos saem de
@@ -171,43 +187,60 @@ export function VacancyNowBlock({ ctx }: { ctx: OpsContext }) {
   );
 }
 
+/** Botão grande (44 px no celular) que cabe numa grade de 2 colunas. */
+const BTN_GRADE = `${BTN} w-full sm:w-auto`;
+
 function Contatos({
   nome,
   phone,
   onPerfil,
+  children,
 }: {
   nome: string;
   phone: string | null;
   onPerfil?: () => void;
+  /** Botões extras da pessoa, no fim da grade (ex.: "Chamar agora"). */
+  children?: ReactNode;
 }) {
   return (
-    <div className="mt-2 flex flex-wrap gap-2">
+    <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
       {phone ? (
         <>
+          <a href={`tel:${phone}`} aria-label={`Ligar para ${nome}`} className={BTN_GRADE}>
+            <Phone className="h-3.5 w-3.5" aria-hidden />
+            Ligar
+          </a>
           <a
             href={whatsappHref(phone)}
             target="_blank"
             rel="noopener noreferrer"
             aria-label={`Abrir o WhatsApp de ${nome}`}
-            className={`${BTN} border-green-200 text-green-800 hover:bg-green-50`}
+            className={`${BTN_GRADE} border-green-200 text-green-800 hover:bg-green-50`}
           >
             <MessageCircle className="h-3.5 w-3.5" aria-hidden />
             WhatsApp
           </a>
-          <a href={`tel:${phone}`} aria-label={`Ligar para ${nome}`} className={BTN}>
-            <Phone className="h-3.5 w-3.5" aria-hidden />
-            Ligar
-          </a>
         </>
       ) : (
-        <span className="self-center text-xs text-[#a3a3a3]">Sem telefone no cadastro</span>
+        <span className="col-span-2 self-center text-xs text-[#525252]">Sem telefone no cadastro</span>
       )}
       {onPerfil ? (
-        <button type="button" onClick={onPerfil} className={BTN}>
+        <button type="button" onClick={onPerfil} className={BTN_GRADE}>
           <UserRound className="h-3.5 w-3.5" aria-hidden />
           Ver perfil
         </button>
       ) : null}
+      {children}
+    </div>
+  );
+}
+
+/** Rótulo (TITULAR / SUPLENTE N / SAIU DA VAGA) com o selo: lado a lado no computador, o selo sozinho embaixo no celular. */
+function CabecaDaPessoa({ rotulo, chip }: { rotulo: string; chip: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+      <p className="text-[10px] font-bold uppercase tracking-wide text-[#737373]">{rotulo}</p>
+      <div className="sm:shrink-0">{chip}</div>
     </div>
   );
 }
@@ -222,9 +255,14 @@ export interface WhoWorksProps {
   onRetryCandidacies: () => void;
   /** Suplentes escolhidos (`/reserves`); `undefined` = carregando. */
   reserves: VacancyReserveItem[] | undefined;
+  /**
+   * A resposta inteira do `/reserves`: dá a chamada aberta, o prazo da lista, as saídas e o motivo
+   * de não haver suplente. Ausente = os suplentes saem sem prazo e o aviso cai em "Sem suplente agora".
+   */
+  reservesView?: VacancyReservesView;
   reservesError: boolean;
   onRetryReserves: () => void;
-  /** Erro no detalhe `/operations`: os passos 3 e 5 dizem "Sem dado de presença agora". */
+  /** Erro no detalhe `/operations`: o selo sai do bloco da lista e aparece "Sem dado de presença agora". */
   operationsError: boolean;
   onRetryOperations: () => void;
   /** Linha "Pagamento:" — só para quem tem Financeiro (ausente = a linha não aparece). */
@@ -252,14 +290,20 @@ export interface WhoWorksProps {
   reservesVacancyId?: string;
   vacancy?: CandidateVacancySummary;
   /**
-   * Residual API-6: a vaga para o "Desfazer início automático" no passo "Iniciou". A página só
-   * manda com a permissão JOBS (a da rota); ausente = o botão não aparece. O painel ainda confere
-   * os fatos (`podeDesfazerInicioAutomatico`).
+   * Residual API-6: a vaga para o "Desfazer início automático" perto do selo "Em andamento". A
+   * página só manda com a permissão JOBS (a da rota); ausente = o botão não aparece. O painel
+   * ainda confere os fatos (`podeDesfazerInicioAutomatico`).
    */
   undoAutoStartVacancyId?: string;
+  /** Link do mapa para repor a vaga (`/mapa?vaga=…&dia=…&repor=1`); ausente = sem o botão. */
+  mapaHref?: string;
+  /** Telefone do contratante, para o "WhatsApp do contratante" do aviso de falta de suplente. */
+  contractorPhone?: string | null;
 }
 
-/** Bloco 5 "Quem vai trabalhar": Titular (5 passos e contatos) e Suplente 1 e 2. */
+const LINK_SECAO = "#suplentes-da-vaga";
+
+/** Bloco 5 "Quem vai trabalhar": Titular, Suplente 1, 2… (na ordem de chamada) e quem saiu da vaga. */
 export function VacancyWhoWorksBlock(props: WhoWorksProps) {
   const { ctx, titular } = props;
   const [perfil, setPerfil] = useState<VacancyCandidacyItem | null>(null);
@@ -272,13 +316,13 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
     <button
       type="button"
       onClick={props.onRetryOperations}
-      className="text-xs font-semibold text-[#2563EB] underline underline-offset-2"
+      className="inline-flex min-h-11 items-center text-xs font-semibold text-[#2563EB] underline underline-offset-2 sm:min-h-0"
     >
       Tentar de novo
     </button>
   );
 
-  // O "Desfazer início automático" do passo "Iniciou" (as mesmas condições de quando ele aparece).
+  // O "Desfazer início automático" (as mesmas condições de quando ele aparece).
   const podeDesfazer =
     !!props.undoAutoStartVacancyId && !props.operationsError && podeDesfazerInicioAutomatico(ctx);
   // Serviço começado (inclusive pelo início automático), concluído ou com repasse: a API recusa o
@@ -287,6 +331,21 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
 
   const porCandidatura = new Map((props.candidacies ?? []).map((c) => [c.id, c]));
   const suplentes = [...(props.reserves ?? [])].sort((a, b) => a.position - b.position);
+  const view = props.reservesView;
+  const temTitular = !(ctx.semTitular && !titular);
+
+  // O selo do titular. Com o `/operations` fora do ar o selo sai só do bloco da lista (ctx sem
+  // `operations`), e "Chegou" só vale pela resposta do contratante.
+  const prestart = titular?.prestartCheck ?? null;
+  const selo = temTitular ? seloDoTitular(ctx, prestart) : null;
+  const porTelefone = temTitular && titular ? confirmacoesPorTelefone(ctx, prestart) : null;
+
+  const primeiroAguardando = suplentes.find((s) => s.status === "HELD") ?? null;
+  const podeChamarAgora = view?.canCall === true && !view.openCall;
+  const saidas = quemSaiuDaVaga(view, props.candidacies, titular?.id ?? null, ctx.now);
+  const saiuDaLista = saidasDaLista(view);
+  const listaCarregada = props.reserves !== undefined && !props.reservesError;
+  const semSuplente = listaCarregada && suplentes.length === 0;
 
   return (
     <section
@@ -297,6 +356,11 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
       <h3 id="quem-vai-trabalhar-titulo" className="text-xs font-semibold uppercase tracking-wide text-[#737373]">
         Quem vai trabalhar
       </h3>
+      {listaCarregada && !props.candidaciesError ? (
+        <p data-testid="contagem-da-vaga" className="mt-0.5 text-xs text-[#525252]">
+          {contagemDaVaga(temTitular, suplentes.length)}
+        </p>
+      ) : null}
 
       {props.candidaciesError ? (
         <div className="mt-2 text-xs text-red-800" role="alert">
@@ -318,181 +382,366 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
             ))}
           </div>
         </div>
-      ) : ctx.semTitular && !titular ? (
-        // Vaga reaberta com o serviço marcado (titular desvinculado depois do pagamento): nada de
-        // passos, contato ou "Confirmar presença" de alguém que não existe (revisão ADM-2).
-        <article data-testid="cartao-titular" className="mt-2">
-          <p className="flex items-start gap-1.5 text-sm font-semibold text-red-800">
-            <span aria-hidden className="w-4 shrink-0 text-center font-bold">
-              ⚠
-            </span>
-            Vaga sem titular
-          </p>
-          <p className="mt-0.5 pl-5 text-xs text-[#525252]">Ninguém está escolhido para este serviço agora.</p>
-          <AvisosDoSuporte ctx={ctx} />
-          {/* O pagamento de quem saiu continua visível para o Financeiro (ele saiu do bloco fechado). */}
-          {props.payment ? <LinhaPagamento ctx={ctx} payment={props.payment} /> : null}
-        </article>
       ) : (
-        <article data-testid="cartao-titular" className="mt-2">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-[#737373]">Titular</p>
-          {/* No computador o "Desvincular" fica ao lado do nome; no celular desce para a linha de baixo. */}
-          <div className="mt-1 flex flex-wrap items-start gap-3">
-            <div className="flex min-w-0 flex-[1_1_14rem] items-start gap-3">
-              <CandidateAvatar name={nomeTitular} src={p?.profileImage ?? null} size={48} />
-              <div className="min-w-0 flex-1">
-                <p className="break-words text-sm font-semibold text-[#1d1d1b]">{nomeTitular}</p>
-                {p ? (
-                  <>
-                    <p className="text-xs text-[#525252]">{numerosDoFreelancer(p)}</p>
-                    <p className="text-xs text-[#525252]">{casaDaVaga(p)}</p>
-                  </>
-                ) : null}
-              </div>
-            </div>
-            {titular && props.onUnlink ? (
-              <DesvincularBotao
-                nome={nomeTitular}
-                motivoApagado={motivoApagado}
-                onClick={() => props.onUnlink?.({ candidacyId: titular.id, providerName: nomeTitular })}
-              />
-            ) : null}
-          </div>
-
-          <ol className="mt-2 space-y-1.5" aria-label={`Passos de ${nomeTitular}`}>
-            <Linha line={passoConfirmou(ctx.confirmedAt, ctx.now)}>
-              {!ctx.confirmedAt && titular && props.onConfirm ? (
-                <button
-                  type="button"
-                  disabled={props.confirming}
-                  onClick={() => props.onConfirm?.(titular.id, nomeTitular)}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-emerald-600 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 sm:min-h-8"
-                >
-                  {props.confirming ? (
-                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
-                  ) : (
-                    <CalendarCheck className="h-3 w-3" aria-hidden />
-                  )}
-                  Confirmar presença por ele
-                </button>
-              ) : null}
-            </Linha>
-            <li className="text-xs">
-              {titular?.prestartCheck ? (
-                <PrestartCheckStatus
-                  check={titular.prestartCheck}
-                  confirming={props.prestartConfirming}
-                  onConfirm={
-                    props.onPrestartConfirm
-                      ? () => props.onPrestartConfirm?.(titular.id, nomeTitular)
-                      : undefined
-                  }
-                />
-              ) : (
-                <span className="flex items-start gap-1.5 text-[#525252]">
+        <ol className="mt-2 space-y-3" aria-label="Quem vai trabalhar, na ordem de chamada">
+          <li>
+            {!temTitular ? (
+              // Vaga reaberta com o serviço marcado (titular desvinculado depois do pagamento): nada de
+              // selo, contato ou "Confirmar presença" de alguém que não existe (revisão ADM-2).
+              <article data-testid="cartao-titular">
+                <p className="flex items-start gap-1.5 text-sm font-semibold text-red-800">
                   <span aria-hidden className="w-4 shrink-0 text-center font-bold">
-                    ○
+                    ⚠
                   </span>
-                  Confirmação do dia: ainda não perguntada
-                </span>
-              )}
+                  Vaga sem titular
+                </p>
+                <p className="mt-0.5 pl-5 text-xs text-[#525252]">Ninguém está escolhido para este serviço agora.</p>
+                <AvisosDoSuporte ctx={ctx} />
+                {/* O pagamento de quem saiu continua visível para o Financeiro. */}
+                {props.payment ? <LinhaPagamento ctx={ctx} payment={props.payment} /> : null}
+              </article>
+            ) : (
+              <article data-testid="cartao-titular">
+                <CabecaDaPessoa rotulo="Titular" chip={selo ? <PersonStateChip chip={selo} /> : null} />
+                <div className="mt-1.5 flex min-w-0 items-start gap-3">
+                  <CandidateAvatar name={nomeTitular} src={p?.profileImage ?? null} size={48} />
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-sm font-semibold text-[#1d1d1b]">{nomeTitular}</p>
+                    {p ? (
+                      <>
+                        <p className="text-xs text-[#525252]">{numerosDoFreelancer(p)}</p>
+                        <p className="text-xs text-[#525252]">{casaDaVaga(p)}</p>
+                      </>
+                    ) : null}
+                  </div>
+                </div>
+
+                {selo ? (
+                  <p data-testid="detalhe-do-selo" className="mt-2 break-words text-xs text-[#404040]">
+                    {selo.detalhe}
+                    {selo.link ? (
+                      <>
+                        {" · "}
+                        <Link href={selo.link.href} className="font-semibold underline underline-offset-2">
+                          {selo.link.label}
+                        </Link>
+                      </>
+                    ) : null}
+                  </p>
+                ) : null}
+
+                {/* A ação do selo: nada que peça um toque fica dentro dos passos fechados. */}
+                {porTelefone && (porTelefone.aceite || porTelefone.confirmacaoDoDia) && titular ? (
+                  <div className="mt-2 grid gap-2 sm:flex sm:flex-wrap">
+                    {porTelefone.aceite && props.onConfirm ? (
+                      <button
+                        type="button"
+                        disabled={props.confirming}
+                        onClick={() => props.onConfirm?.(titular.id, nomeTitular)}
+                        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 sm:min-h-9"
+                      >
+                        {props.confirming ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                        ) : (
+                          <CalendarCheck className="h-3.5 w-3.5" aria-hidden />
+                        )}
+                        Confirmar presença por ele
+                      </button>
+                    ) : null}
+                    {porTelefone.confirmacaoDoDia && props.onPrestartConfirm ? (
+                      <button
+                        type="button"
+                        disabled={props.prestartConfirming}
+                        onClick={() => props.onPrestartConfirm?.(titular.id, nomeTitular)}
+                        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 sm:min-h-9"
+                      >
+                        {props.prestartConfirming ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                        ) : (
+                          <PhoneCall className="h-3.5 w-3.5" aria-hidden />
+                        )}
+                        Confirmar por telefone
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+                {podeDesfazer && props.undoAutoStartVacancyId ? (
+                  <div className="mt-2">
+                    <UndoAutoStartAction vacancyId={props.undoAutoStartVacancyId} ctx={ctx} />
+                  </div>
+                ) : null}
+
+                {props.operationsError ? (
+                  <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-[#525252]">
+                    <span>
+                      <span aria-hidden className="mr-1 font-bold">
+                        —
+                      </span>
+                      Sem dado de presença agora
+                    </span>
+                    {tentar}
+                  </p>
+                ) : null}
+
+                <AvisosDoSuporte ctx={ctx} />
+
+                {props.payment ? <LinhaPagamento ctx={ctx} payment={props.payment} /> : null}
+
+                <Contatos
+                  nome={nomeTitular}
+                  phone={phone}
+                  onPerfil={titular?.provider ? () => setPerfil(titular) : undefined}
+                />
+                {titular && props.onUnlink ? (
+                  <div className="mt-2">
+                    <DesvincularBotao
+                      nome={nomeTitular}
+                      motivoApagado={motivoApagado}
+                      onClick={() => props.onUnlink?.({ candidacyId: titular.id, providerName: nomeTitular })}
+                    />
+                  </div>
+                ) : null}
+
+                {/* Só texto aqui dentro: os botões e os avisos estão acima. */}
+                <details data-testid="passos-do-titular" className="group mt-2 rounded-md border border-[#f0f0f0]">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 px-2 text-xs font-semibold text-[#1d1d1b] [&::-webkit-details-marker]:hidden">
+                    <span aria-hidden className="inline-block transition-transform group-open:rotate-90">
+                      ▸
+                    </span>
+                    <span className="group-open:hidden">Ver os 5 passos de {primeiroNomeDe(nomeTitular)}</span>
+                    <span className="hidden group-open:inline">Esconder os passos</span>
+                  </summary>
+                  <ol className="space-y-1.5 px-2 pb-2" aria-label={`Passos de ${nomeTitular}`}>
+                    <Linha line={passoConfirmou(ctx.confirmedAt, ctx.now)} />
+                    <li className="text-xs">
+                      {titular?.prestartCheck ? (
+                        <PrestartCheckStatus check={titular.prestartCheck} />
+                      ) : (
+                        <span className="flex items-start gap-1.5 text-[#525252]">
+                          <span aria-hidden className="w-4 shrink-0 text-center font-bold">
+                            ○
+                          </span>
+                          Confirmação do dia: ainda não perguntada
+                        </span>
+                      )}
+                    </li>
+                    {props.operationsError ? <Linha line={semDado} /> : <Linha line={passoChegada(ctx)} />}
+                    <Linha line={passoInicio(ctx)} />
+                    {props.operationsError ? <Linha line={semDado} /> : <Linha line={passoCompareceu(ctx)} />}
+                  </ol>
+                </details>
+              </article>
+            )}
+          </li>
+
+          {props.reservesError ? (
+            <li role="alert" className="text-xs text-red-800">
+              Não foi possível carregar os suplentes. Verifique a conexão.{" "}
+              <button
+                type="button"
+                onClick={props.onRetryReserves}
+                className="inline-flex min-h-11 items-center font-semibold text-[#2563EB] underline underline-offset-2 sm:min-h-0"
+              >
+                Tentar de novo
+              </button>
             </li>
-            {props.operationsError ? <Linha line={semDado}>{tentar}</Linha> : <Linha line={passoChegada(ctx)} />}
-            <Linha line={passoInicio(ctx)}>
-              {podeDesfazer && props.undoAutoStartVacancyId ? (
-                <UndoAutoStartAction vacancyId={props.undoAutoStartVacancyId} ctx={ctx} />
-              ) : null}
-            </Linha>
-            {props.operationsError ? <Linha line={semDado}>{tentar}</Linha> : <Linha line={passoCompareceu(ctx)} />}
-          </ol>
+          ) : props.reserves === undefined ? (
+            <li aria-busy="true" className="space-y-2">
+              <div className="h-14 animate-pulse rounded bg-[#f0f0f0]" />
+              <div className="h-14 animate-pulse rounded bg-[#f0f0f0]" />
+            </li>
+          ) : (
+            suplentes.map((s) => {
+              const c = porCandidatura.get(s.candidacyId);
+              const nome = c?.providerName ?? s.name ?? "Suplente";
+              const chip = seloDoSuplente(s, { openCall: view?.openCall ?? null, holdUntil: view?.holdUntil ?? null });
+              const chamarAgora = primeiroAguardando?.reserveId === s.reserveId && podeChamarAgora;
+              return (
+                <li key={s.reserveId ?? s.candidacyId}>
+                  <article data-testid="linha-suplente" className="border-t border-[#f0f0f0] pt-3 text-xs">
+                    <CabecaDaPessoa rotulo={`Suplente ${s.position}`} chip={<PersonStateChip chip={chip} />} />
+                    <p className="mt-1.5 break-words text-sm font-semibold text-[#1d1d1b]">{nome}</p>
+                    {c?.provider ? (
+                      <p className="text-[#525252]">
+                        {[numerosDoFreelancer({ ...c.provider, reputationScore: null, tierLabel: null }), casaDaVaga(c.provider)].join(" · ")}
+                      </p>
+                    ) : null}
+                    <p data-testid="detalhe-do-selo" className="mt-1 text-[#404040]">
+                      {chip.detalhe}
+                    </p>
+                    <Contatos
+                      nome={nome}
+                      phone={c?.providerPhone ?? null}
+                      onPerfil={c?.provider ? () => setPerfil(c) : undefined}
+                    >
+                      {chamarAgora ? (
+                        <a
+                          href={LINK_SECAO}
+                          aria-label={`Chamar ${nome}, suplente ${s.position}, agora`}
+                          className={`${BTN_GRADE} border-amber-300 text-amber-900 hover:bg-amber-50`}
+                        >
+                          <PhoneCall className="h-3.5 w-3.5" aria-hidden />
+                          Chamar agora
+                        </a>
+                      ) : null}
+                    </Contatos>
+                    {props.reservesVacancyId ? (
+                      <RemoveReserveAction
+                        vacancyId={props.reservesVacancyId}
+                        candidacyId={s.candidacyId}
+                        nome={nome}
+                      />
+                    ) : null}
+                  </article>
+                </li>
+              );
+            })
+          )}
 
-          <AvisosDoSuporte ctx={ctx} />
+          {semSuplente ? (
+            <li>
+              <AvisoSemSuplente
+                aviso={motivoSemSuplente({
+                  view,
+                  seloTitular: selo,
+                  nomeTitular,
+                  now: ctx.now,
+                })}
+                mapaHref={props.mapaHref}
+                contractorPhone={props.contractorPhone ?? null}
+              />
+            </li>
+          ) : null}
 
-          {props.payment ? <LinhaPagamento ctx={ctx} payment={props.payment} /> : null}
-
-          <Contatos nome={nomeTitular} phone={phone} onPerfil={titular?.provider ? () => setPerfil(titular) : undefined} />
-        </article>
+          {saidas.map((x) => {
+            const c = porCandidatura.get(x.candidacyId);
+            return (
+              <li key={`saiu-${x.candidacyId}`}>
+                <article data-testid="linha-saiu" className="border-t border-[#f0f0f0] pt-3 text-xs">
+                  <CabecaDaPessoa rotulo="Saiu da vaga" chip={<PersonStateChip chip={x.chip} />} />
+                  <p className="mt-1.5 break-words text-sm font-semibold text-[#1d1d1b]">{x.nome}</p>
+                  <p className="mt-1 text-[#404040]">{x.chip.detalhe}</p>
+                  {c?.providerPhone ? <Contatos nome={x.nome} phone={c.providerPhone} /> : null}
+                </article>
+              </li>
+            );
+          })}
+        </ol>
       )}
 
-      <div className="mt-3 space-y-2 border-t border-[#f0f0f0] pt-2">
-        {props.reservesError ? (
-          <p className="text-xs text-red-800" role="alert">
-            Não foi possível carregar os suplentes.{" "}
-            <button
-              type="button"
-              onClick={props.onRetryReserves}
-              className="font-semibold text-[#2563EB] underline underline-offset-2"
-            >
-              Tentar de novo
-            </button>
-          </p>
-        ) : props.reserves === undefined ? (
-          <div className="h-10 animate-pulse rounded bg-[#f0f0f0]" aria-busy="true" />
-        ) : suplentes.length === 0 ? (
-          <p className="text-xs text-[#737373]">
-            Sem suplente agora.{" "}
-            <a href="#suplentes-da-vaga" className="font-semibold underline underline-offset-2">
-              Ver a seção Suplentes
-            </a>
-          </p>
-        ) : (
-          suplentes.map((s) => {
-            const c = porCandidatura.get(s.candidacyId);
-            const nome = c?.providerName ?? s.name ?? "Suplente";
-            return (
-              <article key={s.reserveId ?? s.candidacyId} data-testid="linha-suplente" className="text-xs">
-                <p className="font-semibold text-[#1d1d1b]">
-                  <span className="mr-1.5 text-[10px] font-bold uppercase tracking-wide text-[#737373]">
-                    Suplente {s.position}
-                  </span>
-                  {nome}
-                  {c?.provider ? (
-                    <span className="ml-1.5 font-normal text-[#525252]">
-                      {numerosDoFreelancer({ ...c.provider, reputationScore: null, tierLabel: null })}
-                    </span>
-                  ) : null}
-                </p>
-                <p className="text-[#525252]">
-                  {[c?.provider ? casaDaVaga(c.provider) : null, situacaoDoSuplente(s.status)]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-                <Contatos
-                  nome={nome}
-                  phone={c?.providerPhone ?? null}
-                  onPerfil={c?.provider ? () => setPerfil(c) : undefined}
-                />
-                {props.reservesVacancyId ? (
-                  <RemoveReserveAction
-                    vacancyId={props.reservesVacancyId}
-                    candidacyId={s.candidacyId}
-                    nome={nome}
-                  />
-                ) : null}
-              </article>
-            );
-          })
-        )}
-        {/* Suplente sai pela TROCA DA LISTA ("Desvincular suplente" na linha), nunca pela rota de
-            desvincular a candidatura (revisão de 02/12: ela não tira ninguém da lista na hora).
-            Trocar ou pôr outro continua na seção Suplentes. */}
-        {!props.reservesError && suplentes.length > 0 ? (
-          <div data-testid="atalho-suplentes" className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
-            <a href="#suplentes-da-vaga" className={BTN}>
-              <ListOrdered className="h-3.5 w-3.5" aria-hidden />
-              {props.canChangeReserves ? "Trocar suplente" : "Ver a seção Suplentes"}
-            </a>
-            {props.canChangeReserves ? (
-              <span className="text-xs text-[#525252]">
-                Para trocar ou pôr outro, na seção Suplentes use &quot;Mudar suplentes no lugar da
-                empresa&quot;.
-              </span>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+      {listaCarregada && saiuDaLista > 0 ? (
+        <p data-testid="saidas-da-lista" className="mt-2 text-xs text-[#525252]">
+          {frasePessoasSairam(saiuDaLista)} ·{" "}
+          <a href={LINK_SECAO} className="font-semibold underline underline-offset-2">
+            Ver no histórico
+          </a>
+        </p>
+      ) : null}
+
+      {/* Suplente sai pela TROCA DA LISTA ("Desvincular suplente" na linha), nunca pela rota de
+          desvincular a candidatura (revisão de 02/12: ela não tira ninguém da lista na hora).
+          Trocar ou pôr outro continua na seção Suplentes. */}
+      {!props.reservesError && suplentes.length > 0 ? (
+        <div data-testid="atalho-suplentes" className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <a href={LINK_SECAO} className={BTN}>
+            <ListOrdered className="h-3.5 w-3.5" aria-hidden />
+            {props.canChangeReserves ? "Trocar suplente" : "Ver a seção Suplentes"}
+          </a>
+          {props.canChangeReserves ? (
+            <span className="text-xs text-[#525252]">
+              Para trocar ou pôr outro, na seção Suplentes use &quot;Mudar suplentes no lugar da
+              empresa&quot;.
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       <CandidateProfileDialog candidacy={perfil} vacancy={props.vacancy} onClose={() => setPerfil(null)} />
     </section>
+  );
+}
+
+function primeiroNomeDe(nome: string): string {
+  return nome.trim().split(/\s+/)[0] || nome;
+}
+
+const AVISO_CLASS: Record<string, string> = {
+  bad: "border-red-200 bg-red-50 text-red-900",
+  wait: "border-amber-200 bg-amber-50 text-amber-900",
+  none: "border-[#e5e5e5] bg-[#f7f7f7] text-[#404040]",
+};
+
+/** "Sem suplente": o aviso por causa (desenho §2.5), com as ações que cabem em cada caso. */
+function AvisoSemSuplente({
+  aviso,
+  mapaHref,
+  contractorPhone,
+}: {
+  aviso: ReturnType<typeof motivoSemSuplente>;
+  mapaHref?: string;
+  contractorPhone: string | null;
+}) {
+  const acao = (a: AcaoSemSuplente): ReactNode => {
+    switch (a) {
+      case "MAPA":
+        return mapaHref ? (
+          <a key={a} href={mapaHref} className={BTN_GRADE}>
+            <MapPin className="h-3.5 w-3.5" aria-hidden />
+            {aviso.kind === "SEM_SUPLENTE_SEM_CANDIDATOS" ? "Achar freelancers no mapa" : "Achar substituto no mapa"}
+          </a>
+        ) : null;
+      case "WHATSAPP_EMPRESA":
+        return contractorPhone ? (
+          <a
+            key={a}
+            href={whatsappHref(contractorPhone)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`${BTN_GRADE} border-green-200 text-green-800 hover:bg-green-50`}
+          >
+            <MessageCircle className="h-3.5 w-3.5" aria-hidden />
+            WhatsApp do contratante
+          </a>
+        ) : null;
+      case "RECOLOCAR":
+        return (
+          <a key={a} href={LINK_SECAO} className={BTN_GRADE}>
+            Recolocar como suplente
+          </a>
+        );
+      case "ESCOLHER":
+        return (
+          <a key={a} href={LINK_SECAO} className={BTN_GRADE}>
+            Escolher suplentes no lugar da empresa
+          </a>
+        );
+      case "VER_SECAO":
+        return (
+          <a key={a} href={LINK_SECAO} className="inline-flex min-h-11 items-center text-xs font-semibold underline underline-offset-2 sm:min-h-0">
+            Ver a seção Suplentes
+          </a>
+        );
+    }
+  };
+  const botoes = aviso.acoes.map(acao).filter(Boolean);
+  return (
+    <div
+      data-testid="aviso-sem-suplente"
+      data-kind={aviso.kind}
+      className={`rounded-md border p-2.5 text-xs ${AVISO_CLASS[aviso.tone] ?? AVISO_CLASS.none}`}
+    >
+      <p className="break-words font-medium">
+        {aviso.icone ? (
+          <span aria-hidden className="mr-1.5 font-bold">
+            {aviso.icone}
+          </span>
+        ) : null}
+        {aviso.texto}
+      </p>
+      {aviso.acoes.includes("ESCOLHER") ? (
+        <p className="mt-1 opacity-90">Só a pedido da empresa. Fica registrado que foi o suporte.</p>
+      ) : null}
+      {botoes.length > 0 ? <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">{botoes}</div> : null}
+    </div>
   );
 }

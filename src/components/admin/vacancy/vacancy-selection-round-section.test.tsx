@@ -375,3 +375,26 @@ describe("VacancySelectionRoundSection", () => {
     expect(screen.queryByRole("columnheader", { name: "Nota" })).not.toBeInTheDocument();
   });
 });
+
+// Desenho de 07/12: a Rodada fica fechada, com o resumo na linha de cima.
+describe("VacancySelectionRoundSection fechada (07/12)", () => {
+  it("começa fechada e o resumo mostra quantas pessoas foram perguntadas", async () => {
+    api.getVacancySelectionRound.mockResolvedValue(VIEW);
+    render(ui());
+    const detalhes = await screen.findByTestId("rodada-de-selecao");
+    expect(detalhes).not.toHaveAttribute("open");
+    const resumo = detalhes.querySelector("summary") as HTMLElement;
+    expect(resumo).toHaveTextContent("Rodada de seleção");
+    expect(resumo).toHaveTextContent(`${VIEW.people.length} ${VIEW.people.length === 1 ? "pessoa perguntada" : "pessoas perguntadas"}`);
+    expect(resumo.className).toContain("min-h-11");
+    fireEvent.click(resumo);
+    expect(detalhes).toHaveAttribute("open");
+  });
+
+  it("sem a rodada na API (404): não desenha nenhuma caixa vazia", async () => {
+    api.getVacancySelectionRound.mockRejectedValue(axios404("FEATURE_DISABLED"));
+    const { container } = render(ui());
+    await vi.waitFor(() => expect(container).toBeEmptyDOMElement());
+    expect(screen.queryByTestId("rodada-de-selecao")).toBeNull();
+  });
+});
