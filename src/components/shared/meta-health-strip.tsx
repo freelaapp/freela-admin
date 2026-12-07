@@ -46,7 +46,7 @@ export function MetaHealthStrip() {
         </p>
         <Link
           href={META_HEALTH_DETAILS_HREF}
-          className="inline-flex min-h-9 shrink-0 items-center font-medium underline underline-offset-2"
+          className="inline-flex min-h-9 shrink-0 items-center font-medium underline underline-offset-2 sm:min-h-0"
         >
           Ver detalhes
         </Link>
