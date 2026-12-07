@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MetaEventsCard } from "./meta-events-card";
+import { MetaEventsPanel } from "./meta-events-panel";
 
 const api = vi.hoisted(() => ({
   fetchNotificationEvents: vi.fn(),
@@ -40,15 +40,21 @@ function apiError(message: string) {
   return err;
 }
 
-function renderCard() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={qc}><MetaEventsCard /></QueryClientProvider>);
+/** Toda linha do mock nasce com a Meta desligada e cai em "Mais": a busca junta grupos e "Mais" numa lista só. */
+async function mostrarLinha(texto: string) {
+  fireEvent.change(await screen.findByLabelText("Buscar mensagem"), { target: { value: texto } });
 }
 
-describe("MetaEventsCard", () => {
+function renderCard() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={qc}><MetaEventsPanel /></QueryClientProvider>);
+}
+
+describe("MetaEventsPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     auth.isSuperAdmin = true;
+    window.history.replaceState({}, "", "/");
   });
 
   it("não é super-admin: card só leitura, tudo travado com a dica, e nada é enviado", async () => {
@@ -65,10 +71,11 @@ describe("MetaEventsCard", () => {
       { enabled: false, updatedAt: null, updatedBy: null },
     );
     renderCard();
+    await mostrarLinha("W0");
 
     // Continua vendo a situação e os números (o GET segue aberto).
-    expect(await screen.findByText("Aprovado na vaga (confirme)")).toBeInTheDocument();
-    expect(screen.getAllByText(/12 enviados · 11 entregues/)).toHaveLength(2);
+    expect(await screen.findByText("Aprovado na vaga: confirme")).toBeInTheDocument();
+    expect(screen.getAllByText(/12 saíram · 11 entregues/)).toHaveLength(2);
     expect(screen.getByRole("note")).toHaveTextContent("Só leitura. Só super administradores podem mudar.");
 
     const aviso = screen.getByRole("switch", { name: /Aprovado na vaga/ });
@@ -91,6 +98,7 @@ describe("MetaEventsCard", () => {
   it("super-admin: sem a faixa de só leitura", async () => {
     mockEvents([row()]);
     renderCard();
+    await mostrarLinha("W01");
     expect(await screen.findByRole("switch", { name: /Aprovado na vaga/ })).toBeEnabled();
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
@@ -98,18 +106,20 @@ describe("MetaEventsCard", () => {
   it("mostra o aviso, a situação do modelo e os números", async () => {
     mockEvents([row()]);
     renderCard();
-    expect(await screen.findByText("Aprovado na vaga (confirme)")).toBeInTheDocument();
+    await mostrarLinha("W01");
+    expect(await screen.findByText("Aprovado na vaga: confirme")).toBeInTheDocument();
     // O código (W01) e o nome do modelo na Meta, para achar o aviso quando citado.
     expect(screen.getByText("W01")).toBeInTheDocument();
     expect(screen.getByText(row().template.name)).toBeInTheDocument();
     expect(screen.getByText("Aprovado")).toBeInTheDocument();
-    expect(screen.getByText(/12 enviados · 11 entregues · 9 lidos · 0 falhas/)).toBeInTheDocument();
+    expect(screen.getByText(/12 saíram · 11 entregues · 9 lidas · 0 recusadas/)).toBeInTheDocument();
   });
 
   it("liga o aviso", async () => {
     mockEvents([row()]);
     api.setNotificationEvent.mockResolvedValue(undefined);
     renderCard();
+    await mostrarLinha("W01");
     fireEvent.click(await screen.findByRole("switch", { name: /Aprovado na vaga/ }));
     await waitFor(() => expect(api.setNotificationEvent).toHaveBeenCalledWith("W01_VAGA_APROVADA", true));
   });
@@ -117,6 +127,7 @@ describe("MetaEventsCard", () => {
   it("interruptor desabilitado quando o modelo não foi aprovado", async () => {
     mockEvents([row({ template: { name: "x", status: "PENDING", category: null, rejectedReason: null } })]);
     renderCard();
+    await mostrarLinha("W01");
     expect(await screen.findByRole("switch", { name: /Aprovado na vaga/ })).toBeDisabled();
     expect(screen.getByText("Em análise na Meta")).toBeInTheDocument();
   });
@@ -125,6 +136,7 @@ describe("MetaEventsCard", () => {
     mockEvents([row({ template: { name: "x", status: "REJECTED", category: null, rejectedReason: "INVALID_FORMAT" } })]);
     api.submitNotificationTemplate.mockResolvedValue(undefined);
     renderCard();
+    await mostrarLinha("W01");
     expect(await screen.findByText(/INVALID_FORMAT/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Enviar para aprovação" }));
     await waitFor(() => expect(api.submitNotificationTemplate).toHaveBeenCalledWith("W01_VAGA_APROVADA"));
@@ -137,6 +149,7 @@ describe("MetaEventsCard", () => {
       .mockResolvedValue({ events: [row({ template: { name: "x", status: "PENDING", category: null, rejectedReason: null } })], legacyCut });
     api.submitNotificationTemplate.mockResolvedValue(undefined);
     renderCard();
+    await mostrarLinha("W01");
     fireEvent.click(await screen.findByRole("button", { name: "Enviar para aprovação" }));
     await waitFor(() => expect(api.fetchNotificationEvents).toHaveBeenCalledTimes(2));
     expect(await screen.findByText("Em análise na Meta")).toBeInTheDocument();
@@ -146,6 +159,7 @@ describe("MetaEventsCard", () => {
     mockEvents([row({ template: { name: "x", status: "MISSING", category: null, rejectedReason: null } })]);
     api.submitNotificationTemplate.mockRejectedValue(apiError("A Meta recusou: nome inválido"));
     renderCard();
+    await mostrarLinha("W01");
     fireEvent.click(await screen.findByRole("button", { name: "Enviar para aprovação" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("A Meta recusou: nome inválido"));
   });
@@ -154,6 +168,7 @@ describe("MetaEventsCard", () => {
     mockEvents([row()]);
     api.sendNotificationTest.mockRejectedValue(apiError("Número sem consentimento"));
     renderCard();
+    await mostrarLinha("W01");
     const teste = await screen.findByRole("button", { name: /Enviar teste/ });
     expect(teste).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Seu WhatsApp para os testes"), { target: { value: "(11) 98888-7777" } });
@@ -166,6 +181,7 @@ describe("MetaEventsCard", () => {
     mockEvents([row()]);
     api.setNotificationEvent.mockRejectedValue(apiError("Modelo ainda não aprovado"));
     renderCard();
+    await mostrarLinha("W01");
     fireEvent.click(await screen.findByRole("switch", { name: /Aprovado na vaga/ }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Modelo ainda não aprovado"));
   });
@@ -180,6 +196,7 @@ describe("MetaEventsCard", () => {
       }),
     ]);
     renderCard();
+    await mostrarLinha("A01");
     expect(await screen.findByText("Código de verificação (Freela VIP)")).toBeInTheDocument();
     expect(screen.getByText("Autenticação")).toBeInTheDocument();
     expect(screen.queryByText(/A Meta mudou a categoria/)).not.toBeInTheDocument();
@@ -215,13 +232,14 @@ describe("MetaEventsCard", () => {
       ),
     ]);
     renderCard();
+    await mostrarLinha("W");
     await screen.findByText("Compareceu? (início pela localização)");
     const linhas = screen.getAllByRole("listitem");
     const linhaDe = (codigo: string) => linhas.find((li) => li.querySelector(".font-mono")?.textContent === codigo)!;
     for (const [codigo, nome, modelo] of [
       ["W09C", "Compareceu? (início pela localização)", "presenca_confirmar_inicio_localizacao_v1"],
-      ["W32B", "Chegada não registrada, com conferência do suporte (contratante)", "chegada_pendente_v2"],
-      ["W40B", "Chegada não registrada, várias vagas do dia, com conferência do suporte (contratante)", "chegada_lote_v2"],
+      ["W32B", "Já chegou? (15 min após o início)", "chegada_pendente_v2"],
+      ["W40B", "Chegada da equipe, com conferência do suporte", "chegada_lote_v2"],
     ]) {
       const linha = linhaDe(codigo);
       expect(linha).toBeDefined();
@@ -233,8 +251,125 @@ describe("MetaEventsCard", () => {
       expect(screen.getByRole("switch", { name: nome })).toBeDisabled();
     }
     // O código do W09B continua "W09B" (o W09C não se confunde com ele).
-    expect(linhaDe("W09B")).toHaveTextContent("Compareceu? (início não registrado)");
+    expect(linhaDe("W09B")).toHaveTextContent("Compareceu? (início não marcado)");
     expect(screen.getAllByRole("button", { name: "Enviar para aprovação" })).toHaveLength(3);
   });
-});
 
+  describe("grupos, busca e \"Mais mensagens\"", () => {
+    const on = (eventKey: string, over: object = {}) => row({ eventKey, label: eventKey, metaEnabled: true, ...over });
+
+    it("mensagem que a API manda sem grupo conhecido cai em Outros, com o label da API", async () => {
+      mockEvents([on("Z99_MENSAGEM_NOVA", { label: "Mensagem nova da API" })]);
+      renderCard();
+      const header = await screen.findByRole("button", { name: /Outros/ });
+      expect(header).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(header);
+      expect(await screen.findByText("Mensagem nova da API")).toBeInTheDocument();
+    });
+
+    it("a tela abre com os grupos fechados e a contagem de ligadas", async () => {
+      mockEvents([on("W01_VAGA_APROVADA"), on("W02_CONFIRMACAO_ULTIMO_AVISO", { audience: "provider" })]);
+      renderCard();
+      const header = await screen.findByRole("button", { name: /Confirmação da vaga/ });
+      expect(header).toHaveTextContent("2 mensagens · 2 ligadas");
+      expect(header).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("switch", { name: /Aprovado na vaga/ })).not.toBeInTheDocument();
+      fireEvent.click(header);
+      expect(await screen.findByRole("switch", { name: /Aprovado na vaga/ })).toBeInTheDocument();
+    });
+
+    it("desligadas e trocadas vão para Mais; o W32 só vai quando o W32B está ligado", async () => {
+      mockEvents([
+        on("W01_VAGA_APROVADA"),
+        on("W32_CHEGADA_PENDENTE"),
+        on("W32B_CHEGADA_PENDENTE_CONFERIR"),
+        row({ eventKey: "W42_CONVITE_VAGA_PERTO", label: "x", metaEnabled: false }),
+      ]);
+      renderCard();
+      const mais = await screen.findByRole("button", { name: /Mais mensagens \(2\)/ });
+      fireEvent.click(mais);
+      expect(await screen.findByText("Desligadas na Meta (1)")).toBeInTheDocument();
+      expect(screen.getByText("Trocadas por versão nova (1)")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Chegada e presença/ })).toHaveTextContent("1 mensagem · 1 ligada");
+    });
+
+    it("W32 continua no grupo quando o W32B está desligado", async () => {
+      mockEvents([on("W32_CHEGADA_PENDENTE"), row({ eventKey: "W32B_CHEGADA_PENDENTE_CONFERIR", label: "b", metaEnabled: false })]);
+      renderCard();
+      expect(await screen.findByRole("button", { name: /Chegada e presença/ })).toHaveTextContent("1 mensagem · 1 ligada");
+      expect(screen.getByRole("button", { name: /Mais mensagens \(1\)/ })).toBeInTheDocument();
+    });
+
+    it("ligar uma linha de Mais não a tira de lá", async () => {
+      mockEvents([row({ eventKey: "W42_CONVITE_VAGA_PERTO", label: "x" })]);
+      api.setNotificationEvent.mockResolvedValue(undefined);
+      renderCard();
+      fireEvent.click(await screen.findByRole("button", { name: /Mais mensagens \(1\)/ }));
+      fireEvent.click(await screen.findByRole("switch", { name: /Convite para vaga perto/ }));
+      await waitFor(() => expect(api.setNotificationEvent).toHaveBeenCalledWith("W42_CONVITE_VAGA_PERTO", true));
+      // Depois do recarregamento, a linha continua em Mais (e o grupo dela continua sem ela).
+      await waitFor(() => expect(api.fetchNotificationEvents.mock.calls.length).toBeGreaterThan(1));
+      expect(screen.getByRole("switch", { name: /Convite para vaga perto/ })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Seleção e convite/ })).not.toBeInTheDocument();
+    });
+
+    it("a busca ignora acento e maiúscula e acha pelo código, pelo nome e pelo modelo", async () => {
+      mockEvents([
+        on("W02_CONFIRMACAO_ULTIMO_AVISO", { template: { name: "confirmacao_ultimo_aviso_v1", status: "APPROVED", category: "UTILITY", rejectedReason: null } }),
+        on("W01_VAGA_APROVADA"),
+      ]);
+      renderCard();
+      await mostrarLinha("ULTIMO aviso");
+      expect(await screen.findByText("Último aviso para confirmar")).toBeInTheDocument();
+      expect(screen.queryByText("Aprovado na vaga: confirme")).not.toBeInTheDocument();
+      await mostrarLinha("confirmacao_ultimo");
+      expect(screen.getByText("Último aviso para confirmar")).toBeInTheDocument();
+      await mostrarLinha("w01");
+      expect(screen.getByText("Aprovado na vaga: confirme")).toBeInTheDocument();
+    });
+
+    it("filtro por público", async () => {
+      mockEvents([on("W01_VAGA_APROVADA", { audience: "provider" }), on("W07_FREELANCER_CANCELOU", { audience: "contractor" })]);
+      renderCard();
+      fireEvent.click(await screen.findByRole("radio", { name: "Empresa 1" }));
+      expect(screen.getByRole("button", { name: /Confirmação da vaga/ })).toHaveTextContent("1 mensagem");
+      fireEvent.click(screen.getByRole("button", { name: /Confirmação da vaga/ }));
+      expect(screen.getByText("Freelancer desistiu")).toBeInTheDocument();
+      expect(screen.queryByText("Aprovado na vaga: confirme")).not.toBeInTheDocument();
+    });
+
+    it("Precisa de atenção procura em todas, inclusive em Mais; com 0 fica desativado", async () => {
+      mockEvents([
+        on("W01_VAGA_APROVADA"),
+        row({
+          eventKey: "W42_CONVITE_VAGA_PERTO",
+          label: "x",
+          template: { name: "convite_vaga_perto_v1", status: "REJECTED", category: null, rejectedReason: "INVALID_FORMAT" },
+        }),
+      ]);
+      renderCard();
+      const botao = await screen.findByRole("button", { name: /Precisa de atenção 1/ });
+      fireEvent.click(botao);
+      expect(await screen.findByText("Convite para vaga perto")).toBeInTheDocument();
+      expect(screen.queryByText("Aprovado na vaga: confirme")).not.toBeInTheDocument();
+    });
+
+    it("Precisa de atenção com 0 fica desativado", async () => {
+      mockEvents([on("W01_VAGA_APROVADA")]);
+      renderCard();
+      expect(await screen.findByRole("button", { name: /Precisa de atenção 0/ })).toBeDisabled();
+    });
+
+    it("o grupo aberto vai para o endereço e volta a abrir com ?grupo=", async () => {
+      window.history.replaceState({}, "", "/configuracoes?grupo=confirmacao");
+      mockEvents([on("W01_VAGA_APROVADA")]);
+      renderCard();
+      expect(await screen.findByRole("switch", { name: /Aprovado na vaga/ })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /Confirmação da vaga/ }));
+      expect(window.location.search).toBe("");
+      fireEvent.click(screen.getByRole("button", { name: /Confirmação da vaga/ }));
+      expect(window.location.search).toBe("?grupo=confirmacao");
+      window.history.replaceState({}, "", "/");
+    });
+  });
+});
