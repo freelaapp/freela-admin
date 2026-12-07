@@ -430,4 +430,70 @@ describe("MetaEventsPanel", () => {
       window.history.replaceState({}, "", "/");
     });
   });
+
+  describe("estados", () => {
+    const miss = { name: "x", status: "MISSING", category: null, rejectedReason: null };
+
+    it("erro ao carregar: mensagem e Tentar de novo, que busca de novo", async () => {
+      api.fetchNotificationEvents.mockRejectedValueOnce(apiError("falhou")).mockResolvedValue({
+        events: [row({ metaEnabled: true })],
+        legacyCut: { enabled: false, updatedAt: null, updatedBy: null },
+      });
+      renderCard();
+      expect(
+        await screen.findByText("Não conseguimos carregar as mensagens. Confira a conexão e tente de novo."),
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+      expect(await screen.findByRole("button", { name: /Confirmação da vaga/ })).toBeInTheDocument();
+    });
+
+    it("carregando: esqueleto, não um spinner sozinho", () => {
+      api.fetchNotificationEvents.mockReturnValue(new Promise(() => {}));
+      renderCard();
+      expect(screen.getByRole("status", { name: "Carregando mensagens" })).toBeInTheDocument();
+    });
+
+    it("busca sem resultado: texto e Limpar busca", async () => {
+      mockEvents([row({ metaEnabled: true })]);
+      renderCard();
+      await mostrarLinha("xyz");
+      expect(await screen.findByText(/Nenhuma mensagem com “xyz”/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Limpar busca" }));
+      expect(screen.getByLabelText("Buscar mensagem")).toHaveValue("");
+      expect(screen.getByRole("button", { name: /Confirmação da vaga/ })).toBeInTheDocument();
+    });
+
+    it("todas as linhas em Ainda não enviado: faixa amarela, e Enviar para aprovação continua liberado", async () => {
+      mockEvents([row({ template: miss }), row({ eventKey: "W02_CONFIRMACAO_ULTIMO_AVISO", template: miss })]);
+      renderCard();
+      expect(await screen.findByText(/Não conseguimos consultar a Meta agora/)).toBeInTheDocument();
+      await mostrarLinha("W01");
+      expect(await screen.findByRole("button", { name: "Enviar para aprovação" })).toBeEnabled();
+    });
+
+    it("uma linha só em Ainda não enviado também mostra a faixa (só avisa)", async () => {
+      mockEvents([row({ template: miss })]);
+      renderCard();
+      expect(await screen.findByText(/Não conseguimos consultar a Meta agora/)).toBeInTheDocument();
+    });
+
+    it("recusas acima de 30% em 7 dias: faixa amarela com a conta", async () => {
+      mockEvents([
+        row({ last7Days: { sent: 1646, delivered: 0, read: 0, failed: 1244 } }),
+        row({ eventKey: "W02_CONFIRMACAO_ULTIMO_AVISO", last7Days: { sent: 0, delivered: 0, read: 0, failed: 0 } }),
+      ]);
+      renderCard();
+      expect(
+        await screen.findByText(/a Meta recusou 1\.244 de 2\.890 tentativas \(43%\)\. Conta: recusadas ÷ \(saíram \+ recusadas\), somando as 2 mensagens\./),
+      ).toBeInTheDocument();
+    });
+
+    it("poucas recusas: sem faixa", async () => {
+      mockEvents([row({ metaEnabled: true, last7Days: { sent: 100, delivered: 90, read: 80, failed: 5 } })]);
+      renderCard();
+      await screen.findByRole("button", { name: /Confirmação da vaga/ });
+      expect(screen.queryByText(/a Meta recusou/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Não conseguimos consultar a Meta/)).not.toBeInTheDocument();
+    });
+  });
 });

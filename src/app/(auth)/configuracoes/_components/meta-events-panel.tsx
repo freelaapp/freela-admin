@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Loader2, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, Search } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ChoicePills } from "@/components/ui/choice-pills";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,7 @@ import {
 import type { NotificationEventView } from "@/modules/admin/infrastructure/notification-events-api";
 import { SendTestDialog } from "./send-test-dialog";
 import { LegacyCutSection } from "./legacy-cut-section";
+import { MetaHealthBanner } from "./meta-health-banner";
 import { MetaEventRow } from "./meta-event-row";
 import { SUPER_ADMIN_ONLY_HINT } from "./super-admin-hint";
 import { useGroupParam } from "./use-group-param";
@@ -67,7 +69,7 @@ function countLabel(n: number) {
 
 /** A aba "Mensagens": o que o Freela manda sozinho pelo WhatsApp oficial. */
 export function MetaEventsPanel() {
-  const { data, isLoading, isError } = useNotificationEvents();
+  const { data, isLoading, isError, refetch } = useNotificationEvents();
   const setEvent = useSetNotificationEvent();
   const [testPhone, setTestPhone] = useState("");
   const [testing, setTesting] = useState<NotificationEventView | null>(null);
@@ -165,10 +167,24 @@ export function MetaEventsPanel() {
         </p>
       )}
 
-      {isLoading && <Loader2 className="h-4 w-4 animate-spin text-neutral-400" />}
-      {isError && <p className="text-xs text-red-600">Não foi possível carregar os avisos.</p>}
+      {isLoading && (
+        <div role="status" aria-label="Carregando mensagens" className="mt-4 space-y-2">
+          {EVENT_GROUPS.slice(0, 7).map((g) => (
+            <div key={g.id} className="h-11 animate-pulse rounded-lg bg-[#f0f0f0]" />
+          ))}
+        </div>
+      )}
+      {isError && !data && (
+        <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-red-600">Não conseguimos carregar as mensagens. Confira a conexão e tente de novo.</span>
+          <Button variant="outline" size="sm" className="min-h-11 sm:min-h-0" onClick={() => refetch()}>
+            Tentar de novo
+          </Button>
+        </div>
+      )}
       {data && (
         <>
+          <MetaHealthBanner rows={rows} />
           <div className="relative mt-2">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#737373]" aria-hidden />
             <Input
@@ -211,7 +227,24 @@ export function MetaEventsPanel() {
           </p>
 
           {flat ? (
-            <ul className="mt-3">{flatRows.map((r) => renderRow(r, true))}</ul>
+            flatRows.length === 0 ? (
+              <div className="mt-4 text-sm text-[#525252]">
+                {query.trim() !== "" ? (
+                  <>
+                    <p>
+                      Nenhuma mensagem com “{query.trim()}”. Busque pelo nome, pelo código (ex.: W32) ou pelo modelo.
+                    </p>
+                    <Button variant="outline" size="sm" className="mt-2 min-h-11 sm:min-h-0" onClick={() => setQuery("")}>
+                      Limpar busca
+                    </Button>
+                  </>
+                ) : (
+                  <p>Nenhuma mensagem precisa de atenção agora.</p>
+                )}
+              </div>
+            ) : (
+              <ul className="mt-3">{flatRows.map((r) => renderRow(r, true))}</ul>
+            )
           ) : (
             <div className="mt-3 divide-y divide-[#f0f0f0]">
               {EVENT_GROUPS.map((g) => {
