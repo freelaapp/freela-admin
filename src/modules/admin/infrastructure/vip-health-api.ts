@@ -230,9 +230,12 @@ export async function callNearest(contractorUserId: string, providerGlobalIds: s
   return callResultSchema.parse(unwrapEnvelope(res.data));
 }
 
-/** `/sync` mudou de formato (antes `VipSyncResult`, agora `GroupSummary`); aqui só importa que deu certo. */
+/**
+ * "Sincronizar o grupo" (D2): SÓ LÊ o grupo, pela rota nova `/group-sync` (API #764). A rota antiga
+ * `/sync` é outra coisa: ela COLOCA no grupo quem está fora, e não pode ser chamada daqui.
+ */
 export async function readVipGroup(contractorUserId: string): Promise<GroupSummary | null> {
-  const res = await api.post(`/${enc(contractorUserId)}/sync`);
+  const res = await api.post(`/${enc(contractorUserId)}/group-sync`);
   const parsed = groupSummarySchema.safeParse(unwrapEnvelope(res.data));
   return parsed.success ? parsed.data : null;
 }

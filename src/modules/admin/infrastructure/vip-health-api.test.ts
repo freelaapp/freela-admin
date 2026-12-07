@@ -9,6 +9,7 @@ import {
   groupSummarySchema,
   overviewSchema,
   parseVipDetail,
+  readVipGroup,
   unwrapEnvelope,
 } from "./vip-health-api";
 import { sampleDetailBody, sampleGroup, sampleOverview } from "./vip-health.fixtures";
@@ -75,5 +76,17 @@ describe("contrato do Freela VIP (Zod)", () => {
     h.post.mockResolvedValue({ data: { data: { invited: 1, skipped: [] } } });
     await expect(callNearest("u1", ["p1"])).resolves.toEqual({ invited: 1, skipped: [] });
     expect(h.post).toHaveBeenCalledWith("/u1/call-nearest", { providerGlobalIds: ["p1"] });
+  });
+});
+
+describe("readVipGroup (D2: só lê o grupo)", () => {
+  beforeEach(() => h.post.mockReset());
+
+  it("chama /group-sync, nunca a rota antiga /sync que coloca gente no grupo", async () => {
+    h.post.mockResolvedValue({ data: { data: sampleGroup() } });
+    const out = await readVipGroup("loja-1");
+    expect(h.post).toHaveBeenCalledTimes(1);
+    expect(h.post).toHaveBeenCalledWith("/loja-1/group-sync");
+    expect(out?.groupId).toBe(sampleGroup().groupId);
   });
 });
