@@ -12,7 +12,6 @@ import {
   parameterSubjectTitle,
   isFlagParameter,
   rangeSummary,
-  formatParameterValue,
   parameterIsOn,
   parameterValueLabel,
   rangeHint,

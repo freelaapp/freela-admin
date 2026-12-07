@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, type ComponentType } from "react";
+import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Ban, Check, Clock, Loader2, Minus, Pause, Send, X } from "lucide-react";
+import { Ban, Check, Clock, Loader2, Minus, Pause, Send, X, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,7 @@ import {
 } from "@/modules/admin/infrastructure/notification-events-api";
 import { SUPER_ADMIN_ONLY_HINT } from "./super-admin-hint";
 
-const STATUS: Record<TemplateStatus, { label: string; className: string; Icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }> }> = {
+const STATUS: Record<TemplateStatus, { label: string; className: string; Icon: LucideIcon }> = {
   APPROVED: { label: "Aprovado", className: "bg-green-50 text-green-700", Icon: Check },
   PENDING: { label: "Em análise na Meta", className: "bg-amber-50 text-amber-800", Icon: Clock },
   REJECTED: { label: "Recusado", className: "bg-red-50 text-red-700", Icon: X },
