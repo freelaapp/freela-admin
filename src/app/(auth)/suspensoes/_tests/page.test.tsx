@@ -187,9 +187,55 @@ describe("Suspensões (admin)", () => {
     const keep = screen.getByRole("dialog", { name: "Manter a ocorrência?" });
     const submit = within(keep).getByRole("button", { name: "Manter a ocorrência" });
     expect(submit).toBeDisabled();
+    expect(keep).toHaveTextContent("A suspensão continua e o freelancer recebe \"Mantivemos a ocorrência\".");
+    expect(within(keep).queryByRole("note")).not.toBeInTheDocument();
     fireEvent.change(within(keep).getByLabelText(/Por que mantém/), { target: { value: "Sem prova." } });
     fireEvent.click(submit);
     await waitFor(() => expect(keepInfraction).toHaveBeenCalledWith("inf-1", "Sem prova."));
+    expect(toast.success).toHaveBeenCalledWith("Ocorrência mantida. O freelancer foi avisado.");
+  });
+
+  it("manter a ocorrência NÃO contestada com o prazo aberto: avisa o prazo, não bloqueia, sem aviso à pessoa", async () => {
+    vi.mocked(listSuspensions).mockResolvedValue(suspensionList([suspensionItem()]));
+    vi.mocked(keepInfraction).mockResolvedValue({});
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Manter a ocorrência" }));
+    const keep = screen.getByRole("dialog", { name: "Manter a ocorrência?" });
+    expect(keep).toHaveTextContent("A suspensão continua. Ele não contestou, então não recebe aviso.");
+    expect(within(keep).getByRole("note")).toHaveTextContent(
+      "Ele ainda pode contestar até ter 10/11 às 18h. Se manter agora, ele perde esse prazo.",
+    );
+    const submit = within(keep).getByRole("button", { name: "Manter a ocorrência" });
+    expect(submit).toBeDisabled();
+    fireEvent.change(within(keep).getByLabelText(/Por que mantém/), {
+      target: { value: "Desistiu em cima da hora e não respondeu." },
+    });
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(keepInfraction).toHaveBeenCalledWith("inf-1", "Desistiu em cima da hora e não respondeu."),
+    );
+    expect(toast.success).toHaveBeenCalledWith("Ocorrência mantida.");
+  });
+
+  it("manter a ocorrência NÃO contestada com o prazo vencido: sem aviso de prazo; anulada ou mantida, sem o botão", async () => {
+    const source = suspensionItem().source!;
+    vi.mocked(listSuspensions).mockResolvedValue(
+      suspensionList([
+        suspensionItem({ source: { ...source, contest: { status: "CLOSED", until: source.contest.until } } }),
+        suspensionItem({
+          id: "susp-2",
+          person: { ...suspensionItem().person, name: "Bia Lima" },
+          source: { ...source, infractionId: "inf-2", status: "RESOLVED", contest: { status: "CLOSED", until: null } },
+        }),
+      ]),
+    );
+    renderPage();
+    expect(await screen.findAllByRole("button", { name: "Levantar suspensão" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Manter a ocorrência" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Manter a ocorrência" }));
+    const keep = screen.getByRole("dialog", { name: "Manter a ocorrência?" });
+    expect(keep).toHaveTextContent("A suspensão continua. Ele não contestou, então não recebe aviso.");
+    expect(within(keep).queryByRole("note")).not.toBeInTheDocument();
   });
 
   it("D5 C2: falta na fila de Ocorrências: 'Abrir a ocorrência' no lugar de 'Registrar conversa'", async () => {

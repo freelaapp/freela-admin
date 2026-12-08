@@ -8,6 +8,7 @@ import {
   dayLabel,
   deadlineLabel,
   isPenaltyLadderDisabled,
+  keepOccurrenceTexts,
   liftReasonHint,
   originLabel,
   reasonLabel,
@@ -57,15 +58,61 @@ describe("Suspensões — textos (fatia G, designer §5.5)", () => {
     ).toBe("Suporte: Briga na loja");
   });
 
-  it("ações: conversa só quando pendente; manter só com a contestação aberta", () => {
+  it("ações: conversa só quando pendente; manter com a ocorrência aberta (contestada ou não)", () => {
     expect(canRegisterConversation(suspensionItem())).toBe(true);
     expect(canRegisterConversation(suspensionItem({ conversationAt: "2026-11-10T15:00:00.000Z" }))).toBe(false);
-    expect(canKeepOccurrence(suspensionItem())).toBe(false);
+    const source = suspensionItem().source!;
+    // Não contestada (pedido do suporte, 08/12): com o prazo aberto ou já vencido.
+    expect(canKeepOccurrence(suspensionItem())).toBe(true);
+    expect(
+      canKeepOccurrence(suspensionItem({ source: { ...source, contest: { status: "CLOSED", until: source.contest.until } } })),
+    ).toBe(true);
     const contested = suspensionItem({
-      source: { ...suspensionItem().source!, status: "CONTESTED", contest: { status: "SENT", until: null } },
+      source: { ...source, status: "CONTESTED", contest: { status: "SENT", until: null } },
     });
     expect(canKeepOccurrence(contested)).toBe(true);
     expect(canKeepOccurrence({ ...contested, state: "LIFTED" })).toBe(false);
+    expect(canKeepOccurrence(suspensionItem({ state: "ENDED" }))).toBe(false);
+    // Já decidida: mantida ou anulada.
+    expect(canKeepOccurrence(suspensionItem({ source: { ...source, status: "RESOLVED" } }))).toBe(false);
+    expect(canKeepOccurrence(suspensionItem({ source: { ...source, status: "ANNULLED" } }))).toBe(false);
+    // Suspensão manual, sem ocorrência.
+    expect(canKeepOccurrence(suspensionItem({ source: null, vacancy: null, reasonKey: "MANUAL" }))).toBe(false);
+  });
+
+  it("diálogo \"Manter a ocorrência\": texto, aviso do prazo e toast conforme a contestação", () => {
+    const source = suspensionItem().source!;
+    const contested = keepOccurrenceTexts(
+      suspensionItem({ source: { ...source, status: "CONTESTED", contest: { status: "SENT", until: null } } }),
+    );
+    expect(contested).toEqual({
+      hint: "A suspensão continua e o freelancer recebe \"Mantivemos a ocorrência\".",
+      deadlineWarning: null,
+      successToast: "Ocorrência mantida. O freelancer foi avisado.",
+    });
+
+    // Não contestada, prazo aberto (até ter 10/11 às 18h, Brasília): avisa que ele perde o prazo.
+    const open = keepOccurrenceTexts(suspensionItem());
+    expect(open.hint).toBe("A suspensão continua. Ele não contestou, então não recebe aviso.");
+    expect(open.deadlineWarning).toBe(
+      "Ele ainda pode contestar até ter 10/11 às 18h. Se manter agora, ele perde esse prazo.",
+    );
+    expect(open.successToast).toBe("Ocorrência mantida.");
+
+    // Não contestada, prazo encerrado: sem aviso de prazo.
+    const closed = keepOccurrenceTexts(
+      suspensionItem({ source: { ...source, contest: { status: "CLOSED", until: source.contest.until } } }),
+    );
+    expect(closed.deadlineWarning).toBeNull();
+    expect(closed.successToast).toBe("Ocorrência mantida.");
+
+    // Ocorrência antiga sem prazo: ainda pode contestar, o aviso sai sem data.
+    const noDeadline = keepOccurrenceTexts(
+      suspensionItem({ source: { ...source, contest: { status: "OPEN", until: null } } }),
+    );
+    expect(noDeadline.deadlineWarning).toBe(
+      "Ele ainda pode contestar (esta ocorrência não tem prazo). Se manter agora, ele perde essa chance.",
+    );
   });
 
   it("\"Conversa atrasada\": só quando a API diz (a regra mora lá)", () => {

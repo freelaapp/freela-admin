@@ -149,9 +149,46 @@ export function canRegisterConversation(
   return isActive(item) && item.requiresConversation && !item.conversationAt;
 }
 
-/** Contestação aberta esperando o suporte: dá para manter a ocorrência (P-G4). */
+/**
+ * "Manter a ocorrência": suspensão valendo com a ocorrência de origem ainda aberta, contestada
+ * (nega a contestação, P-G4) ou não (pedido do suporte, 08/12). Anulada ou já mantida, não; a
+ * suspensão manual (sem ocorrência), também não.
+ */
 export function canKeepOccurrence(item: Pick<SuspensionItem, "state" | "source">): boolean {
-  return isActive(item) && item.source?.status === "CONTESTED";
+  const status = item.source?.status;
+  return isActive(item) && (status === "PENDING" || status === "CONTESTED");
+}
+
+/**
+ * Textos do diálogo "Manter a ocorrência". Contestada: a pessoa recebe "Mantivemos a ocorrência"
+ * (P-G4). Não contestada: sem aviso à pessoa (a API não manda), e, se o prazo de contestar ainda
+ * está aberto (a situação vem da API), o aviso de que manter agora fecha esse prazo: o app e o site
+ * só mostram "Contestar" na ocorrência pendente.
+ */
+export function keepOccurrenceTexts(item: Pick<SuspensionItem, "source">): {
+  hint: string;
+  deadlineWarning: string | null;
+  successToast: string;
+} {
+  const s = item.source;
+  if (s?.status === "CONTESTED") {
+    return {
+      hint: "A suspensão continua e o freelancer recebe \"Mantivemos a ocorrência\".",
+      deadlineWarning: null,
+      successToast: "Ocorrência mantida. O freelancer foi avisado.",
+    };
+  }
+  let deadlineWarning: string | null = null;
+  if (s?.contest.status === "OPEN") {
+    deadlineWarning = s.contest.until
+      ? `Ele ainda pode contestar até ${deadlineLabel(s.contest.until)}. Se manter agora, ele perde esse prazo.`
+      : "Ele ainda pode contestar (esta ocorrência não tem prazo). Se manter agora, ele perde essa chance.";
+  }
+  return {
+    hint: "A suspensão continua. Ele não contestou, então não recebe aviso.",
+    deadlineWarning,
+    successToast: "Ocorrência mantida.",
+  };
 }
 
 /** "Suspender": dias de 1 a 90, sempre (revisão da G; a API recusa fora disso). */

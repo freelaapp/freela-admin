@@ -131,8 +131,9 @@ export async function registerSuspensionConversation(
 }
 
 /**
- * "Manter a ocorrência" (contestação negada): a rota de sempre das infrações com `RESOLVED`.
- * Com a regra ligada, o freelancer recebe o aviso "Mantivemos a ocorrência" (P-G4).
+ * "Manter a ocorrência": a rota de sempre das infrações com `RESOLVED`. Contestada (contestação
+ * negada), com a regra ligada, o freelancer recebe o aviso "Mantivemos a ocorrência" (P-G4); não
+ * contestada, ninguém é avisado.
  */
 export async function keepInfraction(
   infractionId: string,

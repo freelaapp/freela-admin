@@ -24,6 +24,7 @@ import {
 import {
   LIFT_REASON_OPTIONS,
   MANUAL_SUSPENSION_DAYS,
+  keepOccurrenceTexts,
   liftReasonHint,
   reasonLabel,
 } from "@/modules/admin/application/suspensions-presentation";
@@ -175,7 +176,10 @@ export function RegisterConversationDialog({
   );
 }
 
-/** "Manter a ocorrência" (contestação negada): a suspensão continua e a pessoa é avisada. */
+/**
+ * "Manter a ocorrência": a suspensão continua. Contestada, a pessoa é avisada (contestação negada);
+ * não contestada, não é, e o diálogo lembra se o prazo de contestar ainda está aberto.
+ */
 export function KeepOccurrenceDialog({
   item,
   onClose,
@@ -186,12 +190,13 @@ export function KeepOccurrenceDialog({
   const keep = useKeepInfraction();
   const [note, setNote] = useState("");
   const missingNote = !note.trim();
+  const texts = keepOccurrenceTexts(item);
 
   async function submit() {
     if (missingNote || !item.source) return;
     try {
       await keep.mutateAsync({ infractionId: item.source.infractionId, note: note.trim() });
-      toast.success("Ocorrência mantida. O freelancer foi avisado.");
+      toast.success(texts.successToast);
       onClose();
     } catch (err) {
       toast.error(apiErrorOf(err).message ?? "Não foi possível manter a ocorrência.");
@@ -211,9 +216,15 @@ export function KeepOccurrenceDialog({
               “{item.source.justification}”
             </p>
           )}
-          <p className="text-sm text-[#737373]">
-            A suspensão continua e o freelancer recebe &quot;Mantivemos a ocorrência&quot;.
-          </p>
+          <p className="text-sm text-[#737373]">{texts.hint}</p>
+          {texts.deadlineWarning && (
+            <p
+              role="note"
+              className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm font-medium text-amber-900"
+            >
+              {texts.deadlineWarning}
+            </p>
+          )}
           <div>
             <label htmlFor="keep-note" className={LABEL}>
               Por que mantém (obrigatório)
