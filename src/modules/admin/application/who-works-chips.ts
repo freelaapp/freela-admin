@@ -540,7 +540,7 @@ export function statusDoLugarVazio(input: {
 
   const oferta = view.openCall?.offeredTo ?? null;
   if (oferta) {
-    return `Chamando ${primeiroNome(oferta.name)} (suplente ${oferta.position}) até ${horaBr(oferta.expiresAt)}.`;
+    return `Há uma chamada aberta: ${primeiroNome(oferta.name)} (suplente ${oferta.position}) tem até ${horaBr(oferta.expiresAt)} para aceitar.`;
   }
   const aguardando = view.openCall?.awaitingApproval ?? null;
   if (aguardando) return `Chamada aberta, esperando o OK da empresa até ${horaBr(aguardando.deadlineAt)}.`;
@@ -559,4 +559,26 @@ export function statusDoLugarVazio(input: {
       : `${quantos}, mas ninguém foi escolhido para este lugar. A empresa escolhe quem entra.`;
   }
   return "Ninguém na fila: não há candidato para entrar. O sistema não convida gente de fora sozinho; o suporte recebe o alerta de lista curta.";
+}
+
+/**
+ * O que acontece com a vaga SEM titular (cartão "Vaga sem titular"). Só o que o sistema faz de
+ * verdade: com chamada aberta, o suplente chamado tem até HH:MM; sem chamada, ninguém chama
+ * sozinho (o suporte chama pelo "Chamar suplente").
+ */
+export function statusSemTitular(input: { view: VacancyReservesView | undefined }): string {
+  const { view } = input;
+  if (!view) return "Sem informação dos suplentes agora.";
+  if (view.enabled === false) return "Suplentes desligados agora: não há quem chamar para o lugar do titular.";
+  const oferta = view.openCall?.offeredTo ?? null;
+  if (oferta) {
+    return `Chamando ${primeiroNome(oferta.name)} (suplente ${oferta.position}) para ser o titular, até ${horaBr(oferta.expiresAt)}.`;
+  }
+  const aguardando = view.openCall?.awaitingApproval ?? null;
+  if (aguardando) return `Chamada aberta, esperando o OK da empresa até ${horaBr(aguardando.deadlineAt)}.`;
+  const suplentes = (view.chosen ?? view.reserves ?? []).filter((r) => r.status === "HELD");
+  if (suplentes.length > 0) {
+    return 'Ninguém chama o suplente sozinho: toque em "Chamar suplente" (abaixo) para oferecer a vaga.';
+  }
+  return "Sem suplente para chamar. O sistema não convida gente de fora sozinho; é preciso achar outra pessoa.";
 }

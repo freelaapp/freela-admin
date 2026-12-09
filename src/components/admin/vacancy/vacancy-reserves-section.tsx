@@ -480,9 +480,11 @@ export function VacancyReservesSection({
    * - `controls`: as regras, a chamada aberta, os pedidos de OK e todos os botões e diálogos
    *   (Chamar suplente, Mudar suplentes, Recolocar). Sem a lista de pessoas (elas já estão nos
    *   cartões "Suplente 1/2" de "Quem vai trabalhar") e sem o histórico.
+   * - `withList`: como `controls`, mais a lista de suplentes e o texto "a empresa não escolheu
+   *   suplentes" (a tela sem os cartões de "Quem vai trabalhar"). Sem o histórico.
    * - `history`: só o histórico de chamadas e trocas, sem nenhuma ação.
    */
-  mode?: "all" | "controls" | "history";
+  mode?: "all" | "controls" | "withList" | "history";
   /** Dentro do cartão "Quem vai trabalhar": sem borda e sem recuo próprios. */
   embedded?: boolean;
 }) {
@@ -555,7 +557,9 @@ export function VacancyReservesSection({
     return null;
 
   const nome = montarNomes(view, candidacies);
+  // `controls`: sem a lista (os cartões de "Quem vai trabalhar" já mostram as pessoas).
   const soControles = mode === "controls";
+  const semHistorico = mode === "controls" || mode === "withList";
   // F2: tudo atrás dos campos novos da API; ausentes, a tela é a de sempre.
   const comChave = view.approvalRequests !== undefined;
   const pedidosVivos = (view.approvalRequests ?? []).filter(
@@ -782,14 +786,14 @@ export function VacancyReservesSection({
           Suplentes
         </p>
         {view.enabled ? (
-          (reservas.length > 0 || soControles) && (
+          (reservas.length > 0 || mode !== "all") && (
             <p className="mt-1 text-xs text-[#737373]">
               {`Valem até ${formatVacancyTime(view.holdUntil)}. Os suplentes não sabem que estão na lista: só recebem mensagem se forem chamados. Ao chamar, o suplente tem até 15 minutos para aceitar; se não aceitar, chamamos o próximo.`}
             </p>
           )
         ) : (
           <p className="mt-1 text-xs text-[#737373]">
-            Suplentes desligados agora. Abaixo, só o histórico.
+            {semHistorico ? "Suplentes desligados agora." : "Suplentes desligados agora. Abaixo, só o histórico."}
           </p>
         )}
       </div>
@@ -956,7 +960,7 @@ export function VacancyReservesSection({
                   type="button"
                   onClick={() => recolocarComoSuplente(s)}
                   disabled={ocupado}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[#e5e5e5] bg-white px-2 py-1 text-[11px] font-semibold text-[#1d1d1b] transition-colors hover:bg-[#f0f0f0] disabled:opacity-60"
+                  className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border border-[#e5e5e5] bg-white px-2 py-1 text-[11px] sm:min-h-9 font-semibold text-[#1d1d1b] transition-colors hover:bg-[#f0f0f0] disabled:opacity-60"
                 >
                   {recolocar.isPending && recolocar.variables === s.reserveId ? (
                     <Loader2 className="h-3 w-3 animate-spin" />
@@ -978,7 +982,7 @@ export function VacancyReservesSection({
             setSelecao(listaAtual);
             setEscolhendo(true);
           }}
-          className="inline-flex items-center justify-center gap-1.5 rounded-md border border-[#e5e5e5] bg-white px-3 py-2 text-xs font-semibold text-[#1d1d1b] transition-colors hover:bg-[#f0f0f0]"
+          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-[#e5e5e5] bg-white px-3 py-2 text-xs font-semibold sm:min-h-9 text-[#1d1d1b] transition-colors hover:bg-[#f0f0f0]"
         >
           <ListOrdered className="h-3.5 w-3.5" />
           {naLista.length > 0
@@ -1054,7 +1058,7 @@ export function VacancyReservesSection({
               type="button"
               onClick={guardarReservas}
               disabled={ocupado || !mudou}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#1d1d1b] px-3 py-2 font-semibold text-white transition-colors hover:bg-[#333] disabled:opacity-60"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-[#1d1d1b] px-3 py-2 font-semibold sm:min-h-9 text-white transition-colors hover:bg-[#333] disabled:opacity-60"
             >
               {trocar.isPending && <Loader2 className="h-3 w-3 animate-spin" />}
               {selecao.length === 0
@@ -1065,7 +1069,7 @@ export function VacancyReservesSection({
               type="button"
               onClick={() => setEscolhendo(false)}
               disabled={ocupado}
-              className="rounded-md border border-[#e5e5e5] bg-white px-3 py-2 font-medium text-[#1d1d1b] hover:bg-[#f0f0f0]"
+              className="min-h-11 rounded-md border border-[#e5e5e5] bg-white px-3 py-2 font-medium sm:min-h-9 text-[#1d1d1b] hover:bg-[#f0f0f0]"
             >
               Voltar
             </button>
@@ -1077,7 +1081,7 @@ export function VacancyReservesSection({
         <button
           type="button"
           onClick={() => setFormAberto(true)}
-          className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#1d1d1b] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#333]"
+          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md bg-[#1d1d1b] px-3 py-2 text-xs font-semibold sm:min-h-9 text-white transition-colors hover:bg-[#333]"
         >
           <BellRing className="h-3.5 w-3.5" />
           Chamar suplente
@@ -1135,7 +1139,7 @@ export function VacancyReservesSection({
               type="button"
               onClick={confirmarChamada}
               disabled={ocupado || faltaNota}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#1d1d1b] px-3 py-2 font-semibold text-white transition-colors hover:bg-[#333] disabled:opacity-60"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-[#1d1d1b] px-3 py-2 font-semibold sm:min-h-9 text-white transition-colors hover:bg-[#333] disabled:opacity-60"
             >
               {chamar.isPending && <Loader2 className="h-3 w-3 animate-spin" />}
               {`Chamar ${primeiroNome(proxima.name)}`}
@@ -1144,7 +1148,7 @@ export function VacancyReservesSection({
               type="button"
               onClick={() => setFormAberto(false)}
               disabled={ocupado}
-              className="rounded-md border border-[#e5e5e5] bg-white px-3 py-2 font-medium text-[#1d1d1b] hover:bg-[#f0f0f0]"
+              className="min-h-11 rounded-md border border-[#e5e5e5] bg-white px-3 py-2 font-medium sm:min-h-9 text-[#1d1d1b] hover:bg-[#f0f0f0]"
             >
               Voltar
             </button>
@@ -1152,7 +1156,7 @@ export function VacancyReservesSection({
         </div>
       )}
 
-      {temHistorico && !soControles && (
+      {temHistorico && !semHistorico && (
         <div className="space-y-1.5">
           <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-[#737373]">
             <History className="h-3 w-3" />

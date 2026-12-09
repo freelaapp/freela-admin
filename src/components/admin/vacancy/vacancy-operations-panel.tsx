@@ -30,6 +30,7 @@ import {
   seloDoSuplente,
   seloDoTitular,
   statusDoLugarVazio,
+  statusSemTitular,
   type AcaoSemSuplente,
 } from "@/modules/admin/application/who-works-chips";
 import { seloDaLinha, trilhaDeAprovacao } from "@/modules/admin/application/reserve-selo";
@@ -416,7 +417,7 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
                 <p className="mt-0.5 pl-5 text-xs text-[#525252]">Ninguém está escolhido para este serviço agora.</p>
                 {listaCarregada ? (
                   <p data-testid="status-lugar-vazio" className="mt-1 pl-5 text-xs font-medium text-[#404040]">
-                    {statusDoLugarVazio({ view, now: ctx.now })}
+                    {statusSemTitular({ view })}
                   </p>
                 ) : null}
                 <AvisosDoSuporte ctx={ctx} />

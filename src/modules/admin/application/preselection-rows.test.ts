@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { montarPreSelecao, QUANDO_A_LISTA_ACABA } from "./preselection-rows";
-import { statusDoLugarVazio } from "./who-works-chips";
+import { statusDoLugarVazio, statusSemTitular } from "./who-works-chips";
 
 const iso = (hhmm: string) => new Date(`2026-12-09T${hhmm}:00-03:00`).toISOString();
 
@@ -163,11 +163,11 @@ describe("montarPreSelecao", () => {
 
 describe("statusDoLugarVazio", () => {
   const now = new Date(iso("14:00"));
-  it("chamada aberta: 'Chamando Fulano até HH:MM'", () => {
+  it("chamada aberta no lugar do suplente: diz que há uma chamada, sem dizer que ela preenche o lugar", () => {
     const view = reservas({
       openCall: { callId: "c", offeredTo: { candidacyId: "a", name: "Fulano Silva", position: 1, expiresAt: iso("14:15") } },
     });
-    expect(statusDoLugarVazio({ view, now })).toBe("Chamando Fulano (suplente 1) até 14h15.");
+    expect(statusDoLugarVazio({ view, now })).toBe("Há uma chamada aberta: Fulano (suplente 1) tem até 14h15 para aceitar.");
   });
   it("ninguém na fila: avisa o suporte (regra), sem prometer convite de fora", () => {
     expect(statusDoLugarVazio({ view: reservas(), now })).toMatch(/Ninguém na fila.*não convida gente de fora sozinho.*alerta de lista curta/);
@@ -180,5 +180,45 @@ describe("statusDoLugarVazio", () => {
     const candidates = [{ candidacyId: "x", name: "X" }, { candidacyId: "y", name: "Y" }];
     expect(statusDoLugarVazio({ view: reservas({ candidates, autoFill: true }), now })).toMatch(/2 candidatos na fila\. Depois do pagamento o sistema completa a lista sozinho/);
     expect(statusDoLugarVazio({ view: reservas({ candidates, canChoose: true }), now })).toMatch(/Mudar suplentes no lugar da empresa/);
+  });
+});
+
+describe("statusSemTitular", () => {
+  it("chamada aberta: 'Chamando Fulano até HH'; sem chamada, ninguém chama sozinho", () => {
+    const aberta = reservas({
+      principal: null,
+      openCall: { callId: "c", offeredTo: { candidacyId: "a", name: "Fulano Silva", position: 1, expiresAt: iso("14:15") } },
+    });
+    expect(statusSemTitular({ view: aberta })).toMatch(/^Chamando Fulano \(suplente 1\) para ser o titular, até 14h15/);
+    const comSuplente = reservas({
+      principal: null,
+      chosen: [{ reserveId: "r1", candidacyId: "b", name: "B", position: 1, status: "HELD", designatedBy: "CONTRACTOR" }],
+    });
+    expect(statusSemTitular({ view: comSuplente })).toMatch(/Ninguém chama o suplente sozinho.*Chamar suplente/);
+    expect(statusSemTitular({ view: reservas({ principal: null }) })).toMatch(/Sem suplente para chamar.*não convida gente de fora/);
+  });
+  it("não usa frases de suplente (completar a lista, Mudar suplentes)", () => {
+    const view = reservas({ principal: null, autoFill: true, canChoose: true, candidates: [{ candidacyId: "x", name: "X" }] });
+    expect(statusSemTitular({ view })).not.toMatch(/completa a lista|Mudar suplentes/);
+  });
+});
+
+describe("fila sem rodada: média só uma vez", () => {
+  it("com a média nas candidaturas e no cartão da fila, aparece uma vez", () => {
+    const r = montarPreSelecao({
+      rodada: undefined,
+      reservas: reservas({ candidates: [{ candidacyId: "x", name: "X", averageRating: 4.5, city: "Campinas" }] }),
+      candidacies: [{ id: "x", provider: { distanceInKm: 1.5, distanceApprox: false, averageRating: 4.5 } }] as never,
+    });
+    expect(r.linhas[0].detalhes).toEqual(["1,5 km da vaga", "média 4,5 de 5", "Campinas"]);
+  });
+  it("rodada existente sem ninguém perguntado continua sendo 'rodada' (não vira fila)", () => {
+    const r = montarPreSelecao({
+      rodada: rodada([]),
+      reservas: reservas({ candidates: [{ candidacyId: "x", name: "X" }] }),
+      candidacies: undefined,
+    });
+    expect(r.modo).toBe("rodada");
+    expect(r.linhas).toHaveLength(0);
   });
 });

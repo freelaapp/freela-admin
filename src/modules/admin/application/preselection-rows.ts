@@ -161,9 +161,9 @@ function situacaoDe(
   return daRodada ? situacaoDaRodada(daRodada) : null;
 }
 
-function pessoaDaFila(p: VacancyReservePerson): string[] {
+function pessoaDaFila(p: VacancyReservePerson, jaTemMedia: boolean): string[] {
   const out: string[] = [];
-  if (typeof p.averageRating === "number" && p.averageRating > 0) {
+  if (!jaTemMedia && typeof p.averageRating === "number" && p.averageRating > 0) {
     out.push(`média ${p.averageRating.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} de 5`);
   }
   if (typeof p.matchScore === "number") out.push(`${Math.round(p.matchScore)}% compatível com a vaga`);
@@ -191,7 +191,7 @@ export function montarPreSelecao(input: {
       : ([...naLista].sort((a, b) => a.position - b.position).find((r) => r.status === "HELD")?.candidacyId ??
         null);
 
-  if (rodada?.round && rodada.people.length > 0) {
+  if (rodada?.round) {
     const pessoas = [...rodada.people].sort((a, b) => a.position - b.position);
     const mostrarNota = pessoas.some((p) => typeof p.rankScore === "number");
     const linhas = pessoas.map<LinhaPreSelecao>((p, i) => {
@@ -216,7 +216,15 @@ export function montarPreSelecao(input: {
   const fila = reservas?.candidates ?? reservas?.eligible ?? [];
   let primeiraDaFila = true;
   const linhas = fila.map<LinhaPreSelecao>((p, i) => {
-    const detalhes = [...detalhesDaCandidatura(porCandidatura.get(p.candidacyId)), ...pessoaDaFila(p)];
+    const daCandidatura = detalhesDaCandidatura(porCandidatura.get(p.candidacyId));
+    // A média vem das candidaturas e do cartão da fila: mostra uma vez só.
+    const detalhes = [
+      ...daCandidatura,
+      ...pessoaDaFila(
+        p,
+        daCandidatura.some((d) => d.startsWith("média")),
+      ),
+    ];
     const viva = situacaoDe(p.candidacyId, reservas, saidas, primeiroDaVez, undefined);
     let s: Situacao;
     if (viva) s = viva;

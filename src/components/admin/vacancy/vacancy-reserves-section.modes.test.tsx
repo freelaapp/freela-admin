@@ -49,7 +49,7 @@ const VIEW = {
   },
 };
 
-function renderSecao(mode?: "all" | "controls" | "history") {
+function renderSecao(mode?: "all" | "controls" | "withList" | "history") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
@@ -67,6 +67,13 @@ describe("VacancyReservesSection: partes da seção", () => {
     expect(screen.getByRole("button", { name: "Chamar suplente" })).toBeInTheDocument();
     expect(screen.getByText(/Os suplentes não sabem que estão na lista/)).toHaveTextContent(/Valem até 16/);
     expect(screen.queryByText("Bia Lima")).toBeNull();
+    expect(screen.queryByText("Histórico")).toBeNull();
+  });
+
+  it("withList: lista + botões, sem o histórico (tela sem os cartões de Quem vai trabalhar)", async () => {
+    renderSecao("withList");
+    expect(await screen.findByText("Bia Lima")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Chamar suplente" })).toBeInTheDocument();
     expect(screen.queryByText("Histórico")).toBeNull();
   });
 

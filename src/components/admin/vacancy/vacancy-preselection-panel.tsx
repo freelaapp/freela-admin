@@ -104,6 +104,9 @@ export function VacancyPreSelectionList({
     );
   }
 
+  // Sem o `/reserves` a fila não existe: diz que não carregou em vez de "não há candidatos".
+  const filaSemDados = lista.modo === "fila" && reservas.isError;
+
   const titulo =
     lista.modo === "rodada"
       ? "Pré-seleção desta vaga (rodada de seleção)"
@@ -117,7 +120,19 @@ export function VacancyPreSelectionList({
       >
         {titulo}
       </h3>
-      {lista.linhas.length === 0 ? (
+      {filaSemDados ? (
+        <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-[#737373]">
+          <p>Não foi possível carregar a fila de candidatos.</p>
+          <button
+            type="button"
+            disabled={reservas.isFetching}
+            onClick={() => void reservas.refetch()}
+            className="inline-flex min-h-11 items-center rounded-md border border-[#e5e5e5] bg-white px-3 font-medium text-[#1d1d1b] hover:bg-[#f0f0f0] disabled:opacity-60 sm:min-h-9"
+          >
+            {reservas.isFetching ? "Carregando…" : "Tentar de novo"}
+          </button>
+        </div>
+      ) : lista.linhas.length === 0 ? (
         <p className="text-xs text-[#737373]">
           {lista.modo === "rodada" || rodada.data?.round
             ? "Ninguém foi perguntado nesta rodada."
@@ -157,7 +172,7 @@ export function VacancyPreSelectionTabs({
   historico?: ReactNode;
 }) {
   return (
-    <div data-testid="abas-da-vaga" className="space-y-3">
+    <div id={`abas-da-vaga-${vacancyId}`} data-testid="abas-da-vaga" className="space-y-3">
       <div role="tablist" aria-label="Pré-seleção e histórico da vaga" className="grid grid-cols-2 gap-1 rounded-lg bg-[#f7f7f7] p-1">
         {ABAS.map((a) => {
           const ativa = aba === a.id;

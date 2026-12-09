@@ -146,6 +146,14 @@ describe("Abas da vaga: Pré-seleção e Histórico", () => {
     expect(linhas[1]).toHaveTextContent("Na fila");
   });
 
+  it("sem rodada e o /reserves falhou: diz que a fila não carregou (não 'não há candidatos')", async () => {
+    api.getVacancySelectionRound.mockRejectedValue(erro(404));
+    api.getVacancyReserves.mockRejectedValue(erro(500));
+    renderTabs();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível carregar a fila de candidatos.");
+    expect(screen.queryByText("Não há candidatos na fila agora.")).toBeNull();
+  });
+
   it("carregando: esqueleto (a fila não pisca antes de saber se existe rodada)", () => {
     api.getVacancySelectionRound.mockReturnValue(new Promise(() => {}));
     api.getVacancyReserves.mockReturnValue(new Promise(() => {}));

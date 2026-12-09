@@ -1005,7 +1005,15 @@ export default function JobsPage() {
               />
             </div>
           ),
-          onVerHistorico: () => setAbaDaVaga({ id: modalDetalhesId, aba: "historico" }),
+          onVerHistorico: () => {
+            setAbaDaVaga({ id: modalDetalhesId, aba: "historico" });
+            // No celular as abas ficam abaixo: leva a tela até elas.
+            requestAnimationFrame(() =>
+              document
+                .getElementById(`abas-da-vaga-${modalDetalhes.raw.id}`)
+                ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+            );
+          },
           // 03/12: "Desvincular suplente" em cada linha (mesma consulta de suplentes da página).
           reservesVacancyId: modalDetalhesId ?? undefined,
           // Residual API-6: "Desfazer início automático" (a rota exige JOBS, como esta tela).
@@ -1615,7 +1623,7 @@ export default function JobsPage() {
                         candidacies={candidacies}
                         callFormOpen={formChamarAberto}
                         onCallFormOpenChange={setFormChamarAberto}
-                        mode="controls"
+                        mode="withList"
                       />
                     </div>
                   )}
