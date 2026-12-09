@@ -101,7 +101,7 @@ describe("VacancyReservesSection (lista escolhida pela empresa, 28/10)", () => {
     expect(screen.getAllByText("Escolhido pela empresa")).toHaveLength(2);
     expect(screen.getByText(/Valem até 17:00/)).toBeInTheDocument();
     expect(
-      screen.getByText(/Os suplentes não sabem que estão na lista/),
+      screen.getByText(/Cada suplente recebe uma mensagem/),
     ).toBeInTheDocument();
   });
 

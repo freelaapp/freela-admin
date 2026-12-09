@@ -450,8 +450,8 @@ function ListaDoHistorico({
 
 /**
  * Reservas da vaga (Fase B, AD-2), no modal de detalhes: a lista que a empresa
- * escolheu (desde 28/10 é ela quem monta, e as pessoas não sabem que estão na
- * lista), a chamada aberta com "Cancelar a chamada", o "Chamar reserva" no
+ * escolheu (desde 28/10 é ela quem monta; com RESERVE_TELL_PROVIDER_ENABLED,
+ * ligada na produção, cada pessoa recebe o W29 "você é suplente nº N"), a chamada aberta com "Cancelar a chamada", o "Chamar reserva" no
  * lugar da empresa (só com `canCall`) e o histórico de chamadas e trocas.
  *
  * Some quando não há nada a mostrar (chave desligada e sem histórico, vaga sem
@@ -788,7 +788,7 @@ export function VacancyReservesSection({
         {view.enabled ? (
           (reservas.length > 0 || mode !== "all") && (
             <p className="mt-1 text-xs text-[#737373]">
-              {`Valem até ${formatVacancyTime(view.holdUntil)}. Os suplentes não sabem que estão na lista: só recebem mensagem se forem chamados. Ao chamar, o suplente tem até 15 minutos para aceitar; se não aceitar, chamamos o próximo.`}
+              {`Valem até ${formatVacancyTime(view.holdUntil)}. Cada suplente recebe uma mensagem dizendo que é o suplente nº 1 ou 2, e pode sair da fila. Ao chamar, o suplente tem até 15 minutos para aceitar; se não aceitar, chamamos o próximo.`}
             </p>
           )
         ) : (

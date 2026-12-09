@@ -65,7 +65,7 @@ describe("VacancyReservesSection: partes da seção", () => {
     renderSecao("controls");
     expect(await screen.findByRole("button", { name: "Mudar suplentes no lugar da empresa" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Chamar suplente" })).toBeInTheDocument();
-    expect(screen.getByText(/Os suplentes não sabem que estão na lista/)).toHaveTextContent(/Valem até 16/);
+    expect(screen.getByText(/Cada suplente recebe uma mensagem/)).toHaveTextContent(/Valem até 16/);
     expect(screen.queryByText("Bia Lima")).toBeNull();
     expect(screen.queryByText("Histórico")).toBeNull();
   });
