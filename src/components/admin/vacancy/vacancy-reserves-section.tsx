@@ -29,12 +29,12 @@ import type {
   VacancyCandidacyItem,
   VacancyReserveCallHistory,
   VacancyReserveChange,
-  VacancyReserveItem,
   VacancyReservePerson,
   VacancyReservesView,
 } from "@/modules/admin/infrastructure/admin-api";
 import { formatInstantDateTime, formatVacancyTime } from "@/lib/date.utils";
 import { approvalLabel } from "./approval-basis";
+import { seloDaLinha } from "@/modules/admin/application/reserve-selo";
 import { RotationBadgeLine, isRotationBlocked } from "./rotation-badge";
 import { ApproveOnBehalfDialog } from "@/app/(auth)/fila-do-suporte/_components/approve-on-behalf-dialog";
 import { ReserveAutoSwapNotice } from "./reserve-auto-swap-notice";
@@ -97,49 +97,6 @@ const FIM_CHAMADA: Record<string, string> = {
   NO_RESERVE_LEFT: "acabaram os suplentes",
   SLOT_FILLED: "a vaga foi preenchida por outro caminho",
 };
-
-const ESCOLHIDA_POR: Record<string, string> = {
-  CONTRACTOR: "Escolhido pela empresa",
-  ADMIN: "Escolhido pelo suporte",
-  SYSTEM: "Escolhido pelo sistema",
-};
-
-/** F2: a linha é só uma sugestão do sistema, ainda sem o OK da empresa. */
-const SUGESTAO_SEM_OK = "Sugestão do sistema, sem OK";
-
-/** F2: base da aprovação → selo curto da linha (só quando a API manda `approval`). */
-const SELO_APROVACAO: Record<string, string> = {
-  COMPANY_APPROVED: "Aprovado pela empresa",
-  AUTO_RULE: "Regra automática da empresa",
-  // Sem trilha da API, "Suporte" (o texto da F1): a linha pode ter sido posta sem a autorização
-  // da empresa, então não dizemos "em nome da empresa" aqui.
-  SUPPORT: "Suporte",
-};
-
-/**
- * Selo da linha na lista. Sem os campos da F2 (chave da API desligada) vale o de sempre
- * (`ESCOLHIDA_POR`). Com eles: sugestão sem OK, ou quem aprovou (o texto da trilha da API, se
- * houver; senão o da base).
- */
-function seloDaLinha(
-  r: VacancyReserveItem,
-  comChave: boolean,
-  trilha: Map<string, string>,
-): string {
-  if (r.status === "OFFERED") return "Chamado agora";
-  const padrao = ESCOLHIDA_POR[r.designatedBy] ?? "Escolhido pela empresa";
-  if (r.approval) {
-    if (r.approval.status === "PROPOSED") return SUGESTAO_SEM_OK;
-    // O texto da API (`approvalLabel`, §10.3) tem prioridade; o mapa local é só o reserva.
-    return (
-      trilha.get(r.reserveId) ??
-      (r.approval.basis ? SELO_APROVACAO[r.approval.basis] : undefined) ??
-      padrao
-    );
-  }
-  if (comChave && r.designatedBy === "SYSTEM") return SUGESTAO_SEM_OK;
-  return padrao;
-}
 
 const RESPOSTA_OFERTA: Record<string, string> = {
   OFFERED: "chamado agora",
@@ -430,6 +387,67 @@ function linhaDoTempo(
   return itens.sort((a, b) => Date.parse(b.em) - Date.parse(a.em));
 }
 
+/** O histórico de chamadas, trocas e mudanças na lista (da mais recente para a mais antiga). */
+function ListaDoHistorico({
+  historico,
+  holdUntil,
+  nome,
+}: {
+  historico: VacancyReservesView["history"];
+  holdUntil: string;
+  nome: (id: string | null) => string;
+}) {
+  return (
+    <ul className="space-y-1.5 rounded-md bg-[#f7f7f7] p-1.5">
+      {linhaDoTempo(historico, holdUntil).map((item) =>
+        item.tipo === "lista" ? (
+          <li
+            key={item.linha.id}
+            className="rounded-md bg-white px-2.5 py-2 text-xs"
+          >
+            <p className="text-[#1d1d1b]">
+              <span className="font-semibold">
+                {formatInstantDateTime(item.em)}
+              </span>
+              {` · ${item.linha.texto}`}
+            </p>
+            {item.linha.detalhe && (
+              <p className="text-[#737373]">{item.linha.detalhe}</p>
+            )}
+          </li>
+        ) : item.tipo === "chamada" ? (
+          <LinhaChamada
+            key={item.chamada.id}
+            chamada={item.chamada}
+            nome={nome}
+          />
+        ) : (
+          <li
+            key={item.troca.id}
+            className="rounded-md bg-white px-2.5 py-2 text-xs"
+          >
+            <p className="text-[#1d1d1b]">
+              <span className="font-semibold">
+                {formatInstantDateTime(item.troca.occurredAt)}
+              </span>
+              {item.troca.kind === "SUBSTITUTED"
+                ? ` · ${nome(item.troca.fromCandidacyId)} saiu e ${nome(item.troca.toCandidacyId)} entrou`
+                : ` · a vaga de ${nome(item.troca.fromCandidacyId)} foi liberada`}
+            </p>
+            <p className="text-[#737373]">
+              {`${MOTIVO[item.troca.reason] ?? item.troca.reason} · ${POR_QUEM[item.troca.actorKind] ?? item.troca.actorKind}`}
+              {item.troca.note && ` — "${item.troca.note}"`}
+            </p>
+            {approvalLabel(item.troca) && (
+              <p className="text-[#737373]">{`Base: ${approvalLabel(item.troca)}`}</p>
+            )}
+          </li>
+        ),
+      )}
+    </ul>
+  );
+}
+
 /**
  * Reservas da vaga (Fase B, AD-2), no modal de detalhes: a lista que a empresa
  * escolheu (desde 28/10 é ela quem monta, e as pessoas não sabem que estão na
@@ -444,6 +462,8 @@ export function VacancyReservesSection({
   candidacies,
   callFormOpen,
   onCallFormOpenChange,
+  mode = "all",
+  embedded = false,
 }: {
   vacancyId: string;
   candidacies?: VacancyCandidacyItem[];
@@ -454,6 +474,17 @@ export function VacancyReservesSection({
    */
   callFormOpen?: boolean;
   onCallFormOpenChange?: (open: boolean) => void;
+  /**
+   * Qual parte da seção desenhar (tela "Detalhes da vaga" reorganizada, 09/12):
+   * - `all` (padrão): tudo, como sempre (fila do suporte e testes antigos).
+   * - `controls`: as regras, a chamada aberta, os pedidos de OK e todos os botões e diálogos
+   *   (Chamar suplente, Mudar suplentes, Recolocar). Sem a lista de pessoas (elas já estão nos
+   *   cartões "Suplente 1/2" de "Quem vai trabalhar") e sem o histórico.
+   * - `history`: só o histórico de chamadas e trocas, sem nenhuma ação.
+   */
+  mode?: "all" | "controls" | "history";
+  /** Dentro do cartão "Quem vai trabalhar": sem borda e sem recuo próprios. */
+  embedded?: boolean;
 }) {
   const { data: view, isError } = useVacancyReserves(vacancyId);
   const chamar = useOpenReserveCall(vacancyId);
@@ -487,6 +518,19 @@ export function VacancyReservesSection({
     historico.calls.length > 0 ||
     historico.principalChanges.length > 0 ||
     (historico.reserveChanges?.length ?? 0) > 0;
+  if (mode === "history") {
+    return (
+      <section aria-label="Histórico de chamadas e trocas" data-testid="historico-suplentes">
+        {temHistorico ? (
+          <ListaDoHistorico historico={historico} holdUntil={view.holdUntil} nome={montarNomes(view, candidacies)} />
+        ) : (
+          <p className="text-xs text-[#737373]">
+            Ainda não há chamadas nem trocas de suplentes nesta vaga.
+          </p>
+        )}
+      </section>
+    );
+  }
   // A lista já teve gente (sem contar a linha desfeita pelo "Escolher" que não passou).
   const jaTeveSuplentes = (historico.reserveChanges ?? []).some(
     (c) => c.releaseReason !== "CHOICE_UNDONE",
@@ -511,6 +555,7 @@ export function VacancyReservesSection({
     return null;
 
   const nome = montarNomes(view, candidacies);
+  const soControles = mode === "controls";
   // F2: tudo atrás dos campos novos da API; ausentes, a tela é a de sempre.
   const comChave = view.approvalRequests !== undefined;
   const pedidosVivos = (view.approvalRequests ?? []).filter(
@@ -724,7 +769,11 @@ export function VacancyReservesSection({
 
   return (
     <section
-      className="space-y-3 rounded-lg border border-[#e5e5e5] p-3"
+      className={
+        embedded
+          ? "space-y-3 border-t border-[#f0f0f0] pt-3"
+          : "space-y-3 rounded-lg border border-[#e5e5e5] p-3"
+      }
       aria-label="Suplentes"
     >
       <div>
@@ -733,7 +782,7 @@ export function VacancyReservesSection({
           Suplentes
         </p>
         {view.enabled ? (
-          reservas.length > 0 && (
+          (reservas.length > 0 || soControles) && (
             <p className="mt-1 text-xs text-[#737373]">
               {`Valem até ${formatVacancyTime(view.holdUntil)}. Os suplentes não sabem que estão na lista: só recebem mensagem se forem chamados. Ao chamar, o suplente tem até 15 minutos para aceitar; se não aceitar, chamamos o próximo.`}
             </p>
@@ -831,6 +880,7 @@ export function VacancyReservesSection({
         })}
 
       {view.enabled &&
+        !soControles &&
         (reservas.length === 0 ? (
           <p className="text-xs text-[#737373]">
             {jaTeveSuplentes
@@ -1102,59 +1152,13 @@ export function VacancyReservesSection({
         </div>
       )}
 
-      {temHistorico && (
+      {temHistorico && !soControles && (
         <div className="space-y-1.5">
           <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-[#737373]">
             <History className="h-3 w-3" />
             Histórico
           </p>
-          <ul className="space-y-1.5 rounded-md bg-[#f7f7f7] p-1.5">
-            {linhaDoTempo(historico, view.holdUntil).map((item) =>
-              item.tipo === "lista" ? (
-                <li
-                  key={item.linha.id}
-                  className="rounded-md bg-white px-2.5 py-2 text-xs"
-                >
-                  <p className="text-[#1d1d1b]">
-                    <span className="font-semibold">
-                      {formatInstantDateTime(item.em)}
-                    </span>
-                    {` · ${item.linha.texto}`}
-                  </p>
-                  {item.linha.detalhe && (
-                    <p className="text-[#737373]">{item.linha.detalhe}</p>
-                  )}
-                </li>
-              ) : item.tipo === "chamada" ? (
-                <LinhaChamada
-                  key={item.chamada.id}
-                  chamada={item.chamada}
-                  nome={nome}
-                />
-              ) : (
-                <li
-                  key={item.troca.id}
-                  className="rounded-md bg-white px-2.5 py-2 text-xs"
-                >
-                  <p className="text-[#1d1d1b]">
-                    <span className="font-semibold">
-                      {formatInstantDateTime(item.troca.occurredAt)}
-                    </span>
-                    {item.troca.kind === "SUBSTITUTED"
-                      ? ` · ${nome(item.troca.fromCandidacyId)} saiu e ${nome(item.troca.toCandidacyId)} entrou`
-                      : ` · a vaga de ${nome(item.troca.fromCandidacyId)} foi liberada`}
-                  </p>
-                  <p className="text-[#737373]">
-                    {`${MOTIVO[item.troca.reason] ?? item.troca.reason} · ${POR_QUEM[item.troca.actorKind] ?? item.troca.actorKind}`}
-                    {item.troca.note && ` — "${item.troca.note}"`}
-                  </p>
-                  {approvalLabel(item.troca) && (
-                    <p className="text-[#737373]">{`Base: ${approvalLabel(item.troca)}`}</p>
-                  )}
-                </li>
-              ),
-            )}
-          </ul>
+          <ListaDoHistorico historico={historico} holdUntil={view.holdUntil} nome={nome} />
         </div>
       )}
       {aprovando && (

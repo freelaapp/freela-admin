@@ -17,7 +17,7 @@ import {
 } from "@/modules/admin/application/vacancy-operations-presentation";
 import { attendanceReviewHref } from "@/modules/admin/application/support-queue-presentation";
 import { VacancyReservesSection } from "@/components/admin/vacancy/vacancy-reserves-section";
-import { VacancySelectionRoundSection } from "@/components/admin/vacancy/vacancy-selection-round-section";
+import { VacancyPreSelectionTabs, type AbaDaVaga } from "@/components/admin/vacancy/vacancy-preselection-panel";
 import { VacancyLotLine } from "@/components/admin/vacancy/vacancy-lot-line";
 import { CompatibleInviteSection } from "@/components/admin/vacancy/compatible-invite-section";
 import {
@@ -263,6 +263,12 @@ export default function JobsPage() {
   // O formulário "Chamar suplente" da seção Suplentes, aberto também pelo "Chamar agora" do cartão.
   // Guarda DE QUAL vaga ele está aberto: outra vaga (ou o modal fechado) começa com ele fechado.
   const [formChamarVaga, setFormChamarVaga] = useState<string | null>(null);
+  // Aba da coluna da direita ("Pré-seleção" ou "Histórico"): volta para "Pré-seleção" em outra vaga.
+  const [abaDaVagaEstado, setAbaDaVaga] = useState<{ id: string | null; aba: AbaDaVaga }>({
+    id: null,
+    aba: "preselecao",
+  });
+  const abaDaVaga: AbaDaVaga = abaDaVagaEstado.id === modalDetalhesId ? abaDaVagaEstado.aba : "preselecao";
   const formChamarAberto = formChamarVaga !== null && formChamarVaga === modalDetalhesId;
   const setFormChamarAberto = (aberto: boolean) => setFormChamarVaga(aberto ? modalDetalhesId : null);
   const [modalBuscarId, setModalBuscarId] = useState(false);
@@ -984,9 +990,22 @@ export default function JobsPage() {
             setRemoveTarget({ vacancyId: modalDetalhes.raw.id, candidacyId, providerName }),
           // Serviço em andamento ou concluído (mesmo sem "Iniciar"): o "Desvincular" fica apagado.
           jobStatus: modalDetalhes.raw.job?.status ?? null,
-          // O "Mudar suplentes no lugar da empresa" da seção Suplentes (mesma regra de lá).
-          canChangeReserves:
-            !!reservasDaVaga?.enabled && reservasDaVaga.canChoose === true && !reservasDaVaga.openCall,
+          // As regras dos suplentes e os botões "Mudar suplentes", "Chamar suplente" e "Recolocar"
+          // ficam logo abaixo dos lugares dos suplentes (a seção Suplentes em modo `controls`).
+          suplentesControls: (
+            <div id="suplentes-da-vaga">
+              <VacancyReservesSection
+                key={`reservas-${modalDetalhes.raw.id}`}
+                vacancyId={modalDetalhes.raw.id}
+                candidacies={candidacies}
+                callFormOpen={formChamarAberto}
+                onCallFormOpenChange={setFormChamarAberto}
+                mode="controls"
+                embedded
+              />
+            </div>
+          ),
+          onVerHistorico: () => setAbaDaVaga({ id: modalDetalhesId, aba: "historico" }),
           // 03/12: "Desvincular suplente" em cada linha (mesma consulta de suplentes da página).
           reservesVacancyId: modalDetalhesId ?? undefined,
           // Residual API-6: "Desfazer início automático" (a rota exige JOBS, como esta tela).
@@ -1585,7 +1604,22 @@ export default function JobsPage() {
               {modoOperacional && quemVaiTrabalharProps ? (
                 <VacancyWhoWorksBlock key={`operacional-${modalDetalhes.id}`} {...quemVaiTrabalharProps} />
               ) : (
-                listaDeCandidatos
+                <>
+                  {listaDeCandidatos}
+                  {/* Sem "Quem vai trabalhar": as regras e os botões dos suplentes ficam aqui. */}
+                  {modalDetalhes.raw?.id && (
+                    <div id="suplentes-da-vaga">
+                      <VacancyReservesSection
+                        key={`reservas-${modalDetalhes.raw.id}`}
+                        vacancyId={modalDetalhes.raw.id}
+                        candidacies={candidacies}
+                        callFormOpen={formChamarAberto}
+                        onCallFormOpenChange={setFormChamarAberto}
+                        mode="controls"
+                      />
+                    </div>
+                  )}
+                </>
               )}
 
                 </div>
@@ -1598,32 +1632,28 @@ export default function JobsPage() {
                 />
               )}
 
-              {/* Reservas: quem está guardado, "Chamar reserva" e o histórico de trocas. */}
+              {/* Duas abas: "Pré-seleção" (a lista da rodada, uma linha por pessoa, com a situação
+                  de cada uma; a "Rodada de seleção" de sempre vem junto) e "Histórico" (chamadas e
+                  trocas de suplentes, linha do tempo da vaga e histórico de preços). Chave própria
+                  (`abas-`): as seções por vaga são irmãs e não dividem chave. */}
               {modalDetalhes.raw?.id && (
-                <div id="suplentes-da-vaga">
-                  <VacancyReservesSection
-                    key={`reservas-${modalDetalhes.raw.id}`}
-                    vacancyId={modalDetalhes.raw.id}
-                    candidacies={candidacies}
-                    callFormOpen={formChamarAberto}
-                    onCallFormOpenChange={setFormChamarAberto}
-                  />
-                </div>
+                <VacancyPreSelectionTabs
+                  key={`abas-${modalDetalhes.raw.id}`}
+                  vacancyId={modalDetalhes.raw.id}
+                  candidacies={candidacies}
+                  aba={abaDaVaga}
+                  onAbaChange={(aba) => setAbaDaVaga({ id: modalDetalhesId, aba })}
+                  historico={
+                    <>
+                      <VacancyRoadmap vacancy={modalDetalhes.raw} />
+                      <VacancyPriceHistorySection vacancyId={modalDetalhes.raw.id} />
+                    </>
+                  }
+                />
               )}
 
                 </div>
               </div>
-
-              {/* Rodada de seleção (fluxo v2, fatia E, piloto): só leitura, fechada e na largura
-                  toda, abaixo de quem está na vaga (desenho de 07/12). O `<details>` fechado fica
-                  dentro do componente: sem a chave da API (404) ele devolve nada, e a página não
-                  deixa uma caixa vazia. Chave própria (`selecao-`). */}
-              {modalDetalhes.raw?.id && (
-                <VacancySelectionRoundSection
-                  key={`selecao-${modalDetalhes.raw.id}`}
-                  vacancyId={modalDetalhes.raw.id}
-                />
-              )}
 
               {/* Modo operacional (telas.md a.8): os outros candidatos, atrás do botão. */}
               {modoOperacional && quemVaiTrabalharProps ? listaDeCandidatos : null}
@@ -1633,7 +1663,7 @@ export default function JobsPage() {
                   <ChevronRight className="h-4 w-4 shrink-0 transition-transform group-open:rotate-90" aria-hidden />
                   Detalhes da vaga
                   <span className="font-normal text-[#737373]">
-                    valores, contato, Pix, divulgação, link, histórico e feedbacks
+                    valores, contato, Pix, divulgação, link e feedbacks
                   </span>
                 </summary>
                 <div className="space-y-3 p-3 pt-0">
@@ -1880,12 +1910,6 @@ export default function JobsPage() {
                 vacancyId={modalDetalhes.id}
                 record={findGroupBroadcastRecord(registrosDisparo, modalDetalhes.id)}
               />
-
-              <VacancyRoadmap vacancy={modalDetalhes.raw} />
-
-              {modalDetalhes.raw?.id && (
-                <VacancyPriceHistorySection vacancyId={modalDetalhes.raw.id} />
-              )}
 
               <VacancyDocumentsCell
                 variant="full"

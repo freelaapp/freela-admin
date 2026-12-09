@@ -165,17 +165,14 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
 
   // Revisão de 02/12: a rota do "Desvincular" da candidatura não tira ninguém da lista de
   // suplentes. Desde 03/12 o suplente tem o "Desvincular suplente", pela troca da lista.
-  it("sem a vaga para a troca da lista: suplente sem botão; atalho à vista para a seção Suplentes", () => {
+  it("sem a vaga para a troca da lista: suplente sem botão; os controles dos suplentes ficam logo abaixo", () => {
     reservesApi.getVacancyReserves.mockClear();
-    const props = renderBlock({ canChangeReserves: true });
+    const props = renderBlock({ suplentesControls: <p data-testid="controles-teste">Mudar suplentes no lugar da empresa</p> });
     const linha = screen.getByTestId("linha-suplente");
     expect(within(linha).queryByRole("button", { name: /Desvincular/ })).toBeNull();
-    const atalho = within(screen.getByTestId("atalho-suplentes")).getByRole("link", { name: "Trocar suplente" });
-    expect(atalho).toHaveAttribute("href", "#suplentes-da-vaga");
-    expect(atalho.className).toContain("min-h-11");
-    expect(screen.getByTestId("atalho-suplentes")).toHaveTextContent(
-      'Para trocar ou pôr outro, na seção Suplentes use "Mudar suplentes no lugar da empresa".',
-    );
+    // Sem o atalho "Trocar suplente": os botões estão ali mesmo.
+    expect(screen.queryByTestId("atalho-suplentes")).toBeNull();
+    expect(within(screen.getByTestId("quem-vai-trabalhar")).getByTestId("controles-teste")).toBeInTheDocument();
     // O único "Desvincular" é o do titular.
     expect(screen.getAllByRole("button", { name: /Desvincular da vaga/ })).toHaveLength(1);
     expect(props.onUnlink).not.toHaveBeenCalled();
@@ -197,7 +194,7 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
       history: { calls: [], principalChanges: [] },
     });
     reservesApi.adminReplaceReserves.mockResolvedValue({ enabled: true, chosen: [], reserves: [] });
-    const props = renderBlock({ canChangeReserves: true, reservesVacancyId: "vaga-1" });
+    const props = renderBlock({ reservesVacancyId: "vaga-1" });
     const linha = screen.getByTestId("linha-suplente");
     const botao = await within(linha).findByRole("button", { name: "Desvincular suplente: João Lima" });
     fireEvent.click(botao);
@@ -211,23 +208,26 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
     expect(screen.getAllByRole("button", { name: /Desvincular da vaga/ })).toHaveLength(1);
   });
 
-  it("suplente 'não selecionado' (vaga paga): sem o 'Desvincular da vaga' da candidatura, com o atalho", () => {
-    renderBlock({ candidacies: [ana, { ...joao, status: "NOT_SELECTED" }], canChangeReserves: true });
+  it("suplente 'não selecionado' (vaga paga): sem o 'Desvincular da vaga' da candidatura", () => {
+    renderBlock({ candidacies: [ana, { ...joao, status: "NOT_SELECTED" }] });
     expect(within(screen.getByTestId("linha-suplente")).queryByRole("button", { name: /Desvincular/ })).toBeNull();
-    expect(screen.getByRole("link", { name: "Trocar suplente" })).toBeInTheDocument();
   });
 
-  it("lista de suplentes que não dá para mudar agora (chamada aberta, fora do prazo): atalho neutro", () => {
-    renderBlock({ canChangeReserves: false });
-    const atalho = within(screen.getByTestId("atalho-suplentes")).getByRole("link", { name: "Ver a seção Suplentes" });
-    expect(atalho).toHaveAttribute("href", "#suplentes-da-vaga");
-    expect(screen.queryByRole("link", { name: "Trocar suplente" })).toBeNull();
-    expect(screen.getByTestId("atalho-suplentes")).not.toHaveTextContent("Mudar suplentes");
+  it("três lugares fixos: com 1 suplente, o Suplente 2 aparece vazio e diz o que o sistema faz", () => {
+    renderBlock({});
+    const vazio = screen.getByTestId("lugar-vazio");
+    expect(vazio).toHaveTextContent("Suplente 2 — vazio");
+    expect(within(vazio).getByTestId("status-lugar-vazio").textContent).toMatch(/\S/);
   });
 
-  it("sem suplente: sem o atalho (o texto 'Sem suplente' já aponta a seção)", () => {
-    renderBlock({ reserves: [], canChangeReserves: true });
-    expect(screen.queryByTestId("atalho-suplentes")).toBeNull();
+  it("sem suplente: os dois lugares aparecem vazios (o aviso com as ações fica no Suplente 1)", () => {
+    renderBlock({ reserves: [] });
+    const vazios = screen.getAllByTestId("lugar-vazio");
+    expect(vazios).toHaveLength(2);
+    expect(vazios[0]).toHaveTextContent("Suplente 1 — vazio");
+    expect(vazios[1]).toHaveTextContent("Suplente 2 — vazio");
+    expect(within(vazios[0]).getByTestId("aviso-sem-suplente")).toBeInTheDocument();
+    expect(within(vazios[1]).queryByTestId("aviso-sem-suplente")).toBeNull();
   });
 
   // Igual ao site da empresa: começado o serviço, a API recusa; o botão fica apagado com o porquê.
@@ -711,6 +711,23 @@ describe("Quem vai trabalhar: selos, ordem de chamada e aviso de falta de suplen
     const frase = screen.getByTestId("saidas-da-lista");
     expect(frase).toHaveTextContent("2 pessoas saíram da lista de suplentes");
     expect(within(frase).getByRole("link", { name: "Ver no histórico" })).toHaveAttribute("href", "#suplentes-da-vaga");
+  });
+
+  it("'Ver no histórico' troca a aba quando a tela manda a ação", () => {
+    const onVerHistorico = vi.fn();
+    renderBlock({
+      onVerHistorico,
+      reserves: [],
+      reservesView: viewBase({
+        history: {
+          calls: [],
+          principalChanges: [],
+          reserveChanges: [{ candidacyId: "a", releaseReason: "ACCEPTED_ELSEWHERE", releasedAt: brt("09:00").toISOString() }],
+        },
+      }),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ver no histórico" }));
+    expect(onVerHistorico).toHaveBeenCalled();
   });
 
   it("erro nos suplentes: o titular continua na tela", () => {

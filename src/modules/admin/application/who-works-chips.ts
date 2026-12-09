@@ -523,3 +523,40 @@ export function motivoSemSuplente(input: {
 
   return padrao;
 }
+
+/**
+ * O que o sistema está fazendo por um lugar vazio ("Titular" ou "Suplente N — vazio"), numa
+ * frase, só com o que a API de suplentes já manda. Não promete nada que o sistema não faz: quando
+ * a lista acaba, o sistema NÃO convida gente de fora sozinho; só o suporte recebe o alerta de
+ * lista curta (regra do sistema; a API não manda um campo dizendo que o alerta desta vaga saiu).
+ */
+export function statusDoLugarVazio(input: {
+  view: VacancyReservesView | undefined;
+  now: Date;
+}): string {
+  const { view, now } = input;
+  if (!view) return "Sem informação dos suplentes agora.";
+  if (view.enabled === false) return "Suplentes desligados agora: o sistema não preenche este lugar.";
+
+  const oferta = view.openCall?.offeredTo ?? null;
+  if (oferta) {
+    return `Chamando ${primeiroNome(oferta.name)} (suplente ${oferta.position}) até ${horaBr(oferta.expiresAt)}.`;
+  }
+  const aguardando = view.openCall?.awaitingApproval ?? null;
+  if (aguardando) return `Chamada aberta, esperando o OK da empresa até ${horaBr(aguardando.deadlineAt)}.`;
+
+  const holdMs = msOf(view.holdUntil);
+  if (holdMs !== null && now.getTime() > holdMs) {
+    return `O prazo dos suplentes acabou às ${horaBr(view.holdUntil)}: o sistema não preenche mais este lugar.`;
+  }
+
+  const candidatos = view.candidates?.length ?? 0;
+  if (candidatos > 0) {
+    const quantos = candidatos === 1 ? "1 candidato na fila" : `${candidatos} candidatos na fila`;
+    if (view.autoFill) return `${quantos}. Depois do pagamento o sistema completa a lista sozinho.`;
+    return view.canChoose === true
+      ? `${quantos}, mas ninguém foi escolhido para este lugar. Use "Mudar suplentes no lugar da empresa" (abaixo) ou espere a empresa escolher.`
+      : `${quantos}, mas ninguém foi escolhido para este lugar. A empresa escolhe quem entra.`;
+  }
+  return "Ninguém na fila: não há candidato para entrar. O sistema não convida gente de fora sozinho; o suporte recebe o alerta de lista curta.";
+}

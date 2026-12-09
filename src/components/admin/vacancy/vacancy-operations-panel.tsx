@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { CalendarCheck, ListOrdered, Loader2, MapPin, MessageCircle, Phone, PhoneCall, UserMinus, UserRound } from "lucide-react";
+import { CalendarCheck, Loader2, MapPin, MessageCircle, Phone, PhoneCall, UserMinus, UserRound } from "lucide-react";
 
 import {
   agoraFrase,
@@ -29,8 +29,10 @@ import {
   saidasDaLista,
   seloDoSuplente,
   seloDoTitular,
+  statusDoLugarVazio,
   type AcaoSemSuplente,
 } from "@/modules/admin/application/who-works-chips";
+import { seloDaLinha, trilhaDeAprovacao } from "@/modules/admin/application/reserve-selo";
 import type {
   VacancyCandidacyItem,
   VacancyReserveItem,
@@ -280,11 +282,6 @@ export interface WhoWorksProps {
    */
   jobStatus?: string | null;
   /**
-   * A seção Suplentes tem agora o "Mudar suplentes no lugar da empresa" (lista valendo, sem
-   * chamada aberta). Com ele, o atalho abaixo dos suplentes diz "Trocar suplente".
-   */
-  canChangeReserves?: boolean;
-  /**
    * 03/12: a vaga para o "Desvincular suplente" de cada linha (tira da lista de suplentes pela
    * troca da lista, a rota do "Mudar suplentes"). Ausente = sem o botão.
    */
@@ -305,6 +302,13 @@ export interface WhoWorksProps {
   onCallNow?: () => void;
   /** Telefone do contratante, para o "WhatsApp do contratante" do aviso de falta de suplente. */
   contractorPhone?: string | null;
+  /**
+   * As regras dos suplentes e os botões "Mudar suplentes no lugar da empresa", "Chamar suplente" e
+   * "Recolocar" (a seção Suplentes em modo `controls`). Saem logo abaixo dos lugares dos suplentes.
+   */
+  suplentesControls?: ReactNode;
+  /** "Ver no histórico": a página troca para a aba Histórico. Ausente = o link vai à seção. */
+  onVerHistorico?: () => void;
 }
 
 const LINK_SECAO = "#suplentes-da-vaga";
@@ -352,6 +356,13 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
   const saiuDaLista = saidasDaLista(view);
   const listaCarregada = props.reserves !== undefined && !props.reservesError;
   const semSuplente = listaCarregada && suplentes.length === 0;
+  // Três lugares fixos: Titular, Suplente 1 e Suplente 2 (mais um por suplente além do 2). O lugar
+  // sem ninguém aparece como cartão vazio, dizendo o que o sistema está fazendo (`LugarVazio`).
+  const lugares: Array<VacancyReserveItem | null> = Array.from(
+    { length: Math.max(2, suplentes.length) },
+    (_, i) => suplentes[i] ?? null,
+  );
+  const trilhaAprovacao = trilhaDeAprovacao(view?.history?.reserveChanges);
 
   return (
     <section
@@ -403,6 +414,11 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
                   Vaga sem titular
                 </p>
                 <p className="mt-0.5 pl-5 text-xs text-[#525252]">Ninguém está escolhido para este serviço agora.</p>
+                {listaCarregada ? (
+                  <p data-testid="status-lugar-vazio" className="mt-1 pl-5 text-xs font-medium text-[#404040]">
+                    {statusDoLugarVazio({ view, now: ctx.now })}
+                  </p>
+                ) : null}
                 <AvisosDoSuporte ctx={ctx} />
                 {/* O pagamento de quem saiu continua visível para o Financeiro. */}
                 {props.payment ? <LinhaPagamento ctx={ctx} payment={props.payment} /> : null}
@@ -558,7 +574,25 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
               <div className="h-14 animate-pulse rounded bg-[#f0f0f0]" />
             </li>
           ) : (
-            suplentes.map((s) => {
+            lugares.map((s, indice) => {
+              if (!s) {
+                return (
+                  <LugarVazio
+                    key={`vazio-${indice}`}
+                    indice={indice}
+                    status={statusDoLugarVazio({ view, now: ctx.now })}
+                    aviso={
+                      semSuplente && indice === 0 ? (
+                        <AvisoSemSuplente
+                          aviso={motivoSemSuplente({ view, seloTitular: selo, nomeTitular, now: ctx.now })}
+                          mapaHref={props.mapaHref}
+                          contractorPhone={props.contractorPhone ?? null}
+                        />
+                      ) : null
+                    }
+                  />
+                );
+              }
               const c = porCandidatura.get(s.candidacyId);
               const nome = c?.providerName ?? s.name ?? "Suplente";
               const chip = seloDoSuplente(s, { openCall: view?.openCall ?? null, holdUntil: view?.holdUntil ?? null });
@@ -575,6 +609,9 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
                     ) : null}
                     <p data-testid="detalhe-do-selo" className="mt-1 text-[#404040]">
                       {chip.detalhe}
+                    </p>
+                    <p data-testid="selo-da-lista" className="mt-0.5 text-[#737373]">
+                      {seloDaLinha(s, view?.approvalRequests !== undefined, trilhaAprovacao)}
                     </p>
                     <Contatos
                       nome={nome}
@@ -626,20 +663,7 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
             })
           )}
 
-          {semSuplente ? (
-            <li>
-              <AvisoSemSuplente
-                aviso={motivoSemSuplente({
-                  view,
-                  seloTitular: selo,
-                  nomeTitular,
-                  now: ctx.now,
-                })}
-                mapaHref={props.mapaHref}
-                contractorPhone={props.contractorPhone ?? null}
-              />
-            </li>
-          ) : null}
+          {props.suplentesControls ? <li>{props.suplentesControls}</li> : null}
 
           {saidas.map((x) => {
             const c = porCandidatura.get(x.candidacyId);
@@ -659,32 +683,50 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
       {listaCarregada && saiuDaLista > 0 ? (
         <p data-testid="saidas-da-lista" className="mt-2 text-xs text-[#525252]">
           {frasePessoasSairam(saiuDaLista)} ·{" "}
-          <a href={LINK_SECAO} className="font-semibold underline underline-offset-2">
-            Ver no histórico
-          </a>
+          {props.onVerHistorico ? (
+            <button
+              type="button"
+              onClick={props.onVerHistorico}
+              className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2 sm:min-h-0"
+            >
+              Ver no histórico
+            </button>
+          ) : (
+            <a href={LINK_SECAO} className="font-semibold underline underline-offset-2">
+              Ver no histórico
+            </a>
+          )}
         </p>
-      ) : null}
-
-      {/* Suplente sai pela TROCA DA LISTA ("Desvincular suplente" na linha), nunca pela rota de
-          desvincular a candidatura (revisão de 02/12: ela não tira ninguém da lista na hora).
-          Trocar ou pôr outro continua na seção Suplentes. */}
-      {!props.reservesError && suplentes.length > 0 ? (
-        <div data-testid="atalho-suplentes" className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <a href={LINK_SECAO} className={BTN}>
-            <ListOrdered className="h-3.5 w-3.5" aria-hidden />
-            {props.canChangeReserves ? "Trocar suplente" : "Ver a seção Suplentes"}
-          </a>
-          {props.canChangeReserves ? (
-            <span className="text-xs text-[#525252]">
-              Para trocar ou pôr outro, na seção Suplentes use &quot;Mudar suplentes no lugar da
-              empresa&quot;.
-            </span>
-          ) : null}
-        </div>
       ) : null}
 
       <CandidateProfileDialog candidacy={perfil} vacancy={props.vacancy} onClose={() => setPerfil(null)} />
     </section>
+  );
+}
+
+/**
+ * Lugar sem ninguém ("Suplente 2 — vazio"): o cartão diz o que o sistema está fazendo para
+ * preencher (ou por que não está), só com o que a API já manda.
+ */
+function LugarVazio({ indice, status, aviso }: { indice: number; status: string; aviso: ReactNode }) {
+  return (
+    <li>
+      <article data-testid="lugar-vazio" className="border-t border-dashed border-[#d4d4d4] pt-3 text-xs">
+        <CabecaDaPessoa
+          rotulo={`Suplente ${indice + 1}`}
+          chip={
+            <span className="inline-flex min-h-6 items-center rounded-full border border-[#e5e5e5] bg-[#f7f7f7] px-2 text-[11px] font-semibold text-[#525252]">
+              Vazio
+            </span>
+          }
+        />
+        <p className="mt-1.5 text-sm font-semibold text-[#737373]">{`Suplente ${indice + 1} — vazio`}</p>
+        <p data-testid="status-lugar-vazio" className="mt-1 break-words text-[#404040]">
+          {status}
+        </p>
+        {aviso ? <div className="mt-2">{aviso}</div> : null}
+      </article>
+    </li>
   );
 }
 
