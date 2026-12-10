@@ -299,6 +299,10 @@ export default function JobsPage() {
     isError: erroReservas,
     refetch: recarregarReservas,
   } = useVacancyReserves(modalDetalhesId);
+  // Há suplente na lista da vaga aberta no modal (o "Desvincular" só abre daqui): o diálogo avisa
+  // que, com a subida direta, quem já aceitou ser chamado assume na hora.
+  const temSuplenteNaLista =
+    (reservasDaVaga?.chosen ?? reservasDaVaga?.reserves ?? []).length > 0;
 
   /** "Confirmar por telefone" da confirmação do dia (3 h antes). */
   async function handleConfirmPrestart(candidacyId: string, nome: string) {
@@ -458,6 +462,8 @@ export default function JobsPage() {
     vacancyId: string;
     candidacyId: string;
     providerName: string;
+    /** 409 CANDIDACY_CHANGED: a situação mudou; o diálogo fica aberto só para dizer isso. */
+    changed?: boolean;
   } | null>(null);
   const [removeReason, setRemoveReason] = useState("");
   const removeCandidacyMutation = useAdminRemoveCandidacy();
@@ -661,14 +667,27 @@ export default function JobsPage() {
         candidacyId: removeTarget.candidacyId,
         reason: removeReason.trim() || undefined,
       });
+      // `reserveCalled` = a API abriu a chamada do suplente (com a subida direta ligada, quem já
+      // aceitou ser chamado assume na hora). A resposta NÃO diz se ele já assumiu: só "foi chamado".
+      // API anterior: o campo não vem e vale `false`.
       toast.success(
-        result.vacancyReopened
-          ? `${removeTarget.providerName} desvinculado. Vaga reaberta para novos candidatos.`
-          : `${removeTarget.providerName} desvinculado da vaga.`,
+        result.reserveCalled
+          ? `${removeTarget.providerName} desvinculado. O suplente foi chamado.`
+          : result.vacancyReopened
+            ? `${removeTarget.providerName} desvinculado. Vaga reaberta para novos candidatos.`
+            : `${removeTarget.providerName} desvinculado da vaga.`,
       );
       setRemoveTarget(null);
       setRemoveReason("");
     } catch (err) {
+      const api = apiErrorOf(err);
+      if (api.status === 409 && api.code === "CANDIDACY_CHANGED") {
+        // Nada foi alterado: outra pessoa (ou o próprio freelancer) mexeu antes. NÃO é sucesso, então
+        // o diálogo fica aberto com o aviso (a lista já foi relida pelo `onSettled`); Confirmar apaga.
+        toast.error("A vaga mudou desde que você abriu. Atualize a página.");
+        setRemoveTarget((t) => (t ? { ...t, changed: true } : t));
+        return;
+      }
       toast.error(getAxiosErrorMessage(err, "Falha ao desvincular o freelancer."));
       // Fecha o modal mesmo no erro. A lista ja foi recarregada pelo
       // `onSettled` da mutation, entao manter o modal aberto so convida a
@@ -2174,6 +2193,23 @@ export default function JobsPage() {
                 <p className="text-[#737373] text-xs uppercase tracking-wide">Freelancer</p>
                 <p className="font-semibold text-[#1d1d1b]">{removeTarget.providerName}</p>
               </div>
+              {removeTarget.changed && (
+                <p
+                  role="alert"
+                  data-testid="desvincular-mudou"
+                  className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900"
+                >
+                  A vaga mudou desde que você abriu. Atualize a página.
+                </p>
+              )}
+              {temSuplenteNaLista && (
+                <p
+                  data-testid="desvincular-aviso-suplente"
+                  className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+                >
+                  Se houver suplente que já aceitou ser chamado, ele assume a vaga na hora.
+                </p>
+              )}
               <div>
                 <label className="block text-sm font-medium text-[#1d1d1b] mb-1">
                   Motivo (opcional)
@@ -2204,7 +2240,7 @@ export default function JobsPage() {
             </Button>
             <Button
               onClick={handleConfirmRemoveCandidacy}
-              disabled={removeCandidacyMutation.isPending}
+              disabled={removeCandidacyMutation.isPending || !!removeTarget?.changed}
               className="bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
             >
               {removeCandidacyMutation.isPending ? (

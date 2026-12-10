@@ -1533,6 +1533,8 @@ export interface AdminRemoveCandidacyResult {
   candidacyId: string;
   providerId: string;
   vacancyReopened: boolean;
+  /** A API abriu a chamada do suplente. Ausente na API anterior (vale `false`). Não diz se ele já assumiu. */
+  reserveCalled?: boolean;
 }
 
 export async function adminRemoveCandidacy(

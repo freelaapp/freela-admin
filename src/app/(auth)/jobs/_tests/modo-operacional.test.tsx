@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AxiosError } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { VacancyItem } from "@/modules/admin/infrastructure/admin-api";
@@ -80,7 +81,9 @@ vi.mock("@/modules/admin/application/use-admin-cancel-vacancy", () => ({
   useFinalizeVacancy: mutation,
   getAxiosErrorMessage: () => "erro",
 }));
-vi.mock("@/modules/admin/application/use-admin-remove-candidacy", () => ({ useAdminRemoveCandidacy: mutation }));
+// O "Desvincular freelancer" tem mutation própria para os testes controlarem a resposta da API.
+const remocao = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false }));
+vi.mock("@/modules/admin/application/use-admin-remove-candidacy", () => ({ useAdminRemoveCandidacy: () => remocao }));
 vi.mock("@/modules/admin/application/use-vacancy-outreach", () => ({
   useVacancyOutreach: () => ({ enviados: new Map(), registros: new Map() }),
   useSendVacancyStageMessage: mutation,
@@ -133,6 +136,7 @@ function rejectWith404() {
   lotsApi.byVacancy.mockRejectedValue(err);
 }
 
+import { toast } from "sonner";
 import JobsPage from "../page";
 import { abrirTabela } from "./abrir-tabela";
 
@@ -196,6 +200,9 @@ beforeEach(() => {
   auth.finance = false;
   ops.calls = [];
   ops.data = null;
+  remocao.mutateAsync.mockReset();
+  vi.mocked(toast.success).mockClear();
+  vi.mocked(toast.error).mockClear();
   titular.list = [ANA];
   state.vacancies = [vagaFechada()];
   lotsApi.byVacancy.mockReset();
@@ -491,5 +498,103 @@ describe("detalhe da vaga: modo operacional", () => {
   it("sem ops: sem o bloco 'O que fazer agora'", () => {
     abrirModal();
     expect(screen.queryByTestId("o-que-fazer-agora")).toBeNull();
+  });
+});
+
+// Subida direta dos suplentes (F4): tirar o titular chama o suplente, e quem já aceitou ser chamado
+// assume na hora. O suporte precisa saber antes de clicar e, depois, se o suplente foi chamado.
+describe("'Desvincular freelancer' do titular e o suplente", () => {
+  const JOAO_NA_LISTA = {
+    enabled: true,
+    canChoose: true,
+    openCall: null,
+    chosen: [
+      { reserveId: "r1", candidacyId: "cand-joao", name: "João Lima", position: 1, status: "HELD", designatedBy: "CONTRACTOR" },
+    ],
+  };
+  const AVISO = "Se houver suplente que já aceitou ser chamado, ele assume a vaga na hora.";
+
+  function abrirDesvincularDaAna() {
+    state.vacancies = [
+      {
+        ...vagaFechada(),
+        job: { id: "job-1", status: "SCHEDULED" },
+        ops: opsCom({ presence: presencaCom("SCHEDULED", "Aguardando início") }),
+      } as VacancyItem,
+    ];
+    abrirModal();
+    fireEvent.click(
+      within(screen.getByTestId("cartao-titular")).getByRole("button", { name: "Desvincular da vaga: Ana Souza" }),
+    );
+    return dialogoDesvincular();
+  }
+
+  const conflito409 = () => {
+    const err = new AxiosError("Conflict");
+    err.response = {
+      status: 409,
+      data: { error: { code: "CANDIDACY_CHANGED", message: "mudou" } },
+      statusText: "Conflict",
+      headers: {},
+      config: {} as never,
+    };
+    return err;
+  };
+
+  it("com suplente na lista: o diálogo avisa que ele assume na hora", () => {
+    reservas.data = JOAO_NA_LISTA;
+    const dialogo = abrirDesvincularDaAna();
+    expect(within(dialogo).getByTestId("desvincular-aviso-suplente")).toHaveTextContent(AVISO);
+  });
+
+  it("sem suplente na lista: o diálogo é o de sempre, sem o aviso", () => {
+    reservas.data = { chosen: [] };
+    const dialogo = abrirDesvincularDaAna();
+    expect(within(dialogo).queryByTestId("desvincular-aviso-suplente")).toBeNull();
+    expect(dialogo).not.toHaveTextContent("assume a vaga na hora");
+  });
+
+  it("reserveCalled=true: avisa que o suplente foi chamado e fecha o diálogo", async () => {
+    reservas.data = JOAO_NA_LISTA;
+    remocao.mutateAsync.mockResolvedValue({ vacancyReopened: true, reserveCalled: true });
+    const dialogo = abrirDesvincularDaAna();
+    fireEvent.click(within(dialogo).getByRole("button", { name: /Confirmar desvínculo/ }));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("Ana Souza desvinculado. O suplente foi chamado."),
+    );
+    expect(screen.queryByRole("heading", { name: "Desvincular freelancer" })).toBeNull();
+  });
+
+  it("reserveCalled=false e vaga reaberta: mensagem de hoje, com a vaga reaberta", async () => {
+    remocao.mutateAsync.mockResolvedValue({ vacancyReopened: true, reserveCalled: false });
+    const dialogo = abrirDesvincularDaAna();
+    fireEvent.click(within(dialogo).getByRole("button", { name: /Confirmar desvínculo/ }));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("Ana Souza desvinculado. Vaga reaberta para novos candidatos."),
+    );
+  });
+
+  it("reserveCalled=false e vaga não reaberta (API anterior sem o campo): 'desvinculado da vaga'", async () => {
+    remocao.mutateAsync.mockResolvedValue({ vacancyReopened: false });
+    const dialogo = abrirDesvincularDaAna();
+    fireEvent.click(within(dialogo).getByRole("button", { name: /Confirmar desvínculo/ }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Ana Souza desvinculado da vaga."));
+  });
+
+  it("409 CANDIDACY_CHANGED: avisa que a vaga mudou, NÃO diz que deu certo e mantém o diálogo aberto", async () => {
+    remocao.mutateAsync.mockRejectedValue(conflito409());
+    const dialogo = abrirDesvincularDaAna();
+    const confirmar = within(dialogo).getByRole("button", { name: /Confirmar desvínculo/ });
+    fireEvent.click(confirmar);
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("A vaga mudou desde que você abriu. Atualize a página."),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "Desvincular freelancer" })).toBeInTheDocument();
+    expect(within(dialogoDesvincular()).getByTestId("desvincular-mudou")).toHaveTextContent(
+      "A vaga mudou desde que você abriu. Atualize a página.",
+    );
+    // Não convida a repetir o clique contra um estado que já não vale.
+    expect(within(dialogoDesvincular()).getByRole("button", { name: /Confirmar desvínculo/ })).toBeDisabled();
   });
 });
