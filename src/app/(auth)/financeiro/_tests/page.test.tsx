@@ -332,6 +332,91 @@ describe("Financeiro — números do faturado e estados de erro", () => {
     expect(liquido).toHaveTextContent(`Conta: ${FINANCE_SUMMARY.calc.liquido}`);
   });
 
+  it("Visão Geral com a API nova: cada card aberto em linhas que somam o número grande", () => {
+    const L = (key: string, label: string, cents: number, count: number | null) => ({
+      key,
+      label,
+      cents,
+      count,
+      help: `o que é ${label}`,
+    });
+    const block = (totalCents: number, totalLabel: string, lines: ReturnType<typeof L>[], outside: ReturnType<typeof L>[] = []) => ({
+      totalCents,
+      totalLabel,
+      lines,
+      outside,
+      note: null,
+    });
+    finance.summary = {
+      ...FINANCE_SUMMARY,
+      breakdown: {
+        entradas: block(500000, "Entradas", [
+          L("pix_pago", "Pix pago pela empresa", 300000, 9),
+          L("carteira", "Pago com o saldo da carteira", 100000, 2),
+          L("fatura_pix", "Faturas pagas por Pix", 100000, 1),
+          L("cartao", "Pago no cartão (cai na Asaas)", 0, 0),
+        ]),
+        saidas: block(300000, "Saídas", [L("repasses", "Repasses pagos aos freelancers", 300000, 10)], [
+          L("pago_por_fora", "Pago por fora (não saiu da Woovi)", 49800, 3),
+        ]),
+        estornos: block(10000, "Estornos", [L("carteira", "Virou crédito na carteira da empresa", 10000, 1)]),
+        liquido: block(190000, "Líquido no período", [
+          L("entradas", "Entradas", 500000, 12),
+          L("saidas", "Saídas", -300000, 10),
+          L("estornos", "Estornos", -10000, 1),
+        ]),
+        caixaWoovi: block(100000, "Caixa da Woovi no período", [
+          L("liquido", "Líquido no período (card acima)", 190000, null),
+          L("estorno_carteira", "Estornos que viraram crédito na carteira", 10000, 1),
+          L("pago_carteira", "Pagamentos com saldo da carteira", -100000, 2),
+        ]),
+        faturado: block(24962, "Faturado no período", [L("agendada", "Serviço agendado (ainda vai acontecer)", 24962, 2)]),
+        lucro: block(80000, "Lucro", [
+          L("taxa_percentual", "Taxa da Freela sobre o serviço (%)", 90000, 5),
+          L("taxa_fixa", "Taxa fixa por vaga (Pix + saque)", 0, 0),
+          L("tarifa_pix", "Tarifa do Pix (R$ 0,85 por Pix recebido)", -1700, 20),
+          L("bonus", "Bônus de avaliação pagos", -8300, 1),
+        ]),
+        receber: block(676690, "A receber (faturado)", [
+          L("abertas", "Faturas enviadas e ainda não pagas", 466150, null),
+          L("nao_faturado", "Serviços feitos que vão na próxima fatura", 210540, null),
+        ]),
+        saldoWoovi: block(400000, "Sobra livre da Freela (no máximo)", [
+          L("saldo", "Saldo na Woovi agora", 1000000, null),
+          L("carteiras", "Crédito das empresas na carteira (é delas)", -600000, 3),
+          L("repasses_devidos", "Repasses que ainda devemos aos freelancers", 0, 0),
+        ]),
+      },
+    };
+    renderPage();
+
+    const entradas = screen.getByRole("group", { name: "Entradas" });
+    expect(within(entradas).getAllByText("R$ 5.000,00").length).toBeGreaterThanOrEqual(2); // número grande + total
+    expect(entradas).toHaveTextContent("Pix pago pela empresa");
+    expect(entradas).toHaveTextContent("9 pagamentos");
+    expect(entradas).toHaveTextContent("+ R$ 3.000,00");
+    expect(entradas).not.toHaveTextContent("Pago no cartão"); // zerada some
+    expect(entradas).toHaveTextContent("As linhas somadas dão exatamente o número do card.");
+
+    const ponte = screen.getByRole("group", { name: "Do líquido ao caixa da Woovi" });
+    expect(ponte).toHaveTextContent("− R$ 1.000,00");
+    expect(ponte).toHaveTextContent("= Caixa da Woovi no período");
+
+    const saidas = screen.getByRole("group", { name: "Saídas (repasses + bônus)" });
+    expect(saidas).toHaveTextContent("Fora desta conta (só para saber)");
+    expect(saidas).toHaveTextContent("Pago por fora (não saiu da Woovi)");
+
+    const saldo = screen.getByRole("group", { name: "O que tem dentro do saldo da Woovi" });
+    expect(saldo).toHaveTextContent("Repasses que ainda devemos aos freelancers"); // aparece mesmo zerada
+    expect(saldo).toHaveTextContent("= Sobra livre da Freela (no máximo)");
+
+    // os cards antigos ("Ver a conta") saem quando a API manda as linhas
+    expect(screen.queryByText("Entradas (bruto transacionado)")).not.toBeInTheDocument();
+    // o "?" abre o que é a linha
+    fireEvent.click(within(entradas).getByText("Pix pago pela empresa"));
+    expect(within(entradas).getByText("o que é Pix pago pela empresa")).toBeVisible();
+  });
+
   it("Visão Geral com erro: 'Tentar de novo', não cards zerados", () => {
     finance.summaryError = true;
     const refetch = vi.fn();

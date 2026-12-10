@@ -1803,6 +1803,44 @@ export interface FinanceSummary {
     saidas?: string;
     liquido?: string;
   };
+  /**
+   * Cada card aberto em linhas que somam o número grande (API 09/12/2026). Ausente em API
+   * anterior, `null` se a leitura das parcelas falhar: a tela volta aos cards de sempre.
+   */
+  breakdown?: FinanceBreakdown | null;
+}
+
+/** Uma linha de um card aberto. `cents` já vem com o sinal com que entra na conta. */
+export interface FinanceLine {
+  key: string;
+  label: string;
+  cents: number;
+  count: number | null;
+  /** O que é e de onde vem (o "?" da linha). */
+  help: string;
+}
+
+/** Um card aberto: as linhas somam `totalCents`; `outside` fica ao lado, fora da soma. */
+export interface FinanceBlock {
+  totalCents: number;
+  totalLabel: string;
+  lines: FinanceLine[];
+  outside: FinanceLine[];
+  note: string | null;
+}
+
+export interface FinanceBreakdown {
+  entradas: FinanceBlock;
+  saidas: FinanceBlock;
+  estornos: FinanceBlock;
+  liquido: FinanceBlock;
+  /** Do "Líquido no período" ao dinheiro que mexeu na Woovi (pelo nosso banco). */
+  caixaWoovi: FinanceBlock;
+  faturado: FinanceBlock;
+  lucro: FinanceBlock;
+  receber: FinanceBlock | null;
+  /** O que tem dentro do saldo da Woovi agora. */
+  saldoWoovi: FinanceBlock | null;
 }
 
 export interface FinanceTransaction {

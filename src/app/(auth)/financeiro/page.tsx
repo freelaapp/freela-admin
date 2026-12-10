@@ -35,6 +35,7 @@ import { PlansView } from "./_components/plans-view";
 import { FiscalDocumentsView } from "./_components/fiscal-documents-view";
 import { FreelancerPayoutsView } from "./_components/freelancer-payouts-view";
 import { InvoicesView } from "./_components/invoices-view";
+import { BalanceBreakdownGrid, FlowBreakdownGrid } from "./_components/finance-overview-breakdown";
 
 const tabs = [
   "Visão Geral",
@@ -952,7 +953,15 @@ function FinanceGuideDialog({ open, onClose }: { open: boolean; onClose: () => v
     },
     {
       title: "Líquido no período",
-      text: "Entradas − Saídas − Estornos: o que sobrou no caixa das operações do período selecionado.",
+      text: "Entradas − Saídas − Estornos. Atenção: não é o dinheiro que entrou e saiu da Woovi. O estorno que virou crédito na carteira da empresa, por exemplo, é descontado aqui, mas o dinheiro continua na Woovi.",
+    },
+    {
+      title: "Do líquido ao caixa da Woovi",
+      text: "Parte do Líquido e, linha por linha, tira o que não mexe na Woovi (crédito na carteira, cartão, fatura paga por fora) e põe o que mexe e não está nos cards (depósito e saque da carteira, mensalidade, gorjeta). O resultado é quanto a conta da Woovi ganhou ou perdeu no período, pelo nosso banco, antes das tarifas da Woovi.",
+    },
+    {
+      title: "O que tem dentro do saldo da Woovi",
+      text: "O saldo guarda dinheiro que não é da Freela: o crédito das empresas na carteira e os repasses que ainda vão para os freelancers. Tirando isso, sobra o que a Freela pode usar (no máximo).",
     },
     {
       title: "Estornos",
@@ -1139,6 +1148,7 @@ export default function FinanceiroPage() {
                     }
                   />
                 </div>
+                {summary?.breakdown && <BalanceBreakdownGrid breakdown={summary.breakdown} />}
               </div>
 
               {/* Fluxo no período */}
@@ -1148,6 +1158,18 @@ export default function FinanceiroPage() {
                   <span className="text-xs text-[#737373]">{periodLabel}</span>
                   {fetchingSummary && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#eca826]" />}
                 </div>
+                {summary?.breakdown ? (
+                  <>
+                    <p className="mb-3 text-xs text-[#737373]">
+                      Cada card mostra as linhas que formam o número dele. Toque no nome de uma linha
+                      para ver o que ela é e de onde vem.
+                    </p>
+                    <FlowBreakdownGrid
+                      breakdown={summary.breakdown}
+                      lucroLabel={summary.lucroLabel ?? "Lucro (taxa da plataforma)"}
+                    />
+                  </>
+                ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   <KpiCard
                     title="Entradas (bruto transacionado)"
@@ -1263,6 +1285,7 @@ export default function FinanceiroPage() {
                     }
                   />
                 </div>
+                )}
               </div>
             </>
           )}
