@@ -21,16 +21,16 @@ import { FinanceBlockCard } from "./finance-block-card";
  * entrou, o que saiu, o que voltou, o que sobrou, e só então a ponte até o caixa da Woovi.
  */
 
-/** Saldo: o que tem dentro do saldo da Woovi e o que as empresas do faturado devem. */
+/** Saldo: a sobra livre na Woovi (o saldo menos o que é dos outros) e o que as empresas do faturado devem. */
 export function BalanceBreakdownGrid({ breakdown }: { breakdown: FinanceBreakdown }) {
   if (!breakdown.saldoWoovi && !breakdown.receber) return null;
   return (
     <div className="mt-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
       {breakdown.saldoWoovi && (
         <FinanceBlockCard
-          title="O que tem dentro do saldo da Woovi"
+          title="Sobra livre na Woovi (o que é da Freela)"
           icon={Wallet}
-          help="O saldo da Woovi guarda dinheiro das empresas (crédito na carteira) e dos freelancers (repasses que ainda vão sair). Tirando isso, sobra o que é da Freela."
+          help="Não é o saldo: é o que sobra dele. O saldo da Woovi guarda dinheiro das empresas (crédito na carteira) e dos freelancers (repasses que ainda vão sair). Tirando isso, sobra o que é da Freela."
           view={buildFinanceBlockView("saldoWoovi", breakdown.saldoWoovi)}
         />
       )}

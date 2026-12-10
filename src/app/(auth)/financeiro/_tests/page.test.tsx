@@ -406,9 +406,13 @@ describe("Financeiro — números do faturado e estados de erro", () => {
     expect(saidas).toHaveTextContent("Fora desta conta (só para saber)");
     expect(saidas).toHaveTextContent("Pago por fora (não saiu da Woovi)");
 
-    const saldo = screen.getByRole("group", { name: "O que tem dentro do saldo da Woovi" });
+    const saldo = screen.getByRole("group", { name: "Sobra livre na Woovi (o que é da Freela)" });
     expect(saldo).toHaveTextContent("Repasses que ainda devemos aos freelancers"); // aparece mesmo zerada
     expect(saldo).toHaveTextContent("= Sobra livre da Freela (no máximo)");
+
+    // "A receber" aparece uma vez só: aberto em linhas, sem o card fechado de antes
+    expect(screen.getAllByText("A receber (faturado)")).toHaveLength(1);
+    expect(screen.getByRole("group", { name: "A receber (faturado)" })).toBeInTheDocument();
 
     // os cards antigos ("Ver a conta") saem quando a API manda as linhas
     expect(screen.queryByText("Entradas (bruto transacionado)")).not.toBeInTheDocument();

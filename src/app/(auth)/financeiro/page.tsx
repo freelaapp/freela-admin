@@ -960,8 +960,8 @@ function FinanceGuideDialog({ open, onClose }: { open: boolean; onClose: () => v
       text: "Parte do Líquido e, linha por linha, tira o que não mexe na Woovi (crédito na carteira, cartão, fatura paga por fora) e põe o que mexe e não está nos cards (depósito e saque da carteira, mensalidade, gorjeta). O resultado é quanto a conta da Woovi ganhou ou perdeu no período, pelo nosso banco, antes das tarifas da Woovi.",
     },
     {
-      title: "O que tem dentro do saldo da Woovi",
-      text: "O saldo guarda dinheiro que não é da Freela: o crédito das empresas na carteira e os repasses que ainda vão para os freelancers. Tirando isso, sobra o que a Freela pode usar (no máximo).",
+      title: "Sobra livre na Woovi",
+      text: "Não é o saldo: é o que sobra dele. O saldo guarda dinheiro que não é da Freela: o crédito das empresas na carteira, os repasses que ainda vão para os freelancers e as vagas pagas que ficaram paradas (sem repasse nem estorno). Tirando isso, sobra o que a Freela pode usar (no máximo).",
     },
     {
       title: "Estornos",
@@ -1041,6 +1041,8 @@ export default function FinanceiroPage() {
     isError: summaryError,
     refetch: refetchSummary,
   } = useFinanceSummary({ from: range.from, to: range.to });
+  // Com as linhas da API, o "A receber" vira um card aberto em linhas (sem o card fechado repetido).
+  const receivableOpened = Boolean(summary?.breakdown?.receber);
 
   const usesDateRange = FINANCE_TABS.includes(tab);
   const periodLabel =
@@ -1112,7 +1114,9 @@ export default function FinanceiroPage() {
                     <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" /> ao vivo
                   </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div
+                  className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${receivableOpened ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}
+                >
                   <KpiCard
                     title="Saldo Woovi (OpenPix)"
                     value={formatCurrencyNullable(summary?.saldoWooviCents ?? null)}
@@ -1131,22 +1135,24 @@ export default function FinanceiroPage() {
                     icon={PiggyBank}
                     help="Woovi + Asaas somados. É quanto a plataforma tem em conta neste instante — não confundir com lucro."
                   />
-                  <KpiCard
-                    title="A receber (faturado)"
-                    value={formatCurrencyNullable(summary?.receivableCents ?? null)}
-                    icon={FileClock}
-                    iconColor="text-[#b45309]"
-                    meta="faturas em aberto + ainda não faturado"
-                    help="Quanto as empresas do faturado devem AGORA: faturas emitidas e não pagas, mais os serviços realizados que ainda vão para a próxima fatura. Não é dinheiro em conta. Detalhe na aba Faturas."
-                    details={
-                      summary?.calc?.receivable
-                        ? {
-                            calc: summary.calc.receivable,
-                            source: "Faturas emitidas e não pagas e o livro do faturado ainda sem fatura.",
-                          }
-                        : undefined
-                    }
-                  />
+                  {!receivableOpened && (
+                    <KpiCard
+                      title="A receber (faturado)"
+                      value={formatCurrencyNullable(summary?.receivableCents ?? null)}
+                      icon={FileClock}
+                      iconColor="text-[#b45309]"
+                      meta="faturas em aberto + ainda não faturado"
+                      help="Quanto as empresas do faturado devem AGORA: faturas emitidas e não pagas, mais os serviços realizados que ainda vão para a próxima fatura. Não é dinheiro em conta. Detalhe na aba Faturas."
+                      details={
+                        summary?.calc?.receivable
+                          ? {
+                              calc: summary.calc.receivable,
+                              source: "Faturas emitidas e não pagas e o livro do faturado ainda sem fatura.",
+                            }
+                          : undefined
+                      }
+                    />
+                  )}
                 </div>
                 {summary?.breakdown && <BalanceBreakdownGrid breakdown={summary.breakdown} />}
               </div>
