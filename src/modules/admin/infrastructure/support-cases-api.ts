@@ -37,7 +37,14 @@ export type SupportCaseReason =
    * "Compareceu?"; o pagamento está retido. Decide-se em Verificação de serviços, como a
    * contestação; o caso fecha sozinho depois da decisão (a API recusa o "Fechar caso" à mão).
    */
-  | "NOT_STARTED";
+  | "NOT_STARTED"
+  /**
+   * Decisão D1 (API `PROVIDER_START_PAYS_ONLY_WITH_PROOF`, migração 20261208120600): o freelancer
+   * tocou em "Iniciar serviço", mas a localização não confirmou a chegada e a empresa não respondeu
+   * ao "Compareceu?" até o fim + 100; o pagamento está retido. Irmão do `NOT_STARTED`: decide-se em
+   * Verificação de serviços e o caso fecha sozinho depois da decisão.
+   */
+  | "START_UNPROVEN";
 export type SupportCaseRisk =
   | "NO_PRINCIPAL"
   | "PRINCIPAL_UNCONFIRMED"

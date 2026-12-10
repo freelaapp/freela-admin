@@ -103,3 +103,17 @@ describe("cartão da Fila: serviço não iniciado (06/12)", () => {
     expect(screen.queryByRole("button", { name: /Fechar caso/ })).not.toBeInTheDocument();
   });
 });
+
+describe("cartão da Fila: iniciado sem a localização confirmar (D1, 10/12)", () => {
+  it("mostra o motivo e a ação próprios e o link para decidir; sem 'Fechar caso'", () => {
+    renderCard({ reason: "START_UNPROVEN", jobId: "job-77", escalatedAt: null });
+    expect(
+      screen.getByText("Iniciado sem a localização confirmar · empresa sem resposta"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("START_UNPROVEN")).toBeNull();
+    expect(screen.getByText(/ele estava lá\?/)).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: /Decidir em Verificação de serviços/ });
+    expect(link).toHaveAttribute("href", "/verificacao-servicos?job=job-77");
+    expect(screen.queryByRole("button", { name: /Fechar caso/ })).not.toBeInTheDocument();
+  });
+});

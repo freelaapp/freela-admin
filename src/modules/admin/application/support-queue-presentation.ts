@@ -34,6 +34,7 @@ const REASON_LABEL: Record<SupportCaseReason, string> = {
   ATTENDANCE_DISPUTE: "Contestação de presença",
   NOT_ARRIVED_REVIEW: "Não chegou · conferir a falta",
   NOT_STARTED: "Serviço não iniciado · empresa sem resposta",
+  START_UNPROVEN: "Iniciado sem a localização confirmar · empresa sem resposta",
 };
 
 const RISK_LABEL: Record<SupportCaseRisk, string> = {
@@ -57,6 +58,8 @@ const ACTION_LABEL: Record<SupportCaseReason, string> = {
     "Ligar para o freelancer e para a empresa; decidir: falta confirmada ou não foi falta",
   NOT_STARTED:
     "Ligar para a empresa e para o freelancer (ele foi?); decidir em Verificação de serviços",
+  START_UNPROVEN:
+    "Ligar para a empresa (ele estava lá?) e para o freelancer; decidir em Verificação de serviços",
 };
 
 /** Selo do motivo: "Ninguém aceitou o chamado", "Corte das 16h30: sem confirmar". */
@@ -77,12 +80,18 @@ export function actionLabel(reason: SupportCaseReason): string {
 }
 
 /**
- * O caso decide-se na Verificação de serviços e ainda está aberto: a contestação de presença e,
- * desde 06/12, o serviço não iniciado sem resposta da empresa (`NOT_STARTED`). Nos dois a API
+ * O caso decide-se na Verificação de serviços e ainda está aberto: a contestação de presença,
+ * desde 06/12 o serviço não iniciado sem resposta da empresa (`NOT_STARTED`) e, desde 10/12, o
+ * iniciado pelo freelancer sem a localização confirmar (`START_UNPROVEN`, D1). Nos três a API
  * recusa o "Fechar caso" à mão e o caso fecha sozinho depois da decisão.
  */
 export function isOpenAttendanceDispute(item: Pick<SupportCaseItem, "reason" | "status">): boolean {
-  return (item.reason === "ATTENDANCE_DISPUTE" || item.reason === "NOT_STARTED") && isActive(item);
+  return (
+    (item.reason === "ATTENDANCE_DISPUTE" ||
+      item.reason === "NOT_STARTED" ||
+      item.reason === "START_UNPROVEN") &&
+    isActive(item)
+  );
 }
 
 /** Por que o caso de contestação não tem "Fechar caso" (texto da API para o mesmo recado). */
