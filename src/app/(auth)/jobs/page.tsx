@@ -301,8 +301,10 @@ export default function JobsPage() {
   } = useVacancyReserves(modalDetalhesId);
   // Há suplente na lista da vaga aberta no modal (o "Desvincular" só abre daqui): o diálogo avisa
   // que, com a subida direta, quem já aceitou ser chamado assume na hora.
+  // A lista do grupo de vagas iguais (`groupReserves`) também conta: a chamada pode subir quem está nela.
   const temSuplenteNaLista =
-    (reservasDaVaga?.chosen ?? reservasDaVaga?.reserves ?? []).length > 0;
+    (reservasDaVaga?.chosen ?? reservasDaVaga?.reserves ?? []).length > 0 ||
+    (reservasDaVaga?.groupReserves?.length ?? 0) > 0;
 
   /** "Confirmar por telefone" da confirmação do dia (3 h antes). */
   async function handleConfirmPrestart(candidacyId: string, nome: string) {
