@@ -54,3 +54,45 @@ export function trilhaDeAprovacao(
       .map((c) => [c.reserveId, c.approvalLabel as string]),
   );
 }
+
+/** "12/12 às 14:32", no horário de Brasília. Nulo se a data não for lida. */
+function diaEHora(iso: string): string | null {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const parte = (o: Intl.DateTimeFormatOptions) =>
+    d.toLocaleString("pt-BR", { ...o, timeZone: "America/Sao_Paulo" });
+  return `${parte({ day: "2-digit", month: "2-digit" })} às ${parte({ hour: "2-digit", minute: "2-digit" })}`;
+}
+
+/** O que a linha do suplente diz sobre o "Aceito ser suplente" (F3) e o "Estou pronto" (C1). */
+export interface AceiteDaLinha {
+  /** `true` = selo verde ("aceitou"); `false` = selo cinza ("ainda não aceitou"). */
+  aceitou: boolean;
+  texto: string;
+  /** "Disse que está pronto às 14:32" (só quando a API manda `readyAt` preenchido). */
+  pronto: string | null;
+}
+
+/**
+ * Suplentes F3 no admin: quem já disse "Aceito ser suplente" pode assumir sozinho se o titular sair
+ * com a vaga PAGA (F4; vaga sem pagamento nunca sobe sozinha), e quem não disse precisa ser chamado. Só fala quando a API manda o campo (chave
+ * da F3 ligada) e a linha ainda está esperando (HELD): suplente já chamado tem o selo próprio.
+ */
+export function aceiteDaLinha(r: VacancyReserveItem): AceiteDaLinha | null {
+  if (r.status !== "HELD" || r.consentGivenAt === undefined) return null;
+  const quando = r.consentGivenAt ? diaEHora(r.consentGivenAt) : null;
+  const prontoEm = r.readyAt ? diaEHora(r.readyAt) : null;
+  const pronto = prontoEm ? `Disse "Estou pronto" em ${prontoEm}` : null;
+  if (r.consentGivenAt) {
+    return {
+      aceitou: true,
+      texto: `Aceitou ser suplente${quando ? ` em ${quando}` : ""}: se o titular sair com a vaga paga, pode assumir sozinho`,
+      pronto,
+    };
+  }
+  return {
+    aceitou: false,
+    texto: "Ainda não aceitou ser suplente: se o titular sair, precisa ser chamado",
+    pronto,
+  };
+}

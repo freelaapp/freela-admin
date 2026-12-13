@@ -1027,6 +1027,17 @@ export interface VacancyReserveItem extends VacancyReservePerson {
   designatedBy: string;
   /** F2: só com a chave da API ligada. */
   approval?: VacancyReserveApproval;
+  /**
+   * Suplentes F3 (só com `RESERVE_CONSENT_ASK_ENABLED` na API): quando a pessoa disse "Aceito ser
+   * suplente". Nulo = ainda não aceitou ou retirou o aceite. Ausente = a API não manda (chave
+   * desligada ou API antiga): a tela não diz nada.
+   */
+  consentGivenAt?: string | null;
+  /**
+   * Fatia C1 (só com a chamada automática da confirmação do dia ligada): quando respondeu "Estou
+   * pronto". Nulo = não respondeu. Ausente = a API não manda.
+   */
+  readyAt?: string | null;
 }
 
 export interface VacancyReserveCallView {

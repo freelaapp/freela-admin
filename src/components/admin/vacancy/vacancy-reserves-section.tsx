@@ -29,12 +29,13 @@ import type {
   VacancyCandidacyItem,
   VacancyReserveCallHistory,
   VacancyReserveChange,
+  VacancyReserveItem,
   VacancyReservePerson,
   VacancyReservesView,
 } from "@/modules/admin/infrastructure/admin-api";
 import { formatInstantDateTime, formatVacancyTime } from "@/lib/date.utils";
 import { approvalLabel } from "./approval-basis";
-import { seloDaLinha } from "@/modules/admin/application/reserve-selo";
+import { aceiteDaLinha, seloDaLinha } from "@/modules/admin/application/reserve-selo";
 import { RotationBadgeLine, isRotationBlocked } from "./rotation-badge";
 import { ApproveOnBehalfDialog } from "@/app/(auth)/fila-do-suporte/_components/approve-on-behalf-dialog";
 import { ReserveAutoSwapNotice } from "./reserve-auto-swap-notice";
@@ -914,6 +915,7 @@ export function VacancyReservesSection({
                     </p>
                   )}
                   <RotationBadgeLine rotation={r.rotation} />
+                  <AceiteLine r={r} />
                 </div>
                 <span className="min-w-0 max-w-[55%] break-words text-right text-[11px] text-[#737373]">
                   {seloDaLinha(r, comChave, trilhaPorLinha)}
@@ -1242,5 +1244,26 @@ export function VacancyReservesSection({
         />
       )}
     </section>
+  );
+}
+
+/**
+ * Suplentes F3: diz no cartão se a pessoa já aceitou ser suplente (verde, assume sozinho com a vaga paga) ou
+ * ainda não (cinza, precisa ser chamada), e quando disse "Estou pronto". Nada sem o campo da API.
+ */
+function AceiteLine({ r }: { r: VacancyReserveItem }) {
+  const aceite = aceiteDaLinha(r);
+  if (!aceite) return null;
+  return (
+    <>
+      <p
+        className={`text-[11px] ${aceite.aceitou ? "font-medium text-[#15803d]" : "text-[#737373]"}`}
+        data-testid="aceite-suplente"
+      >
+        {aceite.aceitou ? "✓ " : ""}
+        {aceite.texto}
+      </p>
+      {aceite.pronto && <p className="text-[11px] text-[#737373]">{aceite.pronto}</p>}
+    </>
   );
 }

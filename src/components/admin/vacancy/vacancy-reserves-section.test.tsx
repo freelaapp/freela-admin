@@ -105,6 +105,34 @@ describe("VacancyReservesSection (lista escolhida pela empresa, 28/10)", () => {
     ).toBeInTheDocument();
   });
 
+  it('F3: diz quem já aceitou ser suplente e quem ainda precisa ser chamado', async () => {
+    api.getVacancyReserves.mockResolvedValue({
+      ...VIEW,
+      chosen: [
+        { ...reserva("c-bia", "Bia Lima", 1), consentGivenAt: "2026-12-12T17:32:00.000Z" },
+        { ...reserva("c-cai", "Cai Rocha", 2), consentGivenAt: null },
+      ],
+    });
+    renderSection();
+
+    expect(await screen.findByText("Bia Lima")).toBeInTheDocument();
+    const selos = screen.getAllByTestId("aceite-suplente");
+    expect(selos).toHaveLength(2);
+    expect(selos[0]).toHaveTextContent(
+      "✓ Aceitou ser suplente em 12/12 às 14:32: se o titular sair com a vaga paga, pode assumir sozinho",
+    );
+    expect(selos[1]).toHaveTextContent(
+      "Ainda não aceitou ser suplente: se o titular sair, precisa ser chamado",
+    );
+  });
+
+  it("sem o campo da F3 na API, o cartão continua como antes", async () => {
+    api.getVacancyReserves.mockResolvedValue(VIEW);
+    renderSection();
+    expect(await screen.findByText("Bia Lima")).toBeInTheDocument();
+    expect(screen.queryByTestId("aceite-suplente")).not.toBeInTheDocument();
+  });
+
   it('lista escolhida e vaga ainda não paga: sem "Chamar suplente", com o motivo', async () => {
     api.getVacancyReserves.mockResolvedValue({ ...VIEW, canCall: false });
     renderSection();
