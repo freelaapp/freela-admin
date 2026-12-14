@@ -1009,7 +1009,7 @@ const ETAPA_LABEL: Record<string, string> = {
   awaitingPayment: "Aguardando pagamento",
   confirmed: "Freela confirmado",
   inProgress: "Em andamento",
-  completedAwaitingReview: "Aguardando avaliação",
+  completedAwaitingReview: "Concluída · falta avaliação",
   completedReviewed: "Concluída",
   lost: "Expirou sem contratação",
   cancelled: "Cancelada",

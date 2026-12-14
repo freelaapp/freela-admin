@@ -40,7 +40,7 @@ export const PRIORIDADE_COR: Record<SupportPriority, { cor: string; corFundo: st
  *
  * Duas medidas porque as etapas perguntam coisas diferentes: até o freelancer
  * entrar, o que aperta é quanto FALTA para o turno; depois que o serviço acaba,
- * o que aperta é há quanto tempo a avaliação está parada (ela trava o repasse).
+ * o que aperta é há quanto tempo a avaliação está parada.
  */
 export interface JanelaDaVaga {
   /** Horas até o início do turno. Negativo = já começou. `null` = data ilegível. */
@@ -78,8 +78,9 @@ export function calcularJanela(
  * Antes do turno, a régua é o tempo que falta — é o pedido literal da operação
  * ("ordem de prioridade de acordo com o tempo para a vaga"). Depois que o
  * serviço começa, tempo-até-o-início vira número negativo e não diz mais nada:
- * vaga EM ANDAMENTO é acompanhamento (atenção), e vaga esperando avaliação
- * escala com os dias parada, porque é a avaliação que solta o repasse.
+ * vaga EM ANDAMENTO é acompanhamento (atenção), e vaga concluída sem avaliação
+ * escala com os dias parada (a avaliação não trava o pagamento: ele sai com a
+ * presença confirmada; ela só ajuda a escolher os próximos freelancers).
  *
  * Sem data legível não se inventa urgência: cai em "atenção", que põe a vaga na
  * frente das normais sem gritar como as que têm hora marcada.
@@ -373,12 +374,12 @@ export const ACOES_POR_ETAPA: Partial<Record<VacancyBucket, SupportAction[]>> = 
     },
   ],
 
-  // ── 6. Aguardando avaliação ───────────────────────────────────────────────
+  // ── 6. Concluída, falta avaliação ─────────────────────────────────────────
   completedAwaitingReview: [
     {
       id: "pedir_avaliacao_contratante",
       label: "Pedir a avaliação do contratante",
-      hint: "É ela que libera o repasse ao freelancer e alimenta a plataforma com quem é bom. Peça logo ao fim do turno.",
+      hint: "A avaliação ajuda a escolher os próximos freelancers e alimenta a plataforma com quem é bom. Peça logo ao fim do turno.",
       criticaAbaixoDeHoras: Infinity,
       atalho: "whatsappContratante",
     },
@@ -501,10 +502,9 @@ export function formatarTempoRestante(horas: number | null): string {
  *
  * Antes do turno o que aperta é quanto FALTA para começar. Depois que o serviço
  * começa, tempo-até-o-início vira negativo e não diz mais nada de útil: o que
- * importa passa a ser o FIM — em andamento, quanto falta para terminar; parada
- * aguardando avaliação, há quanto tempo terminou (é a avaliação que trava o
- * repasse). Devolve na mesma escala do `horasAteInicio` para o
- * `formatarTempoRestante` render "em …"/"há …" sem outro caso especial.
+ * importa passa a ser o FIM — em andamento, quanto falta para terminar;
+ * concluída e sem avaliação, há quanto tempo terminou. Devolve na mesma escala
+ * do `horasAteInicio` para o `formatarTempoRestante` render "em …"/"há …" sem outro caso especial.
  */
 export function tempoDeReferencia(bucket: VacancyBucket, janela: JanelaDaVaga): number | null {
   if (bucket === "inProgress" || bucket === "awaitingAttendance" || bucket === "completedAwaitingReview") {

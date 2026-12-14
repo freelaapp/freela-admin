@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveVacancyBucket } from "./vacancy-bucket";
+import { resolveVacancyBucket, vagaNoFiltroDeEtapa } from "./vacancy-bucket";
 import type { VacancyItem } from "@/modules/admin/infrastructure/admin-api";
 
 const AGORA = new Date("2026-08-03T12:00:00.000Z");
@@ -148,5 +148,22 @@ describe("resolveVacancyBucket", () => {
       });
       expect(resolveVacancyBucket(concluido, AGORA)).toBe("completedAwaitingReview");
     });
+  });
+});
+
+describe("vagaNoFiltroDeEtapa (concluída não depende da avaliação, 14/12/2026)", () => {
+  it("o chip Concluídas soma as concluídas com e sem avaliação", () => {
+    expect(vagaNoFiltroDeEtapa("completedReviewed", "completedReviewed")).toBe(true);
+    expect(vagaNoFiltroDeEtapa("completedAwaitingReview", "completedReviewed")).toBe(true);
+    expect(vagaNoFiltroDeEtapa("inProgress", "completedReviewed")).toBe(false);
+    expect(vagaNoFiltroDeEtapa("cancelled", "completedReviewed")).toBe(false);
+  });
+
+  it("o chip falta avaliação mostra só o seu recorte; os outros chips seguem a própria etapa", () => {
+    expect(vagaNoFiltroDeEtapa("completedAwaitingReview", "completedAwaitingReview")).toBe(true);
+    expect(vagaNoFiltroDeEtapa("completedReviewed", "completedAwaitingReview")).toBe(false);
+    expect(vagaNoFiltroDeEtapa("open", "open")).toBe(true);
+    expect(vagaNoFiltroDeEtapa("open", "awaitingSelection")).toBe(false);
+    expect(vagaNoFiltroDeEtapa("lost", "all")).toBe(true);
   });
 });

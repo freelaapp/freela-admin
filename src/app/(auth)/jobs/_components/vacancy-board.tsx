@@ -160,9 +160,10 @@ const COLUNAS: Array<{
     soComBlocoOperacional: true,
   },
   {
+    // Concluída: a avaliação é só informação, não decide a conclusão (pedido do Diego, 14/12/2026).
     bucket: "completedAwaitingReview",
-    titulo: "Aguardando avaliação",
-    chamada: "trava o repasse ao freelancer",
+    titulo: "Concluída · falta avaliação",
+    chamada: "presença confirmada; falta a avaliação de um dos lados",
     cor: "#65A30D",
     corFundo: "#F7FEE7",
   },

@@ -55,9 +55,12 @@ export type VacancyBucket =
    * Só existe com o bloco operacional (lote de 01/12, item 1); sem ele a vaga fica em "inProgress".
    */
   | "awaitingAttendance"
-  /** Serviço concluído; falta avaliação — é ela que libera o repasse. */
+  /**
+   * Concluída (presença confirmada, serviço fechado) e falta a avaliação de um dos lados. A
+   * avaliação é só informação: não decide se a vaga está concluída (pedido do Diego, 14/12/2026).
+   */
   | "completedAwaitingReview"
-  /** Ciclo fechado: concluído e avaliado dos dois lados. */
+  /** Concluída e avaliada dos dois lados (ou falta confirmada, P13): ciclo fechado. */
   | "completedReviewed"
   /** Passou do horário ainda aberta: expirou sem contratação. */
   | "lost"
@@ -137,4 +140,21 @@ export function resolveVacancyBucket(
   const candidatos =
     ops && typeof ops.pendingCandidacyCount === "number" ? ops.pendingCandidacyCount : (v.candidacyCount ?? 0);
   return candidatos > 0 ? "awaitingSelection" : "open";
+}
+
+/** As duas etapas de vaga concluída: com e sem as avaliações. */
+export const ETAPAS_CONCLUIDAS: ReadonlySet<VacancyBucket> = new Set<VacancyBucket>([
+  "completedAwaitingReview",
+  "completedReviewed",
+]);
+
+/**
+ * A vaga entra no chip escolhido? O chip "Concluídas" (`completedReviewed`) soma também as que
+ * ainda esperam avaliação: concluída é presença confirmada e serviço fechado, e a avaliação não
+ * decide isso (pedido do Diego, 14/12/2026). "Concluídas · falta avaliação" segue só a sua etapa.
+ */
+export function vagaNoFiltroDeEtapa(bucket: VacancyBucket, filtro: "all" | VacancyBucket): boolean {
+  if (filtro === "all") return true;
+  if (filtro === "completedReviewed") return ETAPAS_CONCLUIDAS.has(bucket);
+  return bucket === filtro;
 }

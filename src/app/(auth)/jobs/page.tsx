@@ -51,7 +51,7 @@ import { GROUP_BROADCAST_STAGE } from "@/modules/admin/infrastructure/vacancy-ou
 import type { OutreachStage } from "@/modules/admin/infrastructure/vacancy-outreach-api";
 import { useQueryClient } from "@tanstack/react-query";
 import { tickSupportActions } from "@/modules/admin/infrastructure/support-checklist-api";
-import { resolveVacancyBucket, type VacancyBucket } from "./_components/vacancy-bucket";
+import { resolveVacancyBucket, vagaNoFiltroDeEtapa, type VacancyBucket } from "./_components/vacancy-bucket";
 import {
   displayVacancyStatus,
   findGroupBroadcastRecord,
@@ -544,7 +544,7 @@ export default function JobsPage() {
   const rows =
     statusFilter === "all"
       ? rowsNoDia
-      : rowsNoDia.filter((r) => r.bucket === statusFilter);
+      : rowsNoDia.filter((r) => vagaNoFiltroDeEtapa(r.bucket, statusFilter));
   // Uma passada só para os contadores dos chips: são nove etapas, e varrer a
   // lista inteira uma vez por chip custa caro numa base de centenas de vagas.
   const contagemPorBucket = rowsNoDia.reduce<Partial<Record<VacancyBucket, number>>>(
@@ -1423,12 +1423,14 @@ export default function JobsPage() {
                       ] as const)
                     : []),
                   {
-                    key: "completedAwaitingReview",
-                    label: `Concluídas s/ avaliação (${contar("completedAwaitingReview")})`,
+                    // Concluída não depende da avaliação (pedido do Diego, 14/12/2026): o chip
+                    // "Concluídas" soma as duas etapas e o "falta avaliação" é o recorte delas.
+                    key: "completedReviewed",
+                    label: `Concluídas (${contar("completedReviewed") + contar("completedAwaitingReview")})`,
                   },
                   {
-                    key: "completedReviewed",
-                    label: `Concluídas (${contar("completedReviewed")})`,
+                    key: "completedAwaitingReview",
+                    label: `Concluídas · falta avaliação (${contar("completedAwaitingReview")})`,
                   },
                   {
                     key: "lost",

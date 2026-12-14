@@ -71,7 +71,7 @@ describe("resolverPrioridade — a régua é o tempo", () => {
     expect(resolverPrioridade("awaitingAttendance", janela(-8, 2))).toBe("atencao");
   });
 
-  it("escala a avaliação pelos dias parada — é ela que trava o repasse", () => {
+  it("escala a avaliação pelos dias parada depois do fim do turno", () => {
     expect(resolverPrioridade("completedAwaitingReview", janela(-8, 3))).toBe("atencao");
     expect(resolverPrioridade("completedAwaitingReview", janela(-30, 26))).toBe("urgente");
     expect(resolverPrioridade("completedAwaitingReview", janela(-60, 50))).toBe("critico");

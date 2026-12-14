@@ -557,7 +557,7 @@ describe("bloco 'Pendentes de dias anteriores' no painel", () => {
 
   it("trazida por falta de avaliação vai para o bloco sem o texto e o link da presença", () => {
     renderBoard([semAvaliacao(), deHoje()], true);
-    expect(screen.getByRole("region", { name: "Aguardando avaliação: 0" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Concluída · falta avaliação: 0" })).toBeInTheDocument();
     const botao = screen.getByRole("button", { name: /Pendentes de dias anteriores \(1\)/ });
     expect(botao).toHaveTextContent("1 vaga(s) de 30/11 · fora das colunas e do potencial do dia");
     expect(botao).not.toHaveTextContent("presença sem decisão");
@@ -569,7 +569,7 @@ describe("bloco 'Pendentes de dias anteriores' no painel", () => {
     );
     expect(bloco).not.toHaveTextContent("Presença sem decisão");
     expect(within(bloco).queryByRole("link", { name: "Verificação de serviços" })).toBeNull();
-    expect(within(bloco).getByText("Etapa: Aguardando avaliação")).toBeInTheDocument();
+    expect(within(bloco).getByText("Etapa: Concluída · falta avaliação")).toBeInTheDocument();
     expect(within(bloco).getByText("Cumim sem avaliação")).toBeInTheDocument();
   });
 
@@ -625,7 +625,7 @@ describe("bloco 'Pendentes de dias anteriores' no painel", () => {
       },
     });
     renderBoard([noiteSemAvaliacao, deHoje()], true);
-    const coluna = screen.getByRole("region", { name: "Aguardando avaliação: 1" });
+    const coluna = screen.getByRole("region", { name: "Concluída · falta avaliação: 1" });
     expect(within(coluna).getByText("Barman da noite sem avaliação")).toBeInTheDocument();
     expect(screen.queryByTestId("pendentes-antigos")).toBeNull();
     expect(screen.getByTestId("trazidas")).toHaveTextContent("1 vaga(s) de dias anteriores com ação pendente");
