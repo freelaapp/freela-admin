@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { useVipRole } from "@/modules/admin/application/use-freela-vip";
 import { useVipGroups } from "@/modules/admin/application/use-vip-groups";
 import { useVipOverview } from "@/modules/admin/application/use-vip-health";
-import { badgeForCode, healthTotals, sortGroupsByHealth, totalsLabel } from "@/modules/admin/application/vip-health-presentation";
+import { badgeForCode, healthTotals, isGroupPaused, sortGroupsByHealth, totalsLabel } from "@/modules/admin/application/vip-health-presentation";
 import type { GroupSummary, VipOverview } from "@/modules/admin/infrastructure/vip-health-api";
 import { CreateVipGroupDialog } from "../../../grupos-whatsapp/_components/create-vip-group-dialog";
 import { QueryError } from "../query-error";
@@ -71,7 +71,8 @@ function HomeScreen({ overview, onCheck, checking }: { overview: VipOverview; on
   const needAction = totals.stopped + totals.action;
   const [filter, setFilter] = useState<Filter>(needAction > 0 ? "action" : "all");
 
-  const isOk = (g: GroupSummary) => connected !== false && badgeForCode(g.nextAction.code) === "OK";
+  // Pausado não precisa de ação: não há o que consertar até uma loja voltar ao Premium.
+  const isOk = (g: GroupSummary) => isGroupPaused(g) || (connected !== false && badgeForCode(g.nextAction.code) === "OK");
   const groups = sortGroupsByHealth(overview.groups)
     .filter((g) => (filter === "all" ? true : !isOk(g)))
     .filter((g) => matches(search, g.groupName, ...g.stores.map((s) => s.name)));

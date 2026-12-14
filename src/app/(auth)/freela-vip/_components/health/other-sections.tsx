@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Copy, HelpCircle, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,7 +42,10 @@ export function StoresSection({
               {s.name}
               {s.contractorUserId === summary.contractorUserId && <span className="ml-2 text-[12px] font-normal text-[#64748B]">loja principal</span>}
             </span>
-            <span className="text-[#64748B]">{s.city ?? "cidade não informada"}</span>
+            <span className="flex flex-wrap items-center gap-2 text-[#64748B]">
+              {s.premium === false && <Badge variant="muted">fora do Premium</Badge>}
+              {s.city ?? "cidade não informada"}
+            </span>
           </li>
         ))}
       </ul>

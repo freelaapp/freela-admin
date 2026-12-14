@@ -29,6 +29,25 @@ describe("contrato do Freela VIP (Zod)", () => {
     expect(groupSummarySchema.safeParse(novo).success).toBe(true);
   });
 
+  it("campos da pausa são opcionais: com e sem eles o resumo passa (API antiga e nova)", () => {
+    const antiga = groupSummarySchema.parse(sampleGroup());
+    expect(antiga.paused).toBeUndefined();
+    expect(antiga.stores[0].premium).toBeUndefined();
+    const nova = groupSummarySchema.parse(
+      sampleGroup({
+        paused: true,
+        pausedSince: "2026-12-14T23:05:00.000Z",
+        stores: [{ contractorUserId: "u1", name: "A", city: null, premium: false }],
+        nextAction: { code: "PAUSED", label: "Pausado: loja fora do Premium", also: [] },
+      }),
+    );
+    expect(nova.paused).toBe(true);
+    expect(nova.pausedSince).toBe("2026-12-14T23:05:00.000Z");
+    expect(nova.stores[0].premium).toBe(false);
+    expect(groupSummarySchema.safeParse(sampleGroup({ paused: false, pausedSince: null })).success).toBe(true);
+    expect(groupSummarySchema.safeParse({ ...sampleGroup(), paused: "sim" }).success).toBe(false);
+  });
+
   it("rejeita corpo fora do contrato", () => {
     expect(overviewSchema.safeParse({ groups: [{ groupId: 1 }] }).success).toBe(false);
   });

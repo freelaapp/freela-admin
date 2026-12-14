@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { sampleGroup, sampleOverview } from "../infrastructure/vip-health.fixtures";
 import {
   badgeForCode,
+  HEALTH_BADGE_META,
   daysAgoText,
   effectiveNextAction,
   formatBrasilia,
@@ -15,6 +16,10 @@ import {
   sortGroupsByHealth,
   totalsLabel,
   defaultPhonesResultText,
+  historyActionLabel,
+  isGroupPaused,
+  pausedBannerText,
+  sectionForCode,
 } from "./vip-health-presentation";
 
 describe("selo por código (§5)", () => {
@@ -72,9 +77,9 @@ describe("ordem e totais", () => {
   });
   it("totais: lojas sem grupo contam como paradas; WhatsApp fora para todos", () => {
     const ov = sampleOverview({ groups: [g("a", "UP_TO_DATE"), g("b", "CALL_NEAREST")], premiumStoresWithoutGroup: [{ contractorUserId: "x", storeName: "X" }] });
-    expect(healthTotals(ov)).toEqual({ groups: 3, stopped: 1, action: 1, ok: 1 });
+    expect(healthTotals(ov)).toEqual({ groups: 3, stopped: 1, action: 1, ok: 1, paused: 0 });
     expect(totalsLabel(healthTotals(ov))).toBe("3 grupos · 1 parado · 1 precisa de ação · 1 em dia");
-    expect(healthTotals({ ...ov, whatsapp: { ...ov.whatsapp, connected: false } })).toEqual({ groups: 3, stopped: 3, action: 0, ok: 0 });
+    expect(healthTotals({ ...ov, whatsapp: { ...ov.whatsapp, connected: false } })).toEqual({ groups: 3, stopped: 3, action: 0, ok: 0, paused: 0 });
   });
 });
 
@@ -113,5 +118,39 @@ describe("defaultPhonesResultText", () => {
     expect(defaultPhonesResultText({ added: 0, notAdded: ["(11) 9****-1234"], error: "falhou" })).toContain("pode ter recebido só o convite");
     expect(defaultPhonesResultText({ added: 0, notAdded: [], error: "falhou" })).toContain("O WhatsApp respondeu: falhou");
     expect(defaultPhonesResultText({ added: 0, notAdded: [] })).toBe("Nenhum número padrão estava faltando.");
+  });
+});
+
+describe("grupo pausado (loja fora do Premium)", () => {
+  const paused = (over = {}) => sampleGroup({ paused: true, pausedSince: "2026-12-14T23:05:00.000Z", nextAction: { code: "PAUSED", label: "Pausado: loja fora do Premium", also: [] }, ...over });
+
+  it("PAUSED tem selo cinza 'Pausado', sem botão, e abre Lojas", () => {
+    expect(badgeForCode("PAUSED")).toBe("PAUSED");
+    expect(HEALTH_BADGE_META.PAUSED).toMatchObject({ label: "Pausado", variant: "muted" });
+    expect(primaryActionFor("PAUSED", "Pausado: loja fora do Premium", true).kind).toBe("none");
+    expect(sectionForCode("PAUSED")).toBe("lojas");
+  });
+
+  it("pausado ganha de WhatsApp fora, vai para o fim da fila e não conta como parado nem como ação", () => {
+    expect(effectiveNextAction(paused(), false).code).toBe("PAUSED");
+    expect(isGroupPaused(sampleGroup())).toBe(false);
+    expect(isGroupPaused(paused())).toBe(true);
+    const ov = sampleOverview({ groups: [paused({ groupId: "p" }), sampleGroup({ groupId: "a" })] });
+    expect(sortGroupsByHealth(ov.groups).map((g) => g.groupId)).toEqual(["a", "p"]);
+    expect(healthTotals({ ...ov, whatsapp: { ...ov.whatsapp, connected: false } })).toEqual({ groups: 2, stopped: 1, action: 0, ok: 0, paused: 1 });
+    expect(totalsLabel(healthTotals(ov))).toBe("2 grupos · 0 parados · 1 precisa de ação · 0 em dia · 1 pausado");
+  });
+
+  it("faixa em horário de Brasília e sem data quando a API não sabe", () => {
+    expect(pausedBannerText("2026-12-14T23:05:00.000Z")).toBe("Pausado: loja fora do Premium (desde 14/12 20:05)");
+    expect(pausedBannerText("2026-12-15T02:30:00.000Z")).toBe("Pausado: loja fora do Premium (desde 14/12 23:30)");
+    expect(pausedBannerText(null)).toBe("Pausado: loja fora do Premium");
+    expect(pausedBannerText(undefined)).toBe("Pausado: loja fora do Premium");
+  });
+
+  it("histórico traduz PLAN_LOST e PLAN_REGAINED", () => {
+    expect(historyActionLabel("PLAN_LOST")).toBe("Saiu do Premium");
+    expect(historyActionLabel("PLAN_REGAINED")).toBe("Voltou ao Premium");
+    expect(historyActionLabel("OUTRA_NOVA")).toBe("OUTRA_NOVA");
   });
 });

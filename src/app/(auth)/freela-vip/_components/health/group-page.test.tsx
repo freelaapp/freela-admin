@@ -2,7 +2,7 @@ import "@testing-library/jest-dom";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { parseVipDetail } from "@/modules/admin/infrastructure/vip-health-api";
-import { sampleDetailBody, sampleOverview } from "@/modules/admin/infrastructure/vip-health.fixtures";
+import { sampleDetailBody, sampleGroup, sampleOverview } from "@/modules/admin/infrastructure/vip-health.fixtures";
 
 const h = vi.hoisted(() => ({
   overview: {} as Record<string, unknown>,
@@ -106,5 +106,80 @@ describe("Página do grupo", () => {
     const bar = document.querySelector(".fixed.bottom-0.md\\:hidden");
     expect(bar).not.toBeNull();
     expect(bar!.querySelector("button")!.className).toContain("!h-12");
+  });
+
+  describe("grupo pausado (loja fora do Premium)", () => {
+    const pausedDetail = (over: Record<string, unknown> = {}) =>
+      parseVipDetail({
+        ...sampleDetailBody(),
+        paused: true,
+        pausedSince: "2026-12-14T23:05:00.000Z",
+        nextAction: { code: "PAUSED", label: "Pausado: loja fora do Premium", also: [] },
+        stores: [
+          { contractorUserId: "u1", name: "Loja A", city: "Campinas", premium: false },
+          { contractorUserId: "u2", name: "Loja B", city: "Campinas", premium: true },
+        ],
+        wa: { ...sampleGroup().wa, defaultPhonesMissing: 2 },
+        ...over,
+      });
+    const HINT = /nenhuma loja dele está no Premium/;
+
+    it("mostra a faixa com a data de Brasília, o selo 'Pausado' e nenhum botão de ação principal", () => {
+      h.detail = { data: pausedDetail() };
+      render(<GroupRoute />);
+      expect(screen.getAllByText("Pausado: loja fora do Premium (desde 14/12 20:05)").length).toBeGreaterThan(0);
+      expect(screen.getByText("Pausado")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^(Ver os mais próximos|Chamar os mais próximos \(20\))$/ })).not.toBeInTheDocument();
+    });
+
+    it("sem data (pausedSince nulo) a faixa não inventa data", () => {
+      h.detail = { data: pausedDetail({ pausedSince: null }) };
+      render(<GroupRoute />);
+      expect(screen.getAllByText("Pausado: loja fora do Premium").length).toBeGreaterThan(0);
+      expect(screen.queryByText(/desde/)).not.toBeInTheDocument();
+    });
+
+    it("Lojas: chip 'fora do Premium' só na loja com premium === false", () => {
+      h.detail = { data: pausedDetail() };
+      render(<GroupRoute />);
+      expect(screen.getAllByText("fora do Premium")).toHaveLength(1);
+      expect(screen.getByText("Loja A").parentElement!.parentElement).toHaveTextContent("fora do Premium");
+    });
+
+    it("WhatsApp: Sincronizar e Números padrão ficam desligados com a dica; Aplicar descrição segue ligado", () => {
+      h.search = "secao=whatsapp";
+      h.detail = { data: pausedDetail() };
+      render(<GroupRoute />);
+      expect(screen.getByRole("button", { name: "Sincronizar o grupo" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Adicionar os 2 que faltam" })).toBeDisabled();
+      expect(screen.getAllByText(HINT).length).toBeGreaterThanOrEqual(2);
+      expect(screen.getAllByRole("button", { name: "Aplicar descrição e admins" })[0]).toBeEnabled();
+    });
+
+    it("Membros: Adicionar pessoa desligado com a dica; Tirar do VIP continua ligado", () => {
+      h.search = "secao=membros";
+      h.detail = { data: pausedDetail() };
+      render(<GroupRoute />);
+      expect(screen.getByRole("button", { name: /Adicionar pessoa/ })).toBeDisabled();
+      expect(screen.getByText(HINT)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Tirar do VIP" })).toBeEnabled();
+    });
+
+    it("Chamar: com o envio ligado o botão fica desligado e explica o motivo", () => {
+      h.search = "secao=chamar";
+      h.overview = { data: { available: true, overview: sampleOverview({ autoCallEnabled: true }) } };
+      h.detail = { data: pausedDetail() };
+      render(<GroupRoute />);
+      expect(screen.getByRole("button", { name: "Enviar convites" })).toBeDisabled();
+      expect(screen.getAllByText(HINT).length).toBeGreaterThan(0);
+    });
+
+    it("sem pausa (API antiga), nada disso aparece e os botões ficam ligados", () => {
+      h.search = "secao=whatsapp";
+      render(<GroupRoute />);
+      expect(screen.queryByText(/Pausado/)).not.toBeInTheDocument();
+      expect(screen.queryByText("fora do Premium")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Sincronizar o grupo" })).toBeEnabled();
+    });
   });
 });
