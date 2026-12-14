@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useVipGroupMutations } from "@/modules/admin/application/use-vip-groups";
 import { useVipHealthMutations } from "@/modules/admin/application/use-vip-health";
-import { primaryActionFor, type VipSection } from "@/modules/admin/application/vip-health-presentation";
+import { PAUSED_HINT, primaryActionFor, type VipSection } from "@/modules/admin/application/vip-health-presentation";
 import type { MemberState } from "@/modules/admin/infrastructure/vip-health-api";
 import type { VipGroupDetails } from "@/modules/admin/infrastructure/vip-groups-api";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -20,6 +20,8 @@ export interface PrimaryActionContext {
   autoCallEnabled: boolean;
   syncEnabled: boolean;
   canAdmin: boolean;
+  /** Grupo pausado (loja fora do Premium): "Sincronizar" e "Números padrão" ficam desligados. */
+  paused?: boolean;
   panelUrl: string | null;
   onGoto: (section: VipSection, memberFilter?: MemberState) => void;
   onCheck: () => void;
@@ -76,15 +78,18 @@ export function PrimaryActionButton({
 
   const busy = (action.kind === "check" && ctx.checking) || (action.kind === "sync" && readGroup.isPending);
   const syncOff = action.kind === "sync" && !ctx.syncEnabled;
+  const pausedOff = !!ctx.paused && (action.kind === "sync" || action.code === "ADD_DEFAULT_PHONES");
+  const hintId = `paused-hint-${action.code}-${ctx.contractorUserId}`;
 
   return (
     <>
       <div className="flex flex-col gap-1">
-        <Button className={size} disabled={busy || syncOff} onClick={onClick}>
+        <Button className={size} disabled={busy || syncOff || pausedOff} aria-describedby={pausedOff ? hintId : undefined} onClick={onClick}>
           {busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden />}
           {action.label}
         </Button>
-        {syncOff && <p className="text-[12px] text-[#64748B]">A leitura do grupo ainda não está ligada no servidor.</p>}
+        {pausedOff && <p id={hintId} className="text-[12px] text-[#64748B]">{PAUSED_HINT}</p>}
+        {syncOff && !pausedOff && <p className="text-[12px] text-[#64748B]">A leitura do grupo ainda não está ligada no servidor.</p>}
       </div>
 
       {dialog === "reconnect" && <ReconnectDialog panelUrl={ctx.panelUrl} onCheck={ctx.onCheck} checking={ctx.checking} onClose={close} />}

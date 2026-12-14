@@ -27,6 +27,8 @@ const storeSchema = z.object({
   contractorUserId: z.string(),
   name: z.string(),
   city: z.string().nullable().optional(),
+  /** `false` = a loja saiu do Premium. Ausente (API antiga) = não se sabe, nada é mostrado. */
+  premium: z.boolean().optional(),
 });
 
 /** `code` fica string (não enum): um código novo da API cai em "Precisa de ação" em vez de derrubar a tela. */
@@ -69,6 +71,10 @@ export const groupSummarySchema = z.object({
   roles: z.array(z.string()),
   rolesSource: z.enum(["ADMIN", "VACANCIES_90D", "NONE"]),
   nextAction: nextActionSchema,
+  /** Grupo pausado: nenhuma loja dele está no Premium. Opcional para funcionar com a API antiga. */
+  paused: z.boolean().optional(),
+  /** Desde quando está pausado (ISO); `null` = a API não sabe a data. */
+  pausedSince: z.string().nullable().optional(),
 });
 export type GroupSummary = z.infer<typeof groupSummarySchema>;
 

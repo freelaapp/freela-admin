@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useVipCallPreview, useVipHealthMutations } from "@/modules/admin/application/use-vip-health";
+import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-cancel-vacancy";
 import {
   distanceText,
   inviteConfirmText,
@@ -11,6 +12,7 @@ import {
   inviteErrorText,
   inviteResultText,
   inviteSendLabel,
+  PAUSED_HINT,
   ratingText,
   remainingAfterSend,
   sendBlockReason,
@@ -29,6 +31,7 @@ export function CallNearestSection({
   whatsappConnected,
   autoCallEnabled,
   canAdmin,
+  paused = false,
   onChangeFilter,
 }: {
   summary: GroupSummary;
@@ -36,6 +39,8 @@ export function CallNearestSection({
   whatsappConnected: boolean | null;
   autoCallEnabled: boolean;
   canAdmin: boolean;
+  /** Grupo pausado (loja fora do Premium): a API recusa o envio (409), então o botão fica desligado. */
+  paused?: boolean;
   onChangeFilter: () => void;
 }) {
   const id = summary.contractorUserId;
@@ -50,7 +55,7 @@ export function CallNearestSection({
   const selected = candidates.filter((c) => !excluded.has(c.providerGlobalId));
   const canSend = autoCallEnabled && canAdmin;
   const cap = Math.max(0, summary.wave.dailyCap - summary.wave.sentToday);
-  const block = sendBlockReason({ connected: whatsappConnected, selected: selected.length });
+  const block = paused ? PAUSED_HINT : sendBlockReason({ connected: whatsappConnected, selected: selected.length });
 
   const toggle = (pid: string) =>
     setExcluded((prev) => {
@@ -72,7 +77,7 @@ export function CallNearestSection({
       },
       onError: (e) => {
         setConfirmIds(null);
-        setResult({ ok: false, text: inviteErrorText(vipErrorCode(e)) });
+        setResult({ ok: false, text: inviteErrorText(vipErrorCode(e), getAxiosErrorMessage(e, "Não foi possível enviar os convites.")) });
       },
     });
 
@@ -97,6 +102,12 @@ export function CallNearestSection({
         )}
       </div>
 
+      {paused && (
+        <p role="note" className="rounded-lg border border-[#CBD5E1] bg-[#F1F5F9] px-3 py-2 text-[13px] text-[#334155]">
+          Grupo pausado: nenhuma loja dele está no Premium, então ninguém pode ser chamado agora.
+        </p>
+      )}
+
       {!autoCallEnabled && (
         <p role="note" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
           O envio de convites ainda não está ligado no servidor. Esta é só a prévia: nada é enviado.
@@ -107,7 +118,7 @@ export function CallNearestSection({
         <div className="flex justify-center py-8 text-[#94A3B8]"><Loader2 className="h-5 w-5 animate-spin" aria-hidden /></div>
       ) : preview.isError ? (
         <QueryError message="Não foi possível montar a prévia." onRetry={() => preview.refetch()} />
-      ) : candidates.length === 0 ? (
+      ) : paused ? null : candidates.length === 0 ? (
         <div className="rounded-lg border border-[#E2E8F0] bg-white p-4 text-[13px] text-[#475569]">
           <p>Ninguém passa no filtro agora ({filterText}). Aumente o raio ou inclua outras funções.</p>
         </div>
@@ -143,13 +154,13 @@ export function CallNearestSection({
         </>
       )}
 
-      {canSend && candidates.length > 0 && (
+      {canSend && (paused || candidates.length > 0) && (
         <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t border-[#E2E8F0] bg-white px-4 py-3 md:static md:mx-0 md:flex-row md:items-center md:justify-between md:border-0 md:px-0">
-          <p className="text-[13px] tabular-nums text-[#475569]">{selected.length} de {candidates.length} marcados</p>
+          <p className="text-[13px] tabular-nums text-[#475569]">{paused ? "Nenhum convite pode sair agora" : `${selected.length} de ${candidates.length} marcados`}</p>
           <div className="flex flex-col gap-1">
-            <Button className="h-12 w-full md:h-9 md:w-auto" disabled={!!block || call.isPending} onClick={() => setConfirmIds(selected.map((c) => c.providerGlobalId))}>
+            <Button className="h-12 w-full md:h-9 md:w-auto" disabled={paused || !!block || call.isPending} onClick={() => setConfirmIds(selected.map((c) => c.providerGlobalId))}>
               {call.isPending && <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden />}
-              {inviteSendLabel(selected.length)}
+              {paused ? "Enviar convites" : inviteSendLabel(selected.length)}
             </Button>
             {block && <p className="text-[12px] text-red-700">{block}</p>}
           </div>

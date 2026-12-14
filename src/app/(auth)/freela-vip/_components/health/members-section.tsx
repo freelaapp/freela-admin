@@ -16,6 +16,7 @@ import {
   formatBrasilia,
   MEMBER_FILTERS,
   MEMBER_STATE_LABELS,
+  PAUSED_HINT,
   ratingText,
 } from "@/modules/admin/application/vip-health-presentation";
 import type { MemberState, VipMember } from "@/modules/admin/infrastructure/vip-health-api";
@@ -38,6 +39,7 @@ export function MembersSection({
   groupName,
   members,
   canAdmin,
+  paused = false,
   initialFilter,
   hasPeople,
   onCall,
@@ -46,6 +48,8 @@ export function MembersSection({
   groupName: string;
   members: VipMember[];
   canAdmin: boolean;
+  /** Grupo pausado: "Adicionar pessoa" fica desligado (a API recusa com 409). Tirar do VIP segue valendo. */
+  paused?: boolean;
   initialFilter: string;
   /** Há candidatos para chamar (estado vazio com botão). */
   hasPeople: boolean;
@@ -73,9 +77,10 @@ export function MembersSection({
         {canAdmin && (
           <div className="flex flex-col gap-2 sm:flex-row">
             <Button className="h-11 md:h-9" onClick={onCall}>{hasPeople ? "Ver os mais próximos" : "Mudar o filtro"}</Button>
-            <Button variant="outline" className="h-11 md:h-9" onClick={() => setAdding(true)}>Adicionar uma pessoa pelo nome</Button>
+            <Button variant="outline" className="h-11 md:h-9" disabled={paused} aria-describedby={paused ? "paused-add-hint" : undefined} onClick={() => setAdding(true)}>Adicionar uma pessoa pelo nome</Button>
           </div>
         )}
+        {canAdmin && paused && <p id="paused-add-hint" className="text-[12px] text-[#64748B]">{PAUSED_HINT}</p>}
         {canAdmin && <AddVipDialog open={adding} contractorUserId={contractorUserId} onClose={() => setAdding(false)} />}
       </div>
     );
@@ -96,9 +101,12 @@ export function MembersSection({
           <Input id="vip-member-search" className="h-11 md:h-9" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         {canAdmin && (
-          <Button className="h-11 w-full sm:w-auto md:h-9" onClick={() => setAdding(true)}>
-            <UserPlus className="mr-1 h-4 w-4" aria-hidden /> Adicionar pessoa
-          </Button>
+          <div className="flex flex-col gap-1">
+            <Button className="h-11 w-full sm:w-auto md:h-9" disabled={paused} aria-describedby={paused ? "paused-add-hint" : undefined} onClick={() => setAdding(true)}>
+              <UserPlus className="mr-1 h-4 w-4" aria-hidden /> Adicionar pessoa
+            </Button>
+            {paused && <p id="paused-add-hint" className="text-[12px] text-[#64748B] sm:max-w-xs">{PAUSED_HINT}</p>}
+          </div>
         )}
       </div>
 

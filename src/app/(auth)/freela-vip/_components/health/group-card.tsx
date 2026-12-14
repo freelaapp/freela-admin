@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Store } from "lucide-react";
 import {
   effectiveNextAction,
+  isGroupPaused,
   noGroupAction,
   numHelp,
   numRatioText,
@@ -15,6 +16,7 @@ import {
 import type { GroupSummary } from "@/modules/admin/infrastructure/vip-health-api";
 import { HealthBadge } from "./health-badge";
 import { NumHelp, StatNumber } from "./num-help";
+import { PausedBanner } from "./paused-banner";
 import { PrimaryActionButton, type PrimaryActionContext } from "./primary-action-button";
 
 type CardCtx = Omit<PrimaryActionContext, "contractorUserId" | "groupName" | "membersInGroup" | "defaultPhonesMissing" | "onGoto">;
@@ -27,6 +29,7 @@ export function GroupCard({ group, whatsappConnected, ctx }: { group: GroupSumma
     router.push(`/freela-vip/grupos/${group.contractorUserId}?secao=${section}${filter ? `&filtro=${filter}` : ""}`);
   const pct = group.target > 0 ? Math.min(100, Math.round((group.members.inGroup / group.target) * 100)) : 0;
   const stores = group.stores.length;
+  const paused = isGroupPaused(group);
   return (
     <article className="flex flex-col gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4" aria-label={group.groupName}>
       <header className="flex flex-col gap-1">
@@ -43,6 +46,8 @@ export function GroupCard({ group, whatsappConnected, ctx }: { group: GroupSumma
         </p>
       </header>
 
+      {paused && <PausedBanner pausedSince={group.pausedSince} compact />}
+
       <div className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-4">
         <div>
           <StatNumber label="Membros no grupo" value={`${group.members.inGroup} de ${group.target}`} {...plainNumberHelp("inGroup", group)} />
@@ -56,13 +61,13 @@ export function GroupCard({ group, whatsappConnected, ctx }: { group: GroupSumma
       </div>
 
       <footer className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <p className="text-[12.5px] text-[#475569]">{whatsappLine(group, whatsappConnected)}</p>
+        <p className="text-[12.5px] text-[#475569]">{paused ? "Pausado: nenhuma mensagem sai e o grupo não é lido." : whatsappLine(group, whatsappConnected)}</p>
         <div className="flex flex-col gap-2 md:items-end">
           <PrimaryActionButton
             code={action.code}
             label={action.label}
             className="w-full md:w-auto"
-            ctx={{ ...ctx, onGoto, contractorUserId: group.contractorUserId, groupName: group.groupName, membersInGroup: group.members.inGroup, defaultPhonesMissing: group.wa.defaultPhonesMissing }}
+            ctx={{ ...ctx, onGoto, paused, contractorUserId: group.contractorUserId, groupName: group.groupName, membersInGroup: group.members.inGroup, defaultPhonesMissing: group.wa.defaultPhonesMissing }}
           />
           {!ctx.canAdmin && (
             <Link href={`/freela-vip/grupos/${group.contractorUserId}`} className="inline-flex min-h-11 items-center text-[13px] font-medium text-[#b7791f] hover:underline md:min-h-0">

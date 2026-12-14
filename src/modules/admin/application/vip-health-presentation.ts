@@ -6,12 +6,13 @@ import type { GroupSummary, MemberState, Num, VipOverview } from "../infrastruct
  * `nextAction` chega pronto e aqui só se traduz em selo, botão e texto. Nada é recalculado.
  */
 
-export type HealthBadge = "STOPPED" | "ACTION" | "OK";
+export type HealthBadge = "STOPPED" | "ACTION" | "OK" | "PAUSED";
 
-export const HEALTH_BADGE_META: Record<HealthBadge, { icon: string; label: string; variant: "destructive" | "warning" | "success"; rank: number }> = {
+export const HEALTH_BADGE_META: Record<HealthBadge, { icon: string; label: string; variant: "destructive" | "warning" | "success" | "muted"; rank: number }> = {
   STOPPED: { icon: "✗", label: "Parado", variant: "destructive", rank: 0 },
   ACTION: { icon: "!", label: "Precisa de ação", variant: "warning", rank: 1 },
   OK: { icon: "✓", label: "Em dia", variant: "success", rank: 2 },
+  PAUSED: { icon: "⏸", label: "Pausado", variant: "muted", rank: 3 },
 };
 
 const STOPPED_CODES = new Set(["RECONNECT_WHATSAPP", "CREATE_GROUP", "RETRY_GROUP", "BOT_OUT", "APPLY_DETAILS"]);
@@ -19,6 +20,7 @@ const STOPPED_CODES = new Set(["RECONNECT_WHATSAPP", "CREATE_GROUP", "RETRY_GROU
 /** Selo a partir do código (§5): ✗ Parado, ! Precisa de ação, ✓ Em dia. Código desconhecido = "Precisa de ação". */
 export function badgeForCode(code: string): HealthBadge {
   if (code === "UP_TO_DATE") return "OK";
+  if (code === "PAUSED") return "PAUSED";
   return STOPPED_CODES.has(code) ? "STOPPED" : "ACTION";
 }
 
@@ -45,6 +47,8 @@ export function sectionForCode(code: string): VipSection {
     case "CHOOSE_ROLES":
     case "WIDEN_RADIUS":
       return "config";
+    case "PAUSED":
+      return "lojas"; // lá aparece quais lojas estão fora do Premium
     case "REMOVE_PENDING":
     case "UP_TO_DATE":
       return "membros";
@@ -101,6 +105,7 @@ export function primaryActionFor(code: string, label: string, autoCallEnabled: b
       return { code, kind: "sync", label, section };
     case "WAIT_TOMORROW":
     case "UP_TO_DATE":
+    case "PAUSED":
       return { code, kind: "none", label, section };
     case "CALL_NEAREST":
       return { code, kind: "goto", label: autoCallEnabled ? label : "Ver os mais próximos", section };
@@ -124,6 +129,7 @@ export interface HealthTotals {
   stopped: number;
   action: number;
   ok: number;
+  paused: number;
 }
 
 /** Lojas sem grupo contam como "parado" (linha 3 da §5); WhatsApp fora conta todas como paradas. */
@@ -132,14 +138,17 @@ export function healthTotals(overview: VipOverview): HealthTotals {
   let stopped = 0;
   let action = 0;
   let ok = 0;
+  let paused = 0;
   for (const g of overview.groups) {
-    const b = whatsappDown ? "STOPPED" : badgeForCode(g.nextAction.code);
-    if (b === "STOPPED") stopped++;
+    // Pausado ganha de WhatsApp fora: não há o que consertar até uma loja voltar ao Premium.
+    const b = isGroupPaused(g) ? "PAUSED" : whatsappDown ? "STOPPED" : badgeForCode(g.nextAction.code);
+    if (b === "PAUSED") paused++;
+    else if (b === "STOPPED") stopped++;
     else if (b === "ACTION") action++;
     else ok++;
   }
   stopped += overview.premiumStoresWithoutGroup.length;
-  return { groups: overview.groups.length + overview.premiumStoresWithoutGroup.length, stopped, action, ok };
+  return { groups: overview.groups.length + overview.premiumStoresWithoutGroup.length, stopped, action, ok, paused };
 }
 
 export function totalsLabel(t: HealthTotals): string {
@@ -149,6 +158,7 @@ export function totalsLabel(t: HealthTotals): string {
     plural(t.stopped, "parado", "parados"),
     t.action === 1 ? "1 precisa de ação" : `${t.action} precisam de ação`,
     `${t.ok} em dia`,
+    ...(t.paused > 0 ? [t.paused === 1 ? "1 pausado" : `${t.paused} pausados`] : []),
   ].join(" · ");
 }
 
@@ -161,8 +171,30 @@ export function noGroupAction(whatsappConnected: boolean | null): { code: string
 
 /** Quando o WhatsApp principal está fora, ele ganha de qualquer outra linha: uma correção vale para todos os grupos. */
 export function effectiveNextAction(group: GroupSummary, whatsappConnected: boolean | null): { code: string; label: string } {
+  if (isGroupPaused(group)) return { code: "PAUSED", label: group.nextAction.code === "PAUSED" ? group.nextAction.label : PAUSED_LABEL };
   if (whatsappConnected === false) return { code: "RECONNECT_WHATSAPP", label: "Reconectar o WhatsApp (QR)" };
   return { code: group.nextAction.code, label: group.nextAction.label };
+}
+
+// ---------- grupo pausado (loja fora do Premium) ----------
+
+export const PAUSED_LABEL = "Pausado: loja fora do Premium";
+
+/** Dica dos botões desligados enquanto o grupo está pausado (a API responderia 409 STORE_NOT_ENTERPRISE). */
+export const PAUSED_HINT = "Indisponível: o grupo está pausado porque nenhuma loja dele está no Premium.";
+
+/** Pausado quando a API manda `paused` ou a próxima ação `PAUSED`. API antiga (sem os campos) nunca pausa. */
+export function isGroupPaused(g: Pick<GroupSummary, "paused" | "nextAction">): boolean {
+  return g.paused === true || g.nextAction.code === "PAUSED";
+}
+
+/** Texto da faixa: "Pausado: loja fora do Premium (desde 14/12 20:05)", em horário de Brasília; sem data se a API não sabe. */
+export function pausedBannerText(pausedSince: string | null | undefined): string {
+  const since = pausedSince ? formatBrasilia(pausedSince) : "—";
+  if (since === "—") return PAUSED_LABEL;
+  // "14/12/2026 20:05" -> "14/12 20:05"
+  const [date, time] = since.split(/,?\s+/);
+  return `${PAUSED_LABEL} (desde ${date.slice(0, 5)} ${time})`;
 }
 
 // ---------- números ----------
@@ -274,6 +306,8 @@ export const HISTORY_ACTION_LABELS: Record<string, string> = {
   APPLY_DETAILS: "Aplicou descrição e admins",
   ADD_MEMBER: "Adicionou uma pessoa",
   REMOVE_MEMBER: "Tirou uma pessoa do VIP",
+  PLAN_LOST: "Saiu do Premium",
+  PLAN_REGAINED: "Voltou ao Premium",
 };
 
 export function historyActionLabel(action: string): string {

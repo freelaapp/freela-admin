@@ -11,6 +11,7 @@ import { useVipRole } from "@/modules/admin/application/use-freela-vip";
 import { useVipHealthDetail, useVipOverview } from "@/modules/admin/application/use-vip-health";
 import {
   effectiveNextAction,
+  isGroupPaused,
   numHelp,
   numRatioText,
   parseSection,
@@ -31,6 +32,7 @@ import { HealthBadge } from "./health-badge";
 import { MembersSection } from "./members-section";
 import { StatNumber } from "./num-help";
 import { ConfigSection, HistorySection, StoresSection, WhatsappSection } from "./other-sections";
+import { PausedBanner } from "./paused-banner";
 import { PrimaryActionButton, type PrimaryActionContext } from "./primary-action-button";
 import { WhatsappBanner } from "./whatsapp-banner";
 
@@ -83,8 +85,9 @@ export function GroupPage({ overview, detail, onCheck, checking }: { overview: V
   const connected = overview.whatsapp.connected;
   const action = effectiveNextAction(summary, connected);
   const primary = primaryActionFor(action.code, action.label, overview.autoCallEnabled);
+  const paused = isGroupPaused(summary);
 
-  const [section, setSection] = useState<VipSection>(() => parseSection(params.get("secao")) ?? sectionForCode(summary.nextAction.code));
+  const [section, setSection] = useState<VipSection>(() => parseSection(params.get("secao")) ?? (paused ? "lojas" : sectionForCode(summary.nextAction.code)));
   const [memberFilter, setMemberFilter] = useState<string>(params.get("filtro") ?? "ALL");
   const [manual, setManual] = useState<VipGroupDetails | null>(null);
 
@@ -102,6 +105,7 @@ export function GroupPage({ overview, detail, onCheck, checking }: { overview: V
     autoCallEnabled: overview.autoCallEnabled,
     syncEnabled: overview.syncEnabled,
     canAdmin: role.canAdmin,
+    paused,
     panelUrl: overview.whatsapp.panelUrl,
     onGoto: open,
     onCheck,
@@ -132,6 +136,7 @@ export function GroupPage({ overview, detail, onCheck, checking }: { overview: V
         groupName={summary.groupName}
         members={members}
         canAdmin={role.canAdmin}
+        paused={paused}
         initialFilter={memberFilter}
         hasPeople={summary.candidatesNow > 0}
         onCall={() => open(summary.candidatesNow > 0 ? "chamar" : "config")}
@@ -144,6 +149,7 @@ export function GroupPage({ overview, detail, onCheck, checking }: { overview: V
         whatsappConnected={connected}
         autoCallEnabled={overview.autoCallEnabled}
         canAdmin={role.canAdmin}
+        paused={paused}
         onChangeFilter={() => open("config")}
       />
     ),
@@ -163,6 +169,8 @@ export function GroupPage({ overview, detail, onCheck, checking }: { overview: V
         <p className="text-[13px] text-[#64748B]">Janela VIP: {overview.vipWindow.description}</p>
       </div>
 
+      {paused && <PausedBanner pausedSince={summary.pausedSince} />}
+
       <WhatsappBanner whatsapp={overview.whatsapp} canAdmin={role.canAdmin} onCheck={onCheck} checking={checking} />
 
       {manual && (
@@ -181,7 +189,9 @@ export function GroupPage({ overview, detail, onCheck, checking }: { overview: V
         <p className="text-[14px] text-[#0F172A]">
           {action.code === "UP_TO_DATE"
             ? "Tudo em dia neste grupo."
-            : `Faltam ${summary.belowTarget} pessoas para a meta e ${summary.candidatesNow} freelas perto das lojas podem ser chamados. Hoje cabem ${cap} convites.`}
+            : paused
+              ? "Nenhuma loja deste grupo está no Premium. Ninguém é chamado até uma loja voltar ao plano."
+              : `Faltam ${summary.belowTarget} pessoas para a meta e ${summary.candidatesNow} freelas perto das lojas podem ser chamados. Hoje cabem ${cap} convites.`}
         </p>
         <div className="flex flex-col gap-2 md:flex-row md:items-center">
           {role.canAdmin && <PrimaryActionButton code={action.code} label={action.label} ctx={ctx} className="w-full md:w-auto" />}
