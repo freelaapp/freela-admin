@@ -411,6 +411,26 @@ const validVacanciesSchema = z.object({
    * API antiga não manda; valor malformado vira `undefined`.
    */
   futureExcluded: count.optional().catch(undefined),
+  /**
+   * Das concluídas, quantas a empresa ainda não avaliou (API de 14/12/2026). Só informação: a
+   * avaliação vem depois da conclusão e não muda a conta. API antiga não manda.
+   */
+  completedAwaitingEvaluation: count.optional().catch(undefined),
+  /**
+   * As válidas que não estão concluídas, por motivo; a soma é `valid − completed` (API de
+   * 14/12/2026). API antiga não manda; valor malformado vira `undefined`.
+   */
+  notCompleted: z
+    .object({
+      awaitingAttendance: count,
+      inProgress: count,
+      notStarted: count,
+      noShow: count,
+      noFreelancer: count,
+      outOfPattern: count,
+    })
+    .optional()
+    .catch(undefined),
 });
 
 const pair = <T extends z.ZodTypeAny>(schema: T) => z.object({ current: schema, previous: schema });
@@ -506,6 +526,8 @@ const vacancyListItemSchema = z.object({
   startTime: z.string(),
   paidCents: nullableNumber,
   outcome: z.string(),
+  /** Concluída que a empresa ainda não avaliou (API de 14/12/2026; a antiga não manda). */
+  awaitingEvaluation: z.boolean().optional().catch(undefined),
   cancellation: z
     .object({
       by: z.enum(["SUPPORT", "SYSTEM", "COMPANY"]),

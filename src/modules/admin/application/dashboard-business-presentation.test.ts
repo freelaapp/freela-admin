@@ -218,7 +218,7 @@ describe("API nova (02/12/2026): só vagas cujo serviço já começou", () => {
 
   it("período já encerrado (corte não aplicado): turno acabado e não encerrado não vira 'em andamento'", () => {
     // "Ontem": cutoff presente com applied=false; o que sobra em `notYetDone` é turno acabado
-    // esperando encerrar (SHIFT_ENDED_AWAITING_CLOSE), que na lista aparece como "Turno acabou, falta encerrar".
+    // esperando encerrar (SHIFT_ENDED_AWAITING_CLOSE), que na lista aparece como "Turno acabou, presença não confirmada".
     const ontem = buildBusinessCards({
       ...indicators,
       period: { ...indicators.period, preset: "yesterday", label: "ontem", previousLabel: "anteontem" },
@@ -233,6 +233,88 @@ describe("API nova (02/12/2026): só vagas cujo serviço já começou", () => {
     expect(c.caption).not.toContain("em andamento");
     expect(c.details.calc).toContain("1 vaga já passou da hora de início e ainda não tem desfecho");
     expect(c.details.calc).toContain("turno acabou e falta encerrar");
+  });
+
+  describe("API de 14/12: concluída sem depender da avaliação, não concluídas por motivo", () => {
+    // Foto de produção de 14/12 (19h37), "Este mês": 119 de 176.
+    const reasons = {
+      awaitingAttendance: 19,
+      inProgress: 4,
+      notStarted: 2,
+      noShow: 21,
+      noFreelancer: 11,
+      outOfPattern: 0,
+    };
+    const build = (over: Record<string, unknown> = {}) =>
+      buildBusinessCards({
+        ...dezembro,
+        validVacancies: {
+          ...dezembro.validVacancies,
+          current: {
+            official: 252,
+            cancelled: 76,
+            valid: 176,
+            completed: 119,
+            notYetDone: 25,
+            completedOfValid: ratio(119, 176),
+            futureExcluded: 46,
+            completedAwaitingEvaluation: 3,
+            notCompleted: reasons,
+            ...over,
+          },
+        },
+      }).find((c) => c.id === "B-VALID")!;
+
+    it("legenda separa o turno acabado sem presença confirmada do que ainda está em curso", () => {
+      expect(build().caption).toBe(
+        "119 de 176 vagas válidas · 19 sem presença confirmada · 6 ainda sem desfecho · 46 futuras fora da conta",
+      );
+    });
+
+    it("a conta diz o que é concluída, que a avaliação não entra, e abre as 57 não concluídas", () => {
+      const c = build();
+      expect(c.details.calc).toContain(
+        "Concluída = a presença do freelancer foi confirmada (pela empresa no “Compareceu?”, pela régua automática ou pelo suporte) e o pagamento dele foi disparado (na loja que paga por fatura, o dinheiro chega a ele quando a fatura é paga). A avaliação da empresa não entra na conta",
+      );
+      expect(c.details.calc).toContain("252 vagas oficiais cujo serviço já começou − 76 canceladas = 176 válidas.");
+      expect(c.details.calc).toContain("119 concluídas ÷ 176 válidas = ");
+      expect(c.details.calc).toContain("Das 119 concluídas, 3 ainda não foram avaliadas pela empresa e contam igual.");
+      expect(c.details.calc).toContain("As 57 válidas que não estão concluídas: 19 com o turno acabado e sem presença confirmada");
+      expect(c.details.calc).toContain("21 faltas");
+      expect(c.details.calc).toContain("11 sem freelancer");
+      expect(c.details.calc).toContain("4 em andamento");
+      expect(c.details.calc).toContain("2 já passaram da hora de início e ainda não começaram");
+      expect(c.details.calc).not.toContain("fora do padrão");
+      expect(c.details.calc).toContain("46 vagas oficiais do período ainda não começaram e ficam fora da conta");
+      expect(c.details.source).toContain("confirmação de presença");
+      expect(c.details.source).toContain("Regra de “concluída” pedida pelo Diego em 14/12/2026.");
+      expect(c.details.source).not.toContain("ainda a confirmar");
+      expect(c.listNote).toContain("A concluída que a empresa ainda não avaliou vem marcada");
+    });
+
+    it("as parcelas da conta somam as não concluídas", () => {
+      const c = build();
+      const parts = [...c.details.calc.matchAll(/(?:: |; )(\d+) (?:com o turno|faltas?|sem freelancer|em andamento|já pass)/g)]
+        .map((m) => Number(m[1]));
+      expect(parts.reduce((a, b) => a + b, 0)).toBe(176 - 119);
+    });
+
+    it("singular e sem nada pendente de avaliação", () => {
+      const c = build({
+        valid: 5,
+        completed: 4,
+        official: 5,
+        cancelled: 0,
+        completedOfValid: ratio(4, 5),
+        completedAwaitingEvaluation: 0,
+        futureExcluded: 0,
+        notCompleted: { ...reasons, awaitingAttendance: 1, inProgress: 0, notStarted: 0, noShow: 0, noFreelancer: 0 },
+      });
+      expect(c.caption).toBe("4 de 5 vagas válidas · 1 sem presença confirmada");
+      expect(c.details.calc).toContain("A válida que não está concluída: 1 com o turno acabado e sem presença confirmada");
+      expect(c.details.calc).toContain("espera a empresa responder");
+      expect(c.details.calc).not.toContain("ainda não foi avaliada");
+    });
   });
 
   it("sem futureExcluded na vaga, usa o número do bloco cutoff", () => {

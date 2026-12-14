@@ -818,15 +818,15 @@ export const VACANCY_OUTCOME_DEFINITIONS: Record<
   },
   COMPLETED: {
     title: "Concluídas",
-    what: "O serviço foi finalizado. Conta também a vaga em que o titular faltou e um suplente trabalhou; a falta aparece no card de faltas.",
+    what: "A presença do freelancer foi confirmada (pela empresa no “Compareceu?”, pela régua automática ou pelo suporte) e o pagamento dele foi disparado (na loja que paga por fatura, o dinheiro chega a ele quando a fatura é paga). Não depende da avaliação da empresa, que vem depois. Conta também a vaga em que o titular faltou e um suplente trabalhou; a falta aparece no card de faltas.",
   },
   IN_PROGRESS: {
     title: "Em andamento",
     what: "O serviço começou e o horário de fim ainda não chegou.",
   },
   SHIFT_ENDED_AWAITING_CLOSE: {
-    title: "Turno acabou, falta encerrar",
-    what: 'O horário de fim passou há menos de 7 dias e o serviço ainda não foi encerrado (esperando a empresa responder "compareceu?" ou o check-out).',
+    title: "Turno acabou, presença não confirmada",
+    what: "O horário de fim passou há menos de 7 dias e ninguém confirmou a presença: nem a empresa no “Compareceu?”, nem a régua automática, nem o suporte. O pagamento do freelancer só sai depois dessa confirmação.",
   },
   PAID_AWAITING_START: {
     title: "Pagas, aguardando o dia",
@@ -846,7 +846,7 @@ export const VACANCY_OUTCOME_DEFINITIONS: Record<
   },
   NO_SHOW: {
     title: "Freelancer chamado e não foi",
-    what: 'Teve freelancer escolhido e pago, há falta registrada (infração "não compareceu" não anulada) e o serviço não aconteceu.',
+    what: 'Teve freelancer escolhido e pago e o serviço não aconteceu: a falta foi confirmada e a empresa recebeu o estorno, ou há falta registrada (infração "não compareceu" não anulada).',
   },
   NO_FREELANCER: {
     title: "Sem freelancer",
@@ -870,7 +870,7 @@ export const VACANCY_OUTCOME_DEFINITIONS: Record<
   },
   OTHER: {
     title: "Fora do padrão",
-    what: "Situação que não devia durar: serviço pago e não encerrado mais de 7 dias depois do fim, ou serviço cancelado e o horário da vaga passou. Conta nas oficiais; vale alguém olhar.",
+    what: "Situação que não devia durar: serviço pago e sem presença confirmada mais de 7 dias depois do fim, ou serviço cancelado e o horário da vaga passou. Conta nas oficiais; vale alguém olhar.",
   },
 };
 

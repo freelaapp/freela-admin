@@ -90,4 +90,19 @@ describe("VacancyListDialog", () => {
     );
     expect(screen.getByText(/Só as vagas cujo serviço já começou/)).toBeInTheDocument();
   });
+
+  it("concluída sem avaliação da empresa vem marcada; sem o campo (API antiga), nada muda", () => {
+    const marked = {
+      ...list,
+      items: [
+        { ...list.items[1], id: "v7", awaitingEvaluation: true },
+        { ...list.items[1], id: "v8", contractorName: "Empresa B", awaitingEvaluation: false },
+        { ...list.items[1], id: "v9", contractorName: "Empresa D" },
+      ],
+    };
+    state.result = { data: marked, isLoading: false, isError: false, isFetching: false };
+    render(<VacancyListDialog group="VALID" title="Concluídas" params={{}} onClose={() => {}} />);
+    expect(screen.getAllByText("A empresa ainda não avaliou")).toHaveLength(1);
+    expect(screen.getAllByText("Concluídas")).not.toHaveLength(0);
+  });
 });

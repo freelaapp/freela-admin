@@ -53,6 +53,9 @@ function VacancyRow({ v }: { v: VacancyListItem }) {
             {v.paidCents === null ? "Não pago" : formatCurrencyCents(v.paidCents)}
           </span>
           <span className="text-xs text-[#525252]">{outcomeTitle(v.outcome)}</span>
+          {v.awaitingEvaluation && (
+            <span className="text-xs text-[#737373]">A empresa ainda não avaliou</span>
+          )}
           {v.module !== "HOME_SERVICES" && (
             <Link
               href={`/jobs?vaga=${encodeURIComponent(v.id)}`}

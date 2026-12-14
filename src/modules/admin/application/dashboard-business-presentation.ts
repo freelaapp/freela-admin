@@ -196,7 +196,13 @@ export function buildBusinessCards(ind: DashboardIndicators2): BusinessCard[] {
   const cancelledDefinition =
     "Cancelada = a empresa cancelou depois de escolher, escolheu e não pagou, ou o suporte/sistema cancelou.";
   let valid: BusinessCard;
-  if (started) {
+  if (started && v.notCompleted) {
+    valid = validByReasonCard(v, v.notCompleted, v.futureExcluded ?? cutoff.futureVacancies, {
+      cancelledText,
+      cancelledDefinition,
+      ...meta(formatPercent(vp.completedOfValid.value)),
+    });
+  } else if (started) {
     // API nova: `notYetDone` são as vagas cuja hora de início já passou e que ainda não têm
     // desfecho. Não é só "em andamento": entram também o turno que acabou e falta encerrar, a vaga
     // paga sem check-in do freelancer ("Pagas, aguardando o dia" na lista) e a vaga que continua
@@ -248,5 +254,92 @@ export function buildBusinessCards(ind: DashboardIndicators2): BusinessCard[] {
   }
 
   return [ticket, valid, hiring, revenue, convContractor, convFreelancer, recurrence, margin];
+}
+
+type ValidVacancies = DashboardIndicators2["validVacancies"]["current"];
+type NotCompleted = NonNullable<ValidVacancies["notCompleted"]>;
+
+/** O que é "concluída" (regra pedida pelo Diego em 14/12/2026). */
+const COMPLETED_DEFINITION =
+  "Concluída = a presença do freelancer foi confirmada (pela empresa no “Compareceu?”, pela régua automática ou pelo suporte) e o pagamento dele foi disparado (na loja que paga por fatura, o dinheiro chega a ele quando a fatura é paga). A avaliação da empresa não entra na conta: ela vem depois da conclusão.";
+
+/**
+ * Card "Concluídas sobre vagas válidas" com a API de 14/12/2026, que manda as não concluídas por
+ * motivo (`notCompleted`, soma = válidas − concluídas) e quantas concluídas ainda esperam a
+ * avaliação da empresa. A conta inteira fica no "Ver a conta": quem olha vê por que cada vaga
+ * válida ainda não está concluída.
+ */
+function validByReasonCard(
+  v: ValidVacancies,
+  reasons: NotCompleted,
+  future: number,
+  ctx: { cancelledText: string; cancelledDefinition: string; meta: string; metaColor: string },
+): BusinessCard {
+  const n = formatInteger;
+  const stillRunning = reasons.inProgress + reasons.notStarted;
+  const captionParts = [`${n(v.completed)} de ${n(v.valid)} vagas válidas`];
+  if (reasons.awaitingAttendance > 0)
+    captionParts.push(`${n(reasons.awaitingAttendance)} sem presença confirmada`);
+  if (stillRunning > 0) captionParts.push(`${n(stillRunning)} ainda sem desfecho`);
+  if (future > 0)
+    captionParts.push(`${n(future)} ${pluralize(future, "futura fora da conta", "futuras fora da conta")}`);
+
+  const waitingEval = v.completedAwaitingEvaluation ?? 0;
+  const evalText =
+    waitingEval > 0
+      ? ` Das ${n(v.completed)} concluídas, ${n(waitingEval)} ${pluralize(waitingEval, "ainda não foi avaliada", "ainda não foram avaliadas")} pela empresa e ${pluralize(waitingEval, "conta", "contam")} igual.`
+      : "";
+
+  const lines: string[] = [];
+  const add = (count: number, one: string, many: string) => {
+    if (count > 0) lines.push(`${n(count)} ${pluralize(count, one, many)}`);
+  };
+  add(
+    reasons.awaitingAttendance,
+    "com o turno acabado e sem presença confirmada (o freelancer ainda não recebeu: espera a empresa responder o “Compareceu?” ou o suporte decidir na Fila do suporte)",
+    "com o turno acabado e sem presença confirmada (o freelancer ainda não recebeu: esperam a empresa responder o “Compareceu?” ou o suporte decidir na Fila do suporte)",
+  );
+  add(
+    reasons.noShow,
+    "falta (freelancer chamado e não foi, inclusive com estorno à empresa)",
+    "faltas (freelancer chamado e não foi, inclusive com estorno à empresa)",
+  );
+  add(reasons.noFreelancer, "sem freelancer", "sem freelancer");
+  add(reasons.inProgress, "em andamento", "em andamento");
+  add(
+    reasons.notStarted,
+    "já passou da hora de início e ainda não começou (paga sem check-in, aguardando pagamento ou aberta)",
+    "já passaram da hora de início e ainda não começaram (paga sem check-in, aguardando pagamento ou aberta)",
+  );
+  add(
+    reasons.outOfPattern,
+    "fora do padrão (situação que já devia ter acabado, como turno acabado há mais de 7 dias sem presença confirmada)",
+    "fora do padrão (situação que já devia ter acabado, como turno acabado há mais de 7 dias sem presença confirmada)",
+  );
+  const notCompleted = v.valid - v.completed;
+  const reasonsText =
+    notCompleted > 0
+      ? ` ${pluralize(notCompleted, "A válida que não está concluída", `As ${n(notCompleted)} válidas que não estão concluídas`)}: ${lines.join("; ")}.`
+      : "";
+  const futureText =
+    future > 0
+      ? ` ${n(future)} ${pluralize(future, "vaga oficial do período ainda não começou e fica", "vagas oficiais do período ainda não começaram e ficam")} fora da conta até a hora do serviço.`
+      : "";
+
+  return {
+    id: "B-VALID",
+    listGroup: "VALID",
+    listNote:
+      "Só as vagas cujo serviço já começou (a hora de início já passou); as que ainda vão acontecer ficam fora até a hora do serviço. Cada vaga aparece com o mesmo nome do bloco Vagas. A concluída que a empresa ainda não avaliou vem marcada; a avaliação não muda a conta.",
+    title: "Concluídas sobre vagas válidas",
+    value: formatPercent(v.completedOfValid.value),
+    caption: captionParts.join(" · "),
+    meta: ctx.meta,
+    metaColor: ctx.metaColor,
+    details: {
+      calc: `${COMPLETED_DEFINITION} ${n(v.official)} vagas oficiais cujo serviço já começou − ${ctx.cancelledText} = ${n(v.valid)} válidas. ${n(v.completed)} concluídas ÷ ${n(v.valid)} válidas = ${formatPercent(v.completedOfValid.value)}.${evalText}${reasonsText}${futureText}`,
+      source: `Situação de agora de cada vaga, do serviço e da confirmação de presença, e as avaliações feitas pelas empresas. ${ctx.cancelledDefinition} ${SERVICE_BASE}; ${STARTED_ONLY}; sem as vagas falsas e as de teste. Regra de “concluída” pedida pelo Diego em 14/12/2026.`,
+    },
+  };
 }
 

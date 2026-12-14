@@ -367,6 +367,48 @@ describe("getDashboardIndicators: só vagas cujo serviço já começou (02/12/20
     expect(out.period.label).toBe("dezembro/2026 (até agora)");
   });
 
+  it("API de 14/12: guarda as não concluídas por motivo e as concluídas sem avaliação", async () => {
+    const reasons = {
+      awaitingAttendance: 19,
+      inProgress: 4,
+      notStarted: 2,
+      noShow: 21,
+      noFreelancer: 11,
+      outOfPattern: 0,
+    };
+    get.mockResolvedValue({
+      data: {
+        data: {
+          ...oldPayload,
+          validVacancies: pair({ ...valid, completedAwaitingEvaluation: 3, notCompleted: reasons }),
+        },
+      },
+    });
+    const out = await getDashboardIndicators({ period: "this_month" });
+    expect(out.validVacancies.current.notCompleted).toEqual(reasons);
+    expect(out.validVacancies.current.completedAwaitingEvaluation).toBe(3);
+  });
+
+  it("API antiga não manda os motivos; malformado vira undefined sem derrubar o card", async () => {
+    get.mockResolvedValue({ data: { data: oldPayload } });
+    const old = await getDashboardIndicators({});
+    expect(old.validVacancies.current.notCompleted).toBeUndefined();
+    expect(old.validVacancies.current.completedAwaitingEvaluation).toBeUndefined();
+
+    get.mockResolvedValue({
+      data: {
+        data: {
+          ...oldPayload,
+          validVacancies: pair({ ...valid, completedAwaitingEvaluation: "x", notCompleted: { noShow: "y" } }),
+        },
+      },
+    });
+    const bad = await getDashboardIndicators({});
+    expect(bad.validVacancies.current.notCompleted).toBeUndefined();
+    expect(bad.validVacancies.current.completedAwaitingEvaluation).toBeUndefined();
+    expect(bad.validVacancies.current.completed).toBe(4);
+  });
+
   it("bloco cutoff malformado vira undefined e não derruba os indicadores", async () => {
     get.mockResolvedValue({
       data: {
