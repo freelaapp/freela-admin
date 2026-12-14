@@ -137,8 +137,10 @@ function row(id: FinanceBlockId, line: FinanceLine, signed: boolean): FinanceRow
   return {
     key: line.key,
     label: line.label,
-    // Zero não soma nem subtrai: sai sem sinal (ex.: "Vagas sem taxa %").
-    amount: !signed || line.cents === 0 ? abs : line.cents < 0 ? `− ${abs}` : `+ ${abs}`,
+    // Zero não soma nem subtrai: sai sem sinal (ex.: "Vagas sem taxa %"). Fora da soma: sem "+",
+    // mas o negativo mantém o "−" (senão "Pela conta antiga −R$ 65,92" apareceria positivo).
+    amount:
+      line.cents === 0 ? abs : line.cents < 0 ? `− ${abs}` : signed ? `+ ${abs}` : abs,
     tone,
     countText: countText(id, line),
     help: line.help,

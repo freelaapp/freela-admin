@@ -128,7 +128,7 @@ describe("buildFinanceBlockView", () => {
     expect(v.rows[0].countText).toBe("3 depósitos");
     expect(v.rows[1].countText).toBe("61 repasses");
     expect(v.outside[0].tone).toBe("neutral");
-    expect(nbsp(v.outside[0].amount)).toBe("R$ 65,92");
+    expect(nbsp(v.outside[0].amount)).toBe("− R$ 65,92");
     expect(v.checkOk).toBe(true);
   });
 

@@ -106,12 +106,12 @@ export function FlowBreakdownGrid({
         />
       )}
       <FinanceBlockCard
-        title={liquidoCaixa ? "Da conta antiga ao caixa da Woovi" : "Do líquido ao caixa da Woovi"}
+        title={liquidoCaixa ? "Do cálculo antigo ao caixa da Woovi" : "Do líquido ao caixa da Woovi"}
         icon={ArrowRightLeft}
         iconColor={breakdown.caixaWoovi.totalCents >= 0 ? "text-green-600" : "text-red-600"}
         help={
           liquidoCaixa
-            ? "Por que o Líquido mudou. Parte da conta antiga (entradas − saídas − estornos), tira o que não mexe na Woovi (crédito na carteira, cartão, fatura paga por fora) e soma o que mexe na Woovi e a conta antiga não via (depósito e saque da carteira, mensalidade, gorjeta). Chega ao mesmo número do card Líquido."
+            ? "Por que o Líquido mudou. Parte do cálculo antigo (entradas − saídas − estornos), desfaz o que não mexe na Woovi (crédito na carteira, cartão, fatura paga por fora) e soma o que mexe na Woovi e o cálculo antigo não via (depósito e saque da carteira, mensalidade, gorjeta). Chega ao mesmo número do card Líquido."
             : "Parte do Líquido e corrige o que não é dinheiro entrando ou saindo da Woovi (crédito na carteira, cartão, fatura paga por fora) e soma o que mexe na Woovi e não está nos cards (depósito e saque da carteira, mensalidade, gorjeta)."
         }
         view={buildFinanceBlockView("caixaWoovi", breakdown.caixaWoovi)}

@@ -8,7 +8,7 @@ import type { FinanceBlockView, FinanceRowView } from "@/modules/admin/applicati
 /**
  * Um card do Financeiro aberto em linhas, no jeito do "Destino das vagas" do dashboard: o
  * número grande, as linhas que formam ele (toque no nome para ver o que é e de onde vem), a
- * linha do total e a frase que confere a soma. "Fora desta conta" fica embaixo, separado.
+ * linha do total e a frase que confere a soma. "Fora da soma" fica embaixo, separado.
  */
 export function FinanceBlockCard({
   title,
@@ -81,7 +81,7 @@ export function FinanceBlockCard({
 
       {view.outside.length > 0 && (
         <div className="mt-1 rounded-lg bg-[#f7f7f7] px-3 py-2">
-          <p className="text-xs font-medium text-[#737373]">Fora desta conta (só para saber)</p>
+          <p className="text-xs font-medium text-[#737373]">Fora da soma (só para saber)</p>
           <ul className="divide-y divide-[#ececec]">
             {view.outside.map((r) => (
               <FinanceRow key={r.key} row={r} muted />

@@ -944,36 +944,36 @@ function PaymentsTab() {
 function FinanceGuideDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const items: { title: string; text: string }[] = [
     {
-      title: "Quanto a empresa ganhou? → Lucro (pela data do serviço)",
+      title: "Quanto a Freela ganhou? → Lucro (pela data do serviço)",
       text: "É o que a Freela ganhou com os serviços feitos no período (o dia da vaga, não o dia em que a empresa contratou): a taxa das vagas e as mensalidades de plano pagas, menos o que a Freela pagou do bolso (vaga com cupom ou cortesia, serviço que não vai ser cobrado porque a fatura foi cancelada), a tarifa do Pix (R$ 0,85 por Pix) e os bônus pagos.",
     },
     {
-      title: "Entradas (bruto transacionado) NÃO é faturamento",
-      text: "É todo o dinheiro que passou pela plataforma: inclui a fatia que pertence ao freelancer (repasse) e pagamentos que depois foram devolvidos. Serve para medir volume de negócio (GMV), não ganho.",
+      title: "Entradas NÃO é o que a Freela ganhou",
+      text: "É todo o dinheiro que passou pela plataforma: inclui a fatia que pertence ao freelancer (repasse) e pagamentos que depois foram devolvidos. Serve para medir o volume de vendas, não o ganho.",
     },
     {
       title: "Líquido no período (caixa da Woovi)",
       text: "Quanto entrou na conta da Woovi menos quanto saiu dela no período. Pagamento com saldo da carteira e estorno que virou crédito na carteira não contam: o dinheiro não entrou nem saiu da Woovi nesse momento. Depósito e saque da carteira, mensalidade e gorjeta contam. Ainda sem as tarifas da própria Woovi: quem confirma de vez é o extrato da Woovi.",
     },
     {
-      title: "Da conta antiga ao caixa da Woovi",
-      text: "Mostra por que o Líquido mudou. Parte da conta antiga (entradas − saídas − estornos) e, linha por linha, tira o que não mexe na Woovi (crédito na carteira, cartão, fatura paga por fora) e põe o que mexe e a conta antiga não via (depósito e saque da carteira, mensalidade, gorjeta). Chega ao mesmo número do card Líquido.",
+      title: "Do cálculo antigo ao caixa da Woovi",
+      text: "Mostra por que o Líquido mudou. Parte do cálculo antigo (entradas − saídas − estornos) e, linha por linha, desfaz o que não mexe na Woovi (crédito na carteira, cartão, fatura paga por fora) e põe o que mexe e o cálculo antigo não via (depósito e saque da carteira, mensalidade, gorjeta). Chega ao mesmo número do card Líquido.",
     },
     {
       title: "Sobra livre na Woovi",
-      text: "Não é o saldo: é o que sobra dele. O saldo guarda dinheiro que não é da Freela: o crédito das empresas na carteira, os repasses que ainda vão para os freelancers e as vagas pagas que ficaram paradas (sem repasse nem estorno). Tirando isso, sobra o que a Freela pode usar (no máximo). Repasse com falha só conta como dívida se ainda é devido: valor zero, vaga que não existe mais, vaga já paga ao mesmo freelancer ou repasse repetido ficam numa linha ao lado.",
+      text: "Não é o saldo: é o que sobra dele. O saldo guarda dinheiro que não é da Freela: o crédito das empresas na carteira, os repasses que ainda vão para os freelancers e as vagas pagas que ficaram paradas (sem repasse nem estorno). Tirando isso, sobra o que a Freela pode usar (no máximo). Repasse com falha só conta como dívida se ainda é devido: valor zero, vaga que não existe mais, vaga já paga ao mesmo freelancer ou repasse repetido aparecem embaixo, em 'Fora da soma'.",
     },
     {
       title: "Estornos",
-      text: "Devoluções a contratantes (vaga cancelada, no-show etc.), inclusive as feitas manualmente direto na Woovi. Cada estorno também está dentro das Entradas — por isso o Líquido desconta.",
+      text: "Devoluções a contratantes (vaga cancelada, falta do freelancer etc.), inclusive as feitas manualmente direto na Woovi. Cada estorno também está dentro das Entradas. O Líquido só desconta o que voltou por Pix para a empresa: o que virou crédito na carteira continua na Woovi.",
     },
     {
       title: "Saldos Woovi/Asaas (ao vivo)",
-      text: "Quanto há AGORA nas contas dos gateways. Não fecham com Entradas−Saídas do período: cartão/boleto demoram a liquidar e há movimentos feitos fora do painel.",
+      text: "Quanto há AGORA nas contas da Woovi e da Asaas. Não fecham com Entradas − Saídas do período: cartão e boleto demoram a cair na conta e há movimentos feitos fora do painel.",
     },
     {
       title: "O período",
-      text: "A tela abre em 'Este mês'. O preset 'Tudo' soma desde o início, incluindo o piloto de maio/2026 — bom para histórico, ruim para acompanhar o mês. Entradas, Saídas, Estornos e Líquido contam pela data em que o dinheiro entrou ou saiu (a cobrança da vaga, pela data de criação). Lucro e Faturado contam pelo dia do serviço (o dia da vaga, em Brasília).",
+      text: "A tela abre em 'Este mês'. O filtro 'Tudo' soma desde o início, incluindo o piloto de maio/2026 — bom para histórico, ruim para acompanhar o mês. Entradas, Saídas, Estornos e Líquido contam no dia em que o dinheiro entrou ou saiu (o Pix da vaga conta no dia em que a cobrança foi gerada, quase sempre o mesmo dia do pagamento; depósito e saque da carteira, no dia da confirmação). Lucro e Faturado contam pelo dia do serviço (o dia da vaga, em Brasília); no Lucro, mensalidade, tarifa do Pix e bônus contam no dia do pagamento.",
     },
     {
       title: "Aba Transações",
@@ -995,7 +995,7 @@ function FinanceGuideDialog({ open, onClose }: { open: boolean; onClose: () => v
         <DialogHeader>
           <DialogTitle>Como ler estes números</DialogTitle>
           <DialogDescription>
-            Guia rápido dos cards do Financeiro — cada card também tem um ⓘ com a explicação no hover.
+            Guia rápido dos cards do Financeiro. Em cada card, toque no nome de uma linha para ver o que ela é e de onde vem.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1">

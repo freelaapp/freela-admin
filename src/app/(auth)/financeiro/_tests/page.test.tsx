@@ -403,7 +403,7 @@ describe("Financeiro — números do faturado e estados de erro", () => {
     expect(ponte).toHaveTextContent("= Caixa da Woovi no período");
 
     const saidas = screen.getByRole("group", { name: "Saídas (repasses + bônus)" });
-    expect(saidas).toHaveTextContent("Fora desta conta (só para saber)");
+    expect(saidas).toHaveTextContent("Fora da soma (só para saber)");
     expect(saidas).toHaveTextContent("Pago por fora (não saiu da Woovi)");
 
     const saldo = screen.getByRole("group", { name: "Sobra livre na Woovi (o que é da Freela)" });
@@ -507,7 +507,7 @@ describe("Financeiro — números do faturado e estados de erro", () => {
     expect(liquido).toHaveTextContent("As linhas somadas dão exatamente o número do card.");
     // o card da regra antiga sai; a ponte fica, com o título novo
     expect(screen.queryByRole("group", { name: "Líquido no período" })).not.toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Da conta antiga ao caixa da Woovi" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Do cálculo antigo ao caixa da Woovi" })).toBeInTheDocument();
 
     const lucro = screen.getByRole("group", { name: "Lucro (pela data do serviço)" });
     expect(within(lucro).getAllByText("R$ 17,29").length).toBeGreaterThanOrEqual(2);
