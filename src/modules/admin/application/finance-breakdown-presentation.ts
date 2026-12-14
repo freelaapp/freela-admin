@@ -17,6 +17,9 @@ export type FinanceBlockId =
   | "caixaWoovi"
   | "faturado"
   | "lucro"
+  | "liquidoCaixa"
+  | "lucroServico"
+  | "faturadoServico"
   | "receber"
   | "saldoWoovi";
 
@@ -73,6 +76,25 @@ const UNITS: Record<FinanceBlockId, Record<string, Unit>> = {
     bonus: BONUS,
     mensalidades: ["mensalidade", "mensalidades"],
   },
+  liquidoCaixa: {
+    default: PAGAMENTO,
+    fatura_pix: FATURA,
+    depositos: ["depósito", "depósitos"],
+    mensalidades: ["mensalidade", "mensalidades"],
+    gorjetas_in: ["gorjeta", "gorjetas"],
+    gorjetas_out: ["gorjeta", "gorjetas"],
+    repasses: REPASSE,
+    bonus: BONUS,
+    saques: ["saque", "saques"],
+  },
+  lucroServico: {
+    default: VAGA,
+    mensalidades: ["mensalidade", "mensalidades"],
+    tarifa_pix: ["Pix", "Pix"],
+    bonus: BONUS,
+    nao_cobrado_por_fora: REPASSE,
+  },
+  faturadoServico: { default: VAGA },
   receber: { default: FATURA },
   saldoWoovi: {
     default: VAGA,
@@ -89,6 +111,8 @@ const KEEP: Partial<Record<FinanceBlockId, string[]>> = {
   caixaWoovi: ["liquido"],
   saldoWoovi: ["saldo", "carteiras", "repasses_devidos"],
   lucro: ["taxa_percentual", "taxa_fixa", "tarifa_pix"],
+  lucroServico: ["taxa_percentual", "taxa_fixa", "mensalidades", "tarifa_pix"],
+  liquidoCaixa: ["repasses"],
 };
 
 export function formatMoney(cents: number): string {

@@ -421,6 +421,108 @@ describe("Financeiro — números do faturado e estados de erro", () => {
     expect(within(entradas).getByText("o que é Pix pago pela empresa")).toBeVisible();
   });
 
+  it("Visão Geral com a API de 13/12: Líquido pelo caixa da Woovi, Lucro e Faturado pela data do serviço", () => {
+    const L = (key: string, label: string, cents: number, count: number | null) => ({
+      key,
+      label,
+      cents,
+      count,
+      help: `o que é ${label}`,
+    });
+    const block = (totalCents: number, totalLabel: string, lines: ReturnType<typeof L>[], outside: ReturnType<typeof L>[] = []) => ({
+      totalCents,
+      totalLabel,
+      lines,
+      outside,
+      note: null,
+    });
+    // Os números da conferência de 01 a 09/12/2026.
+    finance.summary = {
+      ...FINANCE_SUMMARY,
+      liquidoCaixaCents: 68073,
+      lucroServicoCents: 1729,
+      invoicedServicoCents: 767345,
+      breakdown: {
+        entradas: block(843018, "Entradas", [L("pix_pago", "Pix pago pela empresa", 843018, 28)]),
+        saidas: block(767315, "Saídas", [L("repasses", "Repasses pagos aos freelancers", 767315, 61)]),
+        estornos: block(82295, "Estornos", [L("carteira", "Virou crédito na carteira da empresa", 82295, 6)]),
+        liquido: block(-6592, "Líquido no período", [
+          L("entradas", "Entradas", 843018, 28),
+          L("saidas", "Saídas", -767315, 61),
+          L("estornos", "Estornos", -82295, 6),
+        ]),
+        caixaWoovi: block(68073, "Caixa da Woovi no período", [
+          L("liquido", "Conta antiga: entradas − saídas − estornos", -6592, null),
+          L("depositos", "Depósitos Pix na carteira das empresas", 74665, 3),
+        ]),
+        liquidoCaixa: block(
+          68073,
+          "Líquido no período (caixa da Woovi)",
+          [
+            L("pix_vagas", "Vagas pagas por Pix", 190334, 15),
+            L("fatura_pix", "Faturas pagas por Pix", 531804, 5),
+            L("depositos", "Depósitos Pix na carteira das empresas", 130000, 3),
+            L("mensalidades", "Mensalidades de plano pagas por Pix", 13980, 2),
+            L("repasses", "Repasses pagos aos freelancers", -767315, 61),
+            L("saques", "Saques que as empresas fizeram da carteira", -30730, 2),
+            L("devolvido_pix", "Devoluções por Pix às empresas", 0, 0),
+          ],
+          [L("conta_antiga", "Pela conta antiga (entradas − saídas − estornos)", -6592, null)],
+        ),
+        faturado: block(1419050, "Faturado no período", [L("agendada", "Serviço agendado (ainda vai acontecer)", 1419050, 110)]),
+        faturadoServico: block(767345, "Faturado no período (pela data do serviço)", [
+          L("paga", "Fatura paga", 482675, 30),
+          L("emitida", "Fatura enviada (falta pagar)", 17085, 1),
+          L("proxima", "Vai na próxima fatura", 174275, 14),
+          L("cancelada", "Fatura cancelada (não vai ser cobrada)", 93310, 6),
+        ]),
+        lucro: block(96544, "Lucro", [L("taxa_percentual", "Taxa da Freela sobre o serviço (%)", 96544, 29)]),
+        lucroServico: block(
+          1729,
+          "Lucro (pela data do serviço)",
+          [
+            L("taxa_percentual", "Taxa da Freela sobre o serviço (%)", 75489, 20),
+            L("taxa_fixa", "Taxa fixa por vaga (Pix + saque)", 13690, 74),
+            L("mensalidades", "Mensalidades de plano pagas", 13980, 2),
+            L("cupom_cortesia", "Cupom ou cortesia (a Freela repassou mais do que recebeu)", -41760, 1),
+            L("nao_cobrado", "Serviço que não vai ser cobrado (fatura cancelada)", -58310, 6),
+            L("tarifa_pix", "Tarifa do Pix (R$ 0,85 por Pix recebido)", -1360, 16),
+            L("bonus", "Bônus de avaliação pagos", 0, 0),
+          ],
+          [L("nao_cobrado_por_fora", "Pago por fora em serviço não cobrado (não saiu da Woovi)", 33200, 2)],
+        ),
+        receber: null,
+        saldoWoovi: null,
+      },
+    };
+    renderPage();
+
+    const liquido = screen.getByRole("group", { name: "Líquido no período (caixa da Woovi)" });
+    expect(within(liquido).getAllByText("R$ 680,73").length).toBeGreaterThanOrEqual(2);
+    expect(liquido).toHaveTextContent("Depósitos Pix na carteira das empresas");
+    expect(liquido).toHaveTextContent("3 depósitos");
+    expect(liquido).toHaveTextContent("− R$ 7.673,15");
+    expect(liquido).not.toHaveTextContent("Devoluções por Pix"); // zerada some
+    expect(liquido).toHaveTextContent("Pela conta antiga (entradas − saídas − estornos)");
+    expect(liquido).toHaveTextContent("As linhas somadas dão exatamente o número do card.");
+    // o card da regra antiga sai; a ponte fica, com o título novo
+    expect(screen.queryByRole("group", { name: "Líquido no período" })).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Da conta antiga ao caixa da Woovi" })).toBeInTheDocument();
+
+    const lucro = screen.getByRole("group", { name: "Lucro (pela data do serviço)" });
+    expect(within(lucro).getAllByText("R$ 17,29").length).toBeGreaterThanOrEqual(2);
+    expect(lucro).toHaveTextContent("2 mensalidades");
+    expect(lucro).toHaveTextContent("Cupom ou cortesia");
+    expect(lucro).toHaveTextContent("− R$ 583,10");
+    expect(lucro).toHaveTextContent("Pago por fora em serviço não cobrado");
+    expect(screen.queryByRole("group", { name: "Lucro (por competência)" })).not.toBeInTheDocument();
+
+    const faturado = screen.getByRole("group", { name: "Faturado no período (pela data do serviço)" });
+    expect(within(faturado).getAllByText("R$ 7.673,45").length).toBeGreaterThanOrEqual(2);
+    expect(faturado).toHaveTextContent("6 vagas");
+    expect(screen.queryByRole("group", { name: "Faturado no período (não é caixa)" })).not.toBeInTheDocument();
+  });
+
   it("Visão Geral com erro: 'Tentar de novo', não cards zerados", () => {
     finance.summaryError = true;
     const refetch = vi.fn();

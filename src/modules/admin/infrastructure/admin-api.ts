@@ -1821,6 +1821,13 @@ export interface FinanceSummary {
    * anterior, `null` se a leitura das parcelas falhar: a tela volta aos cards de sempre.
    */
   breakdown?: FinanceBreakdown | null;
+  /**
+   * Regras de 13/12/2026 (API nova; ausentes na anterior, `null` se a leitura falhar):
+   * Líquido pelo caixa da Woovi; Lucro e Faturado pela data do serviço.
+   */
+  liquidoCaixaCents?: number | null;
+  lucroServicoCents?: number | null;
+  invoicedServicoCents?: number | null;
 }
 
 /** Uma linha de um card aberto. `cents` já vem com o sinal com que entra na conta. */
@@ -1851,6 +1858,15 @@ export interface FinanceBreakdown {
   caixaWoovi: FinanceBlock;
   faturado: FinanceBlock;
   lucro: FinanceBlock;
+  /**
+   * Regras de 13/12/2026. Ausentes na API anterior: a tela usa os blocos de antes.
+   * - `liquidoCaixa`: o Líquido pelo caixa da Woovi (entrou − saiu da conta).
+   * - `lucroServico`: pela data do serviço, com mensalidades, cupom/cortesia e serviço não cobrado.
+   * - `faturadoServico`: pela data do serviço.
+   */
+  liquidoCaixa?: FinanceBlock;
+  lucroServico?: FinanceBlock | null;
+  faturadoServico?: FinanceBlock | null;
   receber: FinanceBlock | null;
   /** O que tem dentro do saldo da Woovi agora. */
   saldoWoovi: FinanceBlock | null;

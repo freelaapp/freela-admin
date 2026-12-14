@@ -944,24 +944,24 @@ function PaymentsTab() {
 function FinanceGuideDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const items: { title: string; text: string }[] = [
     {
-      title: "Quanto a empresa ganhou? → Lucro (taxa da plataforma)",
-      text: "É a nossa receita: as taxas de serviço cobradas nas vagas pagas do período, já descontando a tarifa do gateway (~R$ 0,85 por PIX) e os bônus pagos a freelancers.",
+      title: "Quanto a empresa ganhou? → Lucro (pela data do serviço)",
+      text: "É o que a Freela ganhou com os serviços feitos no período (o dia da vaga, não o dia em que a empresa contratou): a taxa das vagas e as mensalidades de plano pagas, menos o que a Freela pagou do bolso (vaga com cupom ou cortesia, serviço que não vai ser cobrado porque a fatura foi cancelada), a tarifa do Pix (R$ 0,85 por Pix) e os bônus pagos.",
     },
     {
       title: "Entradas (bruto transacionado) NÃO é faturamento",
       text: "É todo o dinheiro que passou pela plataforma: inclui a fatia que pertence ao freelancer (repasse) e pagamentos que depois foram devolvidos. Serve para medir volume de negócio (GMV), não ganho.",
     },
     {
-      title: "Líquido no período",
-      text: "Entradas − Saídas − Estornos. Atenção: não é o dinheiro que entrou e saiu da Woovi. O estorno que virou crédito na carteira da empresa, por exemplo, é descontado aqui, mas o dinheiro continua na Woovi.",
+      title: "Líquido no período (caixa da Woovi)",
+      text: "Quanto entrou na conta da Woovi menos quanto saiu dela no período. Pagamento com saldo da carteira e estorno que virou crédito na carteira não contam: o dinheiro não entrou nem saiu da Woovi nesse momento. Depósito e saque da carteira, mensalidade e gorjeta contam. Ainda sem as tarifas da própria Woovi: quem confirma de vez é o extrato da Woovi.",
     },
     {
-      title: "Do líquido ao caixa da Woovi",
-      text: "Parte do Líquido e, linha por linha, tira o que não mexe na Woovi (crédito na carteira, cartão, fatura paga por fora) e põe o que mexe e não está nos cards (depósito e saque da carteira, mensalidade, gorjeta). O resultado é quanto a conta da Woovi ganhou ou perdeu no período, pelo nosso banco, antes das tarifas da Woovi.",
+      title: "Da conta antiga ao caixa da Woovi",
+      text: "Mostra por que o Líquido mudou. Parte da conta antiga (entradas − saídas − estornos) e, linha por linha, tira o que não mexe na Woovi (crédito na carteira, cartão, fatura paga por fora) e põe o que mexe e a conta antiga não via (depósito e saque da carteira, mensalidade, gorjeta). Chega ao mesmo número do card Líquido.",
     },
     {
       title: "Sobra livre na Woovi",
-      text: "Não é o saldo: é o que sobra dele. O saldo guarda dinheiro que não é da Freela: o crédito das empresas na carteira, os repasses que ainda vão para os freelancers e as vagas pagas que ficaram paradas (sem repasse nem estorno). Tirando isso, sobra o que a Freela pode usar (no máximo).",
+      text: "Não é o saldo: é o que sobra dele. O saldo guarda dinheiro que não é da Freela: o crédito das empresas na carteira, os repasses que ainda vão para os freelancers e as vagas pagas que ficaram paradas (sem repasse nem estorno). Tirando isso, sobra o que a Freela pode usar (no máximo). Repasse com falha só conta como dívida se ainda é devido: valor zero, vaga que não existe mais, vaga já paga ao mesmo freelancer ou repasse repetido ficam numa linha ao lado.",
     },
     {
       title: "Estornos",
@@ -973,7 +973,7 @@ function FinanceGuideDialog({ open, onClose }: { open: boolean; onClose: () => v
     },
     {
       title: "O período",
-      text: "A tela abre em 'Este mês'. O preset 'Tudo' soma desde o início, incluindo o piloto de maio/2026 — bom para histórico, ruim para acompanhar o mês. O filtro usa a data de criação da cobrança (boleto pago dias depois conta no dia da emissão).",
+      text: "A tela abre em 'Este mês'. O preset 'Tudo' soma desde o início, incluindo o piloto de maio/2026 — bom para histórico, ruim para acompanhar o mês. Entradas, Saídas, Estornos e Líquido contam pela data em que o dinheiro entrou ou saiu (a cobrança da vaga, pela data de criação). Lucro e Faturado contam pelo dia do serviço (o dia da vaga, em Brasília).",
     },
     {
       title: "Aba Transações",
@@ -984,8 +984,8 @@ function FinanceGuideDialog({ open, onClose }: { open: boolean; onClose: () => v
       text: "Em empresa faturada, o freelancer recebe quando a fatura é paga. Este é o dinheiro que está esperando. Se a empresa não pagar, a Freela paga no teto de cada pagamento (a data e a conta estão na lista da aba Pagamentos aos freelancers): o card 'A Freela paga em até 2 dias…' da aba Pagamentos aos freelancers mostra quanto vai sair nas próximas 48 horas.",
     },
     {
-      title: "Faturado no período (não é caixa)",
-      text: "Vagas aceitas por empresas no faturado: é venda, não dinheiro em conta. O dinheiro entra quando a fatura é paga. A aba Empresas faturadas mostra cada empresa, o próximo fechamento e o que já foi aceito; a aba Faturas, as faturas fechadas.",
+      title: "Faturado no período (pela data do serviço)",
+      text: "Vagas do faturado cujo serviço foi no período (o dia da vaga, não o dia do aceite): é venda, não dinheiro em conta. O dinheiro entra quando a fatura é paga. A aba Empresas faturadas mostra cada empresa, o próximo fechamento e o que já foi aceito; a aba Faturas, as faturas fechadas.",
     },
   ];
   return (

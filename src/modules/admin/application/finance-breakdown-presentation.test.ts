@@ -87,6 +87,51 @@ describe("buildFinanceBlockView", () => {
     expect(v.check).toMatch(/Atualize a tela/);
   });
 
+  it("lucro pela data do serviço: a mensalidade aparece mesmo zerada; cupom e não cobrado contam vagas", () => {
+    const v = buildFinanceBlockView("lucroServico", {
+      totalCents: -2160,
+      totalLabel: "Lucro (pela data do serviço)",
+      note: null,
+      lines: [
+        { key: "taxa_percentual", label: "Taxa %", cents: 1000, count: 1, help: "" },
+        { key: "taxa_fixa", label: "Taxa fixa", cents: 370, count: 2, help: "" },
+        { key: "mensalidades", label: "Mensalidades de plano pagas", cents: 0, count: 0, help: "" },
+        { key: "cupom_cortesia", label: "Cupom ou cortesia", cents: 0, count: 0, help: "" },
+        { key: "nao_cobrado", label: "Serviço que não vai ser cobrado", cents: -3445, count: 1, help: "" },
+        { key: "tarifa_pix", label: "Tarifa do Pix", cents: -85, count: 1, help: "" },
+      ],
+      outside: [],
+    });
+    expect(v.rows.map((r) => r.key)).toEqual([
+      "taxa_percentual",
+      "taxa_fixa",
+      "mensalidades",
+      "nao_cobrado",
+      "tarifa_pix",
+    ]);
+    expect(v.rows[3].countText).toBe("1 vaga");
+    expect(v.rows[4].countText).toBe("1 Pix");
+    expect(v.checkOk).toBe(true);
+  });
+
+  it("líquido pelo caixa: depósitos e saques com a palavra certa; a conta antiga fica fora da soma", () => {
+    const v = buildFinanceBlockView("liquidoCaixa", {
+      totalCents: 68073,
+      totalLabel: "Líquido no período (caixa da Woovi)",
+      note: null,
+      lines: [
+        { key: "depositos", label: "Depósitos", cents: 130000, count: 3, help: "" },
+        { key: "repasses", label: "Repasses", cents: -61927, count: 61, help: "" },
+      ],
+      outside: [{ key: "conta_antiga", label: "Pela conta antiga", cents: -6592, count: null, help: "" }],
+    });
+    expect(v.rows[0].countText).toBe("3 depósitos");
+    expect(v.rows[1].countText).toBe("61 repasses");
+    expect(v.outside[0].tone).toBe("neutral");
+    expect(nbsp(v.outside[0].amount)).toBe("R$ 65,92");
+    expect(v.checkOk).toBe(true);
+  });
+
   it("formatSignedTotal: positivo sem sinal, negativo com o menos tipográfico", () => {
     expect(nbsp(formatSignedTotal(68073))).toBe("R$ 680,73");
     expect(nbsp(formatSignedTotal(-6592))).toBe("− R$ 65,92");
