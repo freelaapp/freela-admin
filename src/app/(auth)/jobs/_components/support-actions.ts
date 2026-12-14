@@ -79,8 +79,8 @@ export function calcularJanela(
  * ("ordem de prioridade de acordo com o tempo para a vaga"). Depois que o
  * serviço começa, tempo-até-o-início vira número negativo e não diz mais nada:
  * vaga EM ANDAMENTO é acompanhamento (atenção), e vaga concluída sem avaliação
- * escala com os dias parada (a avaliação não trava o pagamento: ele sai com a
- * presença confirmada; ela só ajuda a escolher os próximos freelancers).
+ * escala com os dias parada: a avaliação ajuda a escolher os próximos
+ * freelancers. Ela não decide se a vaga está concluída.
  *
  * Sem data legível não se inventa urgência: cai em "atenção", que põe a vaga na
  * frente das normais sem gritar como as que têm hora marcada.

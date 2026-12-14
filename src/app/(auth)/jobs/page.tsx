@@ -1423,14 +1423,14 @@ export default function JobsPage() {
                       ] as const)
                     : []),
                   {
+                    key: "completedAwaitingReview",
+                    label: `Concluídas · falta avaliação (${contar("completedAwaitingReview")})`,
+                  },
+                  {
                     // Concluída não depende da avaliação (pedido do Diego, 14/12/2026): o chip
                     // "Concluídas" soma as duas etapas e o "falta avaliação" é o recorte delas.
                     key: "completedReviewed",
                     label: `Concluídas (${contar("completedReviewed") + contar("completedAwaitingReview")})`,
-                  },
-                  {
-                    key: "completedAwaitingReview",
-                    label: `Concluídas · falta avaliação (${contar("completedAwaitingReview")})`,
                   },
                   {
                     key: "lost",
