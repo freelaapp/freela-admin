@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { useVipRole } from "@/modules/admin/application/use-freela-vip";
 import { useVipGroups } from "@/modules/admin/application/use-vip-groups";
 import { useVipOverview } from "@/modules/admin/application/use-vip-health";
-import { badgeForCode, healthTotals, isGroupPaused, sortGroupsByHealth, totalsLabel } from "@/modules/admin/application/vip-health-presentation";
+import { autoRemoveHomeLine, badgeForCode, healthTotals, isGroupPaused, sortGroupsByHealth, totalsLabel } from "@/modules/admin/application/vip-health-presentation";
 import type { GroupSummary, VipOverview } from "@/modules/admin/infrastructure/vip-health-api";
 import { CreateVipGroupDialog } from "../../../grupos-whatsapp/_components/create-vip-group-dialog";
 import { QueryError } from "../query-error";
@@ -67,6 +67,7 @@ function HomeScreen({ overview, onCheck, checking }: { overview: VipOverview; on
   const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
   const connected = overview.whatsapp.connected;
+  const autoRemoveLine = autoRemoveHomeLine(overview.autoRemove);
   const totals = healthTotals(overview);
   const needAction = totals.stopped + totals.action;
   const [filter, setFilter] = useState<Filter>(needAction > 0 ? "action" : "all");
@@ -105,6 +106,7 @@ function HomeScreen({ overview, onCheck, checking }: { overview: VipOverview; on
       <WhatsappBanner whatsapp={overview.whatsapp} canAdmin={role.canAdmin} onCheck={onCheck} checking={checking} />
 
       <p className="text-[13px] font-medium tabular-nums text-[#0F172A]" aria-live="polite">{totalsLabel(totals)}</p>
+      {autoRemoveLine && <p className="text-[13px] text-[#475569]">{autoRemoveLine}</p>}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar grupos">

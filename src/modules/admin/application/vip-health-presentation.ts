@@ -1,5 +1,5 @@
 import { formatInstantDateTime } from "@/lib/date.utils";
-import type { GroupSummary, MemberState, Num, VipOverview } from "../infrastructure/vip-health-api";
+import type { GroupSummary, MemberState, Num, VipAutoRemove, VipOverview } from "../infrastructure/vip-health-api";
 
 /**
  * Apresentação da tela nova do Freela VIP. A regra "o que fazer agora" (tabela da §5 da spec) mora na API:
@@ -306,12 +306,63 @@ export const HISTORY_ACTION_LABELS: Record<string, string> = {
   APPLY_DETAILS: "Aplicou descrição e admins",
   ADD_MEMBER: "Adicionou uma pessoa",
   REMOVE_MEMBER: "Tirou uma pessoa do VIP",
+  AUTO_REMOVE: "Saiu pela regra de falta ou nota",
+  RESEND_INVITE: "Reenviou o convite",
   PLAN_LOST: "Saiu do Premium",
   PLAN_REGAINED: "Voltou ao Premium",
 };
 
 export function historyActionLabel(action: string): string {
   return HISTORY_ACTION_LABELS[action] ?? action;
+}
+
+// ---------- Saída automática (falta ou nota) ----------
+
+const people = (n: number) => `${n} ${n === 1 ? "pessoa" : "pessoas"}`;
+
+/** "4,5"; sem nota mínima no grupo (0), a regra olha só a falta. */
+function autoRemoveRule(minRating: number): string {
+  if (minRating <= 0) return "falta a uma vaga";
+  const cut = minRating.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+  return `falta a uma vaga ou fica com a média de avaliação abaixo de ${cut} (a nota mínima do grupo)`;
+}
+
+export function autoRemoveNotice(a: VipAutoRemove, minRating: number): { title: string; text: string } {
+  const rule = autoRemoveRule(minRating);
+  const n = a.leaving?.length ?? 0;
+  if (a.enabled) {
+    const now = a.leaving === null ? " Não deu para ver quem se enquadra agora." : n > 0 ? " Saem na próxima conferência:" : " Ninguém se enquadra agora.";
+    return { title: "Saída automática ligada", text: `Quem ${rule} sai sozinho do grupo. O sistema confere a cada 10 minutos.${now}` };
+  }
+  const now =
+    a.leaving === null
+      ? " Não deu para ver quem sairia agora."
+      : n > 0
+        ? ` Se ligar, ${people(n)} ${n === 1 ? "sai" : "saem"} agora:`
+        : " Se ligar, ninguém sai agora.";
+  return { title: "Saída automática desligada", text: `Ninguém sai sozinho. A regra tira do grupo quem ${rule}.${now}` };
+}
+
+/** Linha da tela inicial, somando os grupos. `null` = nada a dizer (API antiga, ou ligada e sem ninguém). */
+export function autoRemoveHomeLine(a: VipOverview["autoRemove"]): string | null {
+  if (!a) return null;
+  if (a.enabled) return a.leavingNow ? `Saída automática ligada: ${people(a.leavingNow)} ${a.leavingNow === 1 ? "sai" : "saem"} na próxima conferência.` : null;
+  if (a.leavingNow === null) return "Saída automática desligada.";
+  const who = a.leavingNow === 0 ? "ninguém sairia" : a.leavingNow === 1 ? "1 pessoa sairia" : `${a.leavingNow} pessoas sairiam`;
+  return `Saída automática desligada: por falta ou nota, ${who} agora. Os nomes estão em Membros, dentro de cada grupo.`;
+}
+
+/** O que fazer com quem saiu da lista e ainda está no grupo do WhatsApp. */
+export function removePendingText(m: { removalReason?: string | null }, autoRemoveOn: boolean): string {
+  return m.removalReason && autoRemoveOn
+    ? "O sistema tira esta pessoa do WhatsApp sozinho, com o número principal conectado. Se preferir, tire pelo celular e toque em Feito."
+    : "Tire esta pessoa no WhatsApp pelo celular e depois toque em Feito.";
+}
+
+// ---------- Reenviar convite ----------
+
+export function resendConfirmText(name: string, groupName: string): string {
+  return `${name} recebe agora uma mensagem no WhatsApp com o link do grupo ${groupName} e uma notificação no app. A mensagem é paga, conta no limite de convites de hoje e não dá para desfazer. Cada pessoa recebe no máximo 1 convite por dia.`;
 }
 
 // ---------- Chamar os mais próximos ----------

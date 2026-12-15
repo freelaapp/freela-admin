@@ -11,6 +11,7 @@ import {
   getVipOverview,
   previewCallNearest,
   readVipGroup,
+  resendVipInvite,
   saveVipGroupConfig,
   vipErrorCode,
   type VipGroupConfig,
@@ -94,6 +95,14 @@ export function useVipHealthMutations(contractorUserId: string) {
     onError: (e) => toast.error(inviteErrorText(vipErrorCode(e), getAxiosErrorMessage(e, "Não foi possível enviar os convites."))),
   });
 
+  /** Reenvia o convite a uma pessoa (quem chama abre a confirmação antes). */
+  const resend = useMutation({
+    mutationFn: (providerGlobalId: string) => resendVipInvite(contractorUserId, providerGlobalId),
+    onSuccess: () => toast.success("Convite reenviado."),
+    onError: (e) => toast.error(inviteErrorText(vipErrorCode(e), getAxiosErrorMessage(e, "Não foi possível reenviar o convite."))),
+    onSettled: () => invalidate(),
+  });
+
   /** Coloca no grupo os números padrão que faltam (quem chama abre a confirmação antes). */
   const addPhones = useMutation({
     mutationFn: () => addDefaultPhones(contractorUserId),
@@ -115,5 +124,5 @@ export function useVipHealthMutations(contractorUserId: string) {
     },
   });
 
-  return { saveConfig, readGroup, call, addPhones };
+  return { saveConfig, readGroup, call, resend, addPhones };
 }

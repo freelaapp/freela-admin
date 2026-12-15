@@ -41,7 +41,7 @@ function who(item: SuspensionItem): string {
   return item.person.name ?? item.person.email ?? "o freelancer";
 }
 
-/** "Levantar suspensão" (motivo obrigatório: Contestação aceita · Erro do sistema · Outro). */
+/** "Cancelar suspensão" (motivo obrigatório: Contestação aceita · Erro do sistema · Outro). */
 export function LiftSuspensionDialog({
   item,
   onClose,
@@ -60,19 +60,19 @@ export function LiftSuspensionDialog({
     if (missingNote) return;
     try {
       await lift.mutateAsync({ id: item.id, reason, ...(note.trim() ? { note: note.trim() } : {}) });
-      toast.success("Suspensão levantada.");
+      toast.success("Suspensão cancelada.");
       onClose();
     } catch (err) {
-      toast.error(apiErrorOf(err).message ?? "Não foi possível levantar a suspensão.");
+      toast.error(apiErrorOf(err).message ?? "Não foi possível cancelar a suspensão.");
     }
   }
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent role="dialog" aria-label="Levantar suspensão?">
+      <DialogContent role="dialog" aria-label="Cancelar suspensão?">
         <DialogClose onClick={onClose} />
         <DialogHeader>
-          <DialogTitle>Levantar a suspensão de {who(item)}?</DialogTitle>
+          <DialogTitle>Cancelar a suspensão de {who(item)}?</DialogTitle>
         </DialogHeader>
         <div className="max-h-[55vh] space-y-4 overflow-y-auto pr-1">
           <p className="text-sm text-[#737373]">{reasonLabel(item)}</p>
@@ -103,11 +103,11 @@ export function LiftSuspensionDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancelar
+            Voltar
           </Button>
           <Button variant="secondary" onClick={submit} disabled={lift.isPending || missingNote}>
             {lift.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-            Levantar suspensão
+            Cancelar suspensão
           </Button>
         </DialogFooter>
       </DialogContent>

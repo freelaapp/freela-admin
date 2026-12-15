@@ -30,6 +30,7 @@ vi.mock("@/modules/admin/application/use-vip-health", () => ({
     call: { mutate: vi.fn(), isPending: false },
     saveConfig: { mutate: vi.fn(), isPending: false },
     readGroup: { mutate: vi.fn(), isPending: false },
+    resend: { mutate: vi.fn(), isPending: false },
   }),
 }));
 vi.mock("@/modules/admin/application/use-vip-groups", () => ({
@@ -91,6 +92,26 @@ describe("Página do grupo", () => {
     expect(screen.getByRole("button", { name: "Todos (1)" })).toBeInTheDocument();
     expect(screen.getByText("(11) 9****-1234")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Saíram/ })).not.toBeInTheDocument();
+  });
+
+  it("API nova: prévia da saída em Membros, nome da pessoa no Histórico e aviso na nota mínima", () => {
+    const body = {
+      ...sampleDetailBody(),
+      autoRemove: { enabled: true, leaving: [] },
+      history: [{ at: "2026-12-15T17:10:00.000Z", action: "AUTO_REMOVE", adminEmailMasked: null, note: "Faltou a uma vaga em 14/12/2026", personName: "Ana Souza" }],
+    };
+    h.detail = { data: parseVipDetail(body) };
+    h.search = "secao=membros";
+    const { unmount } = render(<GroupRoute />);
+    expect(screen.getByText("Saída automática ligada")).toBeInTheDocument();
+    unmount();
+    h.search = "secao=historico";
+    const second = render(<GroupRoute />);
+    expect(screen.getByText("Saiu pela regra de falta ou nota: Ana Souza")).toBeInTheDocument();
+    second.unmount();
+    h.search = "secao=config";
+    render(<GroupRoute />);
+    expect(screen.getByText(/média abaixo desta nota sai em até 10 minutos/)).toBeInTheDocument();
   });
 
   it("Membros vazio: título, aviso da janela e botão para os mais próximos", () => {

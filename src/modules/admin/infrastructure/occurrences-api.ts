@@ -56,7 +56,7 @@ export interface OccurrenceItem {
     city: string | null;
     uf: string | null;
   };
-  /** A suspensão automática da escada (levantada ou não); nula = a escada não suspendeu. */
+  /** A suspensão automática da escada (cancelada ou não); nula = a escada não suspendeu. */
   applied: {
     suspensionId: string;
     reasonKey: string | null;

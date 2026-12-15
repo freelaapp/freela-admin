@@ -62,7 +62,7 @@ describe("ocorrências: textos do caso", () => {
     const item = occurrenceItem();
     expect(
       appliedLabel(occurrenceItem({ applied: { ...item.applied!, liftedAt: "2026-11-21T12:00:00.000Z" } })),
-    ).toBe("Levantada em 21/11");
+    ).toBe("Cancelada em 21/11");
   });
 
   it("contestação: prazo, a responder, negada", () => {

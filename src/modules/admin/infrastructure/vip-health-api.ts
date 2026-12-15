@@ -78,6 +78,16 @@ export const groupSummarySchema = z.object({
 });
 export type GroupSummary = z.infer<typeof groupSummarySchema>;
 
+/**
+ * Saída automática do grupo (falta ou média abaixo da nota mínima). Com `enabled: false`, `leaving` é a
+ * prévia: quem sairia se a regra estivesse ligada. `null` = a API não conseguiu ver agora.
+ */
+export const autoRemoveSchema = z.object({
+  enabled: z.boolean(),
+  leaving: z.array(z.object({ providerGlobalId: z.string(), name: z.string(), reason: z.string() })).nullable(),
+});
+export type VipAutoRemove = z.infer<typeof autoRemoveSchema>;
+
 export const overviewSchema = z.object({
   whatsapp: z.object({
     connected: nullableBool,
@@ -87,6 +97,8 @@ export const overviewSchema = z.object({
   }),
   autoCallEnabled: z.boolean(),
   syncEnabled: z.boolean(),
+  /** Quantas pessoas se enquadram agora na saída automática, somando os grupos. Ausente na API antiga. */
+  autoRemove: z.object({ enabled: z.boolean(), leavingNow: z.number().nullable() }).optional(),
   vipWindow: z.object({ minutes: z.number(), description: z.string() }),
   premiumStoresWithoutGroup: z.array(z.object({ contractorUserId: z.string(), storeName: z.string() })),
   groups: z.array(groupSummarySchema),
@@ -110,6 +122,8 @@ export const memberSchema = z.object({
   invitedAt: z.string().nullable(),
   joinedAt: z.string().nullable(),
   lastError: z.string().nullable(),
+  /** Por que a pessoa saiu, quando foi a saída automática. */
+  removalReason: z.string().nullable().optional(),
 });
 export type VipMember = z.infer<typeof memberSchema>;
 
@@ -128,6 +142,8 @@ export const historyItemSchema = z.object({
   action: z.string(),
   adminEmailMasked: z.string().nullable(),
   note: z.string().nullable(),
+  /** O freela da ação, quando ela é sobre uma pessoa. */
+  personName: z.string().nullable().optional(),
 });
 export type VipHistoryItem = z.infer<typeof historyItemSchema>;
 
@@ -136,6 +152,8 @@ export interface VipGroupDetailHealth {
   config: VipGroupConfig;
   members: VipMember[];
   history: VipHistoryItem[];
+  /** `null` = API de antes da saída automática e do "Reenviar convite". */
+  autoRemove: VipAutoRemove | null;
 }
 
 export const previewCandidateSchema = z.object({
@@ -208,6 +226,7 @@ export function parseVipDetail(body: unknown): VipGroupDetailHealth {
     config: configSchema.parse(raw.config),
     members,
     history: z.array(historyItemSchema).parse(raw.history ?? []),
+    autoRemove: raw.autoRemove ? autoRemoveSchema.parse(raw.autoRemove) : null,
   };
 }
 
@@ -234,6 +253,11 @@ export async function callNearest(contractorUserId: string, providerGlobalIds: s
   if (providerGlobalIds.length === 0) throw new Error("Nenhuma pessoa marcada para convidar.");
   const res = await api.post(`/${enc(contractorUserId)}/call-nearest`, { providerGlobalIds });
   return callResultSchema.parse(unwrapEnvelope(res.data));
+}
+
+/** "Reenviar convite": manda de novo o WhatsApp com o link e o push a quem está como convidado. */
+export async function resendVipInvite(contractorUserId: string, providerGlobalId: string): Promise<void> {
+  await api.post(`/${enc(contractorUserId)}/invites/${enc(providerGlobalId)}/resend`);
 }
 
 /**
