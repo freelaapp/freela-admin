@@ -213,6 +213,12 @@ const dashboardSchema = z.object({
       platformRevenueCents: optional(count),
       /** API de antes de 25/11/2026 não manda: T3 segue sendo só a receita do app. */
       gmvCents: optional(count),
+      /**
+       * Regra única de 15/12/2026: `gmvCents` só com serviço concluído, e o resto do que foi pago vem
+       * separado (por vir / sem serviço concluído). API antiga não manda, e o texto fica o de antes.
+       */
+      gmvUpcomingCents: optional(count),
+      gmvNotCompletedCents: optional(count),
       paidVacancies: optional(count),
       firstPaymentAt: optional(z.string().nullable()),
       gmvByMethod: optional(z.array(z.object({ method: z.string(), cents: count }))),
@@ -463,6 +469,14 @@ const cutoffSchema = z.object({
   futurePaidVacancies: count.catch(0),
 });
 
+/**
+ * Regra única do faturamento (decisão do Denner, 15/12/2026; a mesma do Gestão de Time): `billing` só
+ * conta serviço concluído, pelo dia em que terminou, e o que foi pago fora disso vem aqui. API antiga
+ * não manda o bloco: a presença dele é o que diz qual regra a API seguiu.
+ */
+const paidAmountSchema = z.object({ vacancies: count, cents: count });
+const paidNotCompletedSchema = z.object({ upcoming: paidAmountSchema, started: paidAmountSchema });
+
 const indicatorsSchema = z.object({
   generatedAt: z.string(),
   period: periodSchema,
@@ -472,6 +486,7 @@ const indicatorsSchema = z.object({
     allTime: paidTotalsSchema,
     change: changeSchema,
     appRevenueCents: pair(count),
+    notCompleted: optional(paidNotCompletedSchema),
   }),
   ticketByContractor: z.object({
     rows: z.array(contractorTicketSchema).catch([]),

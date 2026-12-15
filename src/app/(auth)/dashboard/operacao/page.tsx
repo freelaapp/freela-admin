@@ -213,7 +213,7 @@ function DashboardGuideDialog({ open, onClose }: { open: boolean; onClose: () =>
   const items: { title: string; text: string }[] = [
     {
       title: "Leitura de segunda-feira em 30 segundos",
-      text: "Demanda (Contratantes e Vagas Geradas) → liquidez (Vagas em Aberto sem Freelancer e Canceladas sem Freelancer) → entrega e confiança (Contratações Concluídas e Não Compareceu) → dinheiro (Faturamento). Qualquer card vermelho já aponta sozinho onde agir.",
+      text: "Demanda (Contratantes e Vagas Geradas) → liquidez (Vagas em Aberto sem Freelancer e Canceladas sem Freelancer) → entrega e confiança (Contratações Concluídas e Não Compareceu) → dinheiro (Receita do app e Faturamento). Qualquer card vermelho já aponta sozinho onde agir.",
     },
     {
       title: "O que entra neste painel",
@@ -229,7 +229,7 @@ function DashboardGuideDialog({ open, onClose }: { open: boolean; onClose: () =>
     },
     {
       title: "A barra de período",
-      text: "Escolha a janela (7, 30 ou 90 dias, este mês, mês passado ou um intervalo próprio) e os indicadores de fluxo — vagas geradas, concluídas, canceladas, não compareceu e faturamento — passam a medir esse recorte. A comparação embaixo de cada card é sempre a janela anterior de MESMO tamanho.",
+      text: "Escolha a janela (7, 30 ou 90 dias, este mês, mês passado ou um intervalo próprio) e os indicadores de fluxo — vagas geradas, concluídas, canceladas, não compareceu, receita e faturamento — passam a medir esse recorte. A comparação embaixo de cada card é sempre a janela anterior de MESMO tamanho.",
     },
     {
       title: "O que a barra de período NÃO muda",
@@ -252,12 +252,12 @@ function DashboardGuideDialog({ open, onClose }: { open: boolean; onClose: () =>
       text: "Vem da régua de reputação: serviço sem check-in depois da tolerância e cancelamento do freelancer em cima da hora (menos de 6h), que a régua já trata como falta. O que o admin anulou não conta.",
     },
     {
-      title: "Faturamento não é GMV",
-      text: "O card mostra a taxa que fica com o Freela (percentual + taxa fixa) das vagas pagas no mês, já líquida de estornos. O GMV — tudo que passou pela plataforma — aparece como número secundário. O lucro, que ainda desconta taxa de gateway e bônus, está na aba Financeiro.",
+      title: "Receita do app não é faturamento",
+      text: "Faturamento é o que as empresas pagaram pelas vagas com serviço concluído, pelo dia em que o serviço terminou (a mesma regra do dashboard e do Gestão de Time). Receita do app é a parte do Freela nesse valor (taxa de serviço + taxa Pix). O card mostra a receita em destaque e o faturamento embaixo. O lucro, que ainda desconta taxa de gateway e bônus, está na aba Financeiro.",
     },
     {
       title: "Os filtros de Cidade e Cargo",
-      text: "Escopam os cards que nascem de vaga (geradas, em aberto sem freelancer, concluídas, canceladas, no-show e faturamento). Os cards de pessoas (contratantes e freelancers) são globais e não mudam com o filtro.",
+      text: "Escopam os cards que nascem de vaga (geradas, em aberto sem freelancer, concluídas, canceladas, no-show, receita e faturamento). Os cards de pessoas (contratantes e freelancers) são globais e não mudam com o filtro.",
     },
     ];
   return (
@@ -570,9 +570,10 @@ export default function OperacaoPage() {
     prev: number,
     higherIsBetter: boolean,
     extra?: string | null,
+    format: (n: number) => string = String,
   ) => ({
     meta: [
-      `${janelaAtual} · ${prev} em ${janelaAnterior} (${deltaLabel(cur, prev)})`,
+      `${janelaAtual} · ${format(prev)} em ${janelaAnterior} (${deltaLabel(cur, prev)})`,
       extra,
     ]
       .filter(Boolean)
@@ -640,7 +641,7 @@ export default function OperacaoPage() {
             true,
             `acumulado ${s.completedJobs.total}`,
           ),
-          help: "Serviços que chegaram ao fim (check-out) na janela escolhida, com a quebra Empresa × Casa abaixo do número. Junto com \"Vagas Geradas\" forma a conversão real do marketplace.",
+          help: "Serviços que chegaram ao fim (check-out) na janela escolhida. Falta com estorno não conta: não houve serviço. Com a quebra Empresa × Casa abaixo do número. Junto com \"Vagas Geradas\" forma a conversão real do marketplace.",
         },
         {
           title: "Vagas Canceladas sem Freelancer",
@@ -676,7 +677,7 @@ export default function OperacaoPage() {
           help: "Faltas registradas pela régua de reputação na janela escolhida: serviço sem check-in depois da tolerância, e cancelamento do freelancer em cima da hora (menos de 6h), que a régua trata como falta. A quebra abaixo diz em qual produto a falta aconteceu. Infrações anuladas pelo admin não contam.",
         },
         {
-          title: "Faturamento Total",
+          title: "Receita do app",
           value: formatCurrency(s.platformRevenue.current),
           icon: DollarSign,
           iconColor: "text-green-500",
@@ -685,9 +686,10 @@ export default function OperacaoPage() {
             s.platformRevenue.current,
             s.platformRevenue.previous,
             true,
-            `GMV ${formatCurrency(s.platformRevenue.gmvCurrent)} · acumulado ${formatCurrency(s.platformRevenue.total)}`,
+            `faturamento ${formatCurrency(s.platformRevenue.gmvCurrent)} · receita acumulada ${formatCurrency(s.platformRevenue.total)}`,
+            formatCurrency,
           ),
-          help: "Taxa da plataforma (percentual + taxa fixa) das vagas efetivamente pagas na janela, já líquida de estornos (pagamento estornado sai da soma), com a quebra Empresa × Casa abaixo. Diferente do GMV, que é todo o dinheiro que passou pela plataforma. A aba Financeiro ainda desconta as taxas de gateway para chegar ao lucro.",
+          help: "A parte do Freela (taxa de serviço + taxa Pix) nas vagas com serviço concluído na janela, pelo dia em que o serviço terminou, com a quebra Empresa × Casa abaixo. O faturamento, na linha de baixo, é o valor cheio que as empresas pagaram por essas mesmas vagas: a mesma regra do dashboard e do Gestão de Time. A aba Financeiro ainda desconta as taxas de gateway para chegar ao lucro.",
         },
       ]
     : [];

@@ -71,7 +71,8 @@ export function TopContractorsTable({
           escolhidos em vagas com o serviço finalizado no período; uma vaga com 3 freelancers conta
           3). Empate: maior valor movimentado. &quot;Concluídas&quot; = contratações concluídas;
           &quot;Vagas criadas&quot; = vagas publicadas no período; &quot;Valor&quot; = pagamentos
-          concluídos das vagas concluídas no período (o que o contratante pagou, não só a taxa).
+          concluídos das vagas concluídas no período (o que o contratante pagou, não só a taxa), a
+          mesma regra do faturamento. Falta com estorno não é serviço concluído.
         </p>
         <p className="mt-0.5">
           Fonte: vagas, candidaturas aceitas, serviços e pagamentos de Empresa + Casa, agrupados pela

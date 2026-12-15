@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { DashboardIndicators2 } from "../infrastructure/dashboard-api";
-import { buildBusinessCards, businessIndicatorsSubtitle } from "./dashboard-business-presentation";
+import {
+  buildBillingCards,
+  buildBusinessCards,
+  businessIndicatorsSubtitle,
+} from "./dashboard-business-presentation";
 import { buildTotalCards } from "./dashboard-presentation";
 
 const ratio = (numerator: number, denominator: number) => ({
@@ -393,6 +397,53 @@ describe("API nova (02/12/2026): só vagas cujo serviço já começou", () => {
   });
 });
 
+describe("API de 15/12/2026: dinheiro só de serviço concluído, a regra do Gestão de Time", () => {
+  const novo: DashboardIndicators2 = {
+    ...indicators,
+    billing: {
+      ...indicators.billing,
+      notCompleted: {
+        upcoming: { vacancies: 56, cents: 579663 },
+        started: { vacancies: 1, cents: 27000 },
+      },
+    },
+    cutoff: { at: "2026-12-15T15:00:00.000Z", applied: true, futureVacancies: 56, futurePaidVacancies: 56 },
+  };
+  const billing = buildBillingCards(novo);
+  const cards = buildBusinessCards(novo);
+
+  it("o faturamento vem separado do que foi pago e ainda não aconteceu", () => {
+    expect(billing.map((c) => [c.title, c.value.replace(/\s/g, " ")])).toEqual([
+      ["Faturamento", "R$ 650,00"],
+      ["Já pago, ainda vai acontecer", "R$ 5.796,63"],
+      ["Pago, sem serviço concluído", "R$ 270,00"],
+    ]);
+    expect(billing[0].caption).toContain("4 vagas concluídas");
+    expect(billing[0].details.source).toContain("a mesma regra do Gestão de Time");
+    expect(billing[1].caption).toBe("56 vagas com serviço por vir");
+    expect(billing[2].details.calc).toContain("1 vaga do período que já passou da hora de início e ainda não tem");
+  });
+
+  it("os cards de dinheiro falam em vaga concluída e batem com o faturamento", () => {
+    const byId = (id: string) => cards.find((c) => c.id === id)!;
+    expect((byId("B-TICKET").caption ?? "").replace(/\s/g, " ")).toBe("R$ 650,00 em 4 vagas concluídas");
+    expect(byId("B-HIRING").caption).toContain("4 vagas concluídas ÷ 2 contratantes");
+    for (const id of ["B-TICKET", "B-HIRING", "B-REVENUE", "B-RECURRENCE"]) {
+      expect(byId(id).details.source).toContain("só serviço concluído");
+      expect(`${byId(id).details.calc} ${byId(id).details.source}`).not.toContain("já começ");
+    }
+    expect(byId("B-MARGIN").details.source).toContain("as mesmas do faturamento");
+    // A conversão continua pela vaga que já começou: não é conta de dinheiro.
+    expect(byId("B-CONV-CT").caption).toContain("com vaga paga que já começou");
+    expect(businessIndicatorsSubtitle(novo)).toContain("só serviço concluído, pelo dia em que terminou");
+  });
+
+  it("API antiga (sem o bloco): nenhuma linha nova e os textos de antes", () => {
+    expect(buildBillingCards(indicators)).toEqual([]);
+    expect(buildBusinessCards(indicators)[0].caption).toContain("4 vagas pagas");
+  });
+});
+
 describe("faturamento total (T3/T4)", () => {
   const base = { generatedAt: "x", totals: {}, indicators: {} } as never;
   it("com gmvCents o T3 é o que as empresas pagaram e o T4 a receita do app", () => {
@@ -409,6 +460,23 @@ describe("faturamento total (T3/T4)", () => {
     expect(cards[2].value).toMatch(/70\.000,00/);
     expect(cards[2].meta).toContain("10/06/2026");
     expect(cards[3].value).toMatch(/15\.000,00/);
+  });
+  it("regra de 15/12: só serviço concluído, e o que ficou fora aparece com o valor", () => {
+    const cards = buildTotalCards({
+      ...(base as object),
+      totals: {
+        platformRevenueCents: 1500000,
+        gmvCents: 7000000,
+        gmvUpcomingCents: 579663,
+        gmvNotCompletedCents: 276565,
+        paidVacancies: 450,
+      },
+    } as never);
+    const calc = cards[2].details.calc.replace(/\s/g, " ");
+    expect(calc).toContain("por 450 vagas com serviço concluído, desde o início");
+    expect(calc).toContain("R$ 5.796,63 já pagos de vagas que ainda vão acontecer");
+    expect(calc).toContain("R$ 2.765,65 pagos de vagas sem serviço concluído");
+    expect(cards[3].details.calc).toContain("as mesmas do faturamento");
   });
   it("API antiga (sem gmvCents) segue como era: só T3 com a receita", () => {
     const cards = buildTotalCards({ ...(base as object), totals: { platformRevenueCents: 1500000 } } as never);

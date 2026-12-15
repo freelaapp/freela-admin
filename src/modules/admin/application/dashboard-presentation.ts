@@ -601,12 +601,16 @@ export function buildTotalCards(data: AdminDashboard): Omit<DashboardCardModel, 
               ? `Desde o 1º pagamento, em ${shortDateBrasilia(t.firstPaymentAt)}`
               : "Desde o início",
             details: {
-              calc: `${formatCurrencyCents(t.gmvCents)} = soma do que as empresas pagaram (pagamentos concluídos) em ${formatInteger(t.paidVacancies)} vagas pagas, sem data inicial${
+              calc: `${formatCurrencyCents(t.gmvCents)} = soma do que as empresas pagaram ${
+                t.gmvUpcomingCents !== undefined
+                  ? `por ${formatInteger(t.paidVacancies)} vagas com serviço concluído, desde o início. Fora desse valor: ${formatCurrencyCents(t.gmvUpcomingCents)} já pagos de vagas que ainda vão acontecer e ${formatCurrencyCents(t.gmvNotCompletedCents ?? 0)} pagos de vagas sem serviço concluído (em andamento, ou falta e cancelamento com o estorno por sair)`
+                  : `(pagamentos concluídos) em ${formatInteger(t.paidVacancies)} vagas pagas, sem data inicial`
+              }${
                 t.gmvByMethod && t.gmvByMethod.length > 0
                   ? `. Por forma de pagamento: ${t.gmvByMethod.map((m) => `${m.method} ${formatCurrencyCents(m.cents)}`).join("; ")}`
                   : ""
-              }. A parte do Freela nesse valor está no card "Receita do app". Antes este card mostrava só essa parte, por isso parecia baixo.`,
-              source: `Pagamentos concluídos (estornado sai da soma; o faturado conta como venda) das vagas de Empresa + Casa; ${EXCLUSION_NOTE}.`,
+              }. A parte do Freela nesse valor está no card "Receita do app".`,
+              source: `Pagamentos concluídos (estornado sai da soma; o faturado conta como venda) das vagas de Empresa + Casa${t.gmvUpcomingCents !== undefined ? " com serviço concluído, a mesma regra do Gestão de Time" : ""}; ${EXCLUSION_NOTE}.`,
             },
           },
           {
@@ -615,8 +619,8 @@ export function buildTotalCards(data: AdminDashboard): Omit<DashboardCardModel, 
             value: formatCurrencyCents(t.platformRevenueCents),
             meta: "Desde o início",
             details: {
-              calc: `${formatCurrencyCents(t.platformRevenueCents)} = soma da parte do Freela de cada vaga paga: taxa de serviço + taxa Pix (no Empresa, menos o desconto do plano e mais a vaga avulsa). É o que sobra da venda depois do repasse ao freelancer, não o total movimentado.`,
-              source: `Pagamentos concluídos × composição de preço gravada na vaga. Mesma conta do "Faturamento Total" da página Operação; ${EXCLUSION_NOTE}.`,
+              calc: `${formatCurrencyCents(t.platformRevenueCents)} = soma da parte do Freela de cada vaga ${t.gmvUpcomingCents !== undefined ? "com serviço concluído (as mesmas do faturamento)" : "paga"}: taxa de serviço + taxa Pix (no Empresa, menos o desconto do plano e mais a vaga avulsa). É o que sobra da venda depois do repasse ao freelancer, não o total movimentado.`,
+              source: `Pagamentos concluídos × composição de preço gravada na vaga. Mesma conta do card "Receita do app" da página Operação; ${EXCLUSION_NOTE}.`,
             },
           },
         ]
@@ -628,7 +632,7 @@ export function buildTotalCards(data: AdminDashboard): Omit<DashboardCardModel, 
             meta: "Desde o início",
             details: {
               calc: `${formatCurrencyCents(t.platformRevenueCents)} = soma da receita da plataforma de cada vaga paga: taxa da plataforma + taxa fixa (no Empresa, menos o desconto do plano e mais a vaga avulsa). Não é o valor total movimentado (GMV).`,
-              source: `Pagamentos concluídos (estornado sai da soma) × composição de preço gravada na vaga. Mesma conta do "Faturamento Total" da página Operação; ${EXCLUSION_NOTE}.`,
+              source: `Pagamentos concluídos (estornado sai da soma) × composição de preço gravada na vaga. Mesma conta do card "Receita do app" da página Operação; ${EXCLUSION_NOTE}.`,
             },
           },
         ]),

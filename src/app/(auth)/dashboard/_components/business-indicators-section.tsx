@@ -5,6 +5,7 @@ import { DollarSign, Loader2 } from "lucide-react";
 import { KpiCard } from "@/components/shared/kpi-card";
 import { useDashboardIndicators } from "@/modules/admin/application/use-admin-dashboard";
 import {
+  buildBillingCards,
   buildBusinessCards,
   businessIndicatorsSubtitle,
 } from "@/modules/admin/application/dashboard-business-presentation";
@@ -21,6 +22,9 @@ import { TicketByContractorDialog } from "./ticket-by-contractor-dialog";
  * serviço já começou; o subtítulo diz isso quando a API manda o bloco `cutoff`. A lista de vagas
  * do card "concluídas sobre válidas" abre pela mesma tela dos outros cards (`onOpenList`), com a
  * frase do card (`listNote`) no topo.
+ *
+ * Desde 15/12/2026 a primeira linha é o dinheiro do período: o faturamento (só serviço concluído, a
+ * regra do Gestão de Time) e, separado, o que foi pago e ainda não é faturamento.
  */
 export function BusinessIndicatorsSection({
   params,
@@ -31,6 +35,7 @@ export function BusinessIndicatorsSection({
 }) {
   const { data, isLoading, isError, error } = useDashboardIndicators(params);
   const [tickets, setTickets] = useState(false);
+  const billingCards = data ? buildBillingCards(data) : [];
 
   return (
     <section aria-labelledby="indicadores-principais" className="mb-6">
@@ -52,6 +57,22 @@ export function BusinessIndicatorsSection({
         </p>
       ) : (
         <>
+          {billingCards.length > 0 && (
+            <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-3">
+              {billingCards.map((card) => (
+                <KpiCard
+                  key={card.id}
+                  title={card.title}
+                  value={card.value}
+                  icon={DollarSign}
+                  caption={card.caption}
+                  meta={card.meta}
+                  metaColor={card.metaColor}
+                  details={card.details}
+                />
+              ))}
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {buildBusinessCards(data).map((card) => (
               <KpiCard
@@ -80,6 +101,7 @@ export function BusinessIndicatorsSection({
               truncated={data.ticketByContractor.truncated}
               periodLabel={data.period.label}
               totalAverageCents={data.billing.current.averageTicketCents}
+              completedOnly={data.billing.notCompleted !== undefined}
               onClose={() => setTickets(false)}
             />
           )}

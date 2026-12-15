@@ -22,18 +22,23 @@ const SORTS: { key: SortKey; label: string }[] = [
   { key: "averageTicketCents", label: "Ticket médio" },
 ];
 
-/** Ticket médio por contratante (faturamento ÷ vagas pagas da empresa), ordenável. */
+/**
+ * Ticket médio por contratante (faturamento ÷ vagas da empresa), ordenável. `completedOnly` = a API já
+ * segue a regra de 15/12/2026 (só vaga com serviço concluído); sem ela, vaga paga, como era.
+ */
 export function TicketByContractorDialog({
   rows,
   truncated,
   periodLabel,
   totalAverageCents,
+  completedOnly = false,
   onClose,
 }: {
   rows: DashboardContractorTicket[];
   truncated: boolean;
   periodLabel: string;
   totalAverageCents: number | null;
+  completedOnly?: boolean;
   onClose: () => void;
 }) {
   const [sort, setSort] = useState<SortKey>("cents");
@@ -53,7 +58,7 @@ export function TicketByContractorDialog({
           <DialogTitle>Ticket médio por contratante</DialogTitle>
           <DialogDescription>
             {periodLabel} · ticket médio total {formatCurrencyCents(totalAverageCents)}. Cada empresa:
-            o que pagou ÷ vagas pagas dela.
+            o que pagou ÷ vagas {completedOnly ? "concluídas" : "pagas"} dela.
           </DialogDescription>
         </DialogHeader>
         <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-[#525252]">
@@ -76,7 +81,7 @@ export function TicketByContractorDialog({
         </div>
         <div className="max-h-[55vh] overflow-y-auto pr-1">
           {sorted.length === 0 ? (
-            <p className="text-sm text-[#737373]">Nenhuma vaga paga no período.</p>
+            <p className="text-sm text-[#737373]">Nenhuma vaga {completedOnly ? "concluída" : "paga"} no período.</p>
           ) : (
             <ul className="divide-y divide-[#f0f0f0]">
               {sorted.map((r) => (
@@ -89,7 +94,9 @@ export function TicketByContractorDialog({
                       {r.name ?? "Contratante sem nome"}
                     </p>
                     <p className="text-xs text-[#737373]">
-                      {formatInteger(r.vacancies)} {r.vacancies === 1 ? "vaga paga" : "vagas pagas"}
+                      {formatInteger(r.vacancies)} {r.vacancies === 1 ? "vaga" : "vagas"}{" "}
+                      {completedOnly ? "concluída" : "paga"}
+                      {r.vacancies === 1 ? "" : "s"}
                       {r.city ? ` · ${r.city}${r.uf ? `/${r.uf}` : ""}` : ""}
                     </p>
                   </div>
