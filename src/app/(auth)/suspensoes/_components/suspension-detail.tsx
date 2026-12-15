@@ -135,7 +135,7 @@ export function SuspensionDetailPanel({
           </Block>
 
           {lifted && (
-            <Block title="Levantada">
+            <Block title="Cancelada">
               <p>{lifted}</p>
             </Block>
           )}
@@ -183,7 +183,7 @@ export function SuspensionDetailPanel({
                 </Button>
               )}
               <Button size="sm" variant="outline" onClick={() => onAction("lift", item)}>
-                Levantar suspensão
+                Cancelar suspensão
               </Button>
             </div>
           )}

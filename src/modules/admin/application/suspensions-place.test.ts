@@ -97,7 +97,7 @@ describe("Suspensões — empresa e cidade (D5, fatia A2b)", () => {
         liftedNote: "Pedido do dono.",
         liftedByName: "Carlos",
       }),
-    ).toBe("Levantada em 11/11 por Carlos. Motivo: Outro. “Pedido do dono.”");
+    ).toBe("Cancelada em 11/11 por Carlos. Motivo: Outro. “Pedido do dono.”");
     expect(
       conversationDetail({
         ...suspensionItem(),

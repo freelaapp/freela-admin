@@ -177,7 +177,7 @@ export function appliedDays(item: OccurrenceItem): number | null {
 export function appliedLabel(item: OccurrenceItem): string {
   const a = item.applied;
   if (!a) return "Só os pontos";
-  if (a.liftedAt) return `Levantada em ${shortDate(a.liftedAt)}`;
+  if (a.liftedAt) return `Cancelada em ${shortDate(a.liftedAt)}`;
   const pending = a.requiresConversation && !a.conversationAt;
   const days = appliedDays(item);
   if (a.state === "ENDED") return a.endsAt ? `Cumprida em ${dayLabel(a.endsAt)}` : "Cumprida";

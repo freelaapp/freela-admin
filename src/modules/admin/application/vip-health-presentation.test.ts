@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { sampleGroup, sampleOverview } from "../infrastructure/vip-health.fixtures";
 import {
+  autoRemoveHomeLine,
+  autoRemoveNotice,
   badgeForCode,
   HEALTH_BADGE_META,
   daysAgoText,
@@ -152,5 +154,32 @@ describe("grupo pausado (loja fora do Premium)", () => {
     expect(historyActionLabel("PLAN_LOST")).toBe("Saiu do Premium");
     expect(historyActionLabel("PLAN_REGAINED")).toBe("Voltou ao Premium");
     expect(historyActionLabel("OUTRA_NOVA")).toBe("OUTRA_NOVA");
+  });
+});
+
+describe("saída automática: o que a tela diz", () => {
+  const who = (n: number) => Array.from({ length: n }, (_, i) => ({ providerGlobalId: `p${i}`, name: `P${i}`, reason: "x" }));
+
+  it("desligada: a prévia de quem sairia; ligada: quem sai na próxima conferência", () => {
+    expect(autoRemoveNotice({ enabled: false, leaving: who(2) }, 4.5)).toEqual({
+      title: "Saída automática desligada",
+      text: "Ninguém sai sozinho. A regra tira do grupo quem falta a uma vaga ou fica com a média de avaliação abaixo de 4,5 (a nota mínima do grupo). Se ligar, 2 pessoas saem agora:",
+    });
+    expect(autoRemoveNotice({ enabled: false, leaving: [] }, 4.5).text).toMatch(/Se ligar, ninguém sai agora\.$/);
+    expect(autoRemoveNotice({ enabled: true, leaving: who(1) }, 4.5).text).toMatch(/a cada 10 minutos\. Saem na próxima conferência:$/);
+    expect(autoRemoveNotice({ enabled: true, leaving: [] }, 4.5).text).toMatch(/Ninguém se enquadra agora\.$/);
+  });
+
+  it("não leu: diz que não deu para ver, nunca 'ninguém'; sem nota mínima, fala só da falta", () => {
+    expect(autoRemoveNotice({ enabled: false, leaving: null }, 4.5).text).toMatch(/Não deu para ver quem sairia agora\.$/);
+    expect(autoRemoveNotice({ enabled: true, leaving: [] }, 0).text).not.toMatch(/média/);
+  });
+
+  it("tela inicial: soma dos grupos; API antiga e 'ligada sem ninguém' não mostram nada", () => {
+    expect(autoRemoveHomeLine(undefined)).toBeNull();
+    expect(autoRemoveHomeLine({ enabled: true, leavingNow: 0 })).toBeNull();
+    expect(autoRemoveHomeLine({ enabled: true, leavingNow: 2 })).toBe("Saída automática ligada: 2 pessoas saem na próxima conferência.");
+    expect(autoRemoveHomeLine({ enabled: false, leavingNow: 1 })).toMatch(/1 pessoa sairia agora/);
+    expect(autoRemoveHomeLine({ enabled: false, leavingNow: null })).toBe("Saída automática desligada.");
   });
 });

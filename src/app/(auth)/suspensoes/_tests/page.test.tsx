@@ -143,14 +143,14 @@ describe("Suspensões (admin)", () => {
     expect(rows[1]).toBe(ana);
   });
 
-  it("levantar: \"Outro\" pede a nota; com ela, chama a rota com o motivo", async () => {
+  it("cancelar: \"Outro\" pede a nota; com ela, chama a rota com o motivo", async () => {
     vi.mocked(listSuspensions).mockResolvedValue(suspensionList());
     vi.mocked(liftSuspension).mockResolvedValue({});
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Levantar suspensão" }));
-    const dialog = screen.getByRole("dialog", { name: "Levantar suspensão?" });
+    fireEvent.click(await screen.findByRole("button", { name: "Cancelar suspensão" }));
+    const dialog = screen.getByRole("dialog", { name: "Cancelar suspensão?" });
     fireEvent.click(within(dialog).getByRole("radio", { name: "Outro" }));
-    const submit = within(dialog).getByRole("button", { name: "Levantar suspensão" });
+    const submit = within(dialog).getByRole("button", { name: "Cancelar suspensão" });
     expect(submit).toBeDisabled();
     fireEvent.change(within(dialog).getByLabelText(/O que aconteceu/), {
       target: { value: "Pedido do dono." },
@@ -159,7 +159,7 @@ describe("Suspensões (admin)", () => {
     await waitFor(() =>
       expect(liftSuspension).toHaveBeenCalledWith("susp-1", { reason: "OTHER", note: "Pedido do dono." }),
     );
-    expect(toast.success).toHaveBeenCalledWith("Suspensão levantada.");
+    expect(toast.success).toHaveBeenCalledWith("Suspensão cancelada.");
   });
 
   it("registrar conversa e manter a ocorrência contestada (P-G4)", async () => {
@@ -230,7 +230,7 @@ describe("Suspensões (admin)", () => {
       ]),
     );
     renderPage();
-    expect(await screen.findAllByRole("button", { name: "Levantar suspensão" })).toHaveLength(2);
+    expect(await screen.findAllByRole("button", { name: "Cancelar suspensão" })).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: "Manter a ocorrência" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Manter a ocorrência" }));
     const keep = screen.getByRole("dialog", { name: "Manter a ocorrência?" });
@@ -394,9 +394,9 @@ describe("Suspensões (admin)", () => {
         "/jobs?vaga=v1",
       );
       // A ação do painel abre o mesmo diálogo da linha.
-      fireEvent.click(within(panel).getByRole("button", { name: "Levantar suspensão" }));
-      expect(screen.getByRole("dialog", { name: "Levantar suspensão?" })).toBeInTheDocument();
-      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar" }));
+      fireEvent.click(within(panel).getByRole("button", { name: "Cancelar suspensão" }));
+      expect(screen.getByRole("dialog", { name: "Cancelar suspensão?" })).toBeInTheDocument();
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Voltar" }));
 
       fireEvent.click(within(panel).getByRole("button", { name: "Fechar o detalhe" }));
       expect(screen.queryByRole("complementary", { name: "Detalhe da suspensão" })).not.toBeInTheDocument();

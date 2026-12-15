@@ -80,7 +80,7 @@ function writeDetailParam(id: string | null) {
 
 /**
  * Suspensões (fluxo de vagas v2, fatia G; designer, lote 2 §5.5): quem não pode se candidatar,
- * até quando e por quê; registrar a conversa, levantar (motivo obrigatório) e suspender. Com a
+ * até quando e por quê; registrar a conversa, cancelar (motivo obrigatório) e suspender. Com a
  * chave da API desligada (404 `FEATURE_DISABLED`, a chave só liga depois do jurídico), avisa que
  * as consequências novas ainda não estão ligadas, sem tela de erro.
  *
@@ -412,7 +412,7 @@ export default function SuspensoesPage() {
                       )}
                       {isActive(item) && (
                         <Button size="sm" variant="outline" onClick={() => setDialog({ kind: "lift", item })}>
-                          Levantar suspensão
+                          Cancelar suspensão
                         </Button>
                       )}
                     </div>

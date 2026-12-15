@@ -81,7 +81,7 @@ export function GroupPage({ overview, detail, onCheck, checking }: { overview: V
   const pathname = usePathname();
   const params = useSearchParams();
   const role = useVipRole();
-  const { summary, config, members, history } = detail;
+  const { summary, config, members, history, autoRemove } = detail;
   const connected = overview.whatsapp.connected;
   const action = effectiveNextAction(summary, connected);
   const primary = primaryActionFor(action.code, action.label, overview.autoCallEnabled);
@@ -137,6 +137,9 @@ export function GroupPage({ overview, detail, onCheck, checking }: { overview: V
         members={members}
         canAdmin={role.canAdmin}
         paused={paused}
+        whatsappConnected={connected}
+        autoRemove={autoRemove}
+        minRating={config.minRating}
         initialFilter={memberFilter}
         hasPeople={summary.candidatesNow > 0}
         onCall={() => open(summary.candidatesNow > 0 ? "chamar" : "config")}
@@ -154,7 +157,7 @@ export function GroupPage({ overview, detail, onCheck, checking }: { overview: V
       />
     ),
     whatsapp: <WhatsappSection summary={summary} whatsappConnected={connected} ctx={ctx} />,
-    config: <ConfigSection contractorUserId={summary.contractorUserId} config={config} canAdmin={role.canAdmin} vipWindowText={overview.vipWindow.description} />,
+    config: <ConfigSection contractorUserId={summary.contractorUserId} config={config} canAdmin={role.canAdmin} vipWindowText={overview.vipWindow.description} autoRemoveOn={autoRemove?.enabled ?? false} />,
     historico: <HistorySection history={history} />,
   };
 

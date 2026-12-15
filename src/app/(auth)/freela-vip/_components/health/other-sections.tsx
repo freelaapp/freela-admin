@@ -203,11 +203,14 @@ export function ConfigSection({
   config,
   canAdmin,
   vipWindowText,
+  autoRemoveOn,
 }: {
   contractorUserId: string;
   config: VipGroupConfig;
   canAdmin: boolean;
   vipWindowText: string;
+  /** Saída automática ligada: subir a nota mínima tira gente do grupo. */
+  autoRemoveOn: boolean;
 }) {
   const { saveConfig } = useVipHealthMutations(contractorUserId);
   const [f, setF] = useState({
@@ -258,6 +261,9 @@ export function ConfigSection({
         <div>
           <Label htmlFor="cfg-rating">Nota mínima</Label>
           <Input id="cfg-rating" inputMode="decimal" className={field} value={f.minRating} onChange={set("minRating")} disabled={!canAdmin} />
+          {autoRemoveOn && (
+            <p className="mt-1 text-[12px] text-amber-800">Com a saída automática ligada, quem já está no grupo com a média abaixo desta nota sai em até 10 minutos depois de salvar.</p>
+          )}
         </div>
         <div>
           <Label htmlFor="cfg-services">Serviços feitos, no mínimo</Label>
@@ -297,7 +303,7 @@ export function HistorySection({ history }: { history: VipHistoryItem[] }) {
     <ul className="flex flex-col divide-y divide-[#F1F5F9] rounded-xl border border-[#E2E8F0] bg-white">
       {history.map((h, i) => (
         <li key={`${h.at}-${i}`} className="flex flex-col gap-0.5 px-3 py-3 text-[13px]">
-          <span className="font-medium text-[#0F172A]">{historyActionLabel(h.action)}</span>
+          <span className="font-medium text-[#0F172A]">{historyActionLabel(h.action)}{h.personName ? `: ${h.personName}` : ""}</span>
           <span className="text-[12px] text-[#64748B]">{h.adminEmailMasked ?? "sistema"} · {formatBrasilia(h.at)}</span>
           {h.note && <span className="text-[#475569]">{h.note}</span>}
         </li>

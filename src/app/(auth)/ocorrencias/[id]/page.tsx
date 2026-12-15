@@ -142,7 +142,7 @@ export default function OcorrenciaPage() {
           {item.decision?.suspensionEndsAt && (
             <p className={`${MUTED} mt-1`}>
               Suspensão da decisão: até {dayLabel(item.decision.suspensionEndsAt)}
-              {item.decision.suspensionLiftedAt ? " (levantada)" : ""}.
+              {item.decision.suspensionLiftedAt ? " (cancelada)" : ""}.
             </p>
           )}
         </section>

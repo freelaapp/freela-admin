@@ -34,7 +34,7 @@ describe("Suspensões — filtros e detalhe (D5, fatia A1)", () => {
     expect(apiFilterOf("all")).toBe("all");
   });
 
-  it("situação: pendente, atrasada, cumprida e levantada", () => {
+  it("situação: pendente, atrasada, cumprida e cancelada", () => {
     const pending = suspensionItem();
     const done = suspensionItem({ conversationAt: "2026-11-10T15:00:00.000Z" });
     const overdue = suspensionItem({ conversationOverdue: true });
@@ -145,7 +145,7 @@ describe("Suspensões — filtros e detalhe (D5, fatia A1)", () => {
     expect(suspensionIdFromSearch("")).toBeNull();
   });
 
-  it("detalhe: por quê, ocorrência, contestação, conversa, levantada e vaga", () => {
+  it("detalhe: por quê, ocorrência, contestação, conversa, cancelada e vaga", () => {
     const item = suspensionItem();
     expect(createdByText(item)).toBe("Automática, pela regra de faltas e desistências");
     expect(createdByText({ createdByKind: "ADMIN", manualReason: "Briga na loja" })).toBe(
@@ -195,7 +195,7 @@ describe("Suspensões — filtros e detalhe (D5, fatia A1)", () => {
     expect(liftedText(item)).toBeNull();
     expect(
       liftedText({ liftedAt: "2026-11-11T15:00:00.000Z", liftedReason: "SYSTEM_ERROR", liftedNote: "Bug do F1." }),
-    ).toBe("Levantada em 11/11. Motivo: Erro do sistema. “Bug do F1.”");
+    ).toBe("Cancelada em 11/11. Motivo: Erro do sistema. “Bug do F1.”");
 
     expect(vacancyText(item)).toBe("Garçom · sáb 07/11, 18h");
     expect(vacancyText({ vacancy: null })).toBeNull();

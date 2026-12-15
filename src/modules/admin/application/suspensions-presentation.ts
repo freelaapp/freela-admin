@@ -107,7 +107,7 @@ const STATE_LABEL: Record<SuspensionState, string> = {
   DATED_AND_CONVERSATION: "Sem poder se candidatar",
   CONVERSATION_ONLY: "Esperando a conversa",
   ENDED: "Cumprida",
-  LIFTED: "Levantada",
+  LIFTED: "Cancelada",
 };
 
 export function stateLabel(item: Pick<SuspensionItem, "state">): string {
@@ -138,7 +138,7 @@ export function contestReasonLabel(reason: string | null): string | null {
   return reason ? (CONTEST_REASON_LABEL[reason] ?? reason) : null;
 }
 
-/** Valendo agora (dá para levantar e registrar a conversa). */
+/** Valendo agora (dá para cancelar e registrar a conversa). */
 export function isActive(item: Pick<SuspensionItem, "state">): boolean {
   return item.state === "DATED" || item.state === "DATED_AND_CONVERSATION" || item.state === "CONVERSATION_ONLY";
 }
@@ -232,7 +232,7 @@ export const SITUATION_OPTIONS: Array<{ value: SuspensionSituation; label: strin
   { value: "active_pending", label: "Valendo, conversa pendente" },
   { value: "active_overdue", label: "Valendo, conversa atrasada" },
   { value: "ended", label: "Cumpridas" },
-  { value: "lifted", label: "Levantadas" },
+  { value: "lifted", label: "Canceladas" },
   { value: "all", label: "Todas" },
 ];
 
@@ -303,7 +303,7 @@ export function hasActiveFilters(f: SuspensionFilters): boolean {
 
 /**
  * "Limpar filtros": volta à base da situação escolhida (as "Valendo…" voltam a "Valendo agora";
- * "Cumpridas" e "Levantadas", a "Todas"), sem novo pedido à API, e mantém a ordem.
+ * "Cumpridas" e "Canceladas", a "Todas"), sem novo pedido à API, e mantém a ordem.
  */
 export function clearFilters(f: SuspensionFilters): SuspensionFilters {
   return { ...DEFAULT_FILTERS, situation: apiFilterOf(f.situation), order: f.order };
@@ -511,7 +511,7 @@ const LIFTED_REASON_LABEL: Record<string, string> = {
   INFRACTION_ANNULLED: "Ocorrência anulada",
 };
 
-/** Bloco "Levantada": "Levantada em 11/11. Motivo: Erro do sistema. “…”". Nulo se não foi. */
+/** Bloco "Cancelada": "Cancelada em 11/11. Motivo: Erro do sistema. “…”". Nulo se não foi. */
 export function liftedText(
   item: Pick<SuspensionItem, "liftedAt" | "liftedReason" | "liftedNote" | "liftedByName">,
 ): string | null {
@@ -521,7 +521,7 @@ export function liftedText(
     ? ` Motivo: ${LIFTED_REASON_LABEL[item.liftedReason] ?? item.liftedReason}.`
     : "";
   const note = item.liftedNote ? ` “${item.liftedNote}”` : "";
-  return `Levantada em ${shortDate(item.liftedAt)}${by}.${reason}${note}`;
+  return `Cancelada em ${shortDate(item.liftedAt)}${by}.${reason}${note}`;
 }
 
 /** Bloco "Vaga": "Garçom · sáb 07/11, 18h". Nulo sem vaga (suspensão feita pelo suporte). */

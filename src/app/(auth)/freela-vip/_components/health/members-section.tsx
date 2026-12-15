@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { UserPlus } from "lucide-react";
+import { Send, UserPlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useVipMemberActivity } from "@/modules/admin/application/use-freela-vip";
 import { useVipGroupMutations } from "@/modules/admin/application/use-vip-groups";
+import { useVipHealthMutations } from "@/modules/admin/application/use-vip-health";
 import { vipActivityByProvider } from "@/modules/admin/application/vip-standby-presentation";
 import {
   countMembers,
@@ -18,9 +19,13 @@ import {
   MEMBER_STATE_LABELS,
   PAUSED_HINT,
   ratingText,
+  removePendingText,
+  resendConfirmText,
+  sendBlockReason,
 } from "@/modules/admin/application/vip-health-presentation";
-import type { MemberState, VipMember } from "@/modules/admin/infrastructure/vip-health-api";
+import type { MemberState, VipAutoRemove, VipMember } from "@/modules/admin/infrastructure/vip-health-api";
 import { AddVipDialog } from "../add-vip-dialog";
+import { AutoRemoveNotice } from "./auto-remove-notice";
 import { ConfirmDialog } from "./confirm-dialog";
 
 const STATE_VARIANT: Record<MemberState, "success" | "muted" | "warning" | "destructive"> = {
@@ -40,6 +45,9 @@ export function MembersSection({
   members,
   canAdmin,
   paused = false,
+  whatsappConnected,
+  autoRemove,
+  minRating,
   initialFilter,
   hasPeople,
   onCall,
@@ -50,6 +58,11 @@ export function MembersSection({
   canAdmin: boolean;
   /** Grupo pausado: "Adicionar pessoa" fica desligado (a API recusa com 409). Tirar do VIP segue valendo. */
   paused?: boolean;
+  /** `false` = os convites não saem; `null` = não deu para conferir (não bloqueia). */
+  whatsappConnected: boolean | null;
+  /** Saída automática; `null` = API antiga, que também não tem o "Reenviar convite". */
+  autoRemove: VipAutoRemove | null;
+  minRating: number;
   initialFilter: string;
   /** Há candidatos para chamar (estado vazio com botão). */
   hasPeople: boolean;
@@ -59,7 +72,9 @@ export function MembersSection({
   const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<VipMember | null>(null);
+  const [resending, setResending] = useState<VipMember | null>(null);
   const { remove, markRemoved } = useVipGroupMutations(contractorUserId);
+  const { resend } = useVipHealthMutations(contractorUserId);
   const { data: activity } = useVipMemberActivity(contractorUserId);
   const activityBy = vipActivityByProvider(activity);
 
@@ -88,6 +103,7 @@ export function MembersSection({
 
   return (
     <div className="flex flex-col gap-3">
+      {autoRemove && !paused && <AutoRemoveNotice autoRemove={autoRemove} minRating={minRating} />}
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar membros">
         {MEMBER_FILTERS.filter((f) => f.id === "ALL" || countMembers(members, f.states) > 0 || f.id === filter).map((f) => (
           <Button key={f.id} size="sm" className="h-11 md:h-8" variant={f.id === filter ? "default" : "outline"} aria-pressed={f.id === filter} onClick={() => setFilter(f.id)}>
@@ -131,7 +147,12 @@ export function MembersSection({
               <p className="text-[12px] text-[#64748B]">
                 {m.invitedAt ? formatBrasilia(m.invitedAt) : "—"} · {m.joinedAt ? formatBrasilia(m.joinedAt) : "—"}
               </p>
-              <div className="flex md:justify-end">
+              <div className="flex flex-col gap-1 sm:flex-row md:flex-col md:items-end">
+                {canAdmin && autoRemove && !paused && m.state === "INVITED" && (
+                  <Button size="sm" variant="outline" className="h-11 w-full md:h-8 md:w-auto" aria-label={`Reenviar convite para ${m.name}`} onClick={() => setResending(m)}>
+                    <Send className="mr-1 h-3.5 w-3.5" aria-hidden /> Reenviar convite
+                  </Button>
+                )}
                 {canAdmin && m.state === "REMOVE_PENDING" && (
                   <Button size="sm" variant="outline" className="h-11 w-full md:h-8 md:w-auto" disabled={markRemoved.isPending && markRemoved.variables === m.providerGlobalId} onClick={() => markRemoved.mutate(m.providerGlobalId)}>
                     Feito
@@ -143,7 +164,8 @@ export function MembersSection({
                   </Button>
                 )}
               </div>
-              {m.state === "REMOVE_PENDING" && <p className="text-[12px] text-amber-800 md:col-span-full">Tire esta pessoa no WhatsApp pelo celular e depois toque em Feito.</p>}
+              {m.removalReason && <p className="text-[12px] text-[#475569] md:col-span-full">Saiu pela regra de falta ou nota: {m.removalReason}.</p>}
+              {m.state === "REMOVE_PENDING" && <p className="text-[12px] text-amber-800 md:col-span-full">{removePendingText(m, autoRemove?.enabled ?? false)}</p>}
               {notice?.showNotice && <p className="text-[12px] text-amber-800 md:col-span-full">{notice.text}</p>}
               {m.lastError && <p className="text-[12px] text-red-600 md:col-span-full">{m.lastError}</p>}
             </li>
@@ -153,10 +175,21 @@ export function MembersSection({
       </ul>
 
       {canAdmin && <AddVipDialog open={adding} contractorUserId={contractorUserId} onClose={() => setAdding(false)} />}
+      {resending && (
+        <ConfirmDialog
+          title={`Reenviar o convite para ${resending.name}?`}
+          text={resendConfirmText(resending.name, groupName)}
+          confirmLabel="Reenviar convite"
+          pending={resend.isPending}
+          disabledReason={sendBlockReason({ connected: whatsappConnected, selected: 1 })}
+          onClose={() => setResending(null)}
+          onConfirm={() => resend.mutate(resending.providerGlobalId, { onSettled: () => setResending(null) })}
+        />
+      )}
       {removing && (
         <ConfirmDialog
           title={`Tirar ${removing.name} do ${groupName}?`}
-          text="Ela perde a janela VIP nas vagas das lojas do grupo. O sistema não tira ninguém do grupo do WhatsApp: tire pelo celular e marque Feito."
+          text="Ela perde a janela VIP nas vagas das lojas do grupo. Quem você tira por aqui continua no grupo do WhatsApp: tire pelo celular e marque Feito."
           confirmLabel="Tirar do VIP"
           pending={remove.isPending}
           onClose={() => setRemoving(null)}
