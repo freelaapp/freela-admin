@@ -53,6 +53,7 @@ const dashboard = {
       name: "Bar do Zé",
       city: "Jundiaí",
       uf: "SP",
+      vacanciesInPeriod: 7,
       vacanciesCreated: 5,
       vacanciesCompleted: 4,
       hiresCompleted: 6,
@@ -118,7 +119,22 @@ describe("Dashboard novo", () => {
     const p3 = screen.getByText("Vagas criadas", { selector: "span" }).closest("div.rounded-xl") as HTMLElement;
     expect(within(p3).getByText("—")).toBeInTheDocument();
     expect(screen.getByText("Bar do Zé", { selector: "td" })).toBeInTheDocument();
+    // Top 10: as vagas do período (pelo dia do serviço), não as criadas no período.
+    const linha = screen.getByText("Bar do Zé", { selector: "td" }).closest("tr") as HTMLElement;
+    expect(screen.getByRole("columnheader", { name: "Vagas do período" })).toBeInTheDocument();
+    expect(within(linha).getAllByRole("cell")[3]).toHaveTextContent(/^7$/);
     expect(screen.getByRole("link", { name: "Operação" })).toHaveAttribute("href", "/dashboard/operacao");
+  });
+
+  it("Top 10 com a API antiga (sem as vagas do período): traço, nunca a conta antiga com o nome novo", () => {
+    const [top] = dashboard.topContractors;
+    state.dashboard = {
+      ...(state.dashboard as object),
+      data: { ...dashboard, topContractors: [{ ...top, vacanciesInPeriod: undefined }] },
+    } as typeof state.dashboard;
+    render(<DashboardPage />);
+    const linha = screen.getByText("Bar do Zé", { selector: "td" }).closest("tr") as HTMLElement;
+    expect(within(linha).getAllByRole("cell")[3]).toHaveTextContent("—");
   });
 
   it("card de etapa abre a lista das vagas, com a definição e o alerta", () => {

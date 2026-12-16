@@ -87,6 +87,8 @@ const topContractorSchema = z.object({
   name: z.string().nullable(),
   city: z.string().nullable(),
   uf: z.string().nullable().optional().transform((v) => v ?? null),
+  /** Vagas oficiais com o serviço no período: a mesma conta do bloco "Vagas". API antiga não manda. */
+  vacanciesInPeriod: optional(count),
   vacanciesCreated: count,
   vacanciesCompleted: count,
   hiresCompleted: count,

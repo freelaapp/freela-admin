@@ -39,7 +39,7 @@ export function TopContractorsTable({
                 <th className="py-2 pr-3 font-medium">#</th>
                 <th className="py-2 pr-3 font-medium">Contratante</th>
                 <th className="py-2 pr-3 font-medium">Cidade</th>
-                <th className="py-2 pr-3 text-right font-medium">Vagas criadas</th>
+                <th className="py-2 pr-3 text-right font-medium">Vagas do período</th>
                 <th className="py-2 pr-3 text-right font-medium">Concluídas</th>
                 <th className="py-2 text-right font-medium">Valor (R$)</th>
               </tr>
@@ -52,7 +52,9 @@ export function TopContractorsTable({
                   <td className="py-2 pr-3 text-[#525252]">
                     {r.city ? `${r.city}${r.uf ? `/${r.uf}` : ""}` : DASH}
                   </td>
-                  <td className="py-2 pr-3 text-right">{formatInteger(r.vacanciesCreated)}</td>
+                  <td className="py-2 pr-3 text-right">
+                    {r.vacanciesInPeriod === undefined ? DASH : formatInteger(r.vacanciesInPeriod)}
+                  </td>
                   <td className="py-2 pr-3 text-right font-semibold">{formatInteger(r.hiresCompleted)}</td>
                   <td className="py-2 text-right">{formatCurrencyCents(r.amountCents)}</td>
                 </tr>
@@ -67,12 +69,13 @@ export function TopContractorsTable({
           Ver a conta
         </summary>
         <p className="mt-1">
-          Conta: os 10 contratantes com mais contratações concluídas no período (freelancers
-          escolhidos em vagas com o serviço finalizado no período; uma vaga com 3 freelancers conta
-          3). Empate: maior valor movimentado. &quot;Concluídas&quot; = contratações concluídas;
-          &quot;Vagas criadas&quot; = vagas publicadas no período; &quot;Valor&quot; = pagamentos
-          concluídos das vagas concluídas no período (o que o contratante pagou, não só a taxa), a
-          mesma regra do faturamento. Falta com estorno não é serviço concluído.
+          Conta: os 10 contratantes com mais contratações concluídas no período. Empate: maior valor
+          movimentado. &quot;Vagas do período&quot; = vagas com o serviço marcado para o período, sem as
+          falsas e as de teste: a mesma conta do bloco &quot;Vagas&quot;, e no mês atual entram as que ainda
+          vão acontecer. &quot;Concluídas&quot; = freelancers escolhidos em vagas com o serviço finalizado no
+          período (uma vaga com 3 freelancers conta 3), então pode passar de &quot;Vagas do período&quot;.
+          &quot;Valor&quot; = pagamentos concluídos das vagas concluídas no período (o que o contratante
+          pagou, não só a taxa), a mesma regra do faturamento. Falta com estorno não é serviço concluído.
         </p>
         <p className="mt-0.5">
           Fonte: vagas, candidaturas aceitas, serviços e pagamentos de Empresa + Casa, agrupados pela

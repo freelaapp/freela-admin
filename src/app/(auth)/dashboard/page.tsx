@@ -188,7 +188,7 @@ export default function DashboardPage() {
 
           <TopContractorsTable
             rows={data.topContractors}
-            periodLabel={`Período: ${data.period?.label ?? "o escolhido"} · ranking por contratações concluídas, desempate pelo valor movimentado · "vagas criadas" aqui ainda segue a regra de antes (inclui as vagas falsas que não foram apagadas)`}
+            periodLabel={`Período: ${data.period?.label ?? "o escolhido"} · ranking por contratações concluídas, desempate pelo valor movimentado`}
           />
 
           <p className="mt-6 text-xs text-[#737373]">{exclusionText(data)}</p>

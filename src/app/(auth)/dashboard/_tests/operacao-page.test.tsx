@@ -72,6 +72,8 @@ describe("Página Operação (o que saiu do dashboard)", () => {
     expect(screen.getByRole("link", { name: /Voltar ao dashboard/ })).toHaveAttribute("href", "/dashboard");
     expect(screen.getByText("Freelancer Não Compareceu")).toBeInTheDocument();
     expect(screen.getByText("Vagas em Aberto sem Freelancer")).toBeInTheDocument();
+    expect(screen.getByText("Vagas publicadas")).toBeInTheDocument();
+    expect(screen.queryByText("Vagas Geradas")).not.toBeInTheDocument();
     // O card mostra a parte do Freela (receita) e, embaixo, o faturamento; o período anterior vem em R$.
     const receita = screen.getByText("Receita do app").closest("div.p-4") as HTMLElement;
     const texto = (receita.textContent ?? "").replace(/\s/g, " ");

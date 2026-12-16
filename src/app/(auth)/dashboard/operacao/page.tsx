@@ -71,7 +71,7 @@ function formatCurrency(cents: number) {
 }
 
 // ─── Barra de período ────────────────────────────────────────────────────────
-// Move a janela dos indicadores de FLUXO (vagas geradas, concluídas, canceladas,
+// Move a janela dos indicadores de FLUXO (vagas publicadas, concluídas, canceladas,
 // no-show, faturamento). Os cards de FOTO ("agora") e os acumulados seguem fixos
 // — cada card diz no rodapé a que janela pertence. Componente compartilhado com
 // o dashboard novo (`../_components/period-bar.tsx`).
@@ -213,7 +213,7 @@ function DashboardGuideDialog({ open, onClose }: { open: boolean; onClose: () =>
   const items: { title: string; text: string }[] = [
     {
       title: "Leitura de segunda-feira em 30 segundos",
-      text: "Demanda (Contratantes e Vagas Geradas) → liquidez (Vagas em Aberto sem Freelancer e Canceladas sem Freelancer) → entrega e confiança (Contratações Concluídas e Não Compareceu) → dinheiro (Receita do app e Faturamento). Qualquer card vermelho já aponta sozinho onde agir.",
+      text: "Demanda (Contratantes e Vagas publicadas) → liquidez (Vagas em Aberto sem Freelancer e Canceladas sem Freelancer) → entrega e confiança (Contratações Concluídas e Não Compareceu) → dinheiro (Receita do app e Faturamento). Qualquer card vermelho já aponta sozinho onde agir.",
     },
     {
       title: "O que entra neste painel",
@@ -229,7 +229,7 @@ function DashboardGuideDialog({ open, onClose }: { open: boolean; onClose: () =>
     },
     {
       title: "A barra de período",
-      text: "Escolha a janela (7, 30 ou 90 dias, este mês, mês passado ou um intervalo próprio) e os indicadores de fluxo — vagas geradas, concluídas, canceladas, não compareceu, receita e faturamento — passam a medir esse recorte. A comparação embaixo de cada card é sempre a janela anterior de MESMO tamanho.",
+      text: "Escolha a janela (7, 30 ou 90 dias, este mês, mês passado ou um intervalo próprio) e os indicadores de fluxo — vagas publicadas, concluídas, canceladas, não compareceu, receita e faturamento — passam a medir esse recorte. A comparação embaixo de cada card é sempre a janela anterior de MESMO tamanho.",
     },
     {
       title: "O que a barra de período NÃO muda",
@@ -612,12 +612,12 @@ export default function OperacaoPage() {
           help: `Contas de contratante criadas DENTRO da janela escolhida na barra de período (agora: ${janelaAtual}), contando cada conta uma única vez mesmo se ela existir nos dois módulos. Diferente de "Total de Contratantes", que é o acumulado e ignora o filtro.`,
         },
         {
-          title: "Vagas Geradas",
+          title: "Vagas publicadas",
           value: String(s.vacanciesCreated.current),
           icon: Briefcase,
           breakdown: moduleBreakdown(sBm?.vacanciesCreated),
           ...mom(s.vacanciesCreated.current, s.vacanciesCreated.previous, true),
-          help: "Vagas publicadas na janela escolhida, somando Empresa (Bares & Restaurantes) e Casa (Freela em Casa) — a quebra vem logo abaixo do número. É o pulso da demanda: antecipa o faturamento em 1 a 2 semanas.",
+          help: "Vagas que as empresas publicaram na janela escolhida, pelo dia em que foram criadas, sem as apagadas e as de teste. Soma Empresa (Bares & Restaurantes) e Casa (Freela em Casa); a quebra vem logo abaixo do número. Não é o mesmo número do bloco \"Vagas\" do Dashboard, que conta pelo dia do serviço: uma vaga publicada em novembro para trabalhar em dezembro conta aqui em novembro e lá em dezembro. Antecipa o faturamento em 1 a 2 semanas.",
         },
         {
           title: "Vagas em Aberto sem Freelancer",
@@ -641,7 +641,7 @@ export default function OperacaoPage() {
             true,
             `acumulado ${s.completedJobs.total}`,
           ),
-          help: "Serviços que chegaram ao fim (check-out) na janela escolhida. Falta com estorno não conta: não houve serviço. Com a quebra Empresa × Casa abaixo do número. Junto com \"Vagas Geradas\" forma a conversão real do marketplace.",
+          help: "Serviços que chegaram ao fim (check-out) na janela escolhida. Falta com estorno não conta: não houve serviço. Com a quebra Empresa × Casa abaixo do número. Conta pelo dia em que o serviço terminou, então pode incluir vaga publicada antes da janela.",
         },
         {
           title: "Vagas Canceladas sem Freelancer",
@@ -655,10 +655,10 @@ export default function OperacaoPage() {
             s.vacanciesCancelledWithoutProvider.previous,
             false,
             shareLabel(s.vacanciesCancelledWithoutProvider.current, s.vacanciesCreated.current)
-              ? `${shareLabel(s.vacanciesCancelledWithoutProvider.current, s.vacanciesCreated.current)} das vagas geradas`
+              ? `${shareLabel(s.vacanciesCancelledWithoutProvider.current, s.vacanciesCreated.current)} das vagas publicadas`
               : null,
           ),
-          help: "Vagas canceladas na janela que NUNCA tiveram um freelancer aceito — a plataforma não entregou. O app ainda não pede o motivo do cancelamento, então este é o recorte que o sistema consegue gerar sozinho; quando o motivo virar campo obrigatório, o card passa a usá-lo.",
+          help: "Vagas canceladas na janela que NUNCA tiveram um freelancer aceito — a plataforma não entregou. Sem as apagadas e as de teste. A porcentagem compara com as vagas publicadas na mesma janela. O app ainda não pede o motivo do cancelamento, então este é o recorte que o sistema consegue gerar sozinho; quando o motivo virar campo obrigatório, o card passa a usá-lo.",
         },
         {
           title: "Freelancer Não Compareceu",
