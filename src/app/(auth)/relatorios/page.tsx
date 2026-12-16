@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/shared/page-header";
 import { Users, Building2, MapPin, Briefcase, DollarSign, XCircle, FileText, Download, X, Loader2, Info, ChevronRight } from "lucide-react";
@@ -17,8 +17,8 @@ import { useAdminMetrics } from "@/modules/admin/application/use-admin-metrics";
 import { useAdminProviders } from "@/modules/admin/application/use-admin-providers";
 import { useAdminContractors } from "@/modules/admin/application/use-admin-contractors";
 import { formatInstantDate } from "@/lib/date.utils";
-import jsPDF from "jspdf";
-import html2canvas from "html2canvas";
+import { buildGeneralReport } from "@/modules/admin/application/general-reports";
+import { toast } from "sonner";
 
 const reports = [
   { key: "overview", title: "Visão Geral da Plataforma", description: "Métricas consolidadas de usuários, jobs e receita", icon: DollarSign },
@@ -45,43 +45,32 @@ export default function RelatoriosPage() {
     setOpenReport(pendingReport);
     setPendingReport(null);
   };
-  const reportRef = useRef<HTMLDivElement>(null);
 
-  const { data: metrics } = useAdminMetrics();
-  const { data: providersPage } = useAdminProviders({ limit: 500 });
-  const providers = providersPage?.data;
-  const { data: contractors } = useAdminContractors();
+  const metrics = useAdminMetrics();
+  const providers = useAdminProviders({ limit: 500 });
+  const contractors = useAdminContractors();
+  const report = buildGeneralReport(openReport, {
+    metrics: metrics.data,
+    providers: providers.data?.data,
+    contractors: contractors.data,
+  });
+  const loadFailed = metrics.isError || providers.isError || contractors.isError;
+  const selectedReport = reports.find((r) => r.key === openReport);
 
   const handleDownloadPDF = async () => {
-    if (!reportRef.current) return;
+    if (!report || !selectedReport) return;
     setDownloading(true);
     try {
-      const canvas = await html2canvas(reportRef.current, { scale: 2 });
-      const imgData = canvas.toDataURL("image/png");
-      const pdf = new jsPDF("p", "mm", "a4");
-      const imgWidth = 190;
-      const pageHeight = 277;
-      const imgHeight = (canvas.height * imgWidth) / canvas.width;
-      let heightLeft = imgHeight;
-      let position = 10;
-
-      pdf.addImage(imgData, "PNG", 10, position, imgWidth, imgHeight);
-      heightLeft -= pageHeight;
-
-      while (heightLeft > 0) {
-        position = heightLeft - imgHeight + 10;
-        pdf.addPage();
-        pdf.addImage(imgData, "PNG", 10, position, imgWidth, imgHeight);
-        heightLeft -= pageHeight;
-      }
-
-      pdf.save(`relatorio-${openReport}-${new Date().toISOString().slice(0, 10)}.pdf`);
+      const { buildGeneralReportPdf } = await import("@/modules/admin/infrastructure/general-report-pdf");
+      buildGeneralReportPdf(selectedReport.title, report, new Date()).save(
+        `relatorio-${selectedReport.key}-${new Date().toISOString().slice(0, 10)}.pdf`,
+      );
+    } catch {
+      toast.error("Não foi possível gerar o PDF. Tente de novo.");
     } finally {
       setDownloading(false);
     }
   };
-
-  const selectedReport = reports.find((r) => r.key === openReport);
 
   return (
     <div>
@@ -111,14 +100,12 @@ export default function RelatoriosPage() {
             <DialogTitle>
               <span className="flex items-center gap-2">
                 <Info className="w-5 h-5 text-[#eca826]" />
-                Dados de Demonstração
+                Antes de abrir
               </span>
             </DialogTitle>
             <DialogDescription>
-              Os relatórios exibidos usam dados reais da plataforma, mas a funcionalidade de
-              geração avançada e exportação em PDF ainda está em desenvolvimento.
-              <br /><br />
-              Alguns campos podem conter dados de teste ou estar incompletos.
+              Os relatórios usam dados reais da plataforma. Alguns campos podem conter dados de
+              teste ou estar incompletos.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -156,183 +143,54 @@ export default function RelatoriosPage() {
             </DialogTitle>
           </DialogHeader>
 
-          <div ref={reportRef} className="bg-white p-6 space-y-6">
+          <div className="bg-white p-6 space-y-6">
             <div className="text-center border-b border-[#e5e5e5] pb-4">
               <h2 className="text-xl font-bold text-[#1d1d1b]">{selectedReport?.title}</h2>
               <p className="text-sm text-[#737373]">Gerado em {formatInstantDate(new Date())}</p>
             </div>
 
-            {openReport === "overview" && metrics && (
-              <div className="space-y-4">
-                <h3 className="font-semibold text-[#1d1d1b]">Métricas Gerais</h3>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="bg-[#f7f7f7] rounded-lg p-3">
-                    <p className="text-xs text-[#737373]">Total Freelancers (global)</p>
-                    <p className="text-lg font-bold text-[#1d1d1b]">{metrics.totalFreelancers}</p>
-                  </div>
-                  <div className="bg-[#f7f7f7] rounded-lg p-3">
-                    <p className="text-xs text-[#737373]">Total Empresas (global)</p>
-                    <p className="text-lg font-bold text-[#1d1d1b]">{metrics.totalCompanies}</p>
-                  </div>
-                  <div className="bg-[#f7f7f7] rounded-lg p-3">
-                    <p className="text-xs text-[#737373]">Vagas Abertas (só Bares & Restaurantes)</p>
-                    <p className="text-lg font-bold text-[#1d1d1b]">{metrics.openVacancies}</p>
-                  </div>
-                  <div className="bg-[#f7f7f7] rounded-lg p-3">
-                    <p className="text-xs text-[#737373]">Jobs Concluídos (só Bares & Restaurantes)</p>
-                    <p className="text-lg font-bold text-[#1d1d1b]">{metrics.completedJobs}</p>
-                  </div>
-                  <div className="bg-[#f7f7f7] rounded-lg p-3">
-                    <p className="text-xs text-[#737373]">Total Usuários (global)</p>
-                    <p className="text-lg font-bold text-[#1d1d1b]">{metrics.totalUsers}</p>
-                  </div>
-                  <div className="bg-[#f7f7f7] rounded-lg p-3">
-                    <p className="text-xs text-[#737373]">Faturamento bruto (global, acumulado)</p>
-                    <p className="text-lg font-bold text-[#1d1d1b]">R$ {(metrics.totalRevenue / 100).toFixed(2)}</p>
-                  </div>
-                </div>
-              </div>
+            {!report && (
+              <p role="status" className="text-center text-sm text-[#737373]">
+                {loadFailed ? "Não foi possível carregar os dados. Feche e tente de novo." : "Carregando os dados…"}
+              </p>
             )}
 
-            {openReport === "freelancers" && (
+            {report && (
               <div className="space-y-4">
-                <h3 className="font-semibold text-[#1d1d1b]">Freelancers mais ativos (top 50 por jobs concluídos)</h3>
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-[#e5e5e5]">
-                      <th className="text-left py-2 text-[#737373] font-medium">Freelancer</th>
-                      <th className="text-left py-2 text-[#737373] font-medium">Cargo</th>
-                      <th className="text-left py-2 text-[#737373] font-medium">Cidade</th>
-                      <th className="text-left py-2 text-[#737373] font-medium">Trabalhos</th>
-                      <th className="text-left py-2 text-[#737373] font-medium">Score</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[...(providers ?? [])]
-                      .sort((a, b) => b.trabalhos - a.trabalhos)
-                      .slice(0, 50)
-                      .map((p) => (
-                      <tr key={p.id} className="border-b border-[#e5e5e5]/50">
-                        <td className="py-2">{p.name || "Sem nome"}</td>
-                        <td className="py-2">{p.jobTitle || "N/A"}</td>
-                        <td className="py-2">{p.city || "N/A"}</td>
-                        <td className="py-2">{p.trabalhos}</td>
-                        <td className="py-2">{p.score}</td>
-                      </tr>
+                <h3 className="font-semibold text-[#1d1d1b]">{report.heading}</h3>
+                {report.cards && (
+                  <div className="grid grid-cols-2 gap-3">
+                    {report.cards.map((c) => (
+                      <div key={c.label} className="bg-[#f7f7f7] rounded-lg p-3">
+                        <p className="text-xs text-[#737373]">{c.label}</p>
+                        <p className="text-lg font-bold text-[#1d1d1b]">{c.value}</p>
+                        {c.note && <p className="text-[10px] text-[#737373]">{c.note}</p>}
+                      </div>
                     ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {openReport === "empresas" && (
-              <div className="space-y-4">
-                <h3 className="font-semibold text-[#1d1d1b]">Empresas que mais contratam (por jobs concluídos)</h3>
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-[#e5e5e5]">
-                      <th className="text-left py-2 text-[#737373] font-medium">Empresa</th>
-                      <th className="text-left py-2 text-[#737373] font-medium">Cidade</th>
-                      <th className="text-left py-2 text-[#737373] font-medium">Jobs</th>
-                      <th className="text-left py-2 text-[#737373] font-medium">Ticket Médio</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[...(contractors ?? [])].sort((a, b) => b.jobs - a.jobs).map((c) => (
-                      <tr key={c.id} className="border-b border-[#e5e5e5]/50">
-                        <td className="py-2">{c.companyName || c.contactName || "N/A"}</td>
-                        <td className="py-2">{c.city || "N/A"}</td>
-                        <td className="py-2">{c.jobs}</td>
-                        <td className="py-2">{c.ticketMedio ? `R$ ${(c.ticketMedio / 100).toFixed(2)}` : "N/A"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {openReport === "cidades" && (
-              <div className="space-y-4">
-                <h3 className="font-semibold text-[#1d1d1b]">Distribuição por Cidade</h3>
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-[#e5e5e5]">
-                      <th className="text-left py-2 text-[#737373] font-medium">Cidade</th>
-                      <th className="text-left py-2 text-[#737373] font-medium">Freelancers</th>
-                      <th className="text-left py-2 text-[#737373] font-medium">Empresas</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Array.from(new Set([
-                      ...(providers ?? []).map((p) => p.city || "N/A"),
-                      ...(contractors ?? []).map((c) => c.city || "N/A"),
-                    ])).map((city, i) => {
-                      const fCount = (providers ?? []).filter((p) => (p.city || "N/A") === city).length;
-                      const eCount = (contractors ?? []).filter((c) => (c.city || "N/A") === city).length;
-                      return (
-                        <tr key={i} className="border-b border-[#e5e5e5]/50">
-                          <td className="py-2">{city}</td>
-                          <td className="py-2">{fCount}</td>
-                          <td className="py-2">{eCount}</td>
+                  </div>
+                )}
+                {report.table && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-[#e5e5e5]">
+                          {report.table.head.map((h) => (
+                            <th key={h} className="text-left py-2 pr-3 text-[#737373] font-medium">{h}</th>
+                          ))}
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {openReport === "cargos" && (
-              <div className="space-y-4">
-                <h3 className="font-semibold text-[#1d1d1b]">Freelancers por cargo (oferta, só Bares & Restaurantes)</h3>
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-[#e5e5e5]">
-                      <th className="text-left py-2 text-[#737373] font-medium">Cargo</th>
-                      <th className="text-left py-2 text-[#737373] font-medium">Quantidade</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Array.from(
-                      (providers ?? []).reduce((map, p) => {
-                        const title = p.jobTitle || "N/A";
-                        map.set(title, (map.get(title) || 0) + 1);
-                        return map;
-                      }, new Map<string, number>())
-                    ).map(([cargo, count], i) => (
-                      <tr key={i} className="border-b border-[#e5e5e5]/50">
-                        <td className="py-2">{cargo}</td>
-                        <td className="py-2">{count}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {openReport === "cancelamentos" && metrics && (
-              <div className="space-y-4">
-                <h3 className="font-semibold text-[#1d1d1b]">Cancelamentos</h3>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="bg-[#f7f7f7] rounded-lg p-3">
-                    <p className="text-xs text-[#737373]">Vagas Canceladas</p>
-                    <p className="text-lg font-bold text-[#1d1d1b]">{metrics.cancelledVacancies}</p>
+                      </thead>
+                      <tbody>
+                        {report.table.rows.map((row, i) => (
+                          <tr key={i} className="border-b border-[#e5e5e5]/50">
+                            {row.map((cell, k) => (
+                              <td key={k} className="py-2 pr-3">{cell}</td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                  <div className="bg-[#f7f7f7] rounded-lg p-3">
-                    <p className="text-xs text-[#737373]">Jobs Cancelados</p>
-                    <p className="text-lg font-bold text-[#1d1d1b]">{metrics.cancelledJobs}</p>
-                  </div>
-                  <div className="bg-[#f7f7f7] rounded-lg p-3">
-                    <p className="text-xs text-[#737373]">Taxa de cancelamento de vagas</p>
-                    <p className="text-lg font-bold text-[#1d1d1b]">
-                      {(() => {
-                        const total = metrics.openVacancies + metrics.closedVacancies + metrics.cancelledVacancies;
-                        return total > 0 ? `${((metrics.cancelledVacancies / total) * 100).toFixed(1)}%` : "N/A";
-                      })()}
-                    </p>
-                    <p className="text-[10px] text-[#a3a3a3]">canceladas ÷ (abertas + fechadas + canceladas)</p>
-                  </div>
-                </div>
+                )}
               </div>
             )}
 
@@ -346,7 +204,7 @@ export default function RelatoriosPage() {
               <X className="w-4 h-4 mr-2" />
               Fechar
             </Button>
-            <Button onClick={handleDownloadPDF} disabled={downloading} className="bg-[#eca826] text-white hover:bg-[#d4951e]">
+            <Button onClick={handleDownloadPDF} disabled={downloading || !report} className="bg-[#eca826] text-white hover:bg-[#d4951e]">
               {downloading ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />

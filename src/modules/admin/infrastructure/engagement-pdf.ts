@@ -41,7 +41,7 @@ function hexRgb(hex: string): Rgb {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-class PdfWriter {
+export class PdfWriter {
   readonly doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   y = TOP;
 
