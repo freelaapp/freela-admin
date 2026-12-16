@@ -165,6 +165,7 @@ describe("selection-round-presentation (fatia E)", () => {
     expect(reasonLabel(person({ rankReason: "WORKED_HERE", workedHereCount: 1 }))).toBe(
       "Já trabalhou aqui: 1 turno",
     );
+    expect(reasonLabel(person({ rankReason: "VIP_MEMBER" }))).toBe("Está no grupo VIP da loja");
     expect(reasonLabel(person({ rankReason: "WORKED_HERE", workedHereCount: 3 }))).toBe(
       "Já trabalhou aqui: 3 turnos",
     );

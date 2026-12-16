@@ -17,11 +17,11 @@ import {
 import { formatDate } from "@/modules/admin/application/freela-vip-presentation";
 import { QueryError } from "./query-error";
 
-/** Os dois tempos da janela VIP das vagas das lojas Premium (valem na próxima vaga publicada). */
+/** Como a vaga das lojas Premium chega ao grupo VIP: junto com todos (0) ou antes, por N minutos. */
 export function PriorityConfigTab() {
   const { data, isLoading, isError, refetch } = useVipPriorityConfig();
   const save = useSaveVipPriorityConfig();
-  const [windowMin, setWindowMin] = useState("30");
+  const [windowMin, setWindowMin] = useState("0");
   const [beforeMin, setBeforeMin] = useState("60");
   const seeded = useRef<string | null | undefined>(undefined);
 
@@ -44,23 +44,23 @@ export function PriorityConfigTab() {
   return (
     <div className="flex max-w-2xl flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-[#64748B]">
-        <Badge variant={data.enabled ? "success" : "muted"}>{data.enabled ? "Ligado" : "Desligado"}</Badge>
+        <Badge variant={data.enabled && data.priorityWindowMinutes > 0 ? "success" : "muted"}>{data.enabled && data.priorityWindowMinutes > 0 ? "Com janela" : "Sem janela"}</Badge>
         <span>{vipPriorityConfigStatus(data)}{data.persisted ? ` Salvo em ${formatDate(data.updatedAt)}.` : ""}</span>
       </div>
       <section className="rounded-xl border border-[#E2E8F0] bg-white p-4">
-        <h3 className="mb-1 text-[14px] font-semibold">Janela do grupo VIP</h3>
+        <h3 className="mb-1 text-[14px] font-semibold">Divulgação no grupo VIP</h3>
         <p className="mb-3 text-[12.5px] text-[#64748B]">{vipPriorityExplanation(w.value, b.value)}</p>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <Label htmlFor="pr-window">Minutos só no grupo VIP</Label>
             <Input id="pr-window" inputMode="numeric" value={windowMin} onChange={(e) => setWindowMin(e.target.value)} />
-            <p className="mt-1 text-[12px] text-[#64748B]">Padrão: 30. Com 0, a vaga vai para todos na hora.</p>
+            <p className="mt-1 text-[12px] text-[#64748B]">Padrão: 0 (a vaga sai junto em todos os grupos).</p>
             {w.error && <p className="mt-1 text-[12.5px] text-[#B91C1C]">{w.error}</p>}
           </div>
           <div>
             <Label htmlFor="pr-before">Sai para todos, no máximo, minutos antes do início</Label>
             <Input id="pr-before" inputMode="numeric" value={beforeMin} onChange={(e) => setBeforeMin(e.target.value)} />
-            <p className="mt-1 text-[12px] text-[#64748B]">Padrão: 60.</p>
+            <p className="mt-1 text-[12px] text-[#64748B]">Padrão: 60. Só conta quando há minutos só no grupo VIP.</p>
             {b.error && <p className="mt-1 text-[12.5px] text-[#B91C1C]">{b.error}</p>}
           </div>
         </div>

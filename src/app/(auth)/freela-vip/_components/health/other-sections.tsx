@@ -286,7 +286,7 @@ export function ConfigSection({
         )}
       </form>
       <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-[13px] text-[#475569]">
-        <p><strong className="text-[#0F172A]">Janela VIP:</strong> {vipWindowText}</p>
+        <p><strong className="text-[#0F172A]">Divulgação das vagas:</strong> {vipWindowText}</p>
         <p className="mt-1">Vale para todos os grupos. <Link href="/freela-vip/config" className="inline-flex min-h-11 items-center font-medium text-[#b7791f] hover:underline md:min-h-0">Mudar para todos os grupos</Link></p>
       </div>
     </div>

@@ -161,7 +161,7 @@ export function vipDeleteExplainerItems(storeNames: string[]): string[] {
   const scope =
     storeNames.length > 1
       ? `Vale para o grupo inteiro, com todas as lojas dele (${storeNames.join(", ")}): a lista VIP de todas elas é desativada.`
-      : "A lista VIP desta loja é desativada: ninguém mais recebe as vagas primeiro.";
+      : "A lista VIP desta loja é desativada: ninguém mais fica na frente na ordem dos candidatos.";
   return [
     scope,
     "As vagas abertas que eram só para os VIPs voltam a ser públicas.",
@@ -264,7 +264,7 @@ export function canRemoveGroupStore(storeCount: number): boolean {
 export function vipRemoveStoreConfirm(name: string, willBePrimaryChange: boolean): string {
   return (
     `Tirar ${name} deste grupo VIP?\n\n` +
-    "A lista continua igual, mas a loja deixa de dar as vagas primeiro para quem está nela." +
+    "A lista continua igual, mas quem está nela deixa de ficar na frente na ordem dos candidatos desta loja." +
     (willBePrimaryChange ? "\n\nEsta é a loja principal: a próxima loja da lista passa a ser a principal." : "")
   );
 }

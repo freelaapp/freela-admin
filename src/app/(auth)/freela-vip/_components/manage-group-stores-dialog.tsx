@@ -42,7 +42,7 @@ export function ManageGroupStoresDialog({
         <DialogHeader>
           <DialogTitle>Lojas do grupo VIP</DialogTitle>
           <DialogDescription>
-            Quem está na lista recebe primeiro as vagas de todas as lojas do grupo. A primeira loja é a principal.
+            Quem está na lista recebe as vagas de todas as lojas do grupo e fica na frente na ordem dos candidatos delas. A primeira loja é a principal.
           </DialogDescription>
         </DialogHeader>
 

@@ -12,14 +12,24 @@ export function validateMinutes(raw: string, max: number): { value: number | nul
   return { value: n, error: null };
 }
 
-export function vipPriorityConfigStatus(config: Pick<VipPriorityConfig, "enabled" | "persisted">): string {
-  return config.enabled
-    ? "Janela do grupo VIP ligada."
-    : `Janela do grupo VIP desligada na API${config.persisted ? "" : " (valores padrão: 30 e 60 minutos)"}. Pode editar agora: vale quando a chave for ligada.`;
+export function vipPriorityConfigStatus(
+  config: Pick<VipPriorityConfig, "enabled" | "persisted" | "priorityWindowMinutes">,
+): string {
+  if (!config.enabled) {
+    return `Janela do grupo VIP desligada na API${config.persisted ? "" : " (valores padrão: 0 e 60 minutos)"}. Pode editar agora: vale quando a chave for ligada.`;
+  }
+  return config.priorityWindowMinutes > 0
+    ? `O grupo VIP recebe a vaga ${config.priorityWindowMinutes} minutos antes dos outros.`
+    : "A vaga sai junto em todos os grupos.";
 }
+
+/** Como a vaga sai quando não há janela (o padrão desde 15/12/2026). */
+export const VIP_NO_WINDOW_EXPLANATION =
+  "A vaga sai ao mesmo tempo no grupo VIP e nos grupos da cidade. Quem está no grupo VIP fica na frente na ordem dos candidatos. Para o grupo VIP receber antes, escreva quantos minutos a vaga fica só nele.";
 
 /** A regra, com os dois números do rascunho, em uma frase que diz o que cada um é. */
 export function vipPriorityExplanation(windowMinutes: number | null, beforeStartMinutes: number | null): string {
+  if (windowMinutes === 0) return VIP_NO_WINDOW_EXPLANATION;
   const w = windowMinutes === null ? "N" : String(windowMinutes);
   const b = beforeStartMinutes === null ? "M" : String(beforeStartMinutes);
   return `A vaga fica ${w} minutos só no grupo VIP e depois sai para todos. Se faltarem menos de ${b} minutos para o início, ela sai antes: vale o que vier primeiro. Vaga preenchida não é liberada. Vaga publicada com menos de ${b} minutos de antecedência vai direto para todos.`;

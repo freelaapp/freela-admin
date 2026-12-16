@@ -29,9 +29,23 @@ describe("janela VIP no Admin", () => {
     expect(vipPriorityExplanation(null, null)).toContain("N minutos");
   });
 
-  it("avisa quando a chave está desligada", () => {
-    expect(vipPriorityConfigStatus({ enabled: true, persisted: true })).toBe("Janela do grupo VIP ligada.");
-    expect(vipPriorityConfigStatus({ enabled: false, persisted: false })).toContain("30 e 60 minutos");
+  it("0 minutos: a vaga sai junto em todos os grupos, com prioridade na ordem dos candidatos", () => {
+    const t = vipPriorityExplanation(0, 60);
+    expect(t).toContain("ao mesmo tempo no grupo VIP e nos grupos da cidade");
+    expect(t).toContain("na frente na ordem dos candidatos");
+    expect(t).not.toContain("só no grupo VIP e depois");
+  });
+
+  it("a situação diz como a vaga sai agora, e avisa quando a chave está desligada", () => {
+    expect(vipPriorityConfigStatus({ enabled: true, persisted: true, priorityWindowMinutes: 0 })).toBe(
+      "A vaga sai junto em todos os grupos.",
+    );
+    expect(vipPriorityConfigStatus({ enabled: true, persisted: true, priorityWindowMinutes: 45 })).toBe(
+      "O grupo VIP recebe a vaga 45 minutos antes dos outros.",
+    );
+    expect(vipPriorityConfigStatus({ enabled: false, persisted: false, priorityWindowMinutes: 0 })).toContain(
+      "0 e 60 minutos",
+    );
   });
 
   it("linha da vaga: em janela, liberada pela equipe, liberada pelo tempo, chave desligada", () => {

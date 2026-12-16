@@ -88,7 +88,7 @@ export function MembersSection({
     return (
       <div className="flex flex-col gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 text-[13px] text-[#475569]">
         <h3 className="text-[14px] font-semibold text-[#0F172A]">Ninguém no VIP deste grupo ainda</h3>
-        <p>Enquanto o grupo estiver vazio, as vagas das lojas vão para todos os freelas ao mesmo tempo, sem a janela VIP.</p>
+        <p>Enquanto o grupo estiver vazio, as vagas das lojas saem só nos grupos da cidade e ninguém fica na frente na ordem dos candidatos.</p>
         {canAdmin && (
           <div className="flex flex-col gap-2 sm:flex-row">
             <Button className="h-11 md:h-9" onClick={onCall}>{hasPeople ? "Ver os mais próximos" : "Mudar o filtro"}</Button>
@@ -189,7 +189,7 @@ export function MembersSection({
       {removing && (
         <ConfirmDialog
           title={`Tirar ${removing.name} do ${groupName}?`}
-          text="Ela perde a janela VIP nas vagas das lojas do grupo. Quem você tira por aqui continua no grupo do WhatsApp: tire pelo celular e marque Feito."
+          text="Ela deixa de ficar na frente na ordem dos candidatos das lojas do grupo. Quem você tira por aqui continua no grupo do WhatsApp: tire pelo celular e marque Feito."
           confirmLabel="Tirar do VIP"
           pending={remove.isPending}
           onClose={() => setRemoving(null)}

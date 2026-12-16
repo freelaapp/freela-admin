@@ -35,7 +35,7 @@ export const sampleOverview = (over: Partial<VipOverview> = {}): VipOverview => 
   whatsapp: { connected: true, checkedAt: "2026-12-07T19:02:00.000Z", panelUrl: "https://painel.z-api.io", error: null },
   autoCallEnabled: false,
   syncEnabled: true,
-  vipWindow: { minutes: 30, description: "Membros veem a vaga 30 min antes dos outros." },
+  vipWindow: { minutes: 0, description: "A vaga sai ao mesmo tempo no grupo VIP e nos grupos da cidade." },
   premiumStoresWithoutGroup: [],
   groups: [sampleGroup()],
   ...over,

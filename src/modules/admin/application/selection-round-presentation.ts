@@ -192,6 +192,8 @@ export function reasonLabel(person: AdminSelectionPerson): string {
         return "Candidatou-se antes";
       case "LOW_PRIORITY":
         return "Avaliação baixa (vai para o fim)";
+      case "VIP_MEMBER":
+        return "Está no grupo VIP da loja";
       default:
         return "—";
     }

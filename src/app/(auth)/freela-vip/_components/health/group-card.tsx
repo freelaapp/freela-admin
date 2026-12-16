@@ -88,7 +88,7 @@ export function NoGroupCard({ store, whatsappConnected, ctx }: { store: { contra
     <article className="flex flex-col gap-3 rounded-xl border border-dashed border-[#CBD5E1] bg-white p-4" aria-label={`${store.storeName} sem grupo`}>
       <HealthBadge code={action.code === "CHECK_WHATSAPP" ? "CHECK_WHATSAPP" : "CREATE_GROUP"} />
       <h2 className="text-[15px] font-semibold text-[#0F172A]">{store.storeName}</h2>
-      <p className="text-[12.5px] text-[#64748B]">Loja Premium ainda sem grupo VIP. Sem grupo, as vagas dela vão para todos ao mesmo tempo, sem a janela VIP.</p>
+      <p className="text-[12.5px] text-[#64748B]">Loja Premium ainda sem grupo VIP. Sem grupo, as vagas dela saem só nos grupos da cidade e ninguém fica na frente na ordem dos candidatos.</p>
       <PrimaryActionButton
         code={action.code}
         label={action.label}

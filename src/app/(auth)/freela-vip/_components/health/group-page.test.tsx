@@ -114,12 +114,12 @@ describe("Página do grupo", () => {
     expect(screen.getByText(/média abaixo desta nota sai em até 10 minutos/)).toBeInTheDocument();
   });
 
-  it("Membros vazio: título, aviso da janela e botão para os mais próximos", () => {
+  it("Membros vazio: título, aviso da divulgação e botão para os mais próximos", () => {
     h.search = "secao=membros";
     h.detail = { data: parseVipDetail({ ...sampleDetailBody(), members: [] }) };
     render(<GroupRoute />);
     expect(screen.getByText("Ninguém no VIP deste grupo ainda")).toBeInTheDocument();
-    expect(screen.getByText(/sem a janela VIP/)).toBeInTheDocument();
+    expect(screen.getByText(/ninguém fica na frente na ordem dos candidatos/)).toBeInTheDocument();
   });
 
   it("no celular a barra fixa do botão principal existe e tem 48 px", () => {

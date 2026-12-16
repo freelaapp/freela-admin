@@ -41,7 +41,7 @@ function VipsScreen() {
     <div className="flex flex-col gap-4 px-4 pb-8 sm:px-6">
       <PageHeader
         title="VIPs ativos"
-        description="Freelancers promovidos a VIP por rede (todos os ciclos). Um VIP ativo entra nos favoritos da rede e ganha a janela de prioridade nas vagas."
+        description="Freelancers promovidos a VIP por rede (todos os ciclos). Um VIP ativo entra nos favoritos da rede e fica na frente na ordem dos candidatos."
         action={<Button variant="outline" onClick={() => router.push("/freela-vip/avancado")}><ArrowLeft className="mr-1 h-4 w-4" aria-hidden />Ciclos</Button>}
       />
       <div className="max-w-md">

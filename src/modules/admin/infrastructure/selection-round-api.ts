@@ -58,7 +58,9 @@ export type SelectionRankReason =
   | "WORKED_HERE"
   | "DISTANCE_BAND"
   | "SCORE"
-  | "APPLIED_FIRST";
+  | "APPLIED_FIRST"
+  /** Está no grupo VIP da loja (15/12/2026); só a equipe vê, a empresa não. */
+  | "VIP_MEMBER";
 
 export interface AdminSelectionRound {
   id: string;

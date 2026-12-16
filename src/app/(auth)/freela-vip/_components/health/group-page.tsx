@@ -169,7 +169,7 @@ export function GroupPage({ overview, detail, onCheck, checking }: { overview: V
         </Link>
         <h1 className="text-xl font-bold text-[#0F172A]">{summary.groupName}</h1>
         <p className="text-[13px] text-[#64748B]">{summary.stores.map((s) => s.name).join(", ")}</p>
-        <p className="text-[13px] text-[#64748B]">Janela VIP: {overview.vipWindow.description}</p>
+        <p className="text-[13px] text-[#64748B]">Divulgação das vagas: {overview.vipWindow.description}</p>
       </div>
 
       {paused && <PausedBanner pausedSince={summary.pausedSince} />}
