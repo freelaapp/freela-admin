@@ -36,7 +36,7 @@ export function zeroMeansOff(key: string): boolean {
 }
 
 /** Singular das unidades por extenso ("1 dia", não "1 dias"). */
-const SINGULAR_UNIT: Record<string, string> = { dias: "dia", turnos: "turno", meses: "mês", anos: "ano" };
+const SINGULAR_UNIT: Record<string, string> = { dias: "dia", turnos: "turno", meses: "mês", anos: "ano", semanas: "semana" };
 
 /** O número com a unidade, com o singular ("1 dia", "7 dias", "50%"). É o valor grande do cartão. */
 export function parameterAmount(param: Pick<PlatformParameter, "unit">, value: number): string {
@@ -74,6 +74,7 @@ export type ParameterSubjectId =
   | "rodizio"
   | "taxa"
   | "privacidade"
+  | "relatorio"
   | "outras";
 
 /** Os grupos da aba Regras, por assunto (e não pela chave técnica), na ordem da tela. */
@@ -85,6 +86,7 @@ export const PARAMETER_SUBJECTS: ReadonlyArray<{ id: ParameterSubjectId; title: 
   { id: "rodizio", title: "Rodízio: limite de turnos com a mesma empresa" },
   { id: "taxa", title: "Taxa e bônus" },
   { id: "privacidade", title: "Privacidade e registros" },
+  { id: "relatorio", title: "Relatório do cliente" },
   { id: "outras", title: "Outras regras" },
 ];
 
@@ -104,6 +106,7 @@ export function parameterSubjectOf(key: string): ParameterSubjectId {
   if (key.startsWith("rotation.")) return "rodizio";
   if (key.startsWith("fee_waiver.") || key.startsWith("monthly_goal.")) return "taxa";
   if (key.startsWith("privacy.") || key.startsWith("records.")) return "privacidade";
+  if (key.startsWith("client_report.")) return "relatorio";
   return "outras";
 }
 
@@ -126,6 +129,9 @@ export function rangeHint(param: Pick<PlatformParameter, "key" | "min" | "max"> 
 /** A partir de quando a troca vale (o rodapé do diálogo). `today` = o valor de hoje já formatado. */
 export function changeScopeNote(key: string, today: string): string {
   if (key.startsWith("rotation.")) return "Vale para as próximas escolhas. Turnos já confirmados não mudam.";
+  if (key.startsWith("client_report.")) {
+    return "Vale para os próximos relatórios gerados. Não muda nenhuma regra de contratação.";
+  }
   if (key.startsWith("monthly_goal.")) {
     return `Vale a partir do próximo mês. O mês em andamento continua com ${today} (a regra de cada mês fica gravada).`;
   }
@@ -144,6 +150,9 @@ export function savedMessage(param: Pick<PlatformParameter, "key" | "label" | "u
     return next === 0
       ? `${param.label}: desligado. As próximas empresas que se cadastrarem pagam a taxa normal.`
       : `${param.label} salvo: ${parameterValueLabel(param, next)}. Vale para as próximas empresas que se cadastrarem.`;
+  }
+  if (param.key.startsWith("client_report.")) {
+    return `${param.label} salvo: ${parameterValueLabel(param, next)}. Vale para os próximos relatórios.`;
   }
   const target = param.key.startsWith("rotation.") ? "escolhas" : "vagas";
   return `${param.label} salvo: ${formatParameterValue(next, param.unit)}. Vale para as próximas ${target}.`;

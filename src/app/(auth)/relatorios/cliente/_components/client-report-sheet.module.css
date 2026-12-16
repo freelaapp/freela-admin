@@ -1,0 +1,371 @@
+/*
+ * A folha A4 do relatório do cliente (794 × 1123 px), com as medidas e as cores do layout do Diego.
+ * Medidas fixas de propósito: a folha é um documento, não uma tela (quem encolhe é a prévia).
+ * Só cor em hexadecimal: o gerador do PDF (html2canvas) não entende as cores `oklch` do tema.
+ */
+.sheet {
+  width: 794px;
+  height: 1123px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #ffffff;
+  color: #1d1d1b;
+  font-family: var(--font-report-text), Arial, sans-serif;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.sheet,
+.sheet * {
+  box-sizing: border-box;
+  border-color: #bdbdb8;
+  outline-color: #bdbdb8;
+}
+
+.head {
+  flex: none;
+  height: 131px;
+  padding: 18px 48px 0;
+  background: #1d1d1b;
+  border-bottom: 5px solid #eca826;
+  color: #ffffff;
+}
+.headTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 42px;
+}
+.logo {
+  width: 68px;
+  height: 40px;
+}
+.kicker {
+  color: #eca826;
+  font-family: var(--font-report-title), Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+.headBottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  height: 62px;
+}
+.client {
+  max-width: 470px;
+  font-family: var(--font-report-title), Arial, sans-serif;
+  font-weight: 800;
+  font-size: 28px;
+  line-height: 34px;
+}
+.clientLong {
+  font-size: 19px;
+  line-height: 24px;
+}
+.period {
+  flex: none;
+  text-align: right;
+}
+.periodDates {
+  font-size: 14px;
+  font-weight: 600;
+}
+.periodName {
+  color: #e3e3df;
+  font-size: 12px;
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 48px 10px;
+}
+/* O respiro entre os blocos: encolhe quando a folha está cheia e para em 18 px quando sobra. */
+.gap {
+  flex: 0 1 18px;
+  min-height: 7px;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  margin-bottom: 8px;
+}
+.number {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-right: 10px;
+  background: #eca826;
+  font-family: var(--font-report-title), Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 24px;
+  text-align: center;
+}
+.titleText {
+  flex: none;
+  font-family: var(--font-report-title), Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
+.rule {
+  flex: 1 1 auto;
+  height: 1px;
+  margin-left: 11px;
+  background: #424242;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: 226px 226px 226px;
+  gap: 8px 10px;
+}
+.card {
+  height: 92px;
+  padding: 9px 14px 0;
+  border: 1px solid #bdbdb8;
+}
+.label {
+  color: #424242;
+  font-size: 12px;
+  letter-spacing: 0.8px;
+  line-height: 16px;
+}
+.valueRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  height: 32px;
+  white-space: nowrap;
+}
+.value {
+  font-family: var(--font-report-title), Arial, sans-serif;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 32px;
+}
+.valueLong {
+  font-size: 18px;
+}
+.delta {
+  font-size: 12px;
+  font-weight: 600;
+}
+.foot {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid #e3e3df;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.footBar {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.track {
+  position: relative;
+  height: 10px;
+  background: #e3e3df;
+}
+.fill {
+  height: 10px;
+  background: #eca826;
+}
+.goal {
+  position: absolute;
+  top: -2px;
+  width: 2px;
+  height: 14px;
+  background: #1d1d1b;
+}
+
+.strip {
+  margin-top: 8px;
+  padding: 7px 14px;
+  background: #f3f2ee;
+}
+.strong {
+  font-weight: 700;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 337px 337px;
+  gap: 24px;
+}
+.barRow {
+  display: flex;
+  align-items: center;
+  height: 22px;
+}
+.barName {
+  flex: none;
+  width: 136px;
+  white-space: nowrap;
+}
+.barNameWide {
+  width: 170px;
+}
+.barTrack {
+  flex: 1 1 auto;
+}
+.barValue {
+  flex: none;
+  width: 72px;
+  text-align: right;
+  font-weight: 700;
+}
+.barValueShort {
+  width: 34px;
+}
+.bigRow {
+  display: flex;
+  align-items: baseline;
+  height: 28px;
+}
+.big {
+  margin-right: 7px;
+  font-family: var(--font-report-title), Arial, sans-serif;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 28px;
+}
+.muted {
+  color: #424242;
+}
+.small {
+  color: #424242;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ratings {
+  display: grid;
+  grid-template-columns: 342px 342px;
+  gap: 14px;
+}
+.rating {
+  height: 94px;
+  padding: 8px 14px 0;
+  border: 1px solid #bdbdb8;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  height: 25px;
+  border-bottom: 1px solid #bdbdb8;
+}
+.rowHead {
+  height: 26px;
+  border-bottom: 0;
+  background: #1d1d1b;
+  color: #ffffff;
+  font-weight: 600;
+}
+.cellName {
+  flex: 1 1 auto;
+  padding-left: 10px;
+  white-space: nowrap;
+}
+.cellNumber {
+  flex: none;
+  width: 175px;
+  text-align: right;
+}
+.cellStatus {
+  flex: none;
+  width: 126px;
+  padding-left: 20px;
+}
+.status {
+  display: inline-block;
+  height: 19px;
+  padding: 0 9px;
+  background: #eca826;
+  color: #1d1d1b;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 19px;
+}
+.statusStrong {
+  background: #1d1d1b;
+  color: #ffffff;
+}
+.note {
+  margin-top: 5px;
+  color: #424242;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.observations {
+  padding: 8px 14px;
+  background: #f3f2ee;
+}
+.observation {
+  display: flex;
+  padding: 2px 0;
+}
+.bullet {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 5px 10px 0 0;
+  background: #eca826;
+}
+
+.footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 38px;
+  padding: 0 48px;
+  border-top: 1px solid #bdbdb8;
+  color: #424242;
+  font-size: 12px;
+}
+
+/* Prévia: a folha inteira encolhe para caber no celular. */
+.preview {
+  width: 100%;
+  max-width: 794px;
+  overflow: hidden;
+}
+.scaler {
+  width: 794px;
+  transform-origin: 0 0;
+}
+
+@media print {
+  /* 1 px a menos que o A4: o arredondamento do navegador não pode criar a segunda página. */
+  .preview {
+    width: 794px;
+    max-width: none;
+    height: 1121px !important;
+  }
+  .scaler {
+    transform: none !important;
+  }
+  .sheet {
+    height: 1121px;
+  }
+}

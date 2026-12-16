@@ -230,6 +230,7 @@ describe("assuntos da aba Regras", () => {
     ["monthly_goal.block_size", "taxa"],
     ["privacy.inactive_months", "privacidade"],
     ["records.retention_years", "privacidade"],
+    ["client_report.efficiency_goal_pct", "relatorio"],
     ["qualquer.coisa_nova", "outras"],
   ] as const)("%s → %s", (key, subject) => {
     expect(parameterSubjectOf(key)).toBe(subject);

@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState } from "react";
+import Link from "next/link";
 import { PageHeader } from "@/components/shared/page-header";
-import { Users, Building2, MapPin, Briefcase, DollarSign, XCircle, FileText, Download, X, Loader2, Info } from "lucide-react";
+import { Users, Building2, MapPin, Briefcase, DollarSign, XCircle, FileText, Download, X, Loader2, Info, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -31,18 +32,18 @@ const reports = [
 export default function RelatoriosPage() {
   const [openReport, setOpenReport] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
-  const [showAlert, setShowAlert] = useState(false);
+  // O aviso vale só para os seis relatórios gerais: aparece ao abrir o primeiro deles, e não na
+  // entrada da aba, onde fica o relatório do cliente.
+  const [pendingReport, setPendingReport] = useState<string | null>(null);
 
-  useEffect(() => {
-    const dismissed = sessionStorage.getItem("relatorios-alert-dismissed");
-    if (!dismissed) {
-      setShowAlert(true);
-    }
-  }, []);
-
+  const requestReport = (key: string) => {
+    if (sessionStorage.getItem("relatorios-alert-dismissed")) setOpenReport(key);
+    else setPendingReport(key);
+  };
   const dismissAlert = () => {
     sessionStorage.setItem("relatorios-alert-dismissed", "true");
-    setShowAlert(false);
+    setOpenReport(pendingReport);
+    setPendingReport(null);
   };
   const reportRef = useRef<HTMLDivElement>(null);
 
@@ -86,7 +87,25 @@ export default function RelatoriosPage() {
     <div>
       <PageHeader title="Relatórios" description="Relatórios automáticos da operação" />
 
-      <Dialog open={showAlert} onOpenChange={setShowAlert}>
+      <Link
+        href="/relatorios/cliente"
+        className="mb-6 flex items-center gap-4 rounded-xl border border-[#eca826] bg-white p-5 transition-colors hover:bg-[#eca826]/5"
+      >
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#eca826]">
+          <FileText className="h-5 w-5 text-[#1d1d1b]" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-[#1d1d1b]">Relatório do cliente</span>
+          <span className="mt-1 block text-sm text-[#424242]">
+            Escolha um cliente e um período, veja a página na tela e baixe em PDF.
+          </span>
+        </span>
+        <ChevronRight className="h-5 w-5 shrink-0 text-[#737373]" aria-hidden />
+      </Link>
+
+      <h2 className="mb-3 text-sm font-semibold text-[#1d1d1b]">Relatórios gerais</h2>
+
+      <Dialog open={pendingReport !== null} onOpenChange={() => setPendingReport(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>
@@ -114,7 +133,7 @@ export default function RelatoriosPage() {
         {reports.map((r) => (
           <button
             key={r.title}
-            onClick={() => setOpenReport(r.key)}
+            onClick={() => requestReport(r.key)}
             className="text-left bg-white rounded-xl border border-[#e5e5e5] p-5 hover:border-[#eca826]/30 transition-colors cursor-pointer group"
           >
             <div className="w-10 h-10 rounded-lg bg-[#eca826]/10 flex items-center justify-center mb-3 group-hover:bg-[#eca826]/20 transition-colors">
