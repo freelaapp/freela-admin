@@ -22,6 +22,8 @@ import {
   isGroupPaused,
   pausedBannerText,
   sectionForCode,
+  adhesionPeopleText,
+  sortMembersByAdhesion,
   resendAllLeftOut,
   resendAllNobodyText,
   resendAllRunningText,
@@ -211,5 +213,44 @@ describe("reenvio do convite para todos: textos", () => {
 
   it("o histórico tem rótulo para as 3 ações novas", () => {
     for (const a of ["RESEND_ALL", "RESEND_ALL_STOP", "RESEND_ALL_DONE"]) expect(historyActionLabel(a)).not.toBe(a);
+  });
+});
+
+describe("adesão ao VIP: ordem da lista", () => {
+  const ad = (posted: number, applied: number) => ({ since: "2026-12-01T00:00:00Z", until: null, posted, applied, approved: 0, worked: 0 });
+  const list = [
+    { n: "sem número", adhesion: null },
+    { n: "antiga" },
+    { n: "50% de 10", adhesion: ad(10, 5) },
+    { n: "50% de 4", adhesion: ad(4, 2) },
+    { n: "100%", adhesion: ad(3, 3) },
+    { n: "zero de 8", adhesion: ad(8, 0) },
+    { n: "sem vaga", adhesion: ad(0, 0) },
+  ];
+  const names = (o: "ENTRY" | "MOST_APPLIED" | "LEAST_APPLIED") => sortMembersByAdhesion(list, o).map((m) => m.n);
+
+  it("como entraram: não mexe na ordem", () => {
+    expect(names("ENTRY")).toEqual(list.map((m) => m.n));
+  });
+
+  it("mais candidaturas: maior proporção primeiro, empate por mais vagas vistas, sem número no fim", () => {
+    expect(names("MOST_APPLIED")).toEqual(["100%", "50% de 10", "50% de 4", "zero de 8", "sem número", "antiga", "sem vaga"]);
+  });
+
+  it("menos candidaturas: menor proporção primeiro, empate por mais vagas vistas, sem número no fim", () => {
+    expect(names("LEAST_APPLIED")).toEqual(["zero de 8", "50% de 10", "50% de 4", "100%", "sem número", "antiga", "sem vaga"]);
+  });
+
+  it("não altera a lista original", () => {
+    const before = list.map((m) => m.n);
+    names("MOST_APPLIED");
+    expect(list.map((m) => m.n)).toEqual(before);
+  });
+
+  it("texto das pessoas que aderiram", () => {
+    const n = { value: 0.25, numerator: 3, denominator: 12, how: "x", source: "y" };
+    expect(adhesionPeopleText(n)).toBe("3 de 12 pessoas (25%)");
+    expect(adhesionPeopleText({ ...n, numerator: 1, denominator: 1 })).toBe("1 de 1 pessoa (100%)");
+    expect(adhesionPeopleText({ value: 7, how: "x", source: "y" })).toBe("7");
   });
 });

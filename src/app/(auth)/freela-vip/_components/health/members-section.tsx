@@ -22,9 +22,12 @@ import {
   removePendingText,
   resendConfirmText,
   sendBlockReason,
+  sortMembersByAdhesion,
+  type MemberOrder,
 } from "@/modules/admin/application/vip-health-presentation";
-import type { MemberState, VipAutoRemove, VipMember, VipResendAll } from "@/modules/admin/infrastructure/vip-health-api";
+import type { MemberState, VipAutoRemove, VipAdhesionSummary, VipMember, VipResendAll } from "@/modules/admin/infrastructure/vip-health-api";
 import { AddVipDialog } from "../add-vip-dialog";
+import { AdhesionHeader, AdhesionNumbers } from "./adhesion-parts";
 import { AutoRemoveNotice } from "./auto-remove-notice";
 import { ConfirmDialog } from "./confirm-dialog";
 import { ResendAllBlock } from "./resend-all-block";
@@ -49,6 +52,7 @@ export function MembersSection({
   whatsappConnected,
   autoRemove,
   resendAll = null,
+  adhesion = null,
   minRating,
   initialFilter,
   hasPeople,
@@ -66,6 +70,8 @@ export function MembersSection({
   autoRemove: VipAutoRemove | null;
   /** `null` = API antiga: sem o "Reenviar convite para todos". */
   resendAll?: VipResendAll | null;
+  /** `null` = API antiga: lista como antes, sem os números de adesão. */
+  adhesion?: VipAdhesionSummary | null;
   minRating: number;
   initialFilter: string;
   /** Há candidatos para chamar (estado vazio com botão). */
@@ -74,6 +80,7 @@ export function MembersSection({
 }) {
   const [filter, setFilter] = useState(initialFilter);
   const [search, setSearch] = useState("");
+  const [order, setOrder] = useState<MemberOrder>("ENTRY");
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<VipMember | null>(null);
   const [resending, setResending] = useState<VipMember | null>(null);
@@ -84,9 +91,12 @@ export function MembersSection({
 
   const active = MEMBER_FILTERS.find((f) => f.id === filter) ?? MEMBER_FILTERS[0];
   const term = search.trim().toLowerCase();
-  const visible = members
-    .filter((m) => active.states === null || active.states.includes(m.state))
-    .filter((m) => !term || m.name.toLowerCase().includes(term));
+  const visible = sortMembersByAdhesion(
+    members
+      .filter((m) => active.states === null || active.states.includes(m.state))
+      .filter((m) => !term || m.name.toLowerCase().includes(term)),
+    order,
+  );
 
   if (members.length === 0) {
     return (
@@ -131,6 +141,7 @@ export function MembersSection({
         )}
       </div>
 
+      {adhesion && <AdhesionHeader adhesion={adhesion} order={order} onOrder={setOrder} />}
       <div className="hidden grid-cols-[1.4fr_0.9fr_1.2fr_0.8fr_1fr_1fr_auto] gap-3 px-3 text-[12px] uppercase tracking-wide text-[#64748B] md:grid" aria-hidden>
         <span>Nome</span><span>Situação</span><span>Distância</span><span>Nota</span><span>Último serviço</span><span>Convidado · entrou</span><span />
       </div>
@@ -169,6 +180,7 @@ export function MembersSection({
                   </Button>
                 )}
               </div>
+              {adhesion && <AdhesionNumbers adhesion={m.adhesion ?? null} />}
               {m.removalReason && <p className="text-[12px] text-[#475569] md:col-span-full">Saiu pela regra de falta ou nota: {m.removalReason}.</p>}
               {m.state === "REMOVE_PENDING" && <p className="text-[12px] text-amber-800 md:col-span-full">{removePendingText(m, autoRemove?.enabled ?? false)}</p>}
               {notice?.showNotice && <p className="text-[12px] text-amber-800 md:col-span-full">{notice.text}</p>}

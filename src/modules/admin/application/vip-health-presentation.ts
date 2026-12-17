@@ -1,5 +1,5 @@
 import { formatInstantDateTime } from "@/lib/date.utils";
-import type { GroupSummary, MemberState, Num, VipAutoRemove, VipOverview, VipResendAll } from "../infrastructure/vip-health-api";
+import type { GroupSummary, MemberAdhesion, MemberState, Num, VipAutoRemove, VipOverview, VipResendAll } from "../infrastructure/vip-health-api";
 
 /**
  * Apresentação da tela nova do Freela VIP. A regra "o que fazer agora" (tabela da §5 da spec) mora na API:
@@ -296,6 +296,43 @@ export const MEMBER_FILTERS: Array<{ id: "ALL" | MemberState; label: string; sta
 
 export function countMembers(members: Array<{ state: MemberState }>, states: MemberState[] | null): number {
   return states === null ? members.length : members.filter((m) => states.includes(m.state)).length;
+}
+
+// ---------- Adesão ao VIP ----------
+
+export type MemberOrder = "ENTRY" | "MOST_APPLIED" | "LEAST_APPLIED";
+export const MEMBER_ORDERS: Array<{ id: MemberOrder; label: string }> = [
+  { id: "ENTRY", label: "Como entraram" },
+  { id: "MOST_APPLIED", label: "Mais candidaturas" },
+  { id: "LEAST_APPLIED", label: "Menos candidaturas" },
+];
+
+/** Proporção de vagas do grupo a que a pessoa se candidatou; `null` = sem número ou sem vaga no grupo para comparar. */
+function appliedRatio(a: MemberAdhesion | null | undefined): number | null {
+  return a && a.posted > 0 ? a.applied / a.posted : null;
+}
+
+/**
+ * Ordena a lista pela candidatura (candidatou ÷ vagas no grupo). Empate: mais vagas vistas primeiro; quem não tem
+ * número vai para o fim nas duas direções. "Como entraram" mantém a ordem que veio da API.
+ */
+export function sortMembersByAdhesion<T extends { adhesion?: MemberAdhesion | null }>(members: T[], order: MemberOrder): T[] {
+  if (order === "ENTRY") return members;
+  const dir = order === "MOST_APPLIED" ? -1 : 1;
+  return [...members].sort((a, b) => {
+    const ra = appliedRatio(a.adhesion);
+    const rb = appliedRatio(b.adhesion);
+    if (ra === null || rb === null) return ra === rb ? 0 : ra === null ? 1 : -1;
+    if (ra !== rb) return (ra - rb) * dir;
+    return (b.adhesion?.posted ?? 0) - (a.adhesion?.posted ?? 0);
+  });
+}
+
+/** "N de M pessoas (X%)": quem se candidatou a 1+ vaga entre quem viu 1+ vaga do grupo. Sem a conta, só o valor. */
+export function adhesionPeopleText(n: Num): string {
+  if (n.numerator === undefined || n.denominator === undefined) return String(n.value);
+  const pct = n.denominator === 0 ? 0 : Math.round((n.numerator / n.denominator) * 100);
+  return `${n.numerator} de ${n.denominator} ${n.denominator === 1 ? "pessoa" : "pessoas"} (${pct}%)`;
 }
 
 export const HISTORY_ACTION_LABELS: Record<string, string> = {

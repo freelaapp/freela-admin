@@ -146,3 +146,32 @@ describe("reenvio do convite para todos", () => {
     expect(h.delete).toHaveBeenCalledWith("/loja-1/invites/resend-all");
   });
 });
+
+describe("adesão ao VIP no detalhe", () => {
+  const adhesion = {
+    people: { value: 0.5, numerator: 3, denominator: 6, how: "como", source: "fonte" },
+    help: { posted: "a", applied: "b", approved: "c", worked: "d" },
+    source: "fonte",
+  };
+  const mine = { since: "2026-12-01T00:00:00Z", until: null, posted: 10, applied: 4, approved: 2, worked: 1 };
+  const withMember = (a: unknown) => ({ ...sampleDetailBody(), adhesion, members: [{ ...sampleDetailBody().members[0], adhesion: a }] });
+
+  it("lê o resumo do grupo e os números de cada pessoa (null = ainda não vista)", () => {
+    const d = parseVipDetail(withMember(mine));
+    expect(d.adhesion?.people.numerator).toBe(3);
+    expect(d.members[0].adhesion).toEqual(mine);
+    expect(parseVipDetail(withMember(null)).members[0].adhesion).toBeNull();
+  });
+
+  it("API antiga: sem os campos, nada de adesão e a lista abre igual", () => {
+    const d = parseVipDetail(sampleDetailBody());
+    expect(d.adhesion).toBeNull();
+    expect(d.members[0].adhesion).toBeUndefined();
+  });
+
+  it("número da pessoa fora do contrato não derruba a lista", () => {
+    const d = parseVipDetail(withMember({ posted: "muitas" }));
+    expect(d.members).toHaveLength(1);
+    expect(d.members[0].adhesion).toBeUndefined();
+  });
+});

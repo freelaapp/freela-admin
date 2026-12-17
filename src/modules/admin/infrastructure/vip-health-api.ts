@@ -106,6 +106,25 @@ export const overviewSchema = z.object({
 export type VipOverview = z.infer<typeof overviewSchema>;
 
 export const MEMBER_STATES = ["IN_GROUP", "INVITED", "LEFT", "REMOVE_PENDING", "REMOVED", "FAILED", "PENDING"] as const;
+/** Adesão da pessoa ao VIP desde que entrou no grupo. `null` = ainda não foi vista no grupo; ausente = API antiga. */
+export const memberAdhesionSchema = z.object({
+  since: z.string(),
+  until: z.string().nullable(),
+  posted: z.number(),
+  applied: z.number(),
+  approved: z.number(),
+  worked: z.number(),
+});
+export type MemberAdhesion = z.infer<typeof memberAdhesionSchema>;
+
+/** Adesão do grupo todo e a conta de cada número da pessoa. Ausente (API antiga): a tela fica como hoje. */
+export const adhesionSummarySchema = z.object({
+  people: numSchema,
+  help: z.object({ posted: z.string(), applied: z.string(), approved: z.string(), worked: z.string() }),
+  source: z.string(),
+});
+export type VipAdhesionSummary = z.infer<typeof adhesionSummarySchema>;
+
 export type MemberState = (typeof MEMBER_STATES)[number];
 
 export const memberSchema = z.object({
@@ -124,6 +143,8 @@ export const memberSchema = z.object({
   lastError: z.string().nullable(),
   /** Por que a pessoa saiu, quando foi a saída automática. */
   removalReason: z.string().nullable().optional(),
+  /** Se vier fora do contrato, só esta pessoa fica sem os números; a lista continua abrindo. */
+  adhesion: memberAdhesionSchema.nullable().optional().catch(undefined),
 });
 export type VipMember = z.infer<typeof memberSchema>;
 
@@ -176,6 +197,8 @@ export interface VipGroupDetailHealth {
   autoRemove: VipAutoRemove | null;
   /** `null` = API antiga, sem o "Reenviar para todos". */
   resendAll: VipResendAll | null;
+  /** `null` = API antiga, sem os números de adesão. */
+  adhesion: VipAdhesionSummary | null;
 }
 
 export const previewCandidateSchema = z.object({
@@ -250,6 +273,7 @@ export function parseVipDetail(body: unknown): VipGroupDetailHealth {
     history: z.array(historyItemSchema).parse(raw.history ?? []),
     autoRemove: raw.autoRemove ? autoRemoveSchema.parse(raw.autoRemove) : null,
     // Campo novo e opcional: se vier fora do contrato, o bloco some, mas o resto do grupo continua abrindo.
+    adhesion: adhesionSummarySchema.nullable().catch(null).parse(raw.adhesion ?? null),
     resendAll: resendAllSchema.nullable().catch(null).parse(raw.resendAll ?? null),
   };
 }

@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { memberSchema, type VipAutoRemove, type VipMember, type VipResendAll } from "@/modules/admin/infrastructure/vip-health-api";
+import { memberSchema, type VipAutoRemove, type VipMember, type VipAdhesionSummary, type VipResendAll } from "@/modules/admin/infrastructure/vip-health-api";
 import { sampleDetailBody } from "@/modules/admin/infrastructure/vip-health.fixtures";
 
 const h = vi.hoisted(() => ({ resend: vi.fn(), resendAll: vi.fn(), stopAll: vi.fn() }));
@@ -175,5 +175,50 @@ describe("Membros: reenviar convite para todos", () => {
   ])("%s: sem o bloco", (_l, over) => {
     show({ resendAll: ALL, ...over });
     expect(screen.queryByRole("button", { name: /para todos/ })).not.toBeInTheDocument();
+  });
+});
+
+const SUMMARY: VipAdhesionSummary = {
+  people: { value: 0.5, numerator: 1, denominator: 2, how: "Quem se candidatou ÷ quem viu vaga.", source: "candidaturas do app" },
+  help: { posted: "Vagas que saíram no grupo.", applied: "Candidaturas.", approved: "Aprovações.", worked: "Serviços feitos." },
+  source: "vagas e candidaturas",
+};
+const mine = (posted: number, applied: number) => ({ since: "2026-12-01T12:00:00.000Z", until: null, posted, applied, approved: 1, worked: 1 });
+const ana = person({ providerGlobalId: "a", name: "Ana", adhesion: mine(10, 2) });
+const caio = person({ providerGlobalId: "c", name: "Caio", adhesion: mine(10, 9) });
+const dani = person({ providerGlobalId: "d", name: "Dani", adhesion: null });
+const order = () => screen.getAllByRole("listitem").map((li) => li.querySelector("p")?.textContent).filter(Boolean);
+
+describe("Membros: adesão ao VIP", () => {
+  it("mostra os quatro números de cada pessoa, e 'sem dado ainda' para quem ainda não foi vista", () => {
+    show({ members: [ana, dani], adhesion: SUMMARY });
+    expect(screen.getByText("1 de 2 pessoas (50%)")).toBeInTheDocument();
+    expect(screen.getAllByText("Vagas no grupo").length).toBeGreaterThan(1);
+    expect(screen.getAllByText("Se candidatou").length).toBeGreaterThan(1);
+    expect(screen.getAllByText("Aprovada").length).toBeGreaterThan(1);
+    expect(screen.getAllByText("Executou").length).toBeGreaterThan(1);
+    expect(screen.getByText("Adesão: sem dado ainda.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Como contamos: Se candidatou" }));
+    expect(screen.getByRole("note")).toHaveTextContent("Candidaturas.");
+    expect(screen.getByRole("note")).toHaveTextContent("Fonte: vagas e candidaturas");
+  });
+
+  it("ordena por candidaturas e volta para 'Como entraram'", () => {
+    show({ members: [ana, dani, caio], adhesion: SUMMARY });
+    expect(order()).toEqual(["Ana", "Dani", "Caio"]);
+    const select = screen.getByLabelText("Ordem da lista");
+    fireEvent.change(select, { target: { value: "MOST_APPLIED" } });
+    expect(order()).toEqual(["Caio", "Ana", "Dani"]);
+    fireEvent.change(select, { target: { value: "LEAST_APPLIED" } });
+    expect(order()).toEqual(["Ana", "Caio", "Dani"]);
+    fireEvent.change(select, { target: { value: "ENTRY" } });
+    expect(order()).toEqual(["Ana", "Dani", "Caio"]);
+  });
+
+  it("API antiga (sem adesão no grupo): nada de números, nem ordem, nem 'sem dado'", () => {
+    show({ members: [ana, dani] });
+    expect(screen.queryByText("Vagas no grupo")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Ordem da lista")).not.toBeInTheDocument();
+    expect(screen.queryByText(/sem dado ainda/)).not.toBeInTheDocument();
   });
 });
