@@ -11,6 +11,7 @@ import {
   ratingCountText,
   reportFileName,
   reportMoney,
+  searchClients,
   shorten,
 } from "./client-report-presentation";
 
@@ -91,5 +92,51 @@ describe("formatos do relatório do cliente", () => {
     expect(items.every((i) => i.what && i.how && i.source)).toBe(true);
     const old = explainReport({ ...REPORT_FIXTURE, estimatedCount: 2 });
     expect(old.find((i) => i.title === "Faturamento")?.how).toContain("2 vagas antigas não têm");
+  });
+});
+
+describe("busca de cliente", () => {
+  const base = REPORT_FIXTURE.client;
+  const clients = [
+    { ...base, id: "a", name: "Padaria do João", city: "Campinas", uf: "SP" },
+    { ...base, id: "p", name: "Rede Gigante", city: "Santos", uf: "SP", planName: "Premium", eligible: false },
+    { ...base, id: "b", name: "Grill Norte", city: "Recife", uf: "PE", otherNames: ["Norte Alimentos Ltda", "Maria Souza"], document: "12345678000190" },
+    { ...base, id: "c", name: "Bistrô Azul", city: "Santos", uf: "SP" },
+  ];
+  const ids = (text: string) => searchClients(clients, text).map((m) => m.client.id);
+
+  it("sem texto: todos, com quem pode ser escolhido antes", () => {
+    expect(ids("")).toEqual(["a", "b", "c", "p"]);
+  });
+
+  it("acha pela razão social ou pelo responsável, sem acento, e diz o que casou", () => {
+    const m = searchClients(clients, "alimentos");
+    expect(m.map((x) => [x.client.id, x.also])).toEqual([["b", "Norte Alimentos Ltda"]]);
+    expect(searchClients(clients, "souza")[0].also).toBe("Maria Souza");
+    expect(ids("joao")).toEqual(["a"]);
+    expect(searchClients(clients, "joao")[0].also).toBeNull();
+  });
+
+  it("cada palavra casa em qualquer campo, fora de ordem", () => {
+    expect(ids("recife alimentos")).toEqual(["b"]);
+    expect(ids("sp santos")).toEqual(["c", "p"]);
+    expect(ids("santos alimentos")).toEqual([]);
+  });
+
+  it("CNPJ com ou sem pontuação, inteiro ou em parte", () => {
+    for (const t of ["12345678000190", "12.345.678/0001-90", "12345678", "0001-90"]) expect(ids(t)).toEqual(["b"]);
+    expect(searchClients(clients, "12.345.678/0001-90")[0].also).toBe("CNPJ 12.345.678/0001-90");
+    expect(ids("99.999")).toEqual([]);
+  });
+
+  it("API antiga (sem os campos novos): busca só pelo nome e pela cidade, como antes", () => {
+    const old = [{ ...base, id: "o", name: "Padaria", city: "Santos", uf: "SP" }];
+    expect(searchClients(old, "padaria santos").map((m) => m.client.id)).toEqual(["o"]);
+    expect(searchClients(old, "123")).toEqual([]);
+  });
+
+  it("não deixa a palavra casar atravessando dois campos", () => {
+    expect(ids("riso")).toEqual([]); // "...Azul | Santos"; "Gigante | Santos"
+    expect(ids("sp sa")).toEqual(["c", "p"]);
   });
 });

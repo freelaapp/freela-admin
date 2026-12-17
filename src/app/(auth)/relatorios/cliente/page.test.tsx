@@ -15,6 +15,8 @@ const CLIENTS = [
   REPORT_FIXTURE.client,
   { ...REPORT_FIXTURE.client, id: "c2", name: "Bistrô Azul", city: "Santos", planCode: "VIP", planName: "Vip" },
   { ...REPORT_FIXTURE.client, id: "c3", name: "Bistrô Azul", city: null, uf: null },
+  { ...REPORT_FIXTURE.client, id: "c4", name: "Grill Norte", city: "Recife", uf: "PE", otherNames: ["Norte Alimentos Ltda"], document: "12345678000190", eligible: true },
+  { ...REPORT_FIXTURE.client, id: "c5", name: "Rede Gigante", city: "Santos", uf: "SP", planCode: "ENTERPRISE", planName: "Premium", eligible: false },
 ];
 const httpError = (status: number, code: string, message: string) =>
   new AxiosError("x", undefined, undefined, undefined, {
@@ -92,7 +94,44 @@ describe("Relatório do cliente", () => {
       "Bistrô AzulCidade não informada · plano Grátis",
     ]);
     fireEvent.change(box, { target: { value: "zzz" } });
-    expect(screen.getByText(/Clientes do plano Premium não entram/)).toBeInTheDocument();
+    expect(screen.getByText(/Nenhum cliente encontrado. Tente o nome da loja, a razão social, o CNPJ ou a cidade./)).toBeInTheDocument();
+  });
+
+  it("acha pela razão social e pelo CNPJ, mostrando o que casou", async () => {
+    open();
+    const box = await screen.findByRole("combobox", { name: "Cliente" });
+    await waitFor(() => expect(box).toBeEnabled());
+    fireEvent.focus(box);
+    fireEvent.change(box, { target: { value: "alimentos recife" } });
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    expect(screen.getByRole("option")).toHaveTextContent("Também: Norte Alimentos Ltda");
+    fireEvent.change(box, { target: { value: "12.345.678/0001-90" } });
+    expect(screen.getByRole("option")).toHaveTextContent("Também: CNPJ 12.345.678/0001-90");
+    fireEvent.click(screen.getByRole("option"));
+    expect(box).toHaveValue("Grill Norte");
+  });
+
+  it("cliente que não gera o relatório aparece no fim, com o motivo, e não pode ser escolhido", async () => {
+    open();
+    const box = await screen.findByRole("combobox", { name: "Cliente" });
+    await waitFor(() => expect(box).toBeEnabled());
+    fireEvent.focus(box);
+    fireEvent.change(box, { target: { value: "santos" } });
+    const [ok, blocked] = screen.getAllByRole("option");
+    expect(ok).toHaveTextContent("Bistrô Azul");
+    expect(blocked).toHaveTextContent("Rede Gigante");
+    expect(blocked).toHaveTextContent("Premium");
+    expect(blocked).toHaveTextContent("O plano Premium não gera este relatório.");
+    expect(blocked).toHaveAttribute("aria-disabled", "true");
+    expect(ok).not.toHaveAttribute("aria-disabled");
+    fireEvent.click(blocked);
+    expect(box).toHaveValue("santos");
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    expect(box).toHaveAttribute("aria-activedescendant", blocked.id);
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(box).toHaveValue("santos");
+    fireEvent.click(ok);
+    expect(box).toHaveValue("Bistrô Azul");
   });
 
   it("sem cliente ou sem as datas não pergunta nada à API e diz o que falta", async () => {

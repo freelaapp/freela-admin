@@ -4,6 +4,7 @@ import type {
   ReportChange,
   ReportClient,
 } from "../infrastructure/client-report-api";
+import { normalizeText } from "./search-text";
 
 /** Textos e formatos do relatório do cliente. Puro, sem React. */
 
@@ -220,4 +221,54 @@ export function explainReport(r: ClientReport): ReportExplanation[] {
       source: "As mesmas regras, aplicadas ao período anterior.",
     },
   ];
+}
+
+// ---------- Busca de cliente ----------
+
+export interface ClientMatch {
+  client: ReportClient;
+  /** O que casou quando não foi o nome (outro nome ou CNPJ), para a segunda linha da lista. */
+  also: string | null;
+}
+
+export const isClientEligible = (c: Pick<ReportClient, "eligible">): boolean => c.eligible !== false;
+
+const onlyDigits = (text: string) => text.replace(/\D/g, "");
+
+function formatDocument(digits: string): string {
+  return digits.length === 14 ? digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5") : digits;
+}
+
+/**
+ * Cada palavra digitada pode casar em qualquer campo: nome, cidade, UF, outros nomes (razão social, rede, responsável)
+ * ou CNPJ, com ou sem pontuação. Quem pode ser escolhido vem antes; dentro de cada grupo vale a ordem da API.
+ */
+export function searchClients(clients: ReportClient[], text: string): ClientMatch[] {
+  const words = normalizeText(text).split(/\s+/).filter(Boolean);
+  const found: ClientMatch[] = [];
+  for (const client of clients) {
+    const base = normalizeText(`${client.name} | ${client.city ?? ""} | ${client.uf ?? ""}`);
+    const others = (client.otherNames ?? []).map((n) => ({ name: n, hay: normalizeText(n) }));
+    const doc = client.document ? onlyDigits(client.document) : "";
+    const inDoc = (w: string) => {
+      if (!doc) return false;
+      const typed = /^[\d.\-/]+$/.test(w) ? onlyDigits(w) : "";
+      return doc.includes(w) || (typed !== "" && doc.includes(typed));
+    };
+    const fromBase = (w: string) => base.includes(w);
+    const fromOthers = (w: string) => others.some((o) => o.hay.includes(w));
+    if (!words.every((w) => fromBase(w) || fromOthers(w) || inDoc(w))) continue;
+    const extra = words.filter((w) => !fromBase(w));
+    const other = extra.length > 0 ? others.find((o) => extra.some((w) => o.hay.includes(w))) : undefined;
+    const also = other ? other.name : extra.some(inDoc) ? `CNPJ ${formatDocument(doc)}` : null;
+    found.push({ client, also });
+  }
+  return [...found.filter((m) => isClientEligible(m.client)), ...found.filter((m) => !isClientEligible(m.client))];
+}
+
+export const CLIENT_SEARCH_PLACEHOLDER = "Busque por nome, razão social, CNPJ ou cidade";
+export const CLIENT_SEARCH_EMPTY = "Nenhum cliente encontrado. Tente o nome da loja, a razão social, o CNPJ ou a cidade.";
+
+export function clientIneligibleText(client: Pick<ReportClient, "planName">): string {
+  return `O plano ${client.planName} não gera este relatório.`;
 }

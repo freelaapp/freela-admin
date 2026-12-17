@@ -4,8 +4,14 @@ import { useId, useMemo, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { clientDetail } from "@/modules/admin/application/client-report-presentation";
-import { normalizeText } from "@/modules/admin/application/search-text";
+import {
+  CLIENT_SEARCH_EMPTY,
+  CLIENT_SEARCH_PLACEHOLDER,
+  clientDetail,
+  clientIneligibleText,
+  isClientEligible,
+  searchClients,
+} from "@/modules/admin/application/client-report-presentation";
 import type { ReportClient } from "@/modules/admin/infrastructure/client-report-api";
 
 const MAX_SHOWN = 50;
@@ -19,7 +25,8 @@ interface ClientPickerProps {
 }
 
 /**
- * Cliente com busca por nome ou cidade, sem depender de acento. A lista mostra cidade e plano porque
+ * Cliente com busca por nome, razão social, CNPJ ou cidade, sem depender de acento. Clientes que não geram o relatório
+ * (Premium) aparecem no fim, com o motivo, e não podem ser escolhidos. A lista mostra cidade e plano porque
  * há clientes com o mesmo nome. Só vale cliente escolhido na lista: texto solto não vira filtro.
  */
 export function ClientPicker({ clients, value, onChange, disabled, placeholder }: ClientPickerProps) {
@@ -29,13 +36,7 @@ export function ClientPicker({ clients, value, onChange, disabled, placeholder }
   const [text, setText] = useState("");
   const [active, setActive] = useState(0);
 
-  const found = useMemo(() => {
-    const words = normalizeText(text).split(/\s+/).filter(Boolean);
-    return clients.filter((c) => {
-      const hay = normalizeText(`${c.name} ${c.city ?? ""} ${c.uf ?? ""}`);
-      return words.every((w) => hay.includes(w));
-    });
-  }, [clients, text]);
+  const found = useMemo(() => searchClients(clients, text), [clients, text]);
   const shown = found.slice(0, MAX_SHOWN);
 
   const show = () => {
@@ -70,7 +71,7 @@ export function ClientPicker({ clients, value, onChange, disabled, placeholder }
         aria-activedescendant={open && shown[active] ? `${id}-${active}` : undefined}
         autoComplete="off"
         disabled={disabled}
-        placeholder={placeholder ?? "Busque pelo nome ou pela cidade"}
+        placeholder={placeholder ?? CLIENT_SEARCH_PLACEHOLDER}
         value={open ? text : (value?.name ?? "")}
         onFocus={show}
         onClick={() => !open && show()}
@@ -89,7 +90,7 @@ export function ClientPicker({ clients, value, onChange, disabled, placeholder }
           }
           if (e.key === "Enter" && shown[active]) {
             e.preventDefault();
-            pick(shown[active]);
+            if (isClientEligible(shown[active].client)) pick(shown[active].client);
           }
         }}
         className="h-11 w-full rounded-lg border border-[#e5e5e5] bg-white pl-3 pr-9 text-sm text-[#1d1d1b] placeholder:text-[#737373] focus:outline-none focus:ring-2 focus:ring-[#eca826]/40 disabled:cursor-not-allowed disabled:opacity-60 sm:h-10"
@@ -107,24 +108,35 @@ export function ClientPicker({ clients, value, onChange, disabled, placeholder }
           onMouseDown={(e) => e.preventDefault()}
           className="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-[#e5e5e5] bg-white py-1 shadow-lg"
         >
-          {shown.map((c, i) => (
-            <li
-              key={c.id}
-              id={`${id}-${i}`}
-              role="option"
-              aria-selected={c.id === value?.id}
-              onClick={() => pick(c)}
-              onMouseEnter={() => setActive(i)}
-              className={cn("cursor-pointer px-3 py-2", i === active && "bg-[#eca826]/15")}
-            >
-              <span className="block text-sm text-[#1d1d1b]">{c.name}</span>
-              <span className="block text-xs text-[#737373]">{clientDetail(c)}</span>
-            </li>
-          ))}
+          {shown.map(({ client: c, also }, i) => {
+            const eligible = isClientEligible(c);
+            return (
+              <li
+                key={c.id}
+                id={`${id}-${i}`}
+                role="option"
+                aria-selected={c.id === value?.id}
+                aria-disabled={eligible ? undefined : true}
+                onClick={() => eligible && pick(c)}
+                onMouseEnter={() => setActive(i)}
+                className={cn(
+                  "px-3 py-2",
+                  eligible ? "cursor-pointer" : "cursor-not-allowed opacity-70",
+                  i === active && "bg-[#eca826]/15",
+                )}
+              >
+                <span className="flex items-center gap-2">
+                  <span className="min-w-0 truncate text-sm text-[#1d1d1b]">{c.name}</span>
+                  {eligible ? null : <span className="shrink-0 rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[11px] font-medium text-[#475569]">{c.planName}</span>}
+                </span>
+                {also ? <span className="block text-xs text-[#525252]">Também: {also}</span> : null}
+                <span className="block text-xs text-[#737373]">{clientDetail(c)}</span>
+                {eligible ? null : <span className="block text-xs text-[#737373]">{clientIneligibleText(c)}</span>}
+              </li>
+            );
+          })}
           {shown.length === 0 ? (
-            <li className="px-3 py-2 text-sm text-[#737373]">
-              Nenhum cliente com esse nome. Clientes do plano Premium não entram neste relatório.
-            </li>
+            <li className="px-3 py-2 text-sm text-[#737373]">{CLIENT_SEARCH_EMPTY}</li>
           ) : null}
           {found.length > shown.length ? (
             <li className="px-3 py-2 text-xs text-[#737373]">

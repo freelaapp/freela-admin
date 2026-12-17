@@ -33,6 +33,12 @@ const clientSchema = z.object({
   uf: z.string().nullable(),
   planCode: z.string(),
   planName: z.string(),
+  /** Razão social, nome da loja, da rede e do responsável. Ausente (API antiga): a busca olha só `name`. */
+  otherNames: z.array(z.string()).optional(),
+  /** Só CNPJ (14 dígitos); CPF nunca sai. */
+  document: z.string().nullable().optional(),
+  /** `false` = Premium: aparece na lista, mas não gera este relatório. Ausente = pode. */
+  eligible: z.boolean().optional(),
 });
 export type ReportClient = z.infer<typeof clientSchema>;
 
