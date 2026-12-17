@@ -82,7 +82,7 @@ export interface RankingExplanation {
 /** A conta e a fonte de cada número, em texto curto. */
 export function rankingExplanations(minVacancies: number): RankingExplanation[] {
   return [
-    { title: "Vagas abertas", what: "Vagas do cliente com turno no período e que já começaram, sem as de teste.", source: "Data do turno de cada vaga, no horário de Brasília." },
+    { title: "Vagas abertas", what: "Vagas do cliente com turno no período e que já começaram. Ficam de fora as de teste e as apagadas pelo cliente sem ter escolhido ninguém.", source: "Data do turno de cada vaga, no horário de Brasília." },
     { title: "Vagas concluídas", what: "Vagas em que o serviço aconteceu e foi encerrado.", source: "Situação do serviço gravada na vaga." },
     {
       title: "Eficiência",
@@ -90,7 +90,7 @@ export function rankingExplanations(minVacancies: number): RankingExplanation[] 
       source: "Os dois números acima.",
     },
     { title: "Faltas", what: "Vagas em que o freelancer confirmado não foi e o serviço não aconteceu. A porcentagem é faltas ÷ abertas.", source: "Faltas registradas na vaga." },
-    { title: "Canceladas pelo cliente", what: "Vagas que o próprio cliente cancelou. Fazem parte das abertas que não foram concluídas.", source: "Cancelamentos registrados na vaga." },
+    { title: "Canceladas pelo cliente", what: "Vagas que o próprio cliente cancelou. A cancelada sem nenhum candidato conta como vaga sem freelancer, não aqui.", source: "Cancelamentos registrados na vaga." },
     { title: "Pago aos freelancers", what: "O que é pago aos freelancers nas vagas concluídas, sem taxas.", source: "Valor gravado em cada vaga na contratação." },
     { title: "Taxa do Freela", what: "Só a taxa de serviço das vagas concluídas, já com o desconto do plano.", source: "Taxa gravada em cada vaga." },
   ];
@@ -112,7 +112,7 @@ export function buildRankingReport(data: ClientRanking, order: RankingOrder): Ge
   return {
     heading: `Ranking de clientes · ${periodText(data.period.from, data.period.to)} · ordem: ${rankingOrderLabel(order)}`,
     cards: [
-      { label: "Clientes com vaga no período", value: String(t.clients), note: RANKING_SCOPE_TEXT },
+      { label: "Clientes com vaga no período", value: String(t.clients), note: `Clientes com pelo menos uma vaga que já começou no período. ${RANKING_SCOPE_TEXT}` },
       { label: "Vagas abertas", value: String(t.open), note: note(open) },
       { label: "Vagas concluídas", value: String(t.completed), note: note(completed) },
       { label: "Eficiência", value: efficiencyText(t.efficiencyPct), note: note(efficiency) },
@@ -122,14 +122,13 @@ export function buildRankingReport(data: ClientRanking, order: RankingOrder): Ge
       { label: "Taxa do Freela", value: reportMoney(t.feeCents), note: note(fee) },
     ],
     table: {
-      head: ["#", "Cliente", "Cidade", "Plano", "Abertas", "Concl.", "Efic.", "Faltas", "Cancel.", "Pago (R$)", "Taxa (R$)"],
-      widths: [8, 32, 22, 16, 15, 12, 13, 11, 14, 19, 20],
-      right: [true, false, false, false, true, true, true, true, true, true, true],
+      head: ["#", "Cliente", "Cidade", "Abertas", "Concl.", "Efic.", "Faltas", "Cancel.", "Pago (R$)", "Taxa (R$)"],
+      widths: [8, 48, 22, 15, 12, 13, 11, 14, 19, 20],
+      right: [true, false, false, true, true, true, true, true, true, true],
       rows: ranked.map(({ row: r, position }) => [
         position === null ? "-" : String(position),
         r.name,
         placeText(r),
-        r.planName,
         String(r.open),
         String(r.completed),
         efficiencyText(r.efficiencyPct),

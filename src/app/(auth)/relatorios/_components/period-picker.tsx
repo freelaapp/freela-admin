@@ -15,13 +15,15 @@ interface PeriodPickerProps {
   onPeriod: (period: ClientReportPeriodId) => void;
   onFrom: (from: string) => void;
   onTo: (to: string) => void;
+  /** Espaço acima; no relatório do cliente os botões vêm depois do campo "Cliente". */
+  className?: string;
 }
 
 /** Botões de período e, no personalizado, as duas datas. Os mesmos nos relatórios do cliente e do ranking. */
-export function PeriodPicker({ period, from, to, onPeriod, onFrom, onTo }: PeriodPickerProps) {
+export function PeriodPicker({ period, from, to, onPeriod, onFrom, onTo, className = "mt-4" }: PeriodPickerProps) {
   return (
     <>
-      <fieldset className="mt-4">
+      <fieldset className={className}>
         <legend className="mb-1 text-xs font-medium text-[#737373]">Período</legend>
         <div className="flex flex-wrap gap-2">
           {CLIENT_REPORT_PERIODS.map((p) => (

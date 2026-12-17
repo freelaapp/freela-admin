@@ -28,7 +28,7 @@ import { useClientRanking } from "@/modules/admin/application/use-client-report"
 import type { ClientReportPeriodId } from "@/modules/admin/infrastructure/client-report-api";
 import { PeriodPicker } from "../_components/period-picker";
 
-const CARD = "rounded-lg bg-[#f7f7f7] p-3";
+const CARD = "rounded-lg border border-[#e5e5e5] bg-white p-3";
 
 function Position({ position }: { position: number | null }) {
   return position === null ? <span title="Sem posição">–</span> : <span>{position}º</span>;
@@ -70,7 +70,7 @@ export default function ClientRankingPage() {
       <PageHeader title="Ranking de clientes" description="Quem mais usa o Freela no período, por eficiência e por outras contas." />
 
       <div className="mb-6 max-w-[794px] rounded-xl border border-[#e5e5e5] bg-white p-4">
-        <PeriodPicker period={period} from={from} to={to} onPeriod={setPeriod} onFrom={setFrom} onTo={setTo} />
+        <PeriodPicker className="" period={period} from={from} to={to} onPeriod={setPeriod} onFrom={setFrom} onTo={setTo} />
         <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="sm:w-64">
             <label htmlFor="ranking-order" className="mb-1 block text-xs font-medium text-[#737373]">Ordem</label>
@@ -147,10 +147,10 @@ export default function ClientRankingPage() {
                         <td className="px-3 py-2 text-right tabular-nums">{r.open}</td>
                         <td className="px-3 py-2 text-right tabular-nums">{r.completed}</td>
                         <td className="px-3 py-2 text-right font-semibold tabular-nums">{efficiencyText(r.efficiencyPct)}</td>
-                        <td className="px-3 py-2 text-right tabular-nums">{noShowsText(r)}</td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{noShowsText(r)}</td>
                         <td className="px-3 py-2 text-right tabular-nums">{r.cancelledByClient}</td>
-                        <td className="px-3 py-2 text-right tabular-nums">{reportMoney(r.freelancerCents)}</td>
-                        <td className="px-3 py-2 text-right tabular-nums">{reportMoney(r.feeCents)}</td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{reportMoney(r.freelancerCents)}</td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{reportMoney(r.feeCents)}</td>
                       </tr>
                     ))}
                   </tbody>
