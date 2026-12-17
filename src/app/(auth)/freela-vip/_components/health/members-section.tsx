@@ -23,10 +23,11 @@ import {
   resendConfirmText,
   sendBlockReason,
 } from "@/modules/admin/application/vip-health-presentation";
-import type { MemberState, VipAutoRemove, VipMember } from "@/modules/admin/infrastructure/vip-health-api";
+import type { MemberState, VipAutoRemove, VipMember, VipResendAll } from "@/modules/admin/infrastructure/vip-health-api";
 import { AddVipDialog } from "../add-vip-dialog";
 import { AutoRemoveNotice } from "./auto-remove-notice";
 import { ConfirmDialog } from "./confirm-dialog";
+import { ResendAllBlock } from "./resend-all-block";
 
 const STATE_VARIANT: Record<MemberState, "success" | "muted" | "warning" | "destructive"> = {
   IN_GROUP: "success",
@@ -47,6 +48,7 @@ export function MembersSection({
   paused = false,
   whatsappConnected,
   autoRemove,
+  resendAll = null,
   minRating,
   initialFilter,
   hasPeople,
@@ -62,6 +64,8 @@ export function MembersSection({
   whatsappConnected: boolean | null;
   /** Saída automática; `null` = API antiga, que também não tem o "Reenviar convite". */
   autoRemove: VipAutoRemove | null;
+  /** `null` = API antiga: sem o "Reenviar convite para todos". */
+  resendAll?: VipResendAll | null;
   minRating: number;
   initialFilter: string;
   /** Há candidatos para chamar (estado vazio com botão). */
@@ -104,6 +108,7 @@ export function MembersSection({
   return (
     <div className="flex flex-col gap-3">
       {autoRemove && !paused && <AutoRemoveNotice autoRemove={autoRemove} minRating={minRating} />}
+      {canAdmin && resendAll && !paused && <ResendAllBlock contractorUserId={contractorUserId} resendAll={resendAll} whatsappConnected={whatsappConnected} />}
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar membros">
         {MEMBER_FILTERS.filter((f) => f.id === "ALL" || countMembers(members, f.states) > 0 || f.id === filter).map((f) => (
           <Button key={f.id} size="sm" className="h-11 md:h-8" variant={f.id === filter ? "default" : "outline"} aria-pressed={f.id === filter} onClick={() => setFilter(f.id)}>

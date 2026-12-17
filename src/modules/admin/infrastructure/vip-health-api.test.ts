@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
+const h = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }));
 vi.mock("@/modules/shared/infrastructure/authed-client", () => ({ createAuthedClient: () => h }));
 
 import {
@@ -11,6 +11,8 @@ import {
   overviewSchema,
   parseVipDetail,
   readVipGroup,
+  startResendAll,
+  stopResendAll,
   unwrapEnvelope,
 } from "./vip-health-api";
 import { sampleDetailBody, sampleGroup, sampleOverview } from "./vip-health.fixtures";
@@ -123,5 +125,24 @@ describe("addDefaultPhones (coloca no grupo os números padrão que faltam)", ()
   it("aceita resposta sem `error` (API anterior ao ajuste)", async () => {
     h.post.mockResolvedValue({ data: { added: 0, notAdded: [] } });
     await expect(addDefaultPhones("loja-1")).resolves.toMatchObject({ added: 0, notAdded: [] });
+  });
+});
+
+describe("reenvio do convite para todos", () => {
+  const resendAll = { running: null, eligible: 5, tooRecent: 1, maxedOut: 0, blocked: 2, leftToday: 20, dailyCap: 20, perHour: 6, minDays: 3, maxInvites: 3, daysNeeded: 1, waitingTomorrow: false };
+
+  it("detalhe: lê `resendAll`; sem o campo (API antiga) ou fora do contrato vira null e o resto abre", () => {
+    expect(parseVipDetail({ ...sampleDetailBody(), resendAll }).resendAll?.eligible).toBe(5);
+    expect(parseVipDetail(sampleDetailBody()).resendAll).toBeNull();
+    expect(parseVipDetail({ ...sampleDetailBody(), resendAll: { eligible: "x" } }).resendAll).toBeNull();
+  });
+
+  it("liga com POST sem corpo e para com DELETE", async () => {
+    h.post.mockResolvedValue({ data: { data: { sentNow: 6, remaining: 12, daysNeeded: 2 } } });
+    await expect(startResendAll("loja-1")).resolves.toEqual({ sentNow: 6, remaining: 12, daysNeeded: 2 });
+    expect(h.post).toHaveBeenCalledWith("/loja-1/invites/resend-all");
+    h.delete.mockResolvedValue({ data: { data: { stopped: true } } });
+    await stopResendAll("loja-1");
+    expect(h.delete).toHaveBeenCalledWith("/loja-1/invites/resend-all");
   });
 });

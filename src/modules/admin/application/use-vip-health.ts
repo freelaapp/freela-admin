@@ -13,6 +13,8 @@ import {
   readVipGroup,
   resendVipInvite,
   saveVipGroupConfig,
+  startResendAll,
+  stopResendAll,
   vipErrorCode,
   type VipGroupConfig,
 } from "../infrastructure/vip-health-api";
@@ -103,6 +105,20 @@ export function useVipHealthMutations(contractorUserId: string) {
     onSettled: () => invalidate(),
   });
 
+  /** Liga o reenvio a todos. Quem chama mostra o resultado; o erro 409 traz a mensagem pronta da API. */
+  const resendAll = useMutation({
+    mutationFn: () => startResendAll(contractorUserId),
+    onError: (e) => toast.error(getAxiosErrorMessage(e, "Não foi possível reenviar os convites.")),
+    onSettled: () => invalidate(),
+  });
+
+  const stopAll = useMutation({
+    mutationFn: () => stopResendAll(contractorUserId),
+    onSuccess: () => toast.success("Reenvio parado."),
+    onError: (e) => toast.error(getAxiosErrorMessage(e, "Não foi possível parar o reenvio.")),
+    onSettled: () => invalidate(),
+  });
+
   /** Coloca no grupo os números padrão que faltam (quem chama abre a confirmação antes). */
   const addPhones = useMutation({
     mutationFn: () => addDefaultPhones(contractorUserId),
@@ -124,5 +140,5 @@ export function useVipHealthMutations(contractorUserId: string) {
     },
   });
 
-  return { saveConfig, readGroup, call, resend, addPhones };
+  return { saveConfig, readGroup, call, resend, resendAll, stopAll, addPhones };
 }

@@ -1,5 +1,5 @@
 import { formatInstantDateTime } from "@/lib/date.utils";
-import type { GroupSummary, MemberState, Num, VipAutoRemove, VipOverview } from "../infrastructure/vip-health-api";
+import type { GroupSummary, MemberState, Num, VipAutoRemove, VipOverview, VipResendAll } from "../infrastructure/vip-health-api";
 
 /**
  * Apresentação da tela nova do Freela VIP. A regra "o que fazer agora" (tabela da §5 da spec) mora na API:
@@ -308,6 +308,9 @@ export const HISTORY_ACTION_LABELS: Record<string, string> = {
   REMOVE_MEMBER: "Tirou uma pessoa do VIP",
   AUTO_REMOVE: "Saiu pela regra de falta ou nota",
   RESEND_INVITE: "Reenviou o convite",
+  RESEND_ALL: "Ligou o reenvio do convite para todos",
+  RESEND_ALL_STOP: "Parou o reenvio do convite para todos",
+  RESEND_ALL_DONE: "Reenvio do convite para todos terminou",
   PLAN_LOST: "Saiu do Premium",
   PLAN_REGAINED: "Voltou ao Premium",
 };
@@ -364,6 +367,58 @@ export function removePendingText(m: { removalReason?: string | null }, autoRemo
 export function resendConfirmText(name: string, groupName: string): string {
   return `${name} recebe agora uma mensagem no WhatsApp com o link do grupo ${groupName} e uma notificação no app. A mensagem é paga, conta no limite de convites de hoje e não dá para desfazer. Cada pessoa recebe no máximo 1 convite por dia.`;
 }
+
+// ---------- Reenviar convite para todos ----------
+
+const pluralPeople = (n: number) => `${n} ${n === 1 ? "pessoa" : "pessoas"}`;
+const dayCount = (n: number) => `${n} ${n === 1 ? "dia" : "dias"}`;
+
+/** Quem fica de fora e por quê; só as linhas com número maior que zero. */
+export function resendAllLeftOut(r: Pick<VipResendAll, "tooRecent" | "maxedOut" | "blocked" | "minDays" | "maxInvites">): string[] {
+  const lines: string[] = [];
+  if (r.tooRecent > 0) lines.push(`${pluralPeople(r.tooRecent)} ${r.tooRecent === 1 ? "convidada" : "convidadas"} há menos de ${dayCount(r.minDays)}`);
+  if (r.maxedOut > 0) lines.push(`${pluralPeople(r.maxedOut)} que ${r.maxedOut === 1 ? "já recebeu" : "já receberam"} ${r.maxInvites} convites`);
+  if (r.blocked > 0) {
+    lines.push(`${pluralPeople(r.blocked)} que ${r.blocked === 1 ? "não pode receber" : "não podem receber"} (sem telefone, suspensa, bloqueada, com nota baixa ou que pediu para não receber)`);
+  }
+  return lines;
+}
+
+export function resendAllPace(r: Pick<VipResendAll, "perHour" | "dailyCap">): string {
+  return `até ${r.perHour} por hora e ${r.dailyCap} por dia neste grupo, das 8h às 22h`;
+}
+
+export function resendAllConfirmText(r: VipResendAll): string {
+  const out = resendAllLeftOut(r);
+  return [
+    `Vão receber o convite: ${pluralPeople(r.eligible)}. Cada mensagem é paga e não dá para desfazer.`,
+    `Para o número do WhatsApp não ser bloqueado, os envios saem aos poucos: ${resendAllPace(r)}. Para terminar leva ${dayCount(r.daysNeeded)}.`,
+    "Enquanto isso, o grupo não chama gente nova.",
+    ...(out.length > 0 ? ["Ficam de fora:", ...out.map((l) => `• ${l}`)] : []),
+  ].join("\n");
+}
+
+/** Sem ninguém para reenviar agora, mas com gente de fora: uma linha com o porquê. `null` = nada a dizer. */
+export function resendAllNobodyText(r: VipResendAll): string | null {
+  const out = resendAllLeftOut(r);
+  if (r.eligible > 0 || out.length === 0) return null;
+  return `Ninguém para reenviar agora: ${out.join("; ")}.`;
+}
+
+export function resendAllRunningText(r: VipResendAll): string {
+  const sent = r.running?.sent ?? 0;
+  const left = `${r.eligible === 1 ? "falta" : "faltam"} ${r.eligible}`;
+  return `Reenvio em andamento: ${sent} ${sent === 1 ? "enviado" : "enviados"}, ${left}.`;
+}
+
+export function resendAllStartedText(s: { sentNow: number; remaining: number; daysNeeded: number }): string {
+  const now = `${s.sentNow} ${s.sentNow === 1 ? "convite saiu" : "convites saíram"} agora`;
+  if (s.remaining === 0) return `${now}. Ninguém falta.`;
+  return `${now}. ${s.remaining === 1 ? "Falta 1, que sai" : `Faltam ${s.remaining}, que saem`} aos poucos em até ${dayCount(s.daysNeeded)}.`;
+}
+
+export const RESEND_ALL_STOP_TEXT =
+  "Quem já recebeu continua com o convite. Quem ainda não recebeu não recebe. Dá para ligar de novo depois.";
 
 // ---------- Chamar os mais próximos ----------
 

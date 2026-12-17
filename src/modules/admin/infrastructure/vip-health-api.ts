@@ -147,6 +147,26 @@ export const historyItemSchema = z.object({
 });
 export type VipHistoryItem = z.infer<typeof historyItemSchema>;
 
+/** Reenvio do convite a todos (parado ou rodando). Ausente na API antiga: a tela não mostra o bloco. */
+export const resendAllSchema = z.object({
+  running: z.object({ startedAt: z.string(), startedBy: z.string().nullable().optional(), sent: z.number() }).nullable(),
+  eligible: z.number(),
+  tooRecent: z.number(),
+  maxedOut: z.number(),
+  blocked: z.number(),
+  leftToday: z.number(),
+  dailyCap: z.number(),
+  perHour: z.number(),
+  minDays: z.number(),
+  maxInvites: z.number(),
+  daysNeeded: z.number(),
+  waitingTomorrow: z.boolean(),
+});
+export type VipResendAll = z.infer<typeof resendAllSchema>;
+
+export const resendAllStartSchema = z.object({ sentNow: z.number(), remaining: z.number(), daysNeeded: z.number() });
+export type ResendAllStart = z.infer<typeof resendAllStartSchema>;
+
 export interface VipGroupDetailHealth {
   summary: GroupSummary;
   config: VipGroupConfig;
@@ -154,6 +174,8 @@ export interface VipGroupDetailHealth {
   history: VipHistoryItem[];
   /** `null` = API de antes da saída automática e do "Reenviar convite". */
   autoRemove: VipAutoRemove | null;
+  /** `null` = API antiga, sem o "Reenviar para todos". */
+  resendAll: VipResendAll | null;
 }
 
 export const previewCandidateSchema = z.object({
@@ -227,6 +249,8 @@ export function parseVipDetail(body: unknown): VipGroupDetailHealth {
     members,
     history: z.array(historyItemSchema).parse(raw.history ?? []),
     autoRemove: raw.autoRemove ? autoRemoveSchema.parse(raw.autoRemove) : null,
+    // Campo novo e opcional: se vier fora do contrato, o bloco some, mas o resto do grupo continua abrindo.
+    resendAll: resendAllSchema.nullable().catch(null).parse(raw.resendAll ?? null),
   };
 }
 
@@ -258,6 +282,16 @@ export async function callNearest(contractorUserId: string, providerGlobalIds: s
 /** "Reenviar convite": manda de novo o WhatsApp com o link e o push a quem está como convidado. */
 export async function resendVipInvite(contractorUserId: string, providerGlobalId: string): Promise<void> {
   await api.post(`/${enc(contractorUserId)}/invites/${enc(providerGlobalId)}/resend`);
+}
+
+/** "Reenviar convite para todos": começa o envio aos poucos (o primeiro lote sai na hora). */
+export async function startResendAll(contractorUserId: string): Promise<ResendAllStart> {
+  const res = await api.post(`/${enc(contractorUserId)}/invites/resend-all`);
+  return resendAllStartSchema.parse(unwrapEnvelope(res.data));
+}
+
+export async function stopResendAll(contractorUserId: string): Promise<void> {
+  await api.delete(`/${enc(contractorUserId)}/invites/resend-all`);
 }
 
 /**

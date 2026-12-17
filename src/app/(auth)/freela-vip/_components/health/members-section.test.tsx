@@ -1,12 +1,16 @@
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { memberSchema, type VipAutoRemove, type VipMember } from "@/modules/admin/infrastructure/vip-health-api";
+import { memberSchema, type VipAutoRemove, type VipMember, type VipResendAll } from "@/modules/admin/infrastructure/vip-health-api";
 import { sampleDetailBody } from "@/modules/admin/infrastructure/vip-health.fixtures";
 
-const h = vi.hoisted(() => ({ resend: vi.fn() }));
+const h = vi.hoisted(() => ({ resend: vi.fn(), resendAll: vi.fn(), stopAll: vi.fn() }));
 vi.mock("@/modules/admin/application/use-freela-vip", () => ({ useVipMemberActivity: () => ({ data: undefined }) }));
-vi.mock("@/modules/admin/application/use-vip-health", () => ({ useVipHealthMutations: () => ({ resend: { mutate: h.resend, isPending: false } }) }));
+vi.mock("@/modules/admin/application/use-vip-health", () => ({ useVipHealthMutations: () => ({
+    resend: { mutate: h.resend, isPending: false },
+    resendAll: { mutate: h.resendAll, isPending: false },
+    stopAll: { mutate: h.stopAll, isPending: false },
+  }) }));
 vi.mock("@/modules/admin/application/use-vip-groups", () => ({
   useVipGroupMutations: () => ({ remove: { mutate: vi.fn(), isPending: false }, markRemoved: { mutate: vi.fn(), isPending: false } }),
 }));
@@ -96,5 +100,80 @@ describe("Membros: saída automática", () => {
     show({ paused: true });
     show({ autoRemove: null });
     expect(screen.queryByRole("region", { name: "Saída automática" })).not.toBeInTheDocument();
+  });
+});
+
+const ALL: VipResendAll = {
+  running: null, eligible: 18, tooRecent: 4, maxedOut: 2, blocked: 0, leftToday: 20,
+  dailyCap: 20, perHour: 6, minDays: 3, maxInvites: 3, daysNeeded: 1, waitingTomorrow: false,
+};
+
+describe("Membros: reenviar convite para todos", () => {
+  beforeEach(() => { h.resendAll.mockReset(); h.stopAll.mockReset(); });
+
+  it("parado: botão com a quantidade, e a confirmação explica custo, ritmo, dias e quem fica de fora", () => {
+    show({ resendAll: ALL });
+    fireEvent.click(screen.getByRole("button", { name: "Reenviar convite para todos (18)" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Vão receber o convite: 18 pessoas. Cada mensagem é paga");
+    expect(dialog).toHaveTextContent("até 6 por hora e 20 por dia neste grupo, das 8h às 22h");
+    expect(dialog).toHaveTextContent("não ser bloqueado");
+    expect(dialog).toHaveTextContent("leva 1 dia");
+    expect(dialog).toHaveTextContent("o grupo não chama gente nova");
+    expect(dialog).toHaveTextContent("4 pessoas convidadas há menos de 3 dias");
+    expect(dialog).toHaveTextContent("2 pessoas que já receberam 3 convites");
+    expect(dialog).not.toHaveTextContent("não podem receber");
+    expect(h.resendAll).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reenviar convite para todos" }));
+    expect(h.resendAll).toHaveBeenCalledTimes(1);
+  });
+
+  it("mostra o que saiu agora e o que falta depois de ligar", () => {
+    h.resendAll.mockImplementation((_v, o) => { o.onSuccess({ sentNow: 6, remaining: 12, daysNeeded: 2 }); o.onSettled(); });
+    show({ resendAll: ALL });
+    fireEvent.click(screen.getByRole("button", { name: "Reenviar convite para todos (18)" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reenviar convite para todos" }));
+    expect(screen.getByRole("status")).toHaveTextContent("6 convites saíram agora. Faltam 12, que saem aos poucos em até 2 dias.");
+  });
+
+  it("WhatsApp desconectado: confirmação desligada, com o motivo", () => {
+    show({ resendAll: ALL, whatsappConnected: false });
+    fireEvent.click(screen.getByRole("button", { name: /Reenviar convite para todos/ }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: "Reenviar convite para todos" })).toBeDisabled();
+    expect(within(dialog).getByRole("note")).toHaveTextContent(/desconectado/);
+  });
+
+  it("ninguém para reenviar, mas com gente de fora: sem botão, uma linha com o porquê", () => {
+    show({ resendAll: { ...ALL, eligible: 0, tooRecent: 3, maxedOut: 0, blocked: 1 } });
+    expect(screen.queryByRole("button", { name: /para todos/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Ninguém para reenviar agora: 3 pessoas convidadas há menos de 3 dias; 1 pessoa que não pode receber/)).toBeInTheDocument();
+  });
+
+  it("ninguém e ninguém de fora: não mostra nada", () => {
+    show({ resendAll: { ...ALL, eligible: 0, tooRecent: 0, maxedOut: 0, blocked: 0 } });
+    expect(screen.queryByText(/Ninguém para reenviar/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /para todos/ })).not.toBeInTheDocument();
+  });
+
+  it("rodando: situação, ritmo, aviso de amanhã e Parar reenvio com confirmação", () => {
+    show({ resendAll: { ...ALL, eligible: 18, running: { startedAt: "2026-12-17T12:00:00Z", startedBy: null, sent: 12 }, waitingTomorrow: true } });
+    expect(screen.getByText("Reenvio em andamento: 12 enviados, faltam 18.")).toBeInTheDocument();
+    expect(screen.getByText(/Ritmo: até 6 por hora e 20 por dia/)).toBeInTheDocument();
+    expect(screen.getByText(/O WhatsApp recusou mensagens hoje. O envio volta amanhã./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Reenviar convite para todos/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Parar reenvio" }));
+    expect(h.stopAll).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Parar reenvio" }));
+    expect(h.stopAll).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["grupo pausado", { paused: true }],
+    ["só leitura", { canAdmin: false }],
+    ["API antiga", { resendAll: null }],
+  ])("%s: sem o bloco", (_l, over) => {
+    show({ resendAll: ALL, ...over });
+    expect(screen.queryByRole("button", { name: /para todos/ })).not.toBeInTheDocument();
   });
 });

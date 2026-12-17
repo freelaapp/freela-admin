@@ -81,7 +81,7 @@ export function GroupPage({ overview, detail, onCheck, checking }: { overview: V
   const pathname = usePathname();
   const params = useSearchParams();
   const role = useVipRole();
-  const { summary, config, members, history, autoRemove } = detail;
+  const { summary, config, members, history, autoRemove, resendAll } = detail;
   const connected = overview.whatsapp.connected;
   const action = effectiveNextAction(summary, connected);
   const primary = primaryActionFor(action.code, action.label, overview.autoCallEnabled);
@@ -139,6 +139,7 @@ export function GroupPage({ overview, detail, onCheck, checking }: { overview: V
         paused={paused}
         whatsappConnected={connected}
         autoRemove={autoRemove}
+        resendAll={resendAll}
         minRating={config.minRating}
         initialFilter={memberFilter}
         hasPeople={summary.candidatesNow > 0}

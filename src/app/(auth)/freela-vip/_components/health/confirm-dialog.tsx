@@ -33,7 +33,7 @@ export function ConfirmDialog({
           <DialogTitle id="confirm-title">{title}</DialogTitle>
           <DialogDescription>{" "}</DialogDescription>
         </DialogHeader>
-        <p className="max-h-[55vh] overflow-y-auto text-sm text-[#1d1d1b]">{text}</p>
+        <p className="max-h-[55vh] overflow-y-auto whitespace-pre-line text-sm text-[#1d1d1b]">{text}</p>
         {disabledReason && <p role="note" className="mt-3 text-[12.5px] text-red-700">{disabledReason}</p>}
         <DialogFooter>
           <Button variant="outline" className="h-11 md:h-9" disabled={pending} onClick={onClose}>Voltar</Button>

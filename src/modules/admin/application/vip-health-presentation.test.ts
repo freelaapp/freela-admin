@@ -22,6 +22,10 @@ import {
   isGroupPaused,
   pausedBannerText,
   sectionForCode,
+  resendAllLeftOut,
+  resendAllNobodyText,
+  resendAllRunningText,
+  resendAllStartedText,
 } from "./vip-health-presentation";
 
 describe("selo por código (§5)", () => {
@@ -181,5 +185,31 @@ describe("saída automática: o que a tela diz", () => {
     expect(autoRemoveHomeLine({ enabled: true, leavingNow: 2 })).toBe("Saída automática ligada: 2 pessoas saem na próxima conferência.");
     expect(autoRemoveHomeLine({ enabled: false, leavingNow: 1 })).toMatch(/1 pessoa sairia agora/);
     expect(autoRemoveHomeLine({ enabled: false, leavingNow: null })).toBe("Saída automática desligada.");
+  });
+});
+
+describe("reenvio do convite para todos: textos", () => {
+  const r = { running: null, eligible: 1, tooRecent: 0, maxedOut: 0, blocked: 0, leftToday: 3, dailyCap: 20, perHour: 6, minDays: 1, maxInvites: 3, daysNeeded: 1, waitingTomorrow: false };
+
+  it("só lista quem fica de fora com número maior que zero, no singular e no plural", () => {
+    expect(resendAllLeftOut(r)).toEqual([]);
+    expect(resendAllLeftOut({ ...r, tooRecent: 1, maxedOut: 1 })).toEqual(["1 pessoa convidada há menos de 1 dia", "1 pessoa que já recebeu 3 convites"]);
+    expect(resendAllLeftOut({ ...r, blocked: 2 })[0]).toMatch(/^2 pessoas que não podem receber/);
+  });
+
+  it("ninguém para reenviar: a linha só existe se alguém ficou de fora", () => {
+    expect(resendAllNobodyText({ ...r, eligible: 0 })).toBeNull();
+    expect(resendAllNobodyText({ ...r, eligible: 0, maxedOut: 2 })).toBe("Ninguém para reenviar agora: 2 pessoas que já receberam 3 convites.");
+    expect(resendAllNobodyText({ ...r, maxedOut: 2 })).toBeNull();
+  });
+
+  it("situação e resultado concordam em número", () => {
+    expect(resendAllRunningText({ ...r, running: { startedAt: "x", startedBy: null, sent: 1 } })).toBe("Reenvio em andamento: 1 enviado, falta 1.");
+    expect(resendAllStartedText({ sentNow: 1, remaining: 0, daysNeeded: 1 })).toBe("1 convite saiu agora. Ninguém falta.");
+    expect(resendAllStartedText({ sentNow: 6, remaining: 1, daysNeeded: 1 })).toBe("6 convites saíram agora. Falta 1, que sai aos poucos em até 1 dia.");
+  });
+
+  it("o histórico tem rótulo para as 3 ações novas", () => {
+    for (const a of ["RESEND_ALL", "RESEND_ALL_STOP", "RESEND_ALL_DONE"]) expect(historyActionLabel(a)).not.toBe(a);
   });
 });
