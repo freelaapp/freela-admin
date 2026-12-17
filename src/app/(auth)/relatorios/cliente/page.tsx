@@ -10,22 +10,16 @@ import { Button } from "@/components/ui/button";
 import { missingFilter, periodText, reportFileName } from "@/modules/admin/application/client-report-presentation";
 import { useClientReport, useReportClients } from "@/modules/admin/application/use-client-report";
 import {
-  CLIENT_REPORT_PERIODS,
   type ClientReportParams,
   type ClientReportPeriodId,
   type ReportClient,
 } from "@/modules/admin/infrastructure/client-report-api";
 import { downloadClientReportPdf } from "@/modules/admin/infrastructure/client-report-pdf";
+import { PeriodPicker } from "../_components/period-picker";
 import { ClientPicker } from "./_components/client-picker";
 import { ClientReportSheet } from "./_components/client-report-sheet";
 import { ReportExplanations } from "./_components/report-explanations";
 import { SheetPreview } from "./_components/sheet-preview";
-
-/** "YYYY-MM-DD" de hoje em Brasília. */
-const todayInBrasilia = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
-
-const DATE_INPUT =
-  "h-11 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-sm text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-[#eca826]/40 sm:h-10";
 
 export default function ClientReportPage() {
   const clients = useReportClients();
@@ -123,51 +117,7 @@ export default function ClientReportPage() {
             </div>
           ) : null}
 
-          <fieldset className="mt-4">
-            <legend className="mb-1 text-xs font-medium text-[#737373]">Período</legend>
-            <div className="flex flex-wrap gap-2">
-              {CLIENT_REPORT_PERIODS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  aria-pressed={period === p.id}
-                  onClick={() => setPeriod(p.id)}
-                  className={
-                    period === p.id
-                      ? "h-11 cursor-pointer rounded-lg border border-[#eca826] bg-[#eca826] px-3 text-sm font-semibold text-[#1d1d1b] sm:h-9"
-                      : "h-11 cursor-pointer rounded-lg border border-[#e5e5e5] bg-white px-3 text-sm text-[#424242] transition-colors hover:bg-[#f7f7f7] sm:h-9"
-                  }
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          {period === "custom" ? (
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:max-w-md sm:grid-cols-2">
-              <label className="text-xs font-medium text-[#737373]">
-                Data inicial
-                <input
-                  type="date"
-                  value={from}
-                  max={to || todayInBrasilia()}
-                  onChange={(e) => setFrom(e.target.value)}
-                  className={`mt-1 ${DATE_INPUT}`}
-                />
-              </label>
-              <label className="text-xs font-medium text-[#737373]">
-                Data final
-                <input
-                  type="date"
-                  value={to}
-                  min={from || undefined}
-                  max={todayInBrasilia()}
-                  onChange={(e) => setTo(e.target.value)}
-                  className={`mt-1 ${DATE_INPUT}`}
-                />
-              </label>
-            </div>
-          ) : null}
+          <PeriodPicker period={period} from={from} to={to} onPeriod={setPeriod} onFrom={setFrom} onTo={setTo} />
 
           <div className="mt-4 flex flex-col gap-2 sm:flex-row">
             <Button type="submit" disabled={query.isFetching} className="min-h-11 text-[#1d1d1b] sm:min-h-0">

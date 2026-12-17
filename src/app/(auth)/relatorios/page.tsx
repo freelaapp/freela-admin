@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/shared/page-header";
-import { Users, Building2, MapPin, Briefcase, DollarSign, XCircle, FileText, Download, X, Loader2, Info, ChevronRight } from "lucide-react";
+import { Users, Building2, MapPin, Briefcase, DollarSign, XCircle, FileText, Trophy, Download, X, Loader2, Info, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -78,7 +78,7 @@ export default function RelatoriosPage() {
 
       <Link
         href="/relatorios/cliente"
-        className="mb-6 flex items-center gap-4 rounded-xl border border-[#eca826] bg-white p-5 transition-colors hover:bg-[#eca826]/5"
+        className="mb-3 flex items-center gap-4 rounded-xl border border-[#eca826] bg-white p-5 transition-colors hover:bg-[#eca826]/5"
       >
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#eca826]">
           <FileText className="h-5 w-5 text-[#1d1d1b]" aria-hidden />
@@ -87,6 +87,22 @@ export default function RelatoriosPage() {
           <span className="block font-semibold text-[#1d1d1b]">Relatório do cliente</span>
           <span className="mt-1 block text-sm text-[#424242]">
             Escolha um cliente e um período, veja a página na tela e baixe em PDF.
+          </span>
+        </span>
+        <ChevronRight className="h-5 w-5 shrink-0 text-[#737373]" aria-hidden />
+      </Link>
+
+      <Link
+        href="/relatorios/ranking"
+        className="mb-6 flex items-center gap-4 rounded-xl border border-[#eca826] bg-white p-5 transition-colors hover:bg-[#eca826]/5"
+      >
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#eca826]">
+          <Trophy className="h-5 w-5 text-[#1d1d1b]" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-[#1d1d1b]">Ranking de clientes</span>
+          <span className="mt-1 block text-sm text-[#424242]">
+            Veja quem mais usa o Freela no período, por eficiência e por outras contas, e baixe em PDF.
           </span>
         </span>
         <ChevronRight className="h-5 w-5 shrink-0 text-[#737373]" aria-hidden />

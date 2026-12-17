@@ -3,8 +3,11 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   ClientReportError,
+  getClientRanking,
   getClientReport,
   getReportClients,
+  type ClientRanking,
+  type ClientRankingParams,
   type ClientReport,
   type ClientReportParams,
   type ReportClient,
@@ -34,6 +37,19 @@ export function useClientReport(request: (ClientReportParams & { at: number }) |
     enabled: request !== null,
     staleTime: Infinity,
     gcTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: retryable,
+  });
+}
+
+/** O ranking carrega sozinho: `params` é `null` enquanto o período personalizado não tem as duas datas. */
+export function useClientRanking(params: ClientRankingParams | null) {
+  return useQuery<ClientRanking, Error>({
+    queryKey: ["admin", "client-ranking", params],
+    queryFn: () => getClientRanking(params as ClientRankingParams),
+    enabled: params !== null,
+    staleTime: 60_000,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: retryable,

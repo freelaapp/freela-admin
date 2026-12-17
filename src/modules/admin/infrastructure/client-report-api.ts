@@ -141,9 +141,13 @@ const KNOWN_CODES = new Set([
   "REPORT_CLIENT_NOT_ELIGIBLE",
 ]);
 
-function toReportError(e: unknown): Error {
+/** `ranking`: na API antiga a rota nova cai em "cliente" e responde 404, que aqui não pode virar "Cliente não encontrado". */
+function toReportError(e: unknown, ranking = false): Error {
   if (e instanceof z.ZodError) {
     return new ClientReportError("A resposta veio incompleta, então o relatório não foi montado.", true);
+  }
+  if (ranking && axios.isAxiosError(e) && e.response?.status === 404) {
+    return new ClientReportError("O ranking ainda não está disponível no servidor.", false);
   }
   if (axios.isAxiosError(e)) {
     const body = (e.response?.data as { error?: { code?: string; message?: string } } | undefined)?.error;
@@ -179,5 +183,55 @@ export async function getClientReport(params: ClientReportParams): Promise<Clien
     return z.object({ data: reportSchema }).parse(data).data;
   } catch (e) {
     throw toReportError(e);
+  }
+}
+
+const rankingRowSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  city: z.string().nullable(),
+  uf: z.string().nullable(),
+  planCode: z.string(),
+  planName: z.string(),
+  open: count,
+  completed: count,
+  efficiencyPct: maybe,
+  noShows: count,
+  noShowPct: maybe,
+  cancelledByClient: count,
+  freelancerCents: count,
+  feeCents: count,
+});
+export type RankingRow = z.infer<typeof rankingRowSchema>;
+
+const rankingSchema = z.object({
+  generatedAt: z.string(),
+  period: z.object({ preset: z.string(), label: z.string(), from: z.string(), to: z.string() }),
+  /** Abaixo disto de vagas abertas o cliente não recebe posição na eficiência. */
+  minVacancies: count,
+  totals: z.object({
+    clients: count,
+    open: count,
+    completed: count,
+    efficiencyPct: maybe,
+    noShows: count,
+    cancelledByClient: count,
+    freelancerCents: count,
+    feeCents: count,
+  }),
+  rows: z.array(rankingRowSchema),
+});
+export type ClientRanking = z.infer<typeof rankingSchema>;
+
+export type ClientRankingParams = Omit<ClientReportParams, "clientId">;
+
+export async function getClientRanking(params: ClientRankingParams): Promise<ClientRanking> {
+  try {
+    const { data } = await adminApi.get("/client-reports/ranking", {
+      params: { period: params.period, ...(params.period === "custom" ? { from: params.from, to: params.to } : {}) },
+    });
+    return z.object({ data: rankingSchema }).parse(data).data;
+  } catch (e) {
+    throw toReportError(e, true);
   }
 }
