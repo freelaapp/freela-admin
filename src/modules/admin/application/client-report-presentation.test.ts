@@ -99,14 +99,14 @@ describe("busca de cliente", () => {
   const base = REPORT_FIXTURE.client;
   const clients = [
     { ...base, id: "a", name: "Padaria do João", city: "Campinas", uf: "SP" },
-    { ...base, id: "p", name: "Rede Gigante", city: "Santos", uf: "SP", planName: "Premium", eligible: false },
+    { ...base, id: "p", name: "Rede Gigante", city: "Santos", uf: "SP", planName: "Premium" },
     { ...base, id: "b", name: "Grill Norte", city: "Recife", uf: "PE", otherNames: ["Norte Alimentos Ltda", "Maria Souza"], document: "12345678000190" },
     { ...base, id: "c", name: "Bistrô Azul", city: "Santos", uf: "SP" },
   ];
   const ids = (text: string) => searchClients(clients, text).map((m) => m.client.id);
 
-  it("sem texto: todos, com quem pode ser escolhido antes", () => {
-    expect(ids("")).toEqual(["a", "b", "c", "p"]);
+  it("sem texto: todos, na ordem da API, o Premium junto (18/12/2026)", () => {
+    expect(ids("")).toEqual(["a", "p", "b", "c"]);
   });
 
   it("acha pela razão social ou pelo responsável, sem acento, e diz o que casou", () => {
@@ -119,7 +119,7 @@ describe("busca de cliente", () => {
 
   it("cada palavra casa em qualquer campo, fora de ordem", () => {
     expect(ids("recife alimentos")).toEqual(["b"]);
-    expect(ids("sp santos")).toEqual(["c", "p"]);
+    expect(ids("sp santos")).toEqual(["p", "c"]);
     expect(ids("santos alimentos")).toEqual([]);
   });
 
@@ -137,6 +137,6 @@ describe("busca de cliente", () => {
 
   it("não deixa a palavra casar atravessando dois campos", () => {
     expect(ids("riso")).toEqual([]); // "...Azul | Santos"; "Gigante | Santos"
-    expect(ids("sp sa")).toEqual(["c", "p"]);
+    expect(ids("sp sa")).toEqual(["p", "c"]);
   });
 });

@@ -6,7 +6,7 @@ import { createAuthedClient } from "@/modules/shared/infrastructure/authed-clien
 /**
  * Relatório do cliente (aba Relatórios, pedido de 15/12/2026). Duas rotas da API
  * (`client-report.controller.ts`):
- * - `GET /v1/bars-restaurants/admin/client-reports/clients`: clientes avulsos (fora do Premium);
+ * - `GET /v1/bars-restaurants/admin/client-reports/clients`: todos os clientes (o Premium desde 18/12/2026, uma página por loja);
  * - `GET /v1/bars-restaurants/admin/client-reports/:contractorId?period=&from=&to=`.
  *
  * Toda conta vem pronta da API; a tela só formata. Aqui a resposta é validada inteira: é um documento
@@ -37,8 +37,6 @@ const clientSchema = z.object({
   otherNames: z.array(z.string()).optional(),
   /** Só CNPJ (14 dígitos); CPF nunca sai. */
   document: z.string().nullable().optional(),
-  /** `false` = Premium: aparece na lista, mas não gera este relatório. Ausente = pode. */
-  eligible: z.boolean().optional(),
 });
 export type ReportClient = z.infer<typeof clientSchema>;
 
@@ -138,7 +136,7 @@ const KNOWN_CODES = new Set([
   "INVALID_REPORT_PERIOD",
   "INVALID_REPORT_DATES",
   "REPORT_CLIENT_NOT_FOUND",
-  "REPORT_CLIENT_NOT_ELIGIBLE",
+  "REPORT_CLIENT_NOT_ELIGIBLE", // API anterior a 18/12/2026, que recusava o Premium
 ]);
 
 /** `ranking`: na API antiga a rota nova cai em "cliente" e responde 404, que aqui não pode virar "Cliente não encontrado". */

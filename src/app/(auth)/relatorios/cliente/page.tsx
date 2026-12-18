@@ -91,7 +91,7 @@ export default function ClientReportPage() {
         </Link>
         <PageHeader
           title="Relatório do cliente"
-          description="Uma página por cliente, com as vagas pela data do turno. Para clientes fora do plano Premium."
+          description="Uma página por cliente, com as vagas pela data do turno. No Premium, uma página por loja."
         />
 
         <form

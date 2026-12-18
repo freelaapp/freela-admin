@@ -231,8 +231,6 @@ export interface ClientMatch {
   also: string | null;
 }
 
-export const isClientEligible = (c: Pick<ReportClient, "eligible">): boolean => c.eligible !== false;
-
 const onlyDigits = (text: string) => text.replace(/\D/g, "");
 
 function formatDocument(digits: string): string {
@@ -241,7 +239,7 @@ function formatDocument(digits: string): string {
 
 /**
  * Cada palavra digitada pode casar em qualquer campo: nome, cidade, UF, outros nomes (razão social, rede, responsável)
- * ou CNPJ, com ou sem pontuação. Quem pode ser escolhido vem antes; dentro de cada grupo vale a ordem da API.
+ * ou CNPJ, com ou sem pontuação. Vale a ordem da API.
  */
 export function searchClients(clients: ReportClient[], text: string): ClientMatch[] {
   const words = normalizeText(text).split(/\s+/).filter(Boolean);
@@ -263,12 +261,8 @@ export function searchClients(clients: ReportClient[], text: string): ClientMatc
     const also = other ? other.name : extra.some(inDoc) ? `CNPJ ${formatDocument(doc)}` : null;
     found.push({ client, also });
   }
-  return [...found.filter((m) => isClientEligible(m.client)), ...found.filter((m) => !isClientEligible(m.client))];
+  return found;
 }
 
 export const CLIENT_SEARCH_PLACEHOLDER = "Busque por nome, razão social, CNPJ ou cidade";
 export const CLIENT_SEARCH_EMPTY = "Nenhum cliente encontrado. Tente o nome da loja, a razão social, o CNPJ ou a cidade.";
-
-export function clientIneligibleText(client: Pick<ReportClient, "planName">): string {
-  return `O plano ${client.planName} não gera este relatório.`;
-}
