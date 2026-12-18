@@ -643,8 +643,11 @@ export function prestartNoReplyView(
   const deadline = data?.deadlineAt
     ? ` (prazo ${dayHourLabel(new Date(data.deadlineAt), now)})`
     : "";
+  const decision = data?.contractorDecision ?? null;
   let summary: string;
-  if (!person.stillChosen) {
+  if (decision) {
+    summary = `${contractorDecisionLabel(decision, name)} O caso fecha sozinho em até 1 minuto.`;
+  } else if (!person.stillChosen) {
     summary = `${name} não está mais na vaga. Se ninguém entrou no lugar, chame um suplente em “Ações da vaga”.`;
   } else if (data?.checkStatus === "CONFIRMED") {
     summary = `${name} confirmou a presença. O caso fecha sozinho em até 1 minuto.`;
@@ -652,13 +655,22 @@ export function prestartNoReplyView(
     summary = `${name} não respondeu à confirmação do dia${deadline} e continua na vaga. Ninguém foi chamado no lugar.`;
   }
   const phone = person.phone?.trim() || null;
-  const canKeep = active && person.stillChosen && data?.checkStatus === "NO_RESPONSE";
+  const canKeep =
+    active && person.stillChosen && data?.checkStatus === "NO_RESPONSE" && !decision;
   return {
     summary,
     call: active && phone ? { label: `Ligar para ${first}`, phone } : null,
     canKeep,
     keep: canKeep ? { candidacyId: person.candidacyId, firstName: first } : null,
   };
+}
+
+/** A decisão da empresa pela tela da vaga, em uma frase. */
+function contractorDecisionLabel(decision: string, name: string): string {
+  if (decision === "KEEP") return `A empresa decidiu manter ${name}.`;
+  if (decision === "CALL_RESERVE") return "A empresa chamou um suplente.";
+  if (decision === "RELEASE") return "A empresa liberou a vaga.";
+  return "A empresa já decidiu pela tela da vaga.";
 }
 
 /** A confirmação antes de "Manter o freelancer": o que acontece ao confirmar por telefone. */

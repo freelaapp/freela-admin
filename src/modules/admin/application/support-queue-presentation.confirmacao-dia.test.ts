@@ -58,6 +58,17 @@ describe("Fila do suporte: confirmação do dia sem resposta (textos)", () => {
     expect(view.call).toBeNull();
   });
 
+  it.each([
+    ["KEEP", "A empresa decidiu manter Ana Souza."],
+    ["CALL_RESERVE", "A empresa chamou um suplente."],
+    ["RELEASE", "A empresa liberou a vaga."],
+  ])("a empresa já decidiu (%s): sem Manter; diz a decisão", (decision, text) => {
+    const view = prestartNoReplyView(prestartNoReplyCaseItem({}, { contractorDecision: decision }), NOW)!;
+    expect(view.summary).toBe(`${text} O caso fecha sozinho em até 1 minuto.`);
+    expect(view.canKeep).toBe(false);
+    expect(view.keep).toBeNull();
+  });
+
   it("caso fechado: nem Ligar nem Manter", () => {
     const view = prestartNoReplyView(prestartNoReplyCaseItem({ status: "SAVED" }), NOW)!;
     expect(view.call).toBeNull();

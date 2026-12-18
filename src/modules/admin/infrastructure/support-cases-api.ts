@@ -160,6 +160,12 @@ export interface SupportCasePrestartNoReply {
   checkStatus: string | null;
   /** Quando respondeu depois do prazo (ou foi confirmado pelo suporte/empresa); null = ainda não. */
   answeredAt: string | null;
+  /**
+   * A decisão da empresa pela tela da vaga: `KEEP`, `CALL_RESERVE`, `RELEASE`; null = ainda não
+   * decidiu. Com decisão, nada de "Manter" (seria passar por cima dela) e o caso fecha sozinho.
+   * Ausente = API anterior.
+   */
+  contractorDecision?: string | null;
 }
 
 /** O resumo do pedido de OK no cartão (só nos casos `RESERVE_APPROVAL`, e só com a chave da API). */
