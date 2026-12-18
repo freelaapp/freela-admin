@@ -124,3 +124,31 @@ export function notArrivedCaseItem(
     ...over,
   });
 }
+
+/**
+ * 17/12: o caso da confirmação do dia sem resposta (contrato da API `6158d50e`). Padrão: Ana Souza,
+ * prazo sáb 07/11 15h, ainda a escolhida, sem resposta.
+ */
+export function prestartNoReplyCaseItem(
+  over: Partial<SupportCaseItem> = {},
+  data: Partial<NonNullable<SupportCaseItem["prestartNoReply"]>> = {},
+): SupportCaseItem {
+  return supportCaseItem({
+    id: "case-pc",
+    vacancyId: "vac-pc",
+    reason: "PRESTART_NO_REPLY",
+    prestartNoReply: {
+      freelancer: {
+        candidacyId: "cand-ana",
+        name: "Ana Souza",
+        phone: "5511977776666",
+        stillChosen: true,
+      },
+      deadlineAt: brt("2026-11-07T15:00:00").toISOString(),
+      checkStatus: "NO_RESPONSE",
+      answeredAt: null,
+      ...data,
+    },
+    ...over,
+  });
+}

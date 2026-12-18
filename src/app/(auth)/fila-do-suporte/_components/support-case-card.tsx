@@ -30,6 +30,7 @@ import {
   isOpenAttendanceDispute,
   isOpenNotArrivedReview,
   newsClock,
+  prestartNoReplyView,
   reasonLabel,
   reserveApprovalSummary,
   statusLabel,
@@ -46,7 +47,9 @@ export type SupportCaseDialog =
   | "approve"
   /** Item 4 (01/12): a confirmação de "Falta confirmada" / "Não foi falta". */
   | "not-arrived-confirm"
-  | "not-arrived-dismiss";
+  | "not-arrived-dismiss"
+  /** 17/12: a confirmação de "Manter o freelancer" (confirmação do dia sem resposta). */
+  | "prestart-keep";
 
 /**
  * Um caso da fila (designer, lote 2 §5.3): quando, motivo (texto + ícone, nunca só cor), vaga e
@@ -89,6 +92,10 @@ export function SupportCaseCard({
   const canDecideNotArrived = openNotArrived && item.notArrivedReview?.canDecide === true;
   const callFreelancer = openNotArrived ? notArrivedCallTarget(item) : null;
   const rescueTools = !openDispute && !openNotArrived;
+  // 17/12: a confirmação do dia sem resposta. O titular continua na vaga: as mensagens prontas
+  // ("estou procurando alguém") não servem; "Ações da vaga" fica (é onde se chama o suplente).
+  const prestart = prestartNoReplyView(item, now);
+  const readyMessages = rescueTools && !prestart;
   const escalated = escalatedLabel(item, now);
 
   return (
@@ -141,6 +148,12 @@ export function SupportCaseCard({
       )}
 
       {notArrived && <NotArrivedReviewSection item={item} now={now} />}
+
+      {prestart && (
+        <p data-testid="confirmacao-dia-resumo" className="mt-1 text-xs text-[#1d1d1b]">
+          {prestart.summary}
+        </p>
+      )}
 
       {clock && (
         <p
@@ -195,6 +208,20 @@ export function SupportCaseCard({
             </Button>
           </>
         )}
+        {prestart?.canKeep && (
+          <Button size="sm" onClick={() => onOpenDialog("prestart-keep")}>
+            <UserRoundCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            Manter o freelancer
+          </Button>
+        )}
+        {prestart?.call && (
+          <Button size="sm" variant="outline" asChild>
+            <a href={`tel:${prestart.call.phone}`}>
+              <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+              {prestart.call.label}
+            </a>
+          </Button>
+        )}
         {callFreelancer && (
           <Button size="sm" variant="outline" asChild>
             <a href={`tel:${callFreelancer.phone}`}>
@@ -238,14 +265,16 @@ export function SupportCaseCard({
                 do "Não chegou". */}
             {rescueTools && (
               <>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => onOpenDialog("messages")}
-                >
-                  <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
-                  Mensagens prontas
-                </Button>
+                {readyMessages && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onOpenDialog("messages")}
+                  >
+                    <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
+                    Mensagens prontas
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="outline"

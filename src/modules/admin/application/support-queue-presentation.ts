@@ -35,6 +35,7 @@ const REASON_LABEL: Record<SupportCaseReason, string> = {
   NOT_ARRIVED_REVIEW: "Não chegou · conferir a falta",
   NOT_STARTED: "Serviço não iniciado · empresa sem resposta",
   START_UNPROVEN: "Iniciado sem a localização confirmar · empresa sem resposta",
+  PRESTART_NO_REPLY: "Não respondeu à confirmação do dia",
 };
 
 const RISK_LABEL: Record<SupportCaseRisk, string> = {
@@ -60,6 +61,8 @@ const ACTION_LABEL: Record<SupportCaseReason, string> = {
     "Ligar para a empresa e para o freelancer (ele foi?); decidir em Verificação de serviços",
   START_UNPROVEN:
     "Ligar para a empresa (ele estava lá?) e para o freelancer; decidir em Verificação de serviços",
+  PRESTART_NO_REPLY:
+    "Ligar para o freelancer. Vai? “Manter o freelancer”. Não vai ou não atende? Chamar um suplente em “Ações da vaga”",
 };
 
 /** Selo do motivo: "Ninguém aceitou o chamado", "Corte das 16h30: sem confirmar". */
@@ -599,4 +602,94 @@ export function updatedAgoLabel(updatedAt: number, now: Date): string | null {
   if (seconds < 60) return `Atualizado há ${seconds} s`;
   if (seconds < 60 * 60) return `Atualizado há ${Math.floor(seconds / 60)} min`;
   return `Atualizado às ${hourLabel(new Date(updatedAt))}`;
+}
+
+function firstNameOf(name: string | null | undefined): string {
+  const first = name?.trim().split(/\s+/)[0];
+  return first || "o freelancer";
+}
+
+/**
+ * O cartão da confirmação do dia sem resposta (pedido do Diego, 17/12/2026): a linha do que
+ * aconteceu, o "Ligar" e se cabe "Manter o freelancer". `null` fora do motivo.
+ *
+ * - `canKeep`: só com o caso ativo, a pessoa ainda escolhida e a pergunta ainda sem resposta. Depois
+ *   de confirmar (por ela, pela empresa ou pelo suporte) o caso fecha sozinho em até 1 minuto.
+ * - `call`: o telefone de quem não respondeu, enquanto o caso está ativo.
+ */
+export function prestartNoReplyView(
+  item: Pick<SupportCaseItem, "reason" | "status" | "prestartNoReply">,
+  now: Date = new Date(),
+): {
+  summary: string;
+  call: { label: string; phone: string } | null;
+  canKeep: boolean;
+  keep: { candidacyId: string; firstName: string } | null;
+} | null {
+  if (item.reason !== "PRESTART_NO_REPLY") return null;
+  const active = isActive(item);
+  const data = item.prestartNoReply ?? null;
+  const person = data?.freelancer ?? null;
+  if (!person) {
+    return {
+      summary: "Não achamos a confirmação do dia desta vaga. Abra a vaga para ver quem está nela.",
+      call: null,
+      canKeep: false,
+      keep: null,
+    };
+  }
+  const name = person.name?.trim() || "O freelancer";
+  const first = firstNameOf(person.name);
+  const deadline = data?.deadlineAt
+    ? ` (prazo ${dayHourLabel(new Date(data.deadlineAt), now)})`
+    : "";
+  let summary: string;
+  if (!person.stillChosen) {
+    summary = `${name} não está mais na vaga. Se ninguém entrou no lugar, chame um suplente em “Ações da vaga”.`;
+  } else if (data?.checkStatus === "CONFIRMED") {
+    summary = `${name} confirmou a presença. O caso fecha sozinho em até 1 minuto.`;
+  } else {
+    summary = `${name} não respondeu à confirmação do dia${deadline} e continua na vaga. Ninguém foi chamado no lugar.`;
+  }
+  const phone = person.phone?.trim() || null;
+  const canKeep = active && person.stillChosen && data?.checkStatus === "NO_RESPONSE";
+  return {
+    summary,
+    call: active && phone ? { label: `Ligar para ${first}`, phone } : null,
+    canKeep,
+    keep: canKeep ? { candidacyId: person.candidacyId, firstName: first } : null,
+  };
+}
+
+/** A confirmação antes de "Manter o freelancer": o que acontece ao confirmar por telefone. */
+export function prestartKeepCopy(firstName: string): {
+  title: string;
+  intro: string;
+  consequences: string[];
+  confirm: string;
+} {
+  return {
+    title: `Manter ${firstName} na vaga?`,
+    intro: `Use só depois de falar com ${firstName} e confirmar que vai ao serviço.`,
+    consequences: [
+      `Vale como presença confirmada por telefone: ${firstName} continua na vaga.`,
+      `A empresa recebe o aviso de que ${firstName} confirmou.`,
+      "O caso fecha sozinho em até 1 minuto.",
+    ],
+    confirm: `Confirmar: ${firstName} vai`,
+  };
+}
+
+/**
+ * O aviso depois de "Assumir". Item 4 (01/12): o "Não chegou" a conferir não é resgate de vaga (sem
+ * mensagem A). 17/12: na confirmação do dia sem resposta o titular continua na vaga (sem mensagem A).
+ */
+export function assumedToast(reason: SupportCaseReason): string {
+  if (reason === "NOT_ARRIVED_REVIEW") {
+    return "Caso assumido. Ligue para o freelancer e para a empresa e decida a falta.";
+  }
+  if (reason === "PRESTART_NO_REPLY") {
+    return "Caso assumido. Ligue para o freelancer: se vai, “Manter o freelancer”; se não vai, chame um suplente em “Ações da vaga”.";
+  }
+  return "Caso assumido. Mande a mensagem A para a empresa.";
 }

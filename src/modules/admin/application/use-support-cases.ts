@@ -15,6 +15,7 @@ import {
   recordSupportContact,
   type SupportCaseFilter,
 } from "../infrastructure/support-cases-api";
+import { adminConfirmPrestartByPhone } from "../infrastructure/admin-api";
 import { getVacancyOperations } from "../infrastructure/vacancy-ops-api";
 import { isSupportQueueDisabled } from "./support-queue-presentation";
 
@@ -62,6 +63,25 @@ export function useSupportCase(id: string | null) {
     queryFn: () => getSupportCase(id as string),
     enabled: !!id,
     retry: false,
+  });
+}
+
+/**
+ * 17/12: "Manter o freelancer" no caso da confirmação do dia sem resposta. É o "Confirmar por
+ * telefone" da vaga (a empresa recebe o aviso de que ele confirmou); recarrega a Fila (o caso fecha
+ * sozinho em até 1 minuto), o painel da confirmação do dia e a vaga aberta, se houver.
+ */
+export function useKeepPrestartFreelancer(vacancyId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (candidacyId: string) => adminConfirmPrestartByPhone(candidacyId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: KEY });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "prestart-checks"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["admin", "vacancy-candidacies", vacancyId],
+      });
+    },
   });
 }
 

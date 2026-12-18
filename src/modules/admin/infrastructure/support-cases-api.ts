@@ -44,7 +44,14 @@ export type SupportCaseReason =
    * ao "Compareceu?" até o fim + 100; o pagamento está retido. Irmão do `NOT_STARTED`: decide-se em
    * Verificação de serviços e o caso fecha sozinho depois da decisão.
    */
-  | "START_UNPROVEN";
+  | "START_UNPROVEN"
+  /**
+   * Pedido do Diego (17/12/2026; API `PRESTART_NO_REPLY_TO_SUPPORT_ENABLED`, migração
+   * 20261217230000): a confirmação do dia venceu sem resposta e ninguém saiu da vaga sozinho. O
+   * suporte liga para o freelancer e decide: "Manter o freelancer" (ele vai) ou chamar um suplente
+   * em "Ações da vaga". Fecha sozinho quando ele confirma ou outra pessoa entra no lugar.
+   */
+  | "PRESTART_NO_REPLY";
 export type SupportCaseRisk =
   | "NO_PRINCIPAL"
   | "PRINCIPAL_UNCONFIRMED"
@@ -135,6 +142,26 @@ export interface NotArrivedDecisionResult {
   infraction: "CREATED" | "LINKED" | "OTHER_ORIGIN" | "NO_PROVIDER" | null;
 }
 
+/**
+ * A confirmação do dia sem resposta no cartão (só nos casos `PRESTART_NO_REPLY`). Datas em ISO.
+ */
+export interface SupportCasePrestartNoReply {
+  /** O titular quando o caso abriu (quem não respondeu). `null` = a candidatura sumiu. */
+  freelancer: {
+    candidacyId: string;
+    name: string | null;
+    phone: string | null;
+    /** `false` = saiu da vaga (disse "Não vou", a empresa trocou ou o suplente entrou). */
+    stillChosen: boolean;
+  } | null;
+  /** O prazo da confirmação que venceu sem resposta. */
+  deadlineAt: string | null;
+  /** A pergunta agora: `NO_RESPONSE`, `CONFIRMED` (confirmou depois), `DECLINED` ("Não vou")… */
+  checkStatus: string | null;
+  /** Quando respondeu depois do prazo (ou foi confirmado pelo suporte/empresa); null = ainda não. */
+  answeredAt: string | null;
+}
+
 /** O resumo do pedido de OK no cartão (só nos casos `RESERVE_APPROVAL`, e só com a chave da API). */
 export interface SupportCaseReserveApproval {
   requestId: string;
@@ -213,6 +240,11 @@ export interface SupportCaseItem {
    * vaga. Ausente nos outros motivos (o cartão fica como era).
    */
   notArrivedReview?: SupportCaseNotArrivedReview | null;
+  /**
+   * 17/12: só nos casos `PRESTART_NO_REPLY`. `null` = a API não achou a confirmação. Ausente nos
+   * outros motivos.
+   */
+  prestartNoReply?: SupportCasePrestartNoReply | null;
 }
 
 export interface SupportCaseContact {
