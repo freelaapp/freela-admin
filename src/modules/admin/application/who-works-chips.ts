@@ -6,7 +6,9 @@ import type {
   VacancyReservesView,
 } from "../infrastructure/admin-api";
 import { MOTIVO, POR_QUEM } from "./reserve-history-labels";
+import type { VacancyShift } from "@/lib/vacancy-clock";
 import {
+  agoraNaVaga,
   aHora,
   horaBr,
   passoCompareceu,
@@ -77,16 +79,16 @@ const ANTES_DO_INICIO = new Set(["SCHEDULED", "AWAITING_START"]);
 
 function comecouHa(ctx: OpsContext): number | null {
   const inicio = msOf(ctx.shift.startTime);
-  if (inicio === null || ctx.now.getTime() < inicio) return null;
-  return ctx.now.getTime() - inicio;
+  if (inicio === null || agoraNaVaga(ctx) < inicio) return null;
+  return agoraNaVaga(ctx) - inicio;
 }
 
 function confirmouDetalhe(ctx: OpsContext, check?: VacancyPrestartCheck | null): string {
   const partes: string[] = [];
-  if (ctx.confirmedAt) partes.push(`Confirmou ${aHora(ctx.confirmedAt, ctx.now)}`);
+  if (ctx.confirmedAt) partes.push(`Confirmou ${aHora(ctx.confirmedAt, ctx.now, ctx.tzShiftMinutes)}`);
   if (check?.status === "CONFIRMED" && check.answeredAt) {
     const canal = check.answerChannel ? CANAL[check.answerChannel] : null;
-    partes.push(`Confirmação do dia: vai (${horaBr(check.answeredAt)}${canal ? `, ${canal}` : ""})`);
+    partes.push(`Confirmação do dia: vai (${horaBr(check.answeredAt, ctx.tzShiftMinutes)}${canal ? `, ${canal}` : ""})`);
   }
   return partes.join(" · ");
 }
@@ -126,7 +128,7 @@ export function seloDoTitular(ctx: OpsContext, prestartCheck?: VacancyPrestartCh
     let detalhe: string;
     if (attStatus === "REFUND_REQUESTED") detalhe = passoCompareceu(ctx).text;
     else if (stage === "NOT_ARRIVED_REPORTED") {
-      const quando = check?.answeredAt ? ` ${aHora(check.answeredAt, ctx.now)}` : "";
+      const quando = check?.answeredAt ? ` ${aHora(check.answeredAt, ctx.now, ctx.tzShiftMinutes)}` : "";
       detalhe = `O contratante avisou${quando} que ${nome} não chegou. Fica registrada uma falta; ${nome} pode contestar.`;
     } else detalhe = "Falta confirmada pelo suporte.";
     return { kind: "NAO_FOI", texto: "Não foi", icone: "✕", tone: "bad", detalhe };
@@ -187,9 +189,9 @@ export function seloDoTitular(ctx: OpsContext, prestartCheck?: VacancyPrestartCh
       let detalhe: string;
       if (!ctx.confirmedAt) detalhe = "Ainda não confirmou o aceite.";
       else if (prestart === "SENT") {
-        detalhe = `Confirmação do dia enviada ${prestartCheck?.sentAt ? aHora(prestartCheck.sentAt, ctx.now) : "agora há pouco"}, sem resposta.`;
+        detalhe = `Confirmação do dia enviada ${prestartCheck?.sentAt ? aHora(prestartCheck.sentAt, ctx.now, ctx.tzShiftMinutes) : "agora há pouco"}, sem resposta.`;
       } else {
-        detalhe = `Não respondeu à confirmação do dia${prestartCheck?.deadlineAt ? ` (prazo ${horaBr(prestartCheck.deadlineAt)})` : ""}.`;
+        detalhe = `Não respondeu à confirmação do dia${prestartCheck?.deadlineAt ? ` (prazo ${horaBr(prestartCheck.deadlineAt, ctx.tzShiftMinutes)})` : ""}.`;
       }
       return { kind: "NAO_RESPONDEU", texto: "Não respondeu", icone: "○", tone: "wait", detalhe };
     }
@@ -222,7 +224,7 @@ function chegou(ctx: OpsContext): PersonChip {
   const base =
     sinal?.status === "INSIDE" && sinal.text?.trim()
       ? sinal.text.trim()
-      : `O contratante marcou que chegou${check?.answeredAt ? `, ${aHora(check.answeredAt, ctx.now)}` : ""}`;
+      : `O contratante marcou que chegou${check?.answeredAt ? `, ${aHora(check.answeredAt, ctx.now, ctx.tzShiftMinutes)}` : ""}`;
   return {
     kind: "CHEGOU",
     texto: "Chegou",
@@ -233,7 +235,7 @@ function chegou(ctx: OpsContext): PersonChip {
 }
 
 function disseQueNaoVai(ctx: OpsContext, check?: VacancyPrestartCheck | null): PersonChip {
-  const quando = check?.answeredAt ? `Avisou ${aHora(check.answeredAt, ctx.now)}, na confirmação do dia.` : "Avisou na confirmação do dia.";
+  const quando = check?.answeredAt ? `Avisou ${aHora(check.answeredAt, ctx.now, ctx.tzShiftMinutes)}, na confirmação do dia.` : "Avisou na confirmação do dia.";
   const empresa =
     check?.contractorDecision === "KEEP" ? "A empresa decidiu manter." : "A empresa ainda não decidiu.";
   return {
@@ -255,7 +257,7 @@ function aindaNaoIniciou(ctx: OpsContext, check?: VacancyPrestartCheck | null): 
   );
   const perguntado = ctx.ops.arrivalCheck;
   if (perguntado?.askedAt && !perguntado.answer) {
-    partes.push(`O contratante foi perguntado às ${horaBr(perguntado.askedAt)} e ainda não respondeu.`);
+    partes.push(`O contratante foi perguntado às ${horaBr(perguntado.askedAt, ctx.tzShiftMinutes)} e ainda não respondeu.`);
   }
   const antes = confirmouDetalhe(ctx, check);
   if (antes) partes.push(`${antes}.`);
@@ -286,22 +288,22 @@ export function confirmacoesPorTelefone(
 /** Selo do suplente: `HELD` (aguardando) ou `OFFERED` (chamado, com a hora do prazo). */
 export function seloDoSuplente(
   r: Pick<VacancyReserveItem, "position" | "status" | "candidacyId" | "approval">,
-  opts: { openCall?: VacancyReserveCallView | null; holdUntil?: string | null } = {},
+  opts: { openCall?: VacancyReserveCallView | null; holdUntil?: string | null; shift?: VacancyShift } = {},
 ): PersonChip {
   if (r.status === "OFFERED") {
     const oferta = opts.openCall?.offeredTo;
     const expira = oferta && oferta.candidacyId === r.candidacyId ? oferta.expiresAt : null;
     return {
       kind: "SUPLENTE_CHAMADO",
-      texto: expira ? `Chamado · até ${horaBr(expira)}` : "Chamado agora",
+      texto: expira ? `Chamado · até ${horaBr(expira, opts.shift)}` : "Chamado agora",
       icone: "⚠",
       tone: "wait",
       detalhe: expira
-        ? `Se não aceitar até ${horaBr(expira)}, chamamos o próximo.`
+        ? `Se não aceitar até ${horaBr(expira, opts.shift)}, chamamos o próximo.`
         : "Se não aceitar, chamamos o próximo.",
     };
   }
-  const vale = opts.holdUntil && msOf(opts.holdUntil) !== null ? `Vale até ${horaBr(opts.holdUntil)}. ` : "";
+  const vale = opts.holdUntil && msOf(opts.holdUntil) !== null ? `Vale até ${horaBr(opts.holdUntil, opts.shift)}. ` : "";
   const sugestao = r.approval?.status === "PROPOSED" ? " Sugestão do sistema, sem OK da empresa." : "";
   return {
     kind: "SUPLENTE_AGUARDANDO",
@@ -327,6 +329,7 @@ export function quemSaiuDaVaga(
   candidacies: Pick<VacancyCandidacyItem, "id" | "providerName">[] | undefined,
   titularId: string | null | undefined,
   now: Date,
+  shift?: VacancyShift,
 ): QuemSaiuDaVaga[] {
   const trocas = [...(view?.history?.principalChanges ?? [])].sort(
     (a, b) => (msOf(b.occurredAt) ?? 0) - (msOf(a.occurredAt) ?? 0),
@@ -348,7 +351,7 @@ export function quemSaiuDaVaga(
         texto: "Saiu da vaga",
         icone: "✕",
         tone: "none",
-        detalhe: `${aHora(t.occurredAt, now)}: ${motivo}${quem ? ` · ${quem}` : ""}`,
+        detalhe: `${aHora(t.occurredAt, now, shift)}: ${motivo}${quem ? ` · ${quem}` : ""}`,
       },
     });
   }
@@ -429,6 +432,7 @@ export function motivoSemSuplente(input: {
   seloTitular: PersonChip | null;
   nomeTitular: string | null | undefined;
   now: Date;
+  shift?: VacancyShift;
 }): SemSuplente {
   const { view, seloTitular, now } = input;
   const nome = input.seloTitular ? primeiroNome(input.nomeTitular) : "o titular";
@@ -454,7 +458,7 @@ export function motivoSemSuplente(input: {
   if (ultima?.releaseReason === "PRINCIPAL_STARTED") {
     return {
       kind: "ACABOU_QUANDO_COMECOU",
-      texto: `A lista de suplentes acabou quando ${nome} começou, às ${horaBr(ultima.releasedAt as string)}.`,
+      texto: `A lista de suplentes acabou quando ${nome} começou, às ${horaBr(ultima.releasedAt as string, input.shift)}.`,
       icone: "",
       tone: "none",
       acoes: [],
@@ -464,7 +468,7 @@ export function motivoSemSuplente(input: {
   const holdMs = msOf(view.holdUntil);
   const prazoAcabou = ultima?.releaseReason === "HOLD_ENDED" || (holdMs !== null && now.getTime() > holdMs);
   if (prazoAcabou) {
-    const quando = holdMs !== null ? ` às ${horaBr(view.holdUntil)}` : "";
+    const quando = holdMs !== null ? ` às ${horaBr(view.holdUntil, input.shift)}` : "";
     if (seloTitular && TITULAR_EM_RISCO.has(seloTitular.kind)) {
       return {
         kind: "PRAZO_ACABOU_URGENTE",
@@ -533,6 +537,7 @@ export function motivoSemSuplente(input: {
 export function statusDoLugarVazio(input: {
   view: VacancyReservesView | undefined;
   now: Date;
+  shift?: VacancyShift;
 }): string {
   const { view, now } = input;
   if (!view) return "Sem informação dos suplentes agora.";
@@ -540,14 +545,14 @@ export function statusDoLugarVazio(input: {
 
   const oferta = view.openCall?.offeredTo ?? null;
   if (oferta) {
-    return `Há uma chamada aberta: ${primeiroNome(oferta.name)} (suplente ${oferta.position}) tem até ${horaBr(oferta.expiresAt)} para aceitar.`;
+    return `Há uma chamada aberta: ${primeiroNome(oferta.name)} (suplente ${oferta.position}) tem até ${horaBr(oferta.expiresAt, input.shift)} para aceitar.`;
   }
   const aguardando = view.openCall?.awaitingApproval ?? null;
-  if (aguardando) return `Chamada aberta, esperando o OK da empresa até ${horaBr(aguardando.deadlineAt)}.`;
+  if (aguardando) return `Chamada aberta, esperando o OK da empresa até ${horaBr(aguardando.deadlineAt, input.shift)}.`;
 
   const holdMs = msOf(view.holdUntil);
   if (holdMs !== null && now.getTime() > holdMs) {
-    return `O prazo dos suplentes acabou às ${horaBr(view.holdUntil)}: o sistema não preenche mais este lugar.`;
+    return `O prazo dos suplentes acabou às ${horaBr(view.holdUntil, input.shift)}: o sistema não preenche mais este lugar.`;
   }
 
   const candidatos = view.candidates?.length ?? 0;
@@ -566,16 +571,16 @@ export function statusDoLugarVazio(input: {
  * verdade: com chamada aberta, o suplente chamado tem até HH:MM; sem chamada, ninguém chama
  * sozinho (o suporte chama pelo "Chamar suplente").
  */
-export function statusSemTitular(input: { view: VacancyReservesView | undefined }): string {
+export function statusSemTitular(input: { view: VacancyReservesView | undefined; shift?: VacancyShift }): string {
   const { view } = input;
   if (!view) return "Sem informação dos suplentes agora.";
   if (view.enabled === false) return "Suplentes desligados agora: não há quem chamar para o lugar do titular.";
   const oferta = view.openCall?.offeredTo ?? null;
   if (oferta) {
-    return `Chamando ${primeiroNome(oferta.name)} (suplente ${oferta.position}) para ser o titular, até ${horaBr(oferta.expiresAt)}.`;
+    return `Chamando ${primeiroNome(oferta.name)} (suplente ${oferta.position}) para ser o titular, até ${horaBr(oferta.expiresAt, input.shift)}.`;
   }
   const aguardando = view.openCall?.awaitingApproval ?? null;
-  if (aguardando) return `Chamada aberta, esperando o OK da empresa até ${horaBr(aguardando.deadlineAt)}.`;
+  if (aguardando) return `Chamada aberta, esperando o OK da empresa até ${horaBr(aguardando.deadlineAt, input.shift)}.`;
   const suplentes = (view.chosen ?? view.reserves ?? []).filter((r) => r.status === "HELD");
   if (suplentes.length > 0) {
     return 'Ninguém chama o suplente sozinho: toque em "Chamar suplente" (abaixo) para oferecer a vaga.';

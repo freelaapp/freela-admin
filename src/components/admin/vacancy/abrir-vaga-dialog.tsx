@@ -357,6 +357,12 @@ export function AbrirVagaDialog({
             </div>
           </div>
 
+          {module !== "home-services" && (
+            <p className="text-xs text-[#737373]">
+              Digite o horário da cidade da vaga (em Manaus, o relógio de lá).
+            </p>
+          )}
+
           {durationHours !== null && durationHours > 0 && (
             <p className="text-xs text-[#737373]">
               Jornada de {durationHours.toString().replace(".", ",")} h

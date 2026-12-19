@@ -52,19 +52,20 @@ export interface JanelaDaVaga {
 const HORA_MS = 60 * 60 * 1000;
 
 /** Lê um instante ISO em horas de distância de `agora` (positivo = no futuro). */
-function horasAte(iso: string | null | undefined, agora: number): number | null {
+function horasAte(iso: string | null | undefined, agora: number, shiftMinutes = 0): number | null {
   if (!iso) return null;
   const ms = Date.parse(iso);
   if (Number.isNaN(ms)) return null;
-  return (ms - agora) / HORA_MS;
+  // `startTime`/`endTime` são hora de parede da cidade da vaga: + desloc. dá o instante.
+  return (ms + shiftMinutes * 60_000 - agora) / HORA_MS;
 }
 
 export function calcularJanela(
-  v: { startTime?: string | null; endTime?: string | null },
+  v: { startTime?: string | null; endTime?: string | null; tzShiftMinutes?: number },
   agora: number = Date.now(),
 ): JanelaDaVaga {
-  const ateInicio = horasAte(v.startTime, agora);
-  const ateFim = horasAte(v.endTime, agora);
+  const ateInicio = horasAte(v.startTime, agora, v.tzShiftMinutes);
+  const ateFim = horasAte(v.endTime, agora, v.tzShiftMinutes);
   return {
     horasAteInicio: ateInicio,
     // "Desde o fim" é o espelho de "até o fim": 3h depois do turno = −3h até o fim.

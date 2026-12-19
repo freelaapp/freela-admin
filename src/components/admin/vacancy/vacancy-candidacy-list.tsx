@@ -19,7 +19,7 @@ import {
   nextFreeSlot,
   type ChoiceSelection,
 } from "@/modules/admin/application/selection-round-presentation";
-import { formatInstantDate, formatVacancyTime } from "@/lib/date.utils";
+import { useVacancyClock } from "@/lib/vacancy-clock-context";
 import { candidateDistance, sortByDistance } from "@/modules/admin/application/candidate-presentation";
 import {
   showOthersLabel,
@@ -165,6 +165,7 @@ export function VacancyCandidacyList({
   vacancy,
   allocation,
 }: VacancyCandidacyListProps) {
+  const clock = useVacancyClock();
   const nameOf = (id: string | null) =>
     id ? (candidacies?.find((c) => c.id === id)?.providerName ?? "Sem nome") : null;
   // Perfil aberto (foto grande, currículo, vídeo, avaliações). Guarda o id: se a
@@ -350,8 +351,8 @@ export function VacancyCandidacyList({
               )}
               {c.acceptedAt && (
                 <span className="block text-green-700">
-                  {formatInstantDate(c.acceptedAt)} ·{" "}
-                  {formatVacancyTime(c.acceptedAt)}
+                  {clock.date(c.acceptedAt)} ·{" "}
+                  {clock.time(c.acceptedAt)}
                 </span>
               )}
               {/* De onde partiu. É o que responde "não fui eu"
@@ -384,8 +385,8 @@ export function VacancyCandidacyList({
                   </span>
                 )}
                 <span className="block text-emerald-700">
-                  {formatInstantDate(c.confirmedAt)} ·{" "}
-                  {formatVacancyTime(c.confirmedAt)}
+                  {clock.date(c.confirmedAt)} ·{" "}
+                  {clock.time(c.confirmedAt)}
                 </span>
               </div>
             </div>
@@ -397,8 +398,8 @@ export function VacancyCandidacyList({
                 </span>
                 {c.confirmDeadlineAt && (
                   <span className="block text-amber-700">
-                    Prazo dele: {formatInstantDate(c.confirmDeadlineAt)}{" "}
-                    · {formatVacancyTime(c.confirmDeadlineAt)}
+                    Prazo dele: {clock.date(c.confirmDeadlineAt)}{" "}
+                    · {clock.time(c.confirmDeadlineAt)}
                   </span>
                 )}
               </p>

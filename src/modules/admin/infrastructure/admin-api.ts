@@ -623,8 +623,11 @@ export interface VacancyItem {
   description: string | null;
   serviceType: string;
   date: string;
+  /** Hora de PAREDE da cidade da vaga em -03:00 (ver `@/lib/vacancy-clock`). */
   startTime: string;
   endTime: string;
+  /** Minutos a somar à parede para ter o instante (Manaus 60). Ausente = Brasília (0). */
+  tzShiftMinutes?: number;
   payment: number;
   address: string | null;
   cityId: string | null;
@@ -951,7 +954,9 @@ export interface AdminPrestartCheckItem extends VacancyPrestartCheck {
   vacancyId: string;
   vacancyTitle: string;
   companyName: string | null;
+  /** Hora de parede da cidade da vaga (-03:00); `tzShiftMinutes` leva ao instante. */
   startTime: string;
+  tzShiftMinutes?: number;
   contractorAlertedAt: string | null;
   providerName: string | null;
   providerPhone: string | null;

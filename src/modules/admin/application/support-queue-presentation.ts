@@ -14,6 +14,8 @@ import type {
  * prontas A a E do Guia do suporte, com os colchetes preenchidos pelo caso. Puro (sem React).
  */
 
+import { toInstant, toWall, wallNowMs, type VacancyShift } from "@/lib/vacancy-clock";
+
 const SP_TZ = "America/Sao_Paulo";
 const MINUTE = 60_000;
 
@@ -121,7 +123,7 @@ export const NOT_ARRIVED_REVIEW_CLOSE_HINT =
  */
 export function escalatedLabel(
   item: Pick<SupportCaseItem, "escalatedAt" | "status"> &
-    Partial<Pick<SupportCaseItem, "reason" | "notArrivedReview">>,
+    Partial<Pick<SupportCaseItem, "reason" | "notArrivedReview" | "tzShiftMinutes">>,
   now: Date = new Date(),
 ): string | null {
   if (!isActive(item)) return null;
@@ -133,10 +135,10 @@ export function escalatedLabel(
     const prazo = review
       ? `ninguém decidiu em ${review.escalationHours} h (o prazo “Prazo do suporte para conferir um Não chegou”, em Configurações)`
       : "ninguém decidiu no prazo (em Configurações)";
-    return `Subiu na fila ${dayHourLabel(new Date(at), now)}: ${prazo}. O time foi avisado.`;
+    return `Subiu na fila ${dayHourLabel(new Date(at), now, item.tzShiftMinutes)}: ${prazo}. O time foi avisado.`;
   }
   if (!item.escalatedAt) return null;
-  return `Escalado às ${hourLabel(new Date(item.escalatedAt))}: o prazo do freelancer para responder venceu`;
+  return `Escalado às ${hourLabel(new Date(item.escalatedAt), item.tzShiftMinutes)}: o prazo do freelancer para responder venceu`;
 }
 
 /** Link da Verificação de serviços, já no serviço da vaga quando a API manda o `jobId`. */
@@ -207,7 +209,7 @@ export function reserveApprovalSummary(
   item: Pick<
     SupportCaseItem,
     "reason" | "status" | "reserveApproval" | "closeReason" | "closeNote" | "closedBy"
-  >,
+  > & { tzShiftMinutes?: number },
   now: Date = new Date(),
 ): string | null {
   if (item.reason !== "RESERVE_APPROVAL") return null;
@@ -235,20 +237,20 @@ export function reserveApprovalSummary(
   const opening =
     a.trigger === "SUGGESTION" || !a.subjectFirstName
       ? "Sugestão de suplente sem resposta."
-      : `${a.subjectFirstName} ${a.trigger !== "OFFER_MISSED" && a.subjectLeftAt ? `saiu às ${hourLabel(new Date(a.subjectLeftAt))}` : "não aceitou o convite"}.`;
+      : `${a.subjectFirstName} ${a.trigger !== "OFFER_MISSED" && a.subjectLeftAt ? `saiu às ${hourLabel(new Date(a.subjectLeftAt), item.tzShiftMinutes)}` : "não aceitou o convite"}.`;
   const deadline = new Date(a.deadlineAt);
   const expired = !!a.expiredAt || deadline.getTime() <= now.getTime();
-  return `${opening} ${suggested} Prazo da empresa: ${expired ? "venceu" : "vence"} ${hourLabel(deadline)}.`;
+  return `${opening} ${suggested} Prazo da empresa: ${expired ? "venceu" : "vence"} ${hourLabel(deadline, item.tzShiftMinutes)}.`;
 }
 
-/** "14h30": a hora no formato das mensagens, em Brasília. */
-export function hourLabel(at: Date): string {
+/** "14h30": a hora no formato das mensagens, em Brasília (ou no relógio da vaga, com `shift`). */
+export function hourLabel(at: Date, shift?: VacancyShift): string {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: SP_TZ,
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-  }).formatToParts(at);
+  }).formatToParts(new Date(toWall(at.toISOString(), shift)));
   const hour = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
   const minute = parts.find((p) => p.type === "minute")?.value ?? "00";
   return minute === "00" ? `${hour}h` : `${hour}h${minute}`;
@@ -257,9 +259,11 @@ export function hourLabel(at: Date): string {
 const WEEKDAY = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
 /** "hoje às 18h20" / "ontem às 18h20" / "amanhã às 18h20" / "ter 01/12 às 18h20" (Brasília). */
-export function dayHourLabel(at: Date, now: Date): string {
+export function dayHourLabel(atReal: Date, nowReal: Date, shift?: VacancyShift): string {
+  const at = new Date(toWall(atReal.toISOString(), shift));
+  const now = new Date(wallNowMs(shift, nowReal.getTime()));
   const key = brasiliaDayKey(at);
-  const hour = hourLabel(at);
+  const hour = hourLabel(atReal, shift);
   if (key === brasiliaDayKey(now)) return `hoje às ${hour}`;
   if (key === brasiliaDayKey(new Date(now.getTime() - 24 * 60 * MINUTE))) return `ontem às ${hour}`;
   if (key === brasiliaDayKey(new Date(now.getTime() + 24 * 60 * MINUTE))) return `amanhã às ${hour}`;
@@ -290,8 +294,9 @@ function durationLabel(minutes: number): string {
 
 /** "hoje 18h · em 4h" / "sáb 07/11, 18h · em 2 dias" / "hoje 18h · começou há 10 min". */
 export function whenLabel(item: SupportCaseItem, now: Date): string {
-  const start = new Date(item.startTime);
-  const today = brasiliaDayKey(start) === brasiliaDayKey(now);
+  // `startTime` é a parede da cidade da vaga: + desloc. é o instante; o "hoje" é o de lá.
+  const start = new Date(toInstant(item.startTime, item.tzShiftMinutes));
+  const today = brasiliaDayKey(new Date(item.startTime)) === brasiliaDayKey(new Date(wallNowMs(item.tzShiftMinutes, now.getTime())));
   const day = today
     ? `hoje ${item.vacancy.startLabel}`
     : `${item.vacancy.dayLabel}, ${item.vacancy.startLabel}`;
@@ -308,13 +313,14 @@ export function whenLabel(item: SupportCaseItem, now: Date): string {
 export function newsClock(
   newsDueAt: string | null,
   now: Date,
+  shift?: VacancyShift,
 ): { text: string; late: boolean } | null {
   if (!newsDueAt) return null;
   const due = new Date(newsDueAt);
   const diff = Math.round((due.getTime() - now.getTime()) / MINUTE);
   if (diff >= 0) {
     return {
-      text: `Dar notícia à empresa até ${hourLabel(due)} · faltam ${durationLabel(diff)}`,
+      text: `Dar notícia à empresa até ${hourLabel(due, shift)} · faltam ${durationLabel(diff)}`,
       late: false,
     };
   }
@@ -519,7 +525,7 @@ export function dayFilterLabel(filter: SupportCaseDayFilter): string {
  * antes do fim do expediente".
  */
 export function supportCaseDay(
-  item: Pick<SupportCaseItem, "startTime" | "reason" | "openedAt">,
+  item: Pick<SupportCaseItem, "startTime" | "reason" | "openedAt"> & { tzShiftMinutes?: number },
   now: Date,
 ): SupportCaseDay {
   // Item 4 (01/12): o "Não chegou" a conferir é sempre de hoje — a vaga já passou, mas a decisão
@@ -532,10 +538,13 @@ export function supportCaseDay(
   ) {
     return "today";
   }
+  // O dia da vaga é o da parede; o "hoje" dela é o do relógio da cidade (em Manaus, às 23h30 de lá
+  // já é "amanhã" em Brasília).
   const day = brasiliaDayKey(new Date(item.startTime));
-  if (day === today) return "today";
+  const todayThere = brasiliaDayKey(new Date(wallNowMs(item.tzShiftMinutes, now.getTime())));
+  if (day === todayThere) return "today";
   // "AAAA-MM-DD" ordena como texto.
-  return day < today ? "overdue" : "upcoming";
+  return day < todayThere ? "overdue" : "upcoming";
 }
 
 export type SupportCaseDayCounts = Record<SupportCaseDayFilter, number>;

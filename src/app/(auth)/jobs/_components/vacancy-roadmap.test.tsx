@@ -48,6 +48,16 @@ describe("Roadmap da vaga — local do 'Iniciar serviço' (fatia F2)", () => {
     expect(block.closest("li")).toHaveTextContent("Serviço em andamento");
   });
 
+  it.each([
+    [60, "17h04", "17:04"],
+    [0, "18h04", "18:04"],
+  ])("fuso %i: a etapa e o início saem na hora da cidade da vaga", (tzShiftMinutes, frase, etapa) => {
+    render(<VacancyRoadmap vacancy={vaga({ startLocation: inside, tzShiftMinutes })} />);
+    const block = screen.getByTestId("roadmap-start-location");
+    expect(block).toHaveTextContent(`Iniciou às ${frase}`);
+    expect(block.closest("li")).toHaveTextContent(etapa);
+  });
+
   it("fora do raio e app sem localização", () => {
     const { rerender } = render(
       <VacancyRoadmap

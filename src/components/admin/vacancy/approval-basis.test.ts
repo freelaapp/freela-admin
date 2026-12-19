@@ -50,6 +50,10 @@ describe("approvalLabel", () => {
     expect(
       approvalLabel(change({ approvalBasis: "COMPANY_LIST", approvedAt: "2026-11-23T17:05:00.000Z" })),
     ).toBe("Lista da empresa (23/11/2026, 14:05)");
+    // Vaga de Manaus: na hora de lá, como o resto da linha.
+    expect(
+      approvalLabel(change({ approvalBasis: "COMPANY_LIST", approvedAt: "2026-11-23T17:05:00.000Z" }), 60),
+    ).toBe("Lista da empresa (23/11/2026, 13:05)");
   });
 
   it("base nula com o campo presente: troca anterior ao controle", () => {

@@ -6,6 +6,7 @@ import type {
   VacancyOpsSupportCase,
 } from "../infrastructure/vacancy-ops-api";
 import { reasonLabel } from "./support-queue-presentation";
+import { toWall, wallNowMs, type VacancyShift } from "@/lib/vacancy-clock";
 
 /**
  * Textos do modo operacional do detalhe da vaga (lote da reunião de 30/11; telas.md a.6 e a.7):
@@ -40,14 +41,17 @@ const ms = (iso: string | null | undefined): number | null => {
   return Number.isNaN(t) ? null : t;
 };
 
-/** "18h02" / "18h" (Brasília). */
-export function horaBr(iso: string): string {
+/**
+ * "18h02" / "18h". `startTime`/`endTime` já são a hora da parede da cidade da vaga e saem como estão;
+ * um INSTANTE (chegou, iniciou, prazo) leva o desloc. da vaga e sai no relógio dela.
+ */
+export function horaBr(iso: string, shift?: VacancyShift): string {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: SP_TZ,
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-  }).formatToParts(new Date(iso));
+  }).formatToParts(new Date(toWall(iso, shift)));
   const hour = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
   const minute = parts.find((p) => p.type === "minute")?.value ?? "00";
   return minute === "00" ? `${hour}h` : `${hour}h${minute}`;
@@ -61,10 +65,13 @@ function diaBr(d: Date): string {
   }).format(d);
 }
 
-/** "às 18h02" no mesmo dia de `now`; "em 29/11, às 18h02" em outro dia. */
-export function aHora(iso: string, now: Date): string {
-  const d = new Date(iso);
-  return diaBr(d) === diaBr(now) ? `às ${horaBr(iso)}` : `em ${diaBr(d)}, às ${horaBr(iso)}`;
+/**
+ * "às 18h02" no mesmo dia de `now`; "em 29/11, às 18h02" em outro dia. `iso` e `now` são instantes;
+ * o dia e a hora saem no relógio da vaga.
+ */
+export function aHora(iso: string, now: Date, shift?: VacancyShift): string {
+  const d = new Date(toWall(iso, shift));
+  return diaBr(d) === diaBr(new Date(wallNowMs(shift, now.getTime()))) ? `às ${horaBr(iso, shift)}` : `em ${diaBr(d)}, às ${horaBr(iso, shift)}`;
 }
 
 /** Duração como se fala: "12 min", "2h10", "3h", "2 dias". */
@@ -92,8 +99,11 @@ export function primeiroNome(nome: string | null | undefined): string {
 }
 
 export interface OpsContext {
+  /** O agora de verdade (instante). Para comparar com `shift` (parede), use `agoraNaVaga`. */
   now: Date;
-  shift: { startTime: string; endTime: string };
+  /** `startTime`/`endTime` em hora de parede; `tzShiftMinutes` ausente = Brasília (0). */
+  shift: { startTime: string; endTime: string; tzShiftMinutes?: number };
+  tzShiftMinutes?: number;
   /** Nome do titular (o cartão usa o inteiro; as frases, o primeiro nome). */
   nome: string | null;
   /** O bloco da lista ou o detalhe (que estende o bloco). */
@@ -129,6 +139,9 @@ export function presencaEmDisputa(ops: VacancyOps): boolean {
   );
 }
 
+/** O agora no relógio da vaga, em ms: o que se compara com `shift.startTime`/`endTime` (parede). */
+export const agoraNaVaga = (ctx: OpsContext): number => wallNowMs(ctx.tzShiftMinutes, ctx.now.getTime());
+
 function fimDoTurno(ctx: OpsContext): number {
   const end = ms(ctx.shift.endTime) ?? 0;
   const start = ms(ctx.shift.startTime) ?? end;
@@ -140,9 +153,9 @@ const DECIDIR = (href: string) => ({ href, label: "Decidir em Verificação de s
 
 // ─── Passo 1: confirmou ─────────────────────────────────────────────────────
 
-export function passoConfirmou(confirmedAt: string | null, now: Date): OpsLine {
+export function passoConfirmou(confirmedAt: string | null, now: Date, shift?: VacancyShift): OpsLine {
   return confirmedAt
-    ? { icon: "✓", text: `Confirmou ${aHora(confirmedAt, now)}`, tone: "ok" }
+    ? { icon: "✓", text: `Confirmou ${aHora(confirmedAt, now, shift)}`, tone: "ok" }
     : { icon: "○", text: "Ainda não confirmou", tone: "wait" };
 }
 
@@ -152,7 +165,7 @@ export function passoChegada(ctx: OpsContext): OpsLine {
   const check = ctx.ops.arrivalCheck;
   const signal = ctx.operations?.arrivalSignal ?? null;
   if (check?.answer === "NOT_ARRIVED") {
-    const at = check.answeredAt ? `, ${aHora(check.answeredAt, ctx.now)}` : "";
+    const at = check.answeredAt ? `, ${aHora(check.answeredAt, ctx.now, ctx.tzShiftMinutes)}` : "";
     // Residual API-6: o desfazer do início automático grava o "Não chegou" também quando é o
     // suporte quem desfaz, e o `ops` não diz quem foi: frase sem autor.
     if (check.autoStartUndoneAt) {
@@ -164,7 +177,7 @@ export function passoChegada(ctx: OpsContext): OpsLine {
     return { icon: "✓", text: signal.text.trim(), tone: "ok" };
   }
   if (check?.answer === "ARRIVED") {
-    const at = check.answeredAt ? `, ${aHora(check.answeredAt, ctx.now)}` : "";
+    const at = check.answeredAt ? `, ${aHora(check.answeredAt, ctx.now, ctx.tzShiftMinutes)}` : "";
     return { icon: "✓", text: `O contratante marcou que chegou${at}`, tone: "ok" };
   }
   if (signal?.text?.trim()) return { icon: "○", text: signal.text.trim(), tone: "wait" };
@@ -186,28 +199,28 @@ export function passoInicio(ctx: OpsContext): OpsLine {
       // Quem desfez pode ser a empresa ("Não está aqui") ou o suporte (residual API-6): sem autor.
       return {
         icon: "✕",
-        text: `Início automático desfeito ${aHora(undoneAt, ctx.now)}: avisaram que ${nome} não estava lá`,
+        text: `Início automático desfeito ${aHora(undoneAt, ctx.now, ctx.tzShiftMinutes)}: avisaram que ${nome} não estava lá`,
         tone: "bad",
       };
     }
     const inicio = ms(ctx.shift.startTime);
-    if (inicio !== null && ctx.now.getTime() < inicio) {
+    if (inicio !== null && agoraNaVaga(ctx) < inicio) {
       return {
         icon: "○",
-        text: `Começa em ${tempoFalado(inicio - ctx.now.getTime())} (${horaBr(ctx.shift.startTime)})`,
+        text: `Começa em ${tempoFalado(inicio - agoraNaVaga(ctx))} (${horaBr(ctx.shift.startTime)})`,
         tone: "none",
       };
     }
-    const desde = inicio === null ? "" : ` · o turno começou há ${tempoFalado(ctx.now.getTime() - inicio)}`;
+    const desde = inicio === null ? "" : ` · o turno começou há ${tempoFalado(agoraNaVaga(ctx) - inicio)}`;
     return { icon: "○", text: `Ainda não iniciou${desde}`, tone: "wait" };
   }
 
-  const hora = horaBr(startedAt);
+  const hora = horaBr(startedAt, ctx.tzShiftMinutes);
   if (startedBy === "SYSTEM_GEO") {
     const signal = ctx.operations?.arrivalSignal;
     const chegada =
       signal?.status === "INSIDE" && signal.capturedAt
-        ? ` (o app marcou a chegada às ${horaBr(signal.capturedAt)})`
+        ? ` (o app marcou a chegada às ${horaBr(signal.capturedAt, ctx.tzShiftMinutes)})`
         : "";
     return {
       icon: "▶",
@@ -252,7 +265,7 @@ export function podeDesfazerInicioAutomatico(ctx: OpsContext): boolean {
   if (start.startedBy !== "SYSTEM_GEO" || !start.startedAt) return false;
   if (!start.autoStart || start.autoStart.undoneAt) return false;
   if (ctx.ops.attendance || op.attendance) return false;
-  return ctx.now.getTime() < fimDoTurno(ctx);
+  return agoraNaVaga(ctx) < fimDoTurno(ctx);
 }
 
 // ─── Desvincular o titular ─────────────────────────────────────────────────
@@ -293,10 +306,10 @@ export function desfazerConfirmacao(ctx: OpsContext): {
   const nome = primeiroNome(ctx.nome);
   const start = ctx.operations?.start ?? null;
   const inicio = start?.autoStart?.at ?? start?.startedAt ?? null;
-  const hora = inicio ? horaBr(inicio) : null;
+  const hora = inicio ? horaBr(inicio, ctx.tzShiftMinutes) : null;
   const signal = ctx.operations?.arrivalSignal ?? null;
   const chegada =
-    signal?.status === "INSIDE" && signal.capturedAt ? ` (o app marcou a chegada às ${horaBr(signal.capturedAt)})` : "";
+    signal?.status === "INSIDE" && signal.capturedAt ? ` (o app marcou a chegada às ${horaBr(signal.capturedAt, ctx.tzShiftMinutes)})` : "";
   const quando = hora ? ` às ${hora}` : "";
   return {
     titulo: `Desfazer o início automático de ${nome}?`,
@@ -311,10 +324,10 @@ export function desfazerConfirmacao(ctx: OpsContext): {
 }
 
 /** O aviso depois do desfazer, pelo que a API respondeu. */
-export function desfazerResultado(nomeCompleto: string | null, r: UndoAutoStartResult, now: Date): string {
+export function desfazerResultado(nomeCompleto: string | null, r: UndoAutoStartResult, now: Date, shift?: VacancyShift): string {
   const nome = primeiroNome(nomeCompleto);
   if (r.outcome === "ALREADY_REPORTED") {
-    const quando = r.reportedAt ? ` ${aHora(r.reportedAt, now)}` : "";
+    const quando = r.reportedAt ? ` ${aHora(r.reportedAt, now, shift)}` : "";
     return `Alguém já tinha avisado${quando} que ${nome} não chegou. Nada mudou agora.`;
   }
   if (r.outcome === "JOB_STARTED") {
@@ -327,13 +340,13 @@ export function desfazerResultado(nomeCompleto: string | null, r: UndoAutoStartR
     if (c.approvalRequestId) return `${base}. A chamada do suplente espera o OK do contratante.`;
     if (c.reserveFirstName) {
       const posicao = c.position ? ` (suplente ${c.position})` : "";
-      const prazo = c.expiresAt ? `, que tem até ${horaBr(c.expiresAt)} para aceitar` : "";
+      const prazo = c.expiresAt ? `, que tem até ${horaBr(c.expiresAt, shift)} para aceitar` : "";
       return `${base} e chamamos ${c.reserveFirstName}${posicao}${prazo}.`;
     }
     return `${base} e abrimos a chamada do suplente.`;
   }
   const noticia = c.supportNewsBy
-    ? `: o caso está na Fila do suporte (o contratante espera notícia até ${horaBr(c.supportNewsBy)})`
+    ? `: o caso está na Fila do suporte (o contratante espera notícia até ${horaBr(c.supportNewsBy, shift)})`
     : "";
   return `${base}. A vaga não tem suplente agora${noticia}.`;
 }
@@ -416,21 +429,22 @@ export function passoCompareceu(ctx: OpsContext): OpsLine {
   }
   if (caso) {
     // Contestação aberta no meio do turno ("Não está aqui" depois de o freelancer iniciar).
-    const duranteTurno = ms(caso.openedAt) !== null && (ms(caso.openedAt) as number) < fim;
+    const abertoNaParede = ms(toWall(caso.openedAt, ctx.tzShiftMinutes));
+    const duranteTurno = abertoNaParede !== null && abertoNaParede < fim;
     const text = duranteTurno
-      ? `Com o suporte: o contratante disse ${aHora(caso.openedAt, ctx.now)} que ${nome} não está lá`
+      ? `Com o suporte: o contratante disse ${aHora(caso.openedAt, ctx.now, ctx.tzShiftMinutes)} que ${nome} não está lá`
       : "Com o suporte: decidir a presença";
     return { icon: "⚠", text, tone: "alert", link: DECIDIR(ctx.reviewHref) };
   }
   if (status === "PENDING_CONTRACTOR_CONFIRMATION") {
     return {
       icon: "○",
-      text: `O contratante ainda não respondeu (perguntado ${aHora(att!.openedAt, ctx.now)})`,
+      text: `O contratante ainda não respondeu (perguntado ${aHora(att!.openedAt, ctx.now, ctx.tzShiftMinutes)})`,
       tone: "wait",
     };
   }
   if (ctx.ops.presence?.stage === "ATTENDED") return { icon: "✓", text: "Serviço concluído", tone: "ok" };
-  if (ctx.now.getTime() < fim) {
+  if (agoraNaVaga(ctx) < fim) {
     return {
       icon: "○",
       text: `Compareceu? Pergunta ao contratante depois do fim do turno (${horaBr(ctx.shift.endTime)})`,
@@ -449,7 +463,7 @@ export function passoCompareceu(ctx: OpsContext): OpsLine {
 export function agoraFrase(ctx: OpsContext): OpsLine {
   const nome = primeiroNome(ctx.nome);
   const ops = ctx.ops;
-  const now = ctx.now.getTime();
+  const now = agoraNaVaga(ctx);
   const inicio = ms(ctx.shift.startTime);
   const fim = fimDoTurno(ctx);
   const termina = now < fim ? ` Termina em ${tempoFalado(fim - now)} (${horaBr(ctx.shift.endTime)}).` : "";
@@ -472,11 +486,11 @@ export function agoraFrase(ctx: OpsContext): OpsLine {
     };
   }
   if (caso) {
-    const aberto = ms(caso.openedAt);
+    const aberto = ms(toWall(caso.openedAt, ctx.tzShiftMinutes));
     if (aberto !== null && aberto < fim) {
       return {
         icon: "⚠",
-        text: `Com o suporte. O contratante disse ${aHora(caso.openedAt, ctx.now)} que ${nome} não está lá. O pagamento de ${nome} fica retido até a decisão.`,
+        text: `Com o suporte. O contratante disse ${aHora(caso.openedAt, ctx.now, ctx.tzShiftMinutes)} que ${nome} não está lá. O pagamento de ${nome} fica retido até a decisão.`,
         tone: "alert",
       };
     }
@@ -537,9 +551,9 @@ export function agoraFrase(ctx: OpsContext): OpsLine {
     const startedAt = ctx.operations?.start?.startedAt ?? ops.presence?.startedAt ?? null;
     let como: string;
     if (by === "SYSTEM_GEO" && startedAt) {
-      como = `Iniciado automaticamente pela localização às ${horaBr(startedAt)}.`;
+      como = `Iniciado automaticamente pela localização às ${horaBr(startedAt, ctx.tzShiftMinutes)}.`;
     } else if (by === "CONTRACTOR" && startedAt) {
-      como = `O contratante marcou que ${nome} chegou, às ${horaBr(startedAt)}.`;
+      como = `O contratante marcou que ${nome} chegou, às ${horaBr(startedAt, ctx.tzShiftMinutes)}.`;
     } else {
       // "Iniciou às 18h02, pelo app, a 80 m do local" → "Ana iniciou às 18h02, pelo app, a 80 m do local."
       como = `${nome} ${passo.text.charAt(0).toLowerCase()}${passo.text.slice(1)}.`;
@@ -548,7 +562,7 @@ export function agoraFrase(ctx: OpsContext): OpsLine {
   }
   if (stage === "NOT_ARRIVED_REPORTED") {
     const check = ops.arrivalCheck;
-    const quando = check?.answeredAt ? `, ${horaBr(check.answeredAt)}` : "";
+    const quando = check?.answeredAt ? `, ${horaBr(check.answeredAt, ctx.tzShiftMinutes)}` : "";
     const chamado = ctx.operations?.reserves.find((r) => r.status === "OFFERED");
     const suplente =
       check?.outcome === "CALLED"
@@ -565,7 +579,7 @@ export function agoraFrase(ctx: OpsContext): OpsLine {
     if (check?.askedAt && !check.answer) {
       return {
         icon: "⚠",
-        text: `O turno começou há ${tempoFalado(now - inicio)}. O contratante foi perguntado às ${horaBr(check.askedAt)} se ${nome} chegou.`,
+        text: `O turno começou há ${tempoFalado(now - inicio)}. O contratante foi perguntado às ${horaBr(check.askedAt, ctx.tzShiftMinutes)} se ${nome} chegou.`,
         tone: "alert",
       };
     }
@@ -581,7 +595,7 @@ export function agoraFrase(ctx: OpsContext): OpsLine {
       return { icon: "⚠", text: `${comeca} Falta o pagamento do contratante.`, tone: "alert" };
     }
     if (ctx.confirmedAt) {
-      return { icon: "○", text: `${comeca} ${nome} confirmou ${aHora(ctx.confirmedAt, ctx.now)}.`, tone: "none" };
+      return { icon: "○", text: `${comeca} ${nome} confirmou ${aHora(ctx.confirmedAt, ctx.now, ctx.tzShiftMinutes)}.`, tone: "none" };
     }
     return { icon: "⚠", text: `${comeca} ${nome} ainda não confirmou.`, tone: "alert" };
   }
@@ -591,9 +605,9 @@ export function agoraFrase(ctx: OpsContext): OpsLine {
 // ─── Cartão do Titular: avisos do suporte (telas.md a.5) ────────────────────
 
 /** "desde 18h20" no mesmo dia de `now`; "desde 28/11, 16h30" em outro dia. */
-function desde(iso: string, now: Date): string {
-  const d = new Date(iso);
-  return diaBr(d) === diaBr(now) ? `desde ${horaBr(iso)}` : `desde ${diaBr(d)}, ${horaBr(iso)}`;
+function desde(iso: string, now: Date, shift?: VacancyShift): string {
+  const d = new Date(toWall(iso, shift));
+  return diaBr(d) === diaBr(new Date(wallNowMs(shift, now.getTime()))) ? `desde ${horaBr(iso, shift)}` : `desde ${diaBr(d)}, ${horaBr(iso, shift)}`;
 }
 
 /**
@@ -610,7 +624,7 @@ export function avisosDoSuporte(ctx: OpsContext): OpsLine[] {
     .filter((c) => c.reason !== "ATTENDANCE_DISPUTE")
     .map((c): OpsLine => ({
       icon: "⚠",
-      text: `Caso no suporte: ${reasonLabel({ reason: c.reason as SupportCaseReason, risk: null }, "")} ${desde(c.openedAt, ctx.now)}`,
+      text: `Caso no suporte: ${reasonLabel({ reason: c.reason as SupportCaseReason, risk: null }, "")} ${desde(c.openedAt, ctx.now, ctx.tzShiftMinutes)}`,
       tone: "alert",
       link: { href: "/fila-do-suporte", label: "Abrir o caso" },
     }));
@@ -643,7 +657,7 @@ export function pagamentoFalhou(ctx: OpsContext): OpsLine | null {
   const de = ctx.nome?.trim() ? `de ${primeiroNome(ctx.nome)}` : "do freelancer";
   if (payout.withdrawalStatus === "FAILED") {
     const pedido = payout.withdrawalFailure?.requestedAt ?? null;
-    const quando = pedido && ms(pedido) !== null ? ` (saque pedido ${aHora(pedido, ctx.now)})` : "";
+    const quando = pedido && ms(pedido) !== null ? ` (saque pedido ${aHora(pedido, ctx.now, ctx.tzShiftMinutes)})` : "";
     return {
       icon: "⚠",
       text: `Pagamento falhou: o Pix para a conta ${de} não saiu${quando}`,

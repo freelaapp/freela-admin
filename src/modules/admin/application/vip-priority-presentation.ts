@@ -1,3 +1,4 @@
+import { toWall, type VacancyShift } from "@/lib/vacancy-clock";
 import type { VipPriorityConfig, VipWindowView } from "../infrastructure/vip-priority-api";
 
 export const PRIORITY_WINDOW_MAX = 720;
@@ -48,13 +49,20 @@ const REASON_LABEL: Record<string, string> = {
   ADMIN: "liberada pela equipe",
 };
 
-/** Linha de situação da vaga: até quando só no VIP, ou quem/quando liberou. `null` = nada a mostrar. */
-export function vipWindowLine(w: VipWindowView | null | undefined, now: Date = new Date()): string | null {
+/**
+ * Linha de situação da vaga: até quando só no VIP, ou quem/quando liberou. `null` = nada a mostrar.
+ * As horas são instantes e saem no relógio da cidade da vaga (`shift`; sem ele, como antes).
+ */
+export function vipWindowLine(
+  w: VipWindowView | null | undefined,
+  now: Date = new Date(),
+  shift?: VacancyShift,
+): string | null {
   if (!w || !w.enabled) return null;
   if (w.releasedAt) {
     const why = REASON_LABEL[w.releaseReason ?? ""] ?? "liberada";
     const who = w.releaseReason === "ADMIN" && w.releasedByName ? ` por ${w.releasedByName}` : "";
-    return `Liberada para todos em ${formatDateTime(w.releasedAt)}${who} (${why}).`;
+    return `Liberada para todos em ${formatDateTime(toWall(w.releasedAt, shift))}${who} (${why}).`;
   }
   if (w.vipOnly) {
     // Vaga preenchida ou cancelada na janela nunca é solta (a varredura só solta vaga aberta): sem isto a ficha
@@ -63,7 +71,7 @@ export function vipWindowLine(w: VipWindowView | null | undefined, now: Date = n
     // Prazo vencido e ainda sem registro de liberação: a varredura está para soltar.
     if (w.vipUntil && new Date(w.vipUntil).getTime() <= now.getTime()) return "Saindo para todos…";
     return w.vipUntil
-      ? `Só no grupo VIP até ${formatDateTime(w.vipUntil)}; depois sai para todos.`
+      ? `Só no grupo VIP até ${formatDateTime(toWall(w.vipUntil, shift))}; depois sai para todos.`
       : "Só no grupo VIP, sem prazo definido.";
   }
   return null;

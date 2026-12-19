@@ -321,6 +321,8 @@ const stageVacancySchema = z.object({
   city: z.string().nullable(),
   startTime: z.string(),
   endTime: z.string(),
+  /** Minutos que somados à hora de parede dão o instante (API de 19/12/2026; a antiga não manda = 0). */
+  tzShiftMinutes: z.number().optional().catch(undefined),
   stage: z.string(),
   alert: z.boolean(),
 });
@@ -541,6 +543,7 @@ const vacancyListItemSchema = z.object({
   serviceType: z.string().nullable(),
   contractorName: z.string().nullable(),
   startTime: z.string(),
+  tzShiftMinutes: z.number().optional().catch(undefined),
   paidCents: nullableNumber,
   outcome: z.string(),
   /** Concluída que a empresa ainda não avaliou (API de 14/12/2026; a antiga não manda). */

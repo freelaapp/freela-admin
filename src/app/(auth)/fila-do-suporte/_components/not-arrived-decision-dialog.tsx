@@ -63,7 +63,7 @@ export function NotArrivedDecisionDialog({
   const { note, valid } = notArrivedNote(raw);
   const canSubmit = !!review?.canDecide && valid && !decide.isPending && !stopped;
   const reported = review?.reportedAt
-    ? ` · “Não chegou” ${dayHourLabel(new Date(review.reportedAt), new Date())}`
+    ? ` · “Não chegou” ${dayHourLabel(new Date(review.reportedAt), new Date(), item.tzShiftMinutes)}`
     : "";
   const place = [item.vacancy.companyName, `${item.vacancy.dayLabel} ${item.vacancy.startLabel}`]
     .filter(Boolean)

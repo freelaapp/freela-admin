@@ -2,7 +2,7 @@
 
 import { Loader2, PhoneCall } from "lucide-react";
 import type { VacancyPrestartCheck } from "@/modules/admin/infrastructure/admin-api";
-import { formatVacancyTime } from "@/lib/date.utils";
+import { useVacancyClock } from "@/lib/vacancy-clock-context";
 
 /** Por onde veio a resposta à confirmação do dia. */
 export function prestartChannelLabel(channel: string | null): string | null {
@@ -52,7 +52,8 @@ export function PrestartCheckStatus({
   confirming?: boolean;
 }) {
   const channel = prestartChannelLabel(check.answerChannel);
-  const at = (iso: string | null) => (iso ? formatVacancyTime(iso) : "—");
+  const clock = useVacancyClock();
+  const at = (iso: string | null) => (iso ? clock.time(iso) : "—");
 
   let tone = "border-gray-200 bg-gray-50 text-gray-700";
   let title: string;

@@ -5,6 +5,8 @@ import { FastForward, ListChecks } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { useVacancyShift } from "@/lib/vacancy-clock-context";
+import { serviceMs } from "@/lib/vacancy-clock";
 import type { ChooseFlow } from "@/modules/admin/application/use-choose-flow";
 import { useVacancySelectionRound } from "@/modules/admin/application/use-selection-round";
 import {
@@ -54,6 +56,7 @@ export function AccelerateVacancyBar({
   choose: ChooseFlow;
 }) {
   const round = useVacancySelectionRound(vacancyId);
+  const shift = useVacancyShift();
   const [hurryOpen, setHurryOpen] = useState(false);
   const [releaseOpen, setReleaseOpen] = useState(false);
 
@@ -72,7 +75,7 @@ export function AccelerateVacancyBar({
   const hurry = round.data?.hurry ?? null;
 
   const acceptedItem = (candidacies ?? []).find((c) => c.status === "ACCEPTED");
-  const started = Boolean(startTime && new Date(startTime).getTime() <= Date.now());
+  const started = Boolean(startTime && serviceMs(startTime, shift) <= Date.now());
   const gone = !vacancyOpen || Boolean(acceptedItem) || started;
 
   // Revalida a marcação contra a lista e os suplentes de agora. Não com a vaga já preenchida: o
@@ -140,7 +143,7 @@ export function AccelerateVacancyBar({
   }
 
   const view = round.data;
-  const card = companyViewCard(view?.companyView, new Date(), view?.round);
+  const card = companyViewCard(view?.companyView, new Date(), view?.round, shift);
   const hurryVisible = Boolean(hurry && hurry.options.length > 0);
   const hurryOff = hurry?.available === false;
   const showReadError = round.isError && !isSelectionDisabled(round.error);

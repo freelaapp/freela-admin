@@ -111,6 +111,8 @@ import { IssueReportQueue } from "@/components/admin/vacancy/issue-report-queue"
 import { IssueReportResolution } from "@/components/admin/vacancy/issue-report-resolution";
 import { useOpenIssueReports } from "@/modules/admin/application/use-issue-reports";
 import { formatVacancyDate, formatVacancyTime, formatInstantDateTime, vacancyDayISO } from "@/lib/date.utils";
+import { serviceMs } from "@/lib/vacancy-clock";
+import { VacancyClockNote, VacancyClockProvider } from "@/lib/vacancy-clock-context";
 import { mapaHref } from "./_components/support-actions-revistas";
 
 const formatDate = formatVacancyDate;
@@ -502,7 +504,12 @@ export default function JobsPage() {
     modoOperacional && modalDetalhes && opsDaVaga
       ? {
           now: new Date(),
-          shift: { startTime: modalDetalhes.raw.startTime, endTime: modalDetalhes.raw.endTime },
+          shift: {
+            startTime: modalDetalhes.raw.startTime,
+            endTime: modalDetalhes.raw.endTime,
+            tzShiftMinutes: modalDetalhes.raw.tzShiftMinutes,
+          },
+          tzShiftMinutes: modalDetalhes.raw.tzShiftMinutes,
           nome:
             titularAceito?.providerName ??
             detalheOperacional?.principal?.name ??
@@ -1461,6 +1468,7 @@ export default function JobsPage() {
       )}
 
       {/* Modal Detalhes da Vaga */}
+      <VacancyClockProvider tzShiftMinutes={modalDetalhes?.raw.tzShiftMinutes}>
       <Dialog
         open={!!modalDetalhes}
         onOpenChange={(open) => !open && setModalDetalhesId(null)}
@@ -1552,6 +1560,12 @@ export default function JobsPage() {
                     {modalDetalhes.data}
                     {" · "}
                     {modalDetalhes.horario}
+                    {modalDetalhes.raw.tzShiftMinutes ? (
+                      <>
+                        {" "}
+                        <VacancyClockNote />
+                      </>
+                    ) : null}
                   </span>
                 </p>
                 <StatusBadge status={modalDetalhes.statusExibido} />
@@ -1812,6 +1826,7 @@ export default function JobsPage() {
                 <div className="bg-[#f7f7f7] rounded-lg p-3">
                   <p className="text-[#737373]">Horário</p>
                   <p className="font-semibold text-[#1d1d1b]">{modalDetalhes.horario}</p>
+                  <VacancyClockNote />
                 </div>
               </div>
               {(() => {
@@ -1991,7 +2006,7 @@ export default function JobsPage() {
                   aberta e com o turno ainda por começar (a API recusa o resto). */}
               {modalDetalhes.raw?.id &&
                 modalDetalhes.raw.status === "OPEN" &&
-                Date.parse(modalDetalhes.raw.startTime) > Date.now() && (
+                serviceMs(modalDetalhes.raw.startTime, modalDetalhes.raw) > Date.now() && (
                   <CompatibleInviteSection
                     key={`convite-${modalDetalhes.raw.id}`}
                     vacancyId={modalDetalhes.raw.id}
@@ -2038,6 +2053,7 @@ export default function JobsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      </VacancyClockProvider>
 
       {/* Modal Cancelar Vaga (admin) */}
       <Dialog

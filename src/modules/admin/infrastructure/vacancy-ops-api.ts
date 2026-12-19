@@ -108,7 +108,7 @@ export interface VacancyOps {
 export interface VacancyOperations extends VacancyOps {
   vacancyId: string;
   jobId: string | null;
-  shift: { startTime: string; endTime: string; relation: "BEFORE" | "DURING" | "AFTER" };
+  shift: { startTime: string; endTime: string; tzShiftMinutes?: number; relation: "BEFORE" | "DURING" | "AFTER" };
   principal: {
     candidacyId: string;
     providerId: string;

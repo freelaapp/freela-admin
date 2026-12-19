@@ -1,3 +1,4 @@
+import { toWall, wallNowMs, type VacancyShift } from "@/lib/vacancy-clock";
 import { apiErrorOf } from "../infrastructure/api-error";
 import type {
   AdminCompanyView,
@@ -44,10 +45,13 @@ export function selectionLoadErrorVisible(input: { roundLoaded: boolean; error: 
   return input.roundLoaded && apiErrorOf(input.error).status !== 404;
 }
 
-/** "sex 14h" / "sáb 17h45", em Brasília (o formato das mensagens). */
-export function weekdayHour(iso: string | null | undefined): string {
+/**
+ * "sex 14h" / "sáb 17h45" (o formato das mensagens). `iso` é um INSTANTE e sai no relógio da vaga
+ * (`shift`); sem `shift`, em Brasília. O `startTime` da vaga já é parede: sem `shift`.
+ */
+export function weekdayHour(iso: string | null | undefined, shift?: VacancyShift): string {
   if (!iso) return "—";
-  const date = new Date(iso);
+  const date = new Date(toWall(iso, shift));
   if (Number.isNaN(date.getTime())) return "—";
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: SP_TZ,
@@ -63,9 +67,9 @@ export function weekdayHour(iso: string | null | undefined): string {
 }
 
 /** "Disponibilidade até sex 14h · Empresa até sex 16h · Outros nomes: 0 de 2" (designer §5.6). */
-export function deadlinesLine(round: AdminSelectionRound): string {
-  const parts = [`Disponibilidade até ${weekdayHour(round.availabilityDeadlineAt)}`];
-  if (round.contractorDeadlineAt) parts.push(`Empresa até ${weekdayHour(round.contractorDeadlineAt)}`);
+export function deadlinesLine(round: AdminSelectionRound, shift?: VacancyShift): string {
+  const parts = [`Disponibilidade até ${weekdayHour(round.availabilityDeadlineAt, shift)}`];
+  if (round.contractorDeadlineAt) parts.push(`Empresa até ${weekdayHour(round.contractorDeadlineAt, shift)}`);
   parts.push(`Outros nomes: ${round.otherNamesUsed} de ${round.otherNamesMax}`);
   return parts.join(" · ");
 }
@@ -212,17 +216,22 @@ export function viaLabel(via: AdminSelectionPerson["answeredVia"]): string | nul
 // "A empresa vê" (pré-seleção curada; UX de 05/11 §5.1) e "Liberar a lista agora" (§5.3)
 // ---------------------------------------------------------------------------------------------
 
-/** "hoje às 14h" / "amanhã às 9h" / "sex 14h" (Brasília), para a hora prometida. */
-export function clockLabel(iso: string | null | undefined, now: Date = new Date()): string {
+/** "hoje às 14h" / "amanhã às 9h" / "sex 14h", para a hora prometida (instante, no relógio da vaga). */
+export function clockLabel(
+  iso: string | null | undefined,
+  nowReal: Date = new Date(),
+  shift?: VacancyShift,
+): string {
   if (!iso) return "—";
-  const date = new Date(iso);
+  const date = new Date(toWall(iso, shift));
   if (Number.isNaN(date.getTime())) return "—";
+  const now = new Date(wallNowMs(shift, nowReal.getTime()));
   const day = (d: Date) =>
     new Intl.DateTimeFormat("en-CA", { timeZone: SP_TZ }).format(d);
-  const at = weekdayHour(iso).split(" ")[1] ?? "";
+  const at = weekdayHour(iso, shift).split(" ")[1] ?? "";
   if (day(date) === day(now)) return `hoje às ${at}`;
   if (day(date) === day(new Date(now.getTime() + 24 * 60 * 60 * 1000))) return `amanhã às ${at}`;
-  return weekdayHour(iso);
+  return weekdayHour(iso, shift);
 }
 
 const RELEASE_REASON: Partial<Record<NonNullable<AdminCompanyView["reason"]>, string>> = {
@@ -267,14 +276,15 @@ export function companyViewCard(
   view: AdminCompanyView | null | undefined,
   now: Date = new Date(),
   round?: AdminSelectionRound | null,
+  shift?: VacancyShift,
 ): CompanyViewCard | null {
   if (!view) return null;
   const rows: CompanyViewCard["rows"] = [];
   if (view.curated && view.optionsBy) {
-    rows.push({ label: "Hora prometida", value: `opções até ${clockLabel(view.optionsBy, now)}` });
+    rows.push({ label: "Hora prometida", value: `opções até ${clockLabel(view.optionsBy, now, shift)}` });
   }
   if (view.releasedAt) {
-    rows.push({ label: "Lista liberada", value: clockLabel(view.releasedAt, now) });
+    rows.push({ label: "Lista liberada", value: clockLabel(view.releasedAt, now, shift) });
   }
   if (view.curated && view.mode !== "HIDDEN" && view.reason && RELEASE_REASON[view.reason]) {
     rows.push({ label: "Motivo da liberação", value: RELEASE_REASON[view.reason] as string });
@@ -291,19 +301,19 @@ export function companyViewCard(
   if (view.openTrigger) {
     const value =
       view.openTrigger === "ADMIN_HURRY"
-        ? adminHurryTrigger(round)
+        ? adminHurryTrigger(round, shift)
         : (OPEN_TRIGGER[view.openTrigger] ?? view.openTrigger);
     rows.push({ label: "Como abriu", value });
     if (view.openTrigger === "ADMIN_HURRY" && round?.openNote) {
       rows.push({ label: "Nota", value: round.openNote });
     }
   }
-  return { headline: companyViewHeadline(view, now), rows };
+  return { headline: companyViewHeadline(view, now, shift), rows };
 }
 
-function companyViewHeadline(view: AdminCompanyView, now: Date): string {
+function companyViewHeadline(view: AdminCompanyView, now: Date, shift?: VacancyShift): string {
   if (!view.curated) return "A empresa vê a lista de candidatos de sempre (vaga sem pré-seleção)";
-  const until = clockLabel(view.optionsBy, now);
+  const until = clockLabel(view.optionsBy, now, shift);
   switch (view.mode) {
     case "HIDDEN":
       return `A empresa vê "Estamos selecionando" · opções até ${until}`;
@@ -348,19 +358,19 @@ export function releaseErrorMessage(error: unknown): string {
 // "Selecionar agora" e "Escolher titular e suplentes" (UX de 05/11 noite)
 // ---------------------------------------------------------------------------------------------
 
-/** "19h58" (Brasília), sem o dia da semana. */
-export function hourLabel(iso: string | null | undefined): string {
-  const label = weekdayHour(iso);
+/** "19h58" (instante, no relógio da vaga), sem o dia da semana. */
+export function hourLabel(iso: string | null | undefined, shift?: VacancyShift): string {
+  const label = weekdayHour(iso, shift);
   return label === "—" ? label : (label.split(" ")[1] ?? "—");
 }
 
 /** "o suporte adiantou (Denner, 19h58, 20 min para responder)". */
-export function adminHurryTrigger(round: AdminSelectionRound | null | undefined): string {
+export function adminHurryTrigger(round: AdminSelectionRound | null | undefined, shift?: VacancyShift): string {
   const parts: string[] = [];
   const who = round?.openedBy?.name ?? round?.openedBy?.email;
   if (who) parts.push(who);
   // A janela fecha na hora em que o suporte aperta o botão.
-  if (round?.windowClosedAt) parts.push(hourLabel(round.windowClosedAt));
+  if (round?.windowClosedAt) parts.push(hourLabel(round.windowClosedAt, shift));
   if (round?.availabilityMinutes) parts.push(`${round.availabilityMinutes} min`);
   return parts.length > 0 ? `o suporte adiantou (${parts.join(", ")})` : "o suporte adiantou";
 }
@@ -383,10 +393,14 @@ export function minutesLabel(minutes: number): string {
 }
 
 /** Por que um dos 3 tempos está desligado (o texto que fica no lugar da hora). */
-export function hurryOptionDisabledText(option: AdminHurryOption, hurry: AdminSelectionHurry): string {
+export function hurryOptionDisabledText(
+  option: AdminHurryOption,
+  hurry: AdminSelectionHurry,
+  shift?: VacancyShift,
+): string {
   switch (option.reason) {
     case "LATER_THAN_PROMISED":
-      return `as opções chegariam às ${hourLabel(option.optionsBy)}, depois das ${hourLabel(hurry.currentOptionsBy)} prometidas`;
+      return `as opções chegariam às ${hourLabel(option.optionsBy, shift)}, depois das ${hourLabel(hurry.currentOptionsBy, shift)} prometidas`;
     case "NO_TIME_LEFT":
       return hurry.contractorMinutes
         ? `não sobra ${minutesLabel(hurry.contractorMinutes)} da empresa antes de ${weekdayHour(hurry.startTime)}`

@@ -75,6 +75,7 @@ const lineSchema = z.object({
   title: z.string().optional().default(""),
   startTime: text,
   endTime: text,
+  tzShiftMinutes: z.number().optional().catch(undefined),
   status: text,
   chosen: nullable(
     z.object({

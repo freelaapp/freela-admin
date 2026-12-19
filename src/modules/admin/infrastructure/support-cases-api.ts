@@ -195,7 +195,10 @@ export interface SupportCaseItem {
   reason: SupportCaseReason;
   risk: SupportCaseRisk | null;
   status: SupportCaseStatus;
+  /** Hora de parede da cidade da vaga (-03:00). */
   startTime: string;
+  /** Minutos que somados à parede dão o instante (Manaus 60). Ausente = Brasília (0). */
+  tzShiftMinutes?: number;
   openedAt: string;
   /** Quando saiu o alerta ao time (e o aviso à empresa, nos motivos em que ela é avisada). */
   notifiedAt: string | null;

@@ -1,5 +1,6 @@
 "use client";
 
+import { useVacancyShift } from "@/lib/vacancy-clock-context";
 import { ChoicePills } from "@/components/ui/choice-pills";
 import { Input } from "@/components/ui/input";
 import {
@@ -137,6 +138,7 @@ export function CompanyAuthorizationFields({
   errors,
   onClearError,
   idPrefix = "approve",
+  tzShiftMinutes,
 }: {
   authorizers: ReserveApprovalAuthorizer[];
   draft: AuthorizationDraft;
@@ -145,7 +147,11 @@ export function CompanyAuthorizationFields({
   onClearError: (key: AuthorizationFieldKey) => void;
   /** Prefixo dos `id` do horário e da nota (`approve-time`, `approve-note`). */
   idPrefix?: string;
+  /** Fuso da vaga (a Fila manda; dentro da vaga vem do contexto). Diferente de 0, o horário avisa que é o de Brasília. */
+  tzShiftMinutes?: number;
 }) {
+  const shiftDoContexto = useVacancyShift();
+  const foraDeBrasilia = (tzShiftMinutes ?? shiftDoContexto) !== 0;
   const authorizerOptions = [
     ...authorizers.map((a) => ({ value: a.userId, label: a.name })),
     { value: OTHER_AUTHORIZER, label: "Outra pessoa" },
@@ -204,7 +210,10 @@ export function CompanyAuthorizationFields({
             onClearError("authorizedAt");
           }}
         />
-        <p className="mt-1 text-xs text-[#737373]">Em branco vale agora.</p>
+        <p className="mt-1 text-xs text-[#737373]">
+          Em branco vale agora.
+          {foraDeBrasilia ? " Horário de Brasília, o de quem atende, não o da cidade da vaga." : ""}
+        </p>
         {errors.authorizedAt && <p className="mt-1 text-xs text-red-600">{errors.authorizedAt}</p>}
       </div>
 

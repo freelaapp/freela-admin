@@ -95,6 +95,7 @@ export function notArrivedFacts(
   review: SupportCaseNotArrivedReview,
   operations: VacancyOperations | null | undefined,
   now: Date,
+  shift?: number,
 ): NotArrivedFact[] {
   const name = notArrivedPersonName(review);
   const first = firstName(review.freelancer.name);
@@ -108,7 +109,7 @@ export function notArrivedFacts(
     tone: "neutral",
   });
 
-  const when = review.reportedAt ? ` ${dayHourLabel(new Date(review.reportedAt), now)}` : "";
+  const when = review.reportedAt ? ` ${dayHourLabel(new Date(review.reportedAt), now, shift)}` : "";
   const via = review.reportedVia ? VIA[review.reportedVia] : undefined;
   facts.push({
     key: "reported",
@@ -153,7 +154,7 @@ export function notArrivedFacts(
   facts.push({
     key: "job",
     text: startedAt
-      ? `Serviço iniciado ${dayHourLabel(new Date(startedAt), now)}${review.freelancer.stillChosen ? "" : " (por quem está na vaga agora)"}.`
+      ? `Serviço iniciado ${dayHourLabel(new Date(startedAt), now, shift)}${review.freelancer.stillChosen ? "" : " (por quem está na vaga agora)"}.`
       : review.job.status === "CANCELLED"
         ? "Serviço cancelado, sem ninguém tocar “Iniciar”."
         : review.job.status === "COMPLETED"
@@ -181,13 +182,17 @@ export function notArrivedFacts(
  * Com o prazo já vencido e a subida ainda não marcada (a API confere a cada minuto, `reviewDue`
  * com `answered_at <= agora − prazo`), "em instantes", nunca a hora que já passou no futuro.
  */
-export function notArrivedDueLabel(review: SupportCaseNotArrivedReview, now: Date): string | null {
+export function notArrivedDueLabel(
+  review: SupportCaseNotArrivedReview,
+  now: Date,
+  shift?: number,
+): string | null {
   if (review.state !== "PENDING" || review.escalatedAt || !review.escalationDueAt) return null;
   const due = new Date(review.escalationDueAt);
   if (!Number.isNaN(due.getTime()) && due.getTime() <= now.getTime()) {
     return `Sobe na fila em instantes se ninguém decidir: o prazo de ${review.escalationHours} h depois do “Não chegou” já passou (prazo em Configurações; o sistema confere a cada minuto). A falta nunca é registrada sozinha.`;
   }
-  return `Sobe na fila ${dayHourLabel(due, now)} se ninguém decidir: ${review.escalationHours} h depois do “Não chegou” (prazo em Configurações). A falta nunca é registrada sozinha.`;
+  return `Sobe na fila ${dayHourLabel(due, now, shift)} se ninguém decidir: ${review.escalationHours} h depois do “Não chegou” (prazo em Configurações). A falta nunca é registrada sozinha.`;
 }
 
 const AUTO_CLOSE: Record<string, string> = {
@@ -203,10 +208,11 @@ const AUTO_CLOSE: Record<string, string> = {
 export function notArrivedOutcomeText(
   review: SupportCaseNotArrivedReview,
   now: Date,
+  shift?: number,
 ): string | null {
   if (review.state === "PENDING") return null;
   const first = firstName(review.freelancer.name);
-  const when = review.decidedAt ? ` ${dayHourLabel(new Date(review.decidedAt), now)}` : "";
+  const when = review.decidedAt ? ` ${dayHourLabel(new Date(review.decidedAt), now, shift)}` : "";
   if (review.closedBy && review.closedBy !== "SUPPORT") {
     const why = AUTO_CLOSE[review.closedBy] ?? "Não foi falta.";
     return `${why} Fechado sozinho${when}.`;

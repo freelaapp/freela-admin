@@ -5,6 +5,7 @@ import { Loader2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useReleaseVacancyVipWindow, useVacancyVipWindow } from "@/modules/admin/application/use-freela-vip";
+import { useVacancyShift } from "@/lib/vacancy-clock-context";
 import { VIP_RELEASE_CONFIRM, vipWindowLine } from "@/modules/admin/application/vip-priority-presentation";
 import { useAuth } from "@/modules/auth/application/use-auth";
 
@@ -18,7 +19,8 @@ export function VacancyVipWindow({ vacancyId }: { vacancyId: string }) {
   const { hasPermission } = useAuth();
   const [confirming, setConfirming] = useState(false);
 
-  const line = vipWindowLine(data);
+  const shift = useVacancyShift();
+  const line = vipWindowLine(data, new Date(), shift);
   if (!data || !line) return null;
   const mayRelease = hasPermission("JOBS") || hasPermission("VIP_ADMIN");
 

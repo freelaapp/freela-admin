@@ -3,6 +3,7 @@
 import { useMemo, type ReactNode } from "react";
 
 import { useVacancySelectionRound } from "@/modules/admin/application/use-selection-round";
+import { useVacancyShift } from "@/lib/vacancy-clock-context";
 import { useVacancyReserves } from "@/modules/admin/application/use-vacancy-reserves";
 import { isSelectionDisabled } from "@/modules/admin/application/selection-round-presentation";
 import {
@@ -65,6 +66,7 @@ export function VacancyPreSelectionList({
 }) {
   const rodada = useVacancySelectionRound(vacancyId);
   const reservas = useVacancyReserves(vacancyId);
+  const shift = useVacancyShift();
 
   const lista = useMemo(
     () =>
@@ -72,8 +74,9 @@ export function VacancyPreSelectionList({
         rodada: rodada.data,
         reservas: reservas.data,
         candidacies,
+        shift,
       }),
-    [rodada.data, reservas.data, candidacies],
+    [rodada.data, reservas.data, candidacies, shift],
   );
 
   // Carregando: esqueleto (a fila não pisca antes de saber se existe rodada).

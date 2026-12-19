@@ -1,5 +1,6 @@
 "use client";
 
+import { VacancyClockNote } from "@/lib/vacancy-clock-context";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -73,7 +74,7 @@ export function SupportCaseCard({
   onOpenDialog: (dialog: SupportCaseDialog) => void;
 }) {
   const active = isActive(item);
-  const clock = active ? newsClock(item.newsDueAt, now) : null;
+  const clock = active ? newsClock(item.newsDueAt, now, item.tzShiftMinutes) : null;
   const place = [item.vacancy.companyName, item.vacancy.neighborhood]
     .filter(Boolean)
     .join(" · ");
@@ -106,6 +107,12 @@ export function SupportCaseCard({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="text-sm font-semibold tabular-nums text-[#1d1d1b]">
           {whenLabel(item, now)}
+          {item.tzShiftMinutes ? (
+            <>
+              {" "}
+              <VacancyClockNote tzShiftMinutes={item.tzShiftMinutes} className="text-[11px] font-normal text-[#737373]" />
+            </>
+          ) : null}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1 rounded bg-[#fff4dd] px-2 py-0.5 text-xs font-semibold text-[#8a5a00]">

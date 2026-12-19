@@ -1,4 +1,5 @@
 import { formatInstantDateTime } from "@/lib/date.utils";
+import { toWall, type VacancyShift } from "@/lib/vacancy-clock";
 import type { VacancyPrincipalChange } from "@/modules/admin/infrastructure/admin-api";
 
 const BASIS_TEXT: Record<string, string> = {
@@ -21,6 +22,7 @@ export function approvalLabel(
     VacancyPrincipalChange,
     "kind" | "approvalBasis" | "approvedByLabel" | "approvedAt"
   >,
+  shift?: VacancyShift,
 ): string | null {
   if (change.kind !== "SUBSTITUTED") return null;
   if (change.approvedByLabel) return change.approvedByLabel;
@@ -29,7 +31,7 @@ export function approvalLabel(
   if (basis === null) return "Sem registro (troca anterior ao controle)";
   if (basis === "COMPANY_LIST") {
     return change.approvedAt
-      ? `Lista da empresa (${formatInstantDateTime(change.approvedAt)})`
+      ? `Lista da empresa (${formatInstantDateTime(toWall(change.approvedAt, shift))})`
       : "Lista da empresa";
   }
   return BASIS_TEXT[basis] ?? basis;

@@ -1,4 +1,5 @@
 import { formatCents } from "@/lib/money";
+import { toWall, type VacancyShift } from "@/lib/vacancy-clock";
 import type { AdminLotLine } from "@/modules/admin/infrastructure/lot-lines-api";
 
 /**
@@ -7,9 +8,9 @@ import type { AdminLotLine } from "@/modules/admin/infrastructure/lot-lines-api"
  */
 const SP_TZ = "America/Sao_Paulo";
 
-function parts(iso: string | null | undefined) {
+function parts(iso: string | null | undefined, shift?: VacancyShift) {
   if (!iso) return null;
-  const date = new Date(iso);
+  const date = new Date(toWall(iso, shift) ?? iso);
   if (Number.isNaN(date.getTime())) return null;
   const f = new Intl.DateTimeFormat("pt-BR", {
     timeZone: SP_TZ,
@@ -25,8 +26,8 @@ function parts(iso: string | null | undefined) {
 }
 
 /** "14h02" (Brasília). Minuto zero: "14h". Sem horário válido: "—". */
-export function hourLabel(iso: string | null | undefined): string {
-  const p = parts(iso);
+export function hourLabel(iso: string | null | undefined, shift?: VacancyShift): string {
+  const p = parts(iso, shift);
   if (!p) return "—";
   return p.m === "00" ? `${Number(p.h)}h` : `${Number(p.h)}h${p.m}`;
 }
@@ -35,11 +36,15 @@ export function hourLabel(iso: string | null | undefined): string {
  * "14h02", ou "qui 12/11 14h02" quando o instante cai noutro dia de Brasília que o dia do serviço
  * (a pergunta costuma sair na véspera). `serviceDate` = `AAAA-MM-DD`.
  */
-export function momentLabel(iso: string | null | undefined, serviceDate: string): string {
-  const p = parts(iso);
+export function momentLabel(
+  iso: string | null | undefined,
+  serviceDate: string,
+  shift?: VacancyShift,
+): string {
+  const p = parts(iso, shift);
   if (!p) return "—";
-  if (p.day === serviceDate) return hourLabel(iso);
-  return `${p.dd}/${p.mm} ${hourLabel(iso)}`;
+  if (p.day === serviceDate) return hourLabel(iso, shift);
+  return `${p.dd}/${p.mm} ${hourLabel(iso, shift)}`;
 }
 
 export type Tone = "ok" | "wait" | "bad" | "neutral";
@@ -58,10 +63,10 @@ const viaText = (via: string | null) => (via ? (VIA[via] ?? null) : null);
 /** A pergunta "Ainda pode vir?" (fatia 4), uma pergunta por pessoa e função do lote. */
 export function askText(
   ask: AdminLotLine["ask"],
-  ctx: { serviceDate: string; vacancyId: string },
+  ctx: { serviceDate: string; vacancyId: string; tzShiftMinutes?: number },
 ): LineText {
   if (!ask) return { text: "Sem pergunta.", tone: "neutral", notes: [] };
-  const at = (iso: string | null) => momentLabel(iso, ctx.serviceDate);
+  const at = (iso: string | null) => momentLabel(iso, ctx.serviceDate, ctx.tzShiftMinutes);
   const asked = ask.askedAt ? `Perguntado às ${at(ask.askedAt)}` : "Perguntado";
   const via = viaText(ask.answeredVia);
   const notes: string[] = [];
@@ -139,7 +144,7 @@ const METHOD: Record<string, string> = { PIX: "Pix", WALLET: "saldo da carteira"
  */
 export function paymentText(
   payment: AdminLotLine["payment"],
-  ctx: { serviceDate: string; hasChosen: boolean },
+  ctx: { serviceDate: string; hasChosen: boolean; tzShiftMinutes?: number },
 ): LineText {
   if (!payment || !payment.paid) {
     return {
@@ -150,7 +155,7 @@ export function paymentText(
   }
   const notes: string[] = [];
   const method = payment.method ? (METHOD[payment.method] ?? payment.method) : null;
-  const headline = ["Pago", method ? `com ${method}` : null, payment.at ? `às ${momentLabel(payment.at, ctx.serviceDate)}` : null]
+  const headline = ["Pago", method ? `com ${method}` : null, payment.at ? `às ${momentLabel(payment.at, ctx.serviceDate, ctx.tzShiftMinutes)}` : null]
     .filter(Boolean)
     .join(" ");
   if (payment.amountInCents !== null) {
@@ -186,7 +191,7 @@ const OUTCOME: Record<string, string> = {
 };
 
 /** "Chegou?" da empresa sobre a pessoa. `aboutChosen: false` = a resposta é sobre quem saiu. */
-export function arrivalText(arrival: AdminLotLine["arrival"], ctx: { serviceDate: string }): LineText {
+export function arrivalText(arrival: AdminLotLine["arrival"], ctx: { serviceDate: string; tzShiftMinutes?: number }): LineText {
   if (!arrival) {
     return { text: "A pergunta “chegou?” ainda não saiu (ou não há para esta pessoa).", tone: "neutral", notes: [] };
   }
@@ -205,7 +210,7 @@ export function arrivalText(arrival: AdminLotLine["arrival"], ctx: { serviceDate
     };
   }
   if (arrival.state === "ANSWERED" || arrival.answer) {
-    const when = arrival.answeredAtLabel ?? hourLabel(arrival.answeredAt);
+    const when = arrival.answeredAtLabel ?? hourLabel(arrival.answeredAt, ctx.tzShiftMinutes);
     if (arrival.answer === "ARRIVED") {
       return { text: `Chegou ${when}${via ? `, respondido ${via}` : ""}.`, tone: "ok", notes };
     }
@@ -214,7 +219,7 @@ export function arrivalText(arrival: AdminLotLine["arrival"], ctx: { serviceDate
     }
   }
   if (arrival.state === "PENDING") {
-    return { text: `Perguntado às ${momentLabel(arrival.askedAt, ctx.serviceDate)}; sem resposta.`, tone: "wait", notes };
+    return { text: `Perguntado às ${momentLabel(arrival.askedAt, ctx.serviceDate, ctx.tzShiftMinutes)}; sem resposta.`, tone: "wait", notes };
   }
   return { text: ARRIVAL_STATE[arrival.state] ?? `Chegada: ${arrival.state}.`, tone: "neutral", notes };
 }

@@ -56,7 +56,7 @@ export function UndoAutoStartAction({ vacancyId, ctx }: { vacancyId: string; ctx
     setErro(null);
     try {
       const result = await mutation.mutateAsync();
-      toast.success(desfazerResultado(ctx.nome, result, new Date()));
+      toast.success(desfazerResultado(ctx.nome, result, new Date(), ctx.tzShiftMinutes));
       setAberto(false);
     } catch (err) {
       const e = desfazerErro(apiErrorOf(err));

@@ -21,7 +21,7 @@ import {
   rotationColumnLabel,
   rotationOutLine,
 } from "@/modules/admin/application/rotation-presentation";
-import { formatInstantDateTime } from "@/lib/date.utils";
+import { useVacancyClock } from "@/lib/vacancy-clock-context";
 import { Button } from "@/components/ui/button";
 import { ReleaseListDialog } from "./release-list-dialog";
 import { RotationBadgeLine } from "./rotation-badge";
@@ -42,9 +42,10 @@ const CELL = `${CELL_BASE} sm:pr-2`;
 const CELL_LAST = CELL_BASE;
 
 export function VacancySelectionRoundSection({ vacancyId }: { vacancyId: string }) {
+  const clock = useVacancyClock();
   const { data, error, isError, isFetching, refetch } = useVacancySelectionRound(vacancyId);
   const [releaseOpen, setReleaseOpen] = useState(false);
-  const company = companyViewCard(data?.companyView, new Date(), data?.round);
+  const company = companyViewCard(data?.companyView, new Date(), data?.round, clock.shift);
   const showScore = (data?.people ?? []).some((person) => typeof person.rankScore === "number");
   const loadError =
     isError && selectionLoadErrorVisible({ roundLoaded: Boolean(data?.round), error }) ? (
@@ -145,7 +146,7 @@ export function VacancySelectionRoundSection({ vacancyId }: { vacancyId: string 
         <>
           <div className="space-y-0.5 text-xs">
             <p className="font-medium text-[#1d1d1b]">{stageLine(data.round)}</p>
-            <p className="text-[#737373]">{deadlinesLine(data.round)}</p>
+            <p className="text-[#737373]">{deadlinesLine(data.round, clock.shift)}</p>
             {rankingOrderLine(data.round) && (
               <p className="text-[#737373]">{rankingOrderLine(data.round)}</p>
             )}
@@ -197,11 +198,11 @@ export function VacancySelectionRoundSection({ vacancyId }: { vacancyId: string 
                         {situationLabel(person)}
                       </td>
                       <td className={`${CELL} text-[#737373]`} data-label="Perguntado às">
-                        {formatInstantDateTime(person.askedAt)}
+                        {clock.dateTime(person.askedAt)}
                       </td>
                       <td className={`${CELL_LAST} text-[#737373]`} data-label="Respondeu às">
                         {person.answeredAt
-                          ? `${formatInstantDateTime(person.answeredAt)} ${viaLabel(person.answeredVia) ?? ""}`.trim()
+                          ? `${clock.dateTime(person.answeredAt)} ${viaLabel(person.answeredVia) ?? ""}`.trim()
                           : "—"}
                       </td>
                     </tr>

@@ -71,9 +71,12 @@ function conflictMessage(details: unknown, suggestedFirstName: string): string {
 export function ApproveOnBehalfDialog({
   vacancyId,
   requestId,
+  tzShiftMinutes,
   onClose,
 }: {
   vacancyId: string;
+  /** Fuso da vaga do cartão (a Fila fica fora do contexto da vaga). */
+  tzShiftMinutes?: number;
   /** O pedido do cartão; ausente, vale o primeiro pedido vivo da vaga. */
   requestId?: string | null;
   onClose: () => void;
@@ -194,6 +197,7 @@ export function ApproveOnBehalfDialog({
                 onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
                 errors={errors}
                 onClearError={(key) => setErrors((s) => ({ ...s, [key]: undefined }))}
+                tzShiftMinutes={tzShiftMinutes}
               />
 
               {picking && (

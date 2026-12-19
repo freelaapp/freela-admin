@@ -59,6 +59,20 @@ describe("janela VIP no Admin", () => {
     expect(vipWindowLine(null)).toBeNull();
   });
 
+  it("vaga de Manaus: o prazo e a liberação saem 1 h antes, na hora de lá; sem fuso, como antes", () => {
+    const agora = new Date("2026-12-01T15:00:00.000Z");
+    const hora = (linha: string | null) => linha?.match(/(\d{2}):(\d{2})/)?.[0];
+    const minutos = (linha: string | null) => {
+      const [h, m] = (hora(linha) ?? "0:0").split(":").map(Number);
+      return h * 60 + m;
+    };
+    const liberada = view({ vipOnly: false, releasedAt: "2026-12-01T15:10:00.000Z", releaseReason: "WINDOW_END" });
+    for (const v of [view({}), liberada]) {
+      expect(minutos(vipWindowLine(v, agora)) - minutos(vipWindowLine(v, agora, 60))).toBe(60);
+      expect(vipWindowLine(v, agora, 0)).toBe(vipWindowLine(v, agora));
+    }
+  });
+
   it("achado 8: vaga preenchida/encerrada na janela não diz que 'depois sai para todos'; prazo vencido diz 'Saindo para todos'", () => {
     const depois = new Date("2026-12-01T18:00:00.000Z");
     expect(vipWindowLine(view({ status: "CLOSED" }), depois)).toBe(

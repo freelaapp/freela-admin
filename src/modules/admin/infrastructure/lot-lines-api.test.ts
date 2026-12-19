@@ -60,4 +60,12 @@ describe("lot-lines-api", () => {
     get.mockResolvedValue({ data: { data: { lines: "x" } } });
     await expect(getAdminLotLines("l1")).rejects.toThrow();
   });
+
+  it("tzShiftMinutes passa pelo parse (60), vem 0 e a ausência segue ausente", async () => {
+    get.mockResolvedValue({
+      data: { data: { lotId: "l1", serviceDate: "2026-11-14", lines: [line({ tzShiftMinutes: 60 }), line({ tzShiftMinutes: 0 }), line()] } },
+    });
+    const out = await getAdminLotLines("l1");
+    expect(out.lines.map((l) => l.tzShiftMinutes)).toEqual([60, 0, undefined]);
+  });
 });

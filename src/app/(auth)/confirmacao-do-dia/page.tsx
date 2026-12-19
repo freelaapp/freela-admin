@@ -14,6 +14,7 @@ import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-canc
 import { useConfirmPrestartByPhone } from "@/modules/admin/application/use-vacancy-candidacies";
 import { getAdminPrestartChecks } from "@/modules/admin/infrastructure/admin-api";
 import { formatVacancyTime } from "@/lib/date.utils";
+import { VacancyClockNote, VacancyClockProvider } from "@/lib/vacancy-clock-context";
 
 /** Hoje em Brasília, no formato do `<input type="date">`. */
 function todayInBrasilia(): string {
@@ -138,37 +139,42 @@ export default function ConfirmacaoDoDiaPage() {
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {items.map((item) => (
-          <div key={item.id} className="rounded-lg border border-[#e5e5e5] bg-white p-3">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-[#1d1d1b]">
-                  {item.providerName ?? "Sem nome"}
-                </p>
-                <p className="truncate text-xs text-[#737373]">
-                  {item.vacancyTitle}
-                  {item.companyName ? ` · ${item.companyName}` : ""}
-                </p>
+          <VacancyClockProvider key={item.id} tzShiftMinutes={item.tzShiftMinutes}>
+            <div className="rounded-lg border border-[#e5e5e5] bg-white p-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-[#1d1d1b]">
+                    {item.providerName ?? "Sem nome"}
+                  </p>
+                  <p className="truncate text-xs text-[#737373]">
+                    {item.vacancyTitle}
+                    {item.companyName ? ` · ${item.companyName}` : ""}
+                  </p>
+                </div>
+                <span className="shrink-0 text-right">
+                  <span className="block rounded bg-[#f7f7f7] px-2 py-0.5 text-xs font-semibold tabular-nums text-[#1d1d1b]">
+                    {formatVacancyTime(item.startTime)}
+                  </span>
+                  <VacancyClockNote />
+                </span>
               </div>
-              <span className="shrink-0 rounded bg-[#f7f7f7] px-2 py-0.5 text-xs font-semibold tabular-nums text-[#1d1d1b]">
-                {formatVacancyTime(item.startTime)}
-              </span>
+              {item.providerPhone && (
+                <a
+                  href={`tel:${item.providerPhone}`}
+                  className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-[#1d1d1b] hover:text-[#eca826]"
+                >
+                  <Phone className="h-3 w-3 text-[#737373]" />
+                  {item.providerPhone}
+                </a>
+              )}
+              <ArrivalSignalLine signal={item.arrivalSignal} className="mt-1.5" />
+              <PrestartCheckStatus
+                check={item}
+                confirming={confirm.isPending}
+                onConfirm={() => handleConfirm(item.candidacyId, item.providerName ?? "O freelancer")}
+              />
             </div>
-            {item.providerPhone && (
-              <a
-                href={`tel:${item.providerPhone}`}
-                className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-[#1d1d1b] hover:text-[#eca826]"
-              >
-                <Phone className="h-3 w-3 text-[#737373]" />
-                {item.providerPhone}
-              </a>
-            )}
-            <ArrivalSignalLine signal={item.arrivalSignal} className="mt-1.5" />
-            <PrestartCheckStatus
-              check={item}
-              confirming={confirm.isPending}
-              onConfirm={() => handleConfirm(item.candidacyId, item.providerName ?? "O freelancer")}
-            />
-          </div>
+          </VacancyClockProvider>
         ))}
       </div>
     </div>

@@ -8,7 +8,7 @@ import type {
   VacancyPriceHistoryEntry,
 } from "@/modules/admin/infrastructure/admin-api";
 import { formatCents } from "@/lib/money";
-import { formatInstantDateTime } from "@/lib/date.utils";
+import { useVacancyClock } from "@/lib/vacancy-clock-context";
 
 /**
  * Histórico de preços da vaga — linha do tempo de cada (re)precificação.
@@ -83,6 +83,7 @@ function PriceHistoryRow({
   isLast: boolean;
 }) {
   const meta = reasonMeta(entry.changeReason);
+  const clock = useVacancyClock();
   const { Icon } = meta;
   const chargeDelta = previous
     ? entry.chargeAmountInCents - previous.chargeAmountInCents
@@ -112,7 +113,7 @@ function PriceHistoryRow({
           {meta.label}
         </p>
         <p className="mt-0.5 text-[11px] font-medium tabular-nums text-[#eca826]">
-          {formatInstantDateTime(entry.calculatedAt)}
+          {clock.dateTime(entry.calculatedAt)}
         </p>
         <p className="mt-1 text-[12px] tabular-nums text-[#1d1d1b]">
           Contratante paga{" "}

@@ -1,5 +1,6 @@
 "use client";
 
+import { clockLabel } from "@/lib/vacancy-clock";
 import { useState } from "react";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
@@ -44,7 +45,8 @@ function VacancyRow({ v }: { v: VacancyListItem }) {
             {v.contractorName ?? "Contratante sem nome"}
           </p>
           <p className="break-words text-xs text-[#737373]">
-            {v.title || v.serviceType || "Vaga"} · {shortDateTimeBrasilia(v.startTime)} ·{" "}
+            {v.title || v.serviceType || "Vaga"} · {shortDateTimeBrasilia(v.startTime)}
+            {v.tzShiftMinutes ? <> ({clockLabel(v.tzShiftMinutes)})</> : null} ·{" "}
             {v.module === "HOME_SERVICES" ? "Casa" : "Empresa"}
           </p>
         </div>

@@ -1,3 +1,5 @@
+import { serviceMs } from "@/lib/vacancy-clock";
+
 /**
  * O mínimo que uma vaga precisa ter para ser classificada.
  *
@@ -9,6 +11,8 @@ export type ClassifiableVacancy = {
   status: string;
   startTime?: string | null;
   endTime?: string | null;
+  /** Minutos que somados à parede de `startTime`/`endTime` dão o instante (Manaus 60). Ausente = 0. */
+  tzShiftMinutes?: number;
   candidacyCount?: number;
   job?: {
     status: string;
@@ -127,7 +131,7 @@ export function resolveVacancyBucket(
   // expirou sem candidato aceito (perdida).
   const ref = v.endTime || v.startTime;
   if (ref) {
-    const ms = Date.parse(ref);
+    const ms = serviceMs(ref, v);
     if (!Number.isNaN(ms) && ms < now.getTime()) {
       return "lost";
     }

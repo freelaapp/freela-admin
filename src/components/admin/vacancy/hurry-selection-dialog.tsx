@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useHurrySelection } from "@/modules/admin/application/use-selection-round";
+import { useVacancyShift } from "@/lib/vacancy-clock-context";
 import {
   clockLabel,
   defaultHurryMinutes,
@@ -55,6 +56,7 @@ export function HurrySelectionDialog({
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(false);
   const hurryNow = useHurrySelection(vacancyId);
+  const shift = useVacancyShift();
   const radios = useRef<Record<number, HTMLButtonElement | null>>({});
   const inFlight = useRef(false);
 
@@ -80,7 +82,7 @@ export function HurrySelectionDialog({
       const result = await hurryNow.mutateAsync({ minutes: option.minutes, note });
       const asked = result.hurried.asked;
       toast.success(
-        `Perguntamos a ${asked} freelancer${asked === 1 ? "" : "s"}. Respostas até ${hourLabel(result.hurried.answersBy)}; a empresa recebe as opções até ${hourLabel(result.hurried.optionsBy)}.`,
+        `Perguntamos a ${asked} freelancer${asked === 1 ? "" : "s"}. Respostas até ${hourLabel(result.hurried.answersBy, shift)}; a empresa recebe as opções até ${hourLabel(result.hurried.optionsBy, shift)}.`,
       );
       onClose();
     } catch (err) {
@@ -155,8 +157,8 @@ export function HurrySelectionDialog({
                     aria-disabled={!o.allowed || busy ? true : undefined}
                     aria-label={
                       o.allowed
-                        ? `${o.minutes} minutos, opções às ${hourLabel(o.optionsBy)}`
-                        : `${o.minutes} minutos, indisponível: ${hurryOptionDisabledText(o, hurry)}`
+                        ? `${o.minutes} minutos, opções às ${hourLabel(o.optionsBy, shift)}`
+                        : `${o.minutes} minutos, indisponível: ${hurryOptionDisabledText(o, hurry, shift)}`
                     }
                     tabIndex={checked ? 0 : -1}
                     onClick={() => o.allowed && !busy && setPicked(o.minutes)}
@@ -174,7 +176,7 @@ export function HurrySelectionDialog({
                   >
                     <span className="block text-sm font-semibold">{o.minutes} min</span>
                     <span className="mt-0.5 block text-xs text-[#737373]">
-                      {o.allowed ? `opções às ${hourLabel(o.optionsBy)}` : "indisponível"}
+                      {o.allowed ? `opções às ${hourLabel(o.optionsBy, shift)}` : "indisponível"}
                     </span>
                   </button>
                 );
@@ -185,7 +187,7 @@ export function HurrySelectionDialog({
                 .filter((o) => !o.allowed)
                 .map((o) => (
                   <li key={o.minutes}>
-                    {o.minutes} min: {hurryOptionDisabledText(o, hurry)}
+                    {o.minutes} min: {hurryOptionDisabledText(o, hurry, shift)}
                   </li>
                 ))}
             </ul>
@@ -201,16 +203,16 @@ export function HurrySelectionDialog({
               <p className="font-medium text-[#1d1d1b]">A empresa vai ver</p>
               {hurry.listHidden ? (
                 <p>
-                  &quot;Você recebe até 3 opções até {clockLabel(option.optionsBy)}&quot;
-                  {hurry.currentOptionsBy ? ` (antes: ${clockLabel(hurry.currentOptionsBy)})` : ""}.
+                  &quot;Você recebe até 3 opções até {clockLabel(option.optionsBy, undefined, shift)}&quot;
+                  {hurry.currentOptionsBy ? ` (antes: ${clockLabel(hurry.currentOptionsBy, undefined, shift)})` : ""}.
                 </p>
               ) : (
                 <p>
-                  A empresa continua vendo a lista e recebe as opções até {clockLabel(option.optionsBy)}.
+                  A empresa continua vendo a lista e recebe as opções até {clockLabel(option.optionsBy, undefined, shift)}.
                 </p>
               )}
               <p className="mt-1 text-[#737373]">
-                Conta: agora, {hourLabel(hurry.computedAt)} + {option.minutes} min para responder + {slack} min de
+                Conta: agora, {hourLabel(hurry.computedAt, shift)} + {option.minutes} min para responder + {slack} min de
                 folga do sistema. A hora é conferida de novo ao confirmar.
               </p>
             </div>

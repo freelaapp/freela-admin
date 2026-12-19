@@ -353,7 +353,7 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
 
   const primeiroAguardando = suplentes.find((s) => s.status === "HELD") ?? null;
   const podeChamarAgora = view?.canCall === true && !view.openCall;
-  const saidas = quemSaiuDaVaga(view, props.candidacies, titular?.id ?? null, ctx.now);
+  const saidas = quemSaiuDaVaga(view, props.candidacies, titular?.id ?? null, ctx.now, ctx.tzShiftMinutes);
   const saiuDaLista = saidasDaLista(view);
   const listaCarregada = props.reserves !== undefined && !props.reservesError;
   const semSuplente = listaCarregada && suplentes.length === 0;
@@ -417,7 +417,7 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
                 <p className="mt-0.5 pl-5 text-xs text-[#525252]">Ninguém está escolhido para este serviço agora.</p>
                 {listaCarregada ? (
                   <p data-testid="status-lugar-vazio" className="mt-1 pl-5 text-xs font-medium text-[#404040]">
-                    {statusSemTitular({ view })}
+                    {statusSemTitular({ view, shift: ctx.tzShiftMinutes })}
                   </p>
                 ) : null}
                 <AvisosDoSuporte ctx={ctx} />
@@ -536,7 +536,7 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
                     <span className="hidden group-open:inline">Esconder os passos</span>
                   </summary>
                   <ol className="space-y-1.5 px-2 pb-2" aria-label={`Passos de ${nomeTitular}`}>
-                    <Linha line={passoConfirmou(ctx.confirmedAt, ctx.now)} />
+                    <Linha line={passoConfirmou(ctx.confirmedAt, ctx.now, ctx.tzShiftMinutes)} />
                     <li className="text-xs">
                       {titular?.prestartCheck ? (
                         <PrestartCheckStatus check={titular.prestartCheck} />
@@ -581,11 +581,11 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
                   <LugarVazio
                     key={`vazio-${indice}`}
                     indice={indice}
-                    status={statusDoLugarVazio({ view, now: ctx.now })}
+                    status={statusDoLugarVazio({ view, now: ctx.now, shift: ctx.tzShiftMinutes })}
                     aviso={
                       semSuplente && indice === 0 ? (
                         <AvisoSemSuplente
-                          aviso={motivoSemSuplente({ view, seloTitular: selo, nomeTitular, now: ctx.now })}
+                          aviso={motivoSemSuplente({ view, seloTitular: selo, nomeTitular, now: ctx.now, shift: ctx.tzShiftMinutes })}
                           mapaHref={props.mapaHref}
                           contractorPhone={props.contractorPhone ?? null}
                         />
@@ -596,7 +596,7 @@ export function VacancyWhoWorksBlock(props: WhoWorksProps) {
               }
               const c = porCandidatura.get(s.candidacyId);
               const nome = c?.providerName ?? s.name ?? "Suplente";
-              const chip = seloDoSuplente(s, { openCall: view?.openCall ?? null, holdUntil: view?.holdUntil ?? null });
+              const chip = seloDoSuplente(s, { openCall: view?.openCall ?? null, holdUntil: view?.holdUntil ?? null, shift: ctx.tzShiftMinutes });
               const chamarAgora = primeiroAguardando?.reserveId === s.reserveId && podeChamarAgora;
               return (
                 <li key={s.reserveId ?? s.candidacyId}>

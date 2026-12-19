@@ -49,6 +49,8 @@ export interface VagaRevista {
   status: string;
   startTime: string;
   endTime: string;
+  /** Minutos que somados à parede de `startTime`/`endTime` dão o instante (Manaus 60). */
+  tzShiftMinutes?: number;
   createdAt?: string | null;
   job?: { id: string; status: string } | null;
   paymentStatus?: "PAID" | "PENDING" | "NONE";
@@ -76,9 +78,18 @@ const ms = (iso: string | null | undefined): number | null => {
 };
 
 /** Início e fim efetivos do turno (o turno que vira o dia acaba no dia seguinte). */
-export function turnoDaVaga(v: Pick<VagaRevista, "startTime" | "endTime">): { inicio: number | null; fim: number | null } {
-  const inicio = ms(v.startTime);
-  const fimBruto = ms(v.endTime);
+export function turnoDaVaga(
+  v: Pick<VagaRevista, "startTime" | "endTime"> & { tzShiftMinutes?: number },
+): { inicio: number | null; fim: number | null } {
+  // Com `tzShiftMinutes` o turno sai em INSTANTES (parede + desloc.), para comparar com o relógio;
+  // sem ele, em parede, que é o que o dia do turno pede.
+  const shift = (v.tzShiftMinutes ?? 0) * MIN;
+  const parede = (iso: string | null | undefined) => {
+    const t = ms(iso);
+    return t === null ? null : t + shift;
+  };
+  const inicio = parede(v.startTime);
+  const fimBruto = parede(v.endTime);
   if (inicio === null || fimBruto === null) return { inicio, fim: fimBruto };
   return { inicio, fim: fimBruto > inicio ? fimBruto : fimBruto + DIA };
 }
@@ -374,7 +385,7 @@ export function prioridadeRevista(
   janela: JanelaDaVaga,
   pendentes: SupportAction[],
   agora: number,
-  v: Pick<VagaRevista, "startTime" | "endTime">,
+  v: Pick<VagaRevista, "startTime" | "endTime" | "tzShiftMinutes">,
 ): SupportPriority {
   const { inicio } = turnoDaVaga(v);
   if (inicio !== null && agora < inicio) return resolverPrioridade(bucket, janela);
@@ -456,6 +467,7 @@ export function vagaRevistaDe(raw: {
   status: string;
   startTime: string;
   endTime: string;
+  tzShiftMinutes?: number;
   createdAt?: string | null;
   job?: { id: string; status: string } | null;
   paymentStatus?: "PAID" | "PENDING" | "NONE";
@@ -472,6 +484,7 @@ export function vagaRevistaDe(raw: {
     status: raw.status,
     startTime: raw.startTime,
     endTime: raw.endTime,
+    tzShiftMinutes: raw.tzShiftMinutes,
     createdAt: raw.createdAt ?? null,
     job: raw.job ? { id: raw.job.id, status: raw.job.status } : null,
     paymentStatus: raw.paymentStatus,

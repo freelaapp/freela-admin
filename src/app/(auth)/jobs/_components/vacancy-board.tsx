@@ -31,6 +31,7 @@ import {
   vagaRevistaDe,
   type PendenciasRevistas,
 } from "./support-actions-revistas";
+import { shiftOf, wallNowMs } from "@/lib/vacancy-clock";
 import { agoraFrase } from "@/modules/admin/application/vacancy-operations-presentation";
 import { SupportAlertBanner, type AlertaDeVaga } from "./support-alert-banner";
 import { SupportWorkspace } from "./support-workspace";
@@ -222,6 +223,15 @@ const PARTES_DIA_BR = new Intl.DateTimeFormat("en-US", {
 });
 
 /**
+ * O "hoje" DA VAGA ("AAAA-MM-DD"): o dia do relógio da cidade dela, que é o que se compara com o dia
+ * do serviço (`date`) e com o dia do fim do turno (parede). Em Manaus, entre 23h e 0h de lá, já é
+ * "amanhã" em Brasília.
+ */
+function diaDeHoje(v: { tzShiftMinutes?: number }, agora: number): string {
+  return diaEmBrasilia(new Date(wallNowMs(v, agora)));
+}
+
+/**
  * Dia-calendário de um instante em Brasília, como "YYYY-MM-DD".
  *
  * Montado por `formatToParts` e não por `toLocaleDateString`: a ordem dos
@@ -304,12 +314,11 @@ export function filtrarAtivas(
   vagas: BoardVacancy[],
   agora: number = Date.now(),
 ): BoardVacancy[] {
-  const hoje = diaEmBrasilia(new Date(agora));
   return vagas.filter((v) => {
     if (servicoAberto(v.bucket)) return true;
     const dia = diaDoServico(v.raw);
     if (dia === null) return true;
-    return dia >= hoje;
+    return dia >= diaDeHoje(v.raw, agora);
   });
 }
 
@@ -369,7 +378,6 @@ export function separarPendentesAntigas(
   comBlocoOperacional: boolean,
 ): { deHoje: BoardVacancy[]; antigas: BoardVacancy[] } {
   if (!comBlocoOperacional) return { deHoje: vagas, antigas: [] };
-  const hoje = diaEmBrasilia(new Date(agora));
   const deHoje: BoardVacancy[] = [];
   const antigas: Array<{ vaga: BoardVacancy; dia: string; inicio: number }> = [];
   for (const v of vagas) {
@@ -380,7 +388,7 @@ export function separarPendentesAntigas(
     }
     const diaDoFim = diaDoFimDoTurno(v.raw);
     const acabouEm = diaDoFim !== null && diaDoFim > dia ? diaDoFim : dia;
-    if (acabouEm >= hoje) {
+    if (acabouEm >= diaDeHoje(v.raw, agora)) {
       deHoje.push(v);
       continue;
     }
@@ -484,7 +492,8 @@ function precisaDeAtencao(item: BoardVacancy, agora: number): boolean {
   if (item.bucket !== "awaitingPayment") return false;
   const ref = referenciaDeTempo(item.raw);
   if (ref === null) return false;
-  return ref - agora < 2 * 60 * 60 * 1000;
+  // `ref` é hora de parede (startTime); + desloc. da vaga dá o instante que se compara com o relógio.
+  return ref + shiftOf(item.raw) * 60_000 - agora < 2 * 60 * 60 * 1000;
 }
 
 function CardVaga({
@@ -696,7 +705,8 @@ export function situacaoDaVaga(v: BoardVacancy, agora: number): string | null {
   if (!ops || !v.raw.startTime || !v.raw.endTime || (!v.raw.job && v.raw.status !== "CLOSED")) return null;
   const frase = agoraFrase({
     now: new Date(agora),
-    shift: { startTime: v.raw.startTime, endTime: v.raw.endTime },
+    shift: { startTime: v.raw.startTime, endTime: v.raw.endTime, tzShiftMinutes: v.raw.tzShiftMinutes },
+    tzShiftMinutes: v.raw.tzShiftMinutes,
     nome: v.raw.providerName ?? null,
     ops,
     operations: null,
@@ -840,11 +850,10 @@ export function VacancyBoard({
   const trazidas = useMemo(() => {
     const ids = new Set<string>();
     if (!areaDeTrabalho) return ids;
-    const hoje = diaEmBrasilia(new Date(agora));
     for (const v of vacancies) {
       if (servicoAberto(v.bucket) || !vagaRevistaDe(v.raw)) continue;
       const dia = diaDoServico(v.raw);
-      if (dia === null || dia >= hoje) continue;
+      if (dia === null || dia >= diaDeHoje(v.raw, agora)) continue;
       const p = pendenciasDe(v, calcularJanela(v.raw, agora));
       if ("revista" in p && temAcaoComNivel(p)) ids.add(v.id);
     }

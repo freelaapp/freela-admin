@@ -73,10 +73,10 @@ export function todayBrt(now: Date = new Date()): string {
   return new Date(now.getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
 }
 
-/** "hoje", "amanhã" ou "no dia dd/mm": o dia da vaga em Brasília comparado ao de hoje. */
-export function dayPhrase(startIso: string, now: Date = new Date()): string {
+/** "hoje", "amanhã" ou "no dia dd/mm": o dia da vaga comparado ao "hoje" do relógio da cidade dela. */
+export function dayPhrase(startIso: string, now: Date = new Date(), tzShiftMinutes = 0): string {
   const day = todayBrt(new Date(startIso));
-  const today = todayBrt(now);
+  const today = todayBrt(new Date(now.getTime() - tzShiftMinutes * 60_000));
   const diff = (Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000;
   if (diff === 0) return "hoje";
   if (diff === 1) return "amanhã";
@@ -92,7 +92,7 @@ export function buildMessage(p: MapPerson, v: MapVacancy, now: Date = new Date()
     p.distanceKm !== null
       ? `, a ${p.distanceApprox ? "cerca de " : ""}${p.distanceKm.toFixed(1).replace(".", ",")} km de você`
       : "";
-  return `Oi ${nome}, temos uma vaga de ${v.title} ${dayPhrase(v.startTime, now)} às ${brtTime(v.startTime)}${onde ? ` em ${onde}` : ""}${km}. Topa?`;
+  return `Oi ${nome}, temos uma vaga de ${v.title} ${dayPhrase(v.startTime, now, v.tzShiftMinutes)} às ${brtTime(v.startTime)}${onde ? ` em ${onde}` : ""}${km}. Topa?`;
 }
 
 /** Deslocamento, em pixels, de uma vaga que divide o local com outras (ver `stackOffsets`). */
@@ -279,7 +279,7 @@ export function buildReplacementMessage(p: MapPerson, v: MapVacancy, now: Date =
   const nome = (p.name ?? "").trim().split(/\s+/)[0] || "tudo bem";
   const lugar = v.contractorName ? ` no ${v.contractorName}${v.neighborhood ? ` (${v.neighborhood})` : ""}` : "";
   const km = p.distanceKm !== null ? `, a ${formatKm(p)} de você` : "";
-  return `Oi, ${nome}! Aqui é do suporte do Freela. Abriu uma vaga de ${v.title} ${dayPhrase(v.startTime, now)}, das ${hourBr(v.startTime)} às ${hourBr(v.endTime)},${lugar}${km}. Consegue ir? Me responda aqui.`;
+  return `Oi, ${nome}! Aqui é do suporte do Freela. Abriu uma vaga de ${v.title} ${dayPhrase(v.startTime, now, v.tzShiftMinutes)}, das ${hourBr(v.startTime)} às ${hourBr(v.endTime)},${lugar}${km}. Consegue ir? Me responda aqui.`;
 }
 
 /**

@@ -1,5 +1,6 @@
 "use client";
 
+import { VacancyClockNote } from "@/lib/vacancy-clock-context";
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { Copy, MessageCircle, Phone, UserRound } from "lucide-react";
@@ -118,7 +119,7 @@ export function ReplacementPanel(props: ReplacementPanelProps) {
   };
 
   const cargo = v.title;
-  const quando = `${dayPhrase(v.startTime)}, ${brtTime(v.startTime)} às ${brtTime(v.endTime)}`;
+  const quando = `${dayPhrase(v.startTime, new Date(), v.tzShiftMinutes)}, ${brtTime(v.startTime)} às ${brtTime(v.endTime)}`;
   const titular = v.titulars[0]?.name ?? null;
 
   const faixa = (
@@ -126,6 +127,7 @@ export function ReplacementPanel(props: ReplacementPanelProps) {
       <p className="font-semibold text-[#0F172A]">Repor freelancer</p>
       <p className="text-[#334155]">
         {cargo} · {v.contractorName ?? "Empresa"} · {quando}
+        {v.tzShiftMinutes ? <> <VacancyClockNote tzShiftMinutes={v.tzShiftMinutes} /></> : null}
       </p>
       <p className="text-xs text-[#64748B]">{titular ? `Titular: ${titular}` : "Vaga sem titular"}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Raio da busca">

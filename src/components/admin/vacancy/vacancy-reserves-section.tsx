@@ -33,7 +33,7 @@ import type {
   VacancyReservePerson,
   VacancyReservesView,
 } from "@/modules/admin/infrastructure/admin-api";
-import { formatInstantDateTime, formatVacancyTime } from "@/lib/date.utils";
+import { useVacancyClock } from "@/lib/vacancy-clock-context";
 import { approvalLabel } from "./approval-basis";
 import { aceiteDaLinha, seloDaLinha } from "@/modules/admin/application/reserve-selo";
 import { RotationBadgeLine, isRotationBlocked } from "./rotation-badge";
@@ -184,13 +184,14 @@ function LinhaChamada({
   chamada: VacancyReserveCallHistory;
   nome: (id: string | null) => string;
 }) {
+  const clock = useVacancyClock();
   const ofertas = [...chamada.offers].sort((a, b) => a.position - b.position);
   const fim = chamada.closeReason ? FIM_CHAMADA[chamada.closeReason] : null;
   return (
     <li className="rounded-md bg-white px-2.5 py-2 text-xs">
       <p className="text-[#1d1d1b]">
         <span className="font-semibold">
-          {formatInstantDateTime(chamada.createdAt)}
+          {clock.dateTime(chamada.createdAt)}
         </span>
         {` · ${QUEM[chamada.requestedByKind] ?? chamada.requestedByKind} chamou o suplente`}
         {chamada.replacedCandidacyId &&
@@ -252,6 +253,7 @@ type LinhaDaLista = { id: string; em: string; texto: string; detalhe?: string };
 function linhasDaLista(
   changes: VacancyReserveChange[],
   holdUntil: string,
+  hora: (instant: string) => string,
 ): LinhaDaLista[] {
   type Grupo = {
     postas: VacancyReserveChange[];
@@ -291,7 +293,7 @@ function linhasDaLista(
   // No admin, o nome completo; a posição é a da escolha, não a de agora (lote 3, QA de 04/11, 12).
   const nomeCompleto = (c: VacancyReserveChange) => c.name.trim() || "O freelancer";
   const posicao = (c: VacancyReserveChange) => c.designatedPosition ?? c.position;
-  const prazo = formatVacancyTime(holdUntil);
+  const prazo = hora(holdUntil);
   const linhas: LinhaDaLista[] = [];
   for (const [em, g] of grupos) {
     const mexida = [...g.tiradas, ...g.reordenadas][0];
@@ -369,6 +371,7 @@ function linhasDaLista(
 function linhaDoTempo(
   historico: VacancyReservesView["history"],
   holdUntil: string,
+  hora: (instant: string) => string,
 ) {
   const itens = [
     ...historico.calls.map((chamada) => ({
@@ -381,7 +384,7 @@ function linhaDoTempo(
       em: troca.occurredAt,
       troca,
     })),
-    ...linhasDaLista(historico.reserveChanges ?? [], holdUntil).map(
+    ...linhasDaLista(historico.reserveChanges ?? [], holdUntil, hora).map(
       (linha) => ({ tipo: "lista" as const, em: linha.em, linha }),
     ),
   ];
@@ -398,9 +401,10 @@ function ListaDoHistorico({
   holdUntil: string;
   nome: (id: string | null) => string;
 }) {
+  const clock = useVacancyClock();
   return (
     <ul className="space-y-1.5 rounded-md bg-[#f7f7f7] p-1.5">
-      {linhaDoTempo(historico, holdUntil).map((item) =>
+      {linhaDoTempo(historico, holdUntil, clock.time).map((item) =>
         item.tipo === "lista" ? (
           <li
             key={item.linha.id}
@@ -408,7 +412,7 @@ function ListaDoHistorico({
           >
             <p className="text-[#1d1d1b]">
               <span className="font-semibold">
-                {formatInstantDateTime(item.em)}
+                {clock.dateTime(item.em)}
               </span>
               {` · ${item.linha.texto}`}
             </p>
@@ -429,7 +433,7 @@ function ListaDoHistorico({
           >
             <p className="text-[#1d1d1b]">
               <span className="font-semibold">
-                {formatInstantDateTime(item.troca.occurredAt)}
+                {clock.dateTime(item.troca.occurredAt)}
               </span>
               {item.troca.kind === "SUBSTITUTED"
                 ? ` · ${nome(item.troca.fromCandidacyId)} saiu e ${nome(item.troca.toCandidacyId)} entrou`
@@ -439,8 +443,8 @@ function ListaDoHistorico({
               {`${MOTIVO[item.troca.reason] ?? item.troca.reason} · ${POR_QUEM[item.troca.actorKind] ?? item.troca.actorKind}`}
               {item.troca.note && ` — "${item.troca.note}"`}
             </p>
-            {approvalLabel(item.troca) && (
-              <p className="text-[#737373]">{`Base: ${approvalLabel(item.troca)}`}</p>
+            {approvalLabel(item.troca, clock.shift) && (
+              <p className="text-[#737373]">{`Base: ${approvalLabel(item.troca, clock.shift)}`}</p>
             )}
           </li>
         ),
@@ -494,6 +498,7 @@ export function VacancyReservesSection({
   const cancelar = useCancelReserveCall(vacancyId);
   const trocar = useReplaceReserves(vacancyId);
   const recolocar = useReinstateReserve(vacancyId);
+  const clock = useVacancyClock();
   const [formInterno, setFormInterno] = useState(false);
   const formAberto = callFormOpen ?? formInterno;
   const setFormAberto = (aberto: boolean) => {
@@ -789,7 +794,7 @@ export function VacancyReservesSection({
         {view.enabled ? (
           (reservas.length > 0 || mode !== "all") && (
             <p className="mt-1 text-xs text-[#737373]">
-              {`Valem até ${formatVacancyTime(view.holdUntil)}. Cada suplente recebe uma mensagem dizendo que é o suplente nº 1 ou 2, e pode sair da fila. Ao chamar, o suplente tem até 15 minutos para aceitar; se não aceitar, chamamos o próximo.`}
+              {`Valem até ${clock.time(view.holdUntil)}. Cada suplente recebe uma mensagem dizendo que é o suplente nº 1 ou 2, e pode sair da fila. Ao chamar, o suplente tem até 15 minutos para aceitar; se não aceitar, chamamos o próximo.`}
             </p>
           )
         ) : (
@@ -803,7 +808,7 @@ export function VacancyReservesSection({
         <div className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-900">
           <p className="flex items-center gap-1.5 font-semibold">
             <BellRing className="h-3.5 w-3.5" />
-            {`Chamada aberta: ${primeiroNome(chamadaAberta.offeredTo.name)} (suplente ${chamadaAberta.offeredTo.position}) tem até ${formatVacancyTime(chamadaAberta.offeredTo.expiresAt)} para aceitar`}
+            {`Chamada aberta: ${primeiroNome(chamadaAberta.offeredTo.name)} (suplente ${chamadaAberta.offeredTo.position}) tem até ${clock.time(chamadaAberta.offeredTo.expiresAt)} para aceitar`}
           </p>
           <p className="mt-0.5 opacity-80">
             {`Motivo: ${MOTIVO[chamadaAberta.reason] ?? chamadaAberta.reason}.`}
@@ -843,8 +848,8 @@ export function VacancyReservesSection({
               <p className="mt-1 flex items-center gap-1.5 font-semibold">
                 <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 {venceu
-                  ? `O prazo da empresa venceu às ${formatVacancyTime(p.expiredAt ?? p.deadlineAt)}. Caso aberto na fila do suporte.`
-                  : `Aguardando o OK da empresa até ${formatVacancyTime(p.deadlineAt)}`}
+                  ? `O prazo da empresa venceu às ${clock.time(p.expiredAt ?? p.deadlineAt)}. Caso aberto na fila do suporte.`
+                  : `Aguardando o OK da empresa até ${clock.time(p.deadlineAt)}`}
               </p>
               <div className="mt-1.5 flex flex-wrap gap-2">
                 {venceu && (

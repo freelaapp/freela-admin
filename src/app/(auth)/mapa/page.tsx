@@ -41,6 +41,7 @@ import { ReplacementPanel } from "./_components/replacement-panel";
 import { SupportSendDialog } from "../jobs/_components/support-send-dialog";
 import { whatsappLink } from "../jobs/_components/support-messages";
 import { LeafletMap } from "./_components/leaflet-map";
+import { VacancyClockNote } from "@/lib/vacancy-clock-context";
 
 /**
  * Mapa (pedido do Diego, 27/11/2026): as vagas do dia no mapa, com titular, suplentes e os
@@ -258,7 +259,7 @@ export default function MapaPage() {
     <li key={v.id} className={`rounded-lg border p-2.5 text-sm ${v.id === selectedId ? "border-[#eca826] bg-amber-50" : "border-[#E2E8F0] bg-white"}`}>
       <button type="button" className="w-full text-left" onClick={() => located && onSelectVacancy(v.id)}>
         <span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full" style={{ background: STATE_COLOR[v.state] }} />
-        <strong>{v.title}</strong> · {brtTime(v.startTime)}
+        <strong>{v.title}</strong> · {brtTime(v.startTime)}{v.tzShiftMinutes ? <> <VacancyClockNote tzShiftMinutes={v.tzShiftMinutes} /></> : null}
         <div className="text-xs text-[#64748B]">
           {v.contractorName ?? "Empresa"} · {v.neighborhood ?? v.city ?? "sem endereço"} ·{" "}
           {isAwaitingConfirmation(v) ? (
@@ -564,7 +565,7 @@ export default function MapaPage() {
                     {canceladas.map((v) => (
                       <li key={v.id} className="rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] p-2.5 text-sm text-[#4B5563]">
                         <span aria-hidden className="mr-1.5 font-bold">×</span>
-                        <strong>{v.title}</strong> · {brtTime(v.startTime)} · Cancelada
+                        <strong>{v.title}</strong> · {brtTime(v.startTime)}{v.tzShiftMinutes ? <> <VacancyClockNote tzShiftMinutes={v.tzShiftMinutes} /></> : null} · Cancelada
                         <div className="text-xs">
                           {v.contractorName ?? "Empresa"} ·{" "}
                           <Link className="font-medium text-[#b45309] underline" href={`/jobs?vaga=${encodeURIComponent(v.id)}`}>

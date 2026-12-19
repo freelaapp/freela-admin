@@ -381,6 +381,7 @@ export default function FilaDoSuportePage() {
         <ApproveOnBehalfDialog
           vacancyId={dialog.item.vacancyId}
           requestId={dialog.item.reserveApproval?.requestId ?? null}
+          tzShiftMinutes={dialog.item.tzShiftMinutes}
           onClose={() => setDialog(null)}
         />
       )}

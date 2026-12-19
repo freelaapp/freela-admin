@@ -56,9 +56,9 @@ function Line({ line, serviceDate }: { line: AdminLotLine; serviceDate: string }
       </div>
       {hasChosen ? (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <Cell label="Ainda pode vir?" value={askText(line.ask, { serviceDate, vacancyId: line.vacancyId })} />
-          <Cell label="Pagamento" value={paymentText(line.payment, { serviceDate, hasChosen })} />
-          <Cell label="Chegou?" value={arrivalText(line.arrival, { serviceDate })} />
+          <Cell label="Ainda pode vir?" value={askText(line.ask, { serviceDate, vacancyId: line.vacancyId, tzShiftMinutes: line.tzShiftMinutes })} />
+          <Cell label="Pagamento" value={paymentText(line.payment, { serviceDate, hasChosen, tzShiftMinutes: line.tzShiftMinutes })} />
+          <Cell label="Chegou?" value={arrivalText(line.arrival, { serviceDate, tzShiftMinutes: line.tzShiftMinutes })} />
           <Cell label="Compareceu?" value={attendanceText(line.attendance)} />
         </div>
       ) : (

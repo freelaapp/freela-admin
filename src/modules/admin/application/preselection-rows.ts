@@ -9,6 +9,7 @@ import type {
   AdminSelectionRoundView,
 } from "../infrastructure/selection-round-api";
 import { situationLabel } from "./selection-round-presentation";
+import type { VacancyShift } from "@/lib/vacancy-clock";
 import { horaBr } from "./vacancy-operations-presentation";
 
 /**
@@ -134,6 +135,7 @@ function situacaoDe(
   saidas: Map<string, VacancyReserveChange>,
   primeiroDaVez: string | null,
   daRodada: AdminSelectionPerson | undefined,
+  shift?: VacancyShift,
 ): Situacao | null {
   if (view?.principal?.candidacyId === candidacyId) return { texto: "Titular (vai trabalhar)", tom: "bom" };
 
@@ -142,7 +144,7 @@ function situacaoDe(
   if (reserva) {
     const oferta = view?.openCall?.offeredTo;
     if (reserva.status === "OFFERED" || oferta?.candidacyId === candidacyId) {
-      const ate = oferta?.expiresAt ? ` até ${horaBr(oferta.expiresAt)}` : "";
+      const ate = oferta?.expiresAt ? ` até ${horaBr(oferta.expiresAt, shift)}` : "";
       return { texto: `Chamado, aguardando resposta${ate}`, tom: "espera" };
     }
     const proximo = primeiroDaVez === candidacyId ? " · próximo a ser chamado" : "";
@@ -180,8 +182,9 @@ export function montarPreSelecao(input: {
   rodada: AdminSelectionRoundView | undefined;
   reservas: VacancyReservesView | undefined;
   candidacies: VacancyCandidacyItem[] | undefined;
+  shift?: VacancyShift;
 }): PreSelecao {
-  const { rodada, reservas, candidacies } = input;
+  const { rodada, reservas, candidacies, shift } = input;
   const porCandidatura = new Map((candidacies ?? []).map((c) => [c.id, c]));
   const saidas = ultimaSaida(reservas?.history?.reserveChanges);
   const naLista = reservas?.chosen ?? reservas?.reserves ?? [];
@@ -199,7 +202,7 @@ export function montarPreSelecao(input: {
       if (mostrarNota && typeof p.rankScore === "number") {
         detalhes.push(`nota de ordenação ${p.rankScore.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}`);
       }
-      const s = situacaoDe(p.candidacyId, reservas, saidas, primeiroDaVez, p) ?? situacaoDaRodada(p);
+      const s = situacaoDe(p.candidacyId, reservas, saidas, primeiroDaVez, p, shift) ?? situacaoDaRodada(p);
       return {
         candidacyId: p.candidacyId,
         posicao: p.position || i + 1,
@@ -225,7 +228,7 @@ export function montarPreSelecao(input: {
         daCandidatura.some((d) => d.startsWith("média")),
       ),
     ];
-    const viva = situacaoDe(p.candidacyId, reservas, saidas, primeiroDaVez, undefined);
+    const viva = situacaoDe(p.candidacyId, reservas, saidas, primeiroDaVez, undefined, shift);
     let s: Situacao;
     if (viva) s = viva;
     else if (primeiraDaFila) {

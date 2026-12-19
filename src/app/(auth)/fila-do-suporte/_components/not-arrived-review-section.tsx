@@ -49,7 +49,7 @@ export function NotArrivedReviewSection({
     );
   }
 
-  const outcome = notArrivedOutcomeText(review, now);
+  const outcome = notArrivedOutcomeText(review, now, item.tzShiftMinutes);
   if (outcome) {
     return (
       <p className="mt-1 text-xs text-[#1d1d1b]" data-testid="nao-chegou-desfecho">
@@ -59,8 +59,8 @@ export function NotArrivedReviewSection({
     );
   }
 
-  const facts = notArrivedFacts(review, pending ? operations.data : null, now);
-  const due = notArrivedDueLabel(review, now);
+  const facts = notArrivedFacts(review, pending ? operations.data : null, now, item.tzShiftMinutes);
+  const due = notArrivedDueLabel(review, now, item.tzShiftMinutes);
   return (
     <div className="mt-2 space-y-1" data-testid="nao-chegou-fatos">
       <ul className="space-y-0.5 text-xs">

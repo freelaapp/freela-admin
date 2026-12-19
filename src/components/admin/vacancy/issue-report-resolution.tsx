@@ -47,9 +47,11 @@ type ResolvableVacancy = VacancyMoneyInput & {
   id: string;
   startTime?: string | null;
   endTime?: string | null;
+  /** Manaus 60; ausente ou 0 = Brasília. A hora digitada é a PAREDE da cidade da vaga (a API trata `actualEndAt` assim). */
+  tzShiftMinutes?: number;
 };
 
-/** ISO (UTC) → valor de `<input type="datetime-local">` em hora de Brasília (UTC-3). */
+/** ISO (UTC) → valor de `<input type="datetime-local">` na parede -03:00 (a hora da cidade da vaga, como `endTime` é gravado). */
 function isoToBrasiliaLocalInput(iso?: string | null): string {
   if (!iso) return "";
   const d = new Date(iso);
@@ -389,7 +391,7 @@ export function IssueReportResolution({
                     className="w-full rounded-lg border border-[#e5e5e5] px-3 py-2 text-sm text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-[#eca826]/30"
                   />
                   <p className="text-[11px] text-[#737373] mt-1">
-                    Horário de Brasília. A proporção do tempo trabalhado define o valor.
+                    {vacancy.tzShiftMinutes ? "Horário da cidade da vaga" : "Horário de Brasília"}. A proporção do tempo trabalhado define o valor.
                   </p>
                 </div>
                 <div>

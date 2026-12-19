@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { CompatibleInviteSection } from "@/components/admin/vacancy/compatible-invite-section";
 import { VacancyReservesSection } from "@/components/admin/vacancy/vacancy-reserves-section";
+import { VacancyClockProvider } from "@/lib/vacancy-clock-context";
 import { FichaLink } from "@/components/admin/records/ficha-link";
 import { useSupportCase } from "@/modules/admin/application/use-support-cases";
 import type { SupportCaseItem } from "@/modules/admin/infrastructure/support-cases-api";
@@ -116,10 +117,12 @@ export function CaseToolsDialog({
             key={`convite-${item.vacancyId}`}
             vacancyId={item.vacancyId}
           />
-          <VacancyReservesSection
-            key={`reservas-${item.vacancyId}`}
-            vacancyId={item.vacancyId}
-          />
+          <VacancyClockProvider tzShiftMinutes={item.tzShiftMinutes}>
+            <VacancyReservesSection
+              key={`reservas-${item.vacancyId}`}
+              vacancyId={item.vacancyId}
+            />
+          </VacancyClockProvider>
         </div>
       </DialogContent>
     </Dialog>

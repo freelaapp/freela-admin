@@ -30,8 +30,11 @@ export interface MapVacancy {
   contractorName: string | null;
   city: string | null;
   neighborhood: string | null;
+  /** Hora de parede da cidade da vaga (-03:00). */
   startTime: string;
   endTime: string;
+  /** Minutos que somados à parede dão o instante (Manaus 60). Ausente = Brasília (0). */
+  tzShiftMinutes?: number;
   state: MapVacancyState;
   /**
    * Em andamento com o turno já acabado, esperando a empresa (ou o suporte) confirmar a presença.

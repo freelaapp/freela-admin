@@ -4,6 +4,7 @@ import { Check, Clock, XCircle } from "lucide-react";
 
 import { resolveVacancyBucket, type ClassifiableVacancy } from "./vacancy-bucket";
 import { formatInstantDate, formatVacancyTime } from "@/lib/date.utils";
+import { toWall, type VacancyShift } from "@/lib/vacancy-clock";
 import type { VacancyStartLocation } from "@/modules/admin/infrastructure/admin-api";
 import {
   describeStartLocation,
@@ -64,9 +65,10 @@ export function providerConfirmDeadlineAt(v: RoadmapVacancy): string | null {
   return v.timeline?.providerConfirmDeadlineAt ?? v.providerConfirmDeadlineAt ?? null;
 }
 
-/** Formata um instante ISO como "dd/mm/aaaa · HH:MM" no fuso de Brasília. */
-export function formatStepAt(iso: string): string {
-  return `${formatInstantDate(iso)} · ${formatVacancyTime(iso)}`;
+/** Formata um instante ISO como "dd/mm/aaaa · HH:MM" na hora da cidade da vaga (sem `shift`, Brasília). */
+export function formatStepAt(iso: string, shift?: VacancyShift): string {
+  const wall = toWall(iso, shift);
+  return `${formatInstantDate(wall)} · ${formatVacancyTime(wall)}`;
 }
 
 // ─── Roadmap da vaga ────────────────────────────────────────────────────────
@@ -144,14 +146,17 @@ function confirmHint(vacancy: RoadmapVacancy): string {
   if (Number.isNaN(ms)) return "Ele confirma que vai; sem isso a vaga volta ao mural";
 
   return ms < Date.now()
-    ? `Prazo vencido em ${formatStepAt(deadline)} — não confirmou`
-    : `Pode confirmar até ${formatStepAt(deadline)}`;
+    ? `Prazo vencido em ${formatStepAt(deadline, vacancy)} — não confirmou`
+    : `Pode confirmar até ${formatStepAt(deadline, vacancy)}`;
 }
 
 export function VacancyRoadmap({ vacancy }: { vacancy: RoadmapVacancy }) {
   const reached = resolveRoadmapReached(vacancy);
   // Fatia F2: onde o freelancer estava ao tocar "Iniciar serviço" (só com dado).
-  const startLocation = describeStartLocation(vacancy.startLocation, vacancy.timeline?.startedAt);
+  const startLocation = describeStartLocation(
+    vacancy.startLocation,
+    toWall(vacancy.timeline?.startedAt, vacancy),
+  );
   const bucket = resolveVacancyBucket(vacancy);
   const terminal =
     bucket === "cancelled" ? "cancelled" : bucket === "lost" ? "lost" : null;
@@ -263,7 +268,7 @@ export function VacancyRoadmap({ vacancy }: { vacancy: RoadmapVacancy }) {
                 <p className="text-[11px] text-[#737373]">{node.hint}</p>
                 {node.at && (
                   <p className="mt-0.5 text-[11px] font-medium tabular-nums text-[#eca826]">
-                    {formatStepAt(node.at)}
+                    {formatStepAt(node.at, vacancy)}
                   </p>
                 )}
                 {node.key === "inProgress" && startLocation && (

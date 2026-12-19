@@ -1,5 +1,6 @@
 "use client";
 
+import { VacancyClockNote } from "@/lib/vacancy-clock-context";
 import { useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, Loader2 } from "lucide-react";
@@ -236,6 +237,7 @@ function StageDialog({
                   <div className="flex shrink-0 items-center gap-3">
                     <span className="text-xs text-[#525252]">
                       {shortDateTimeBrasilia(v.startTime)} – {shortDateTimeBrasilia(v.endTime)}
+                      {v.tzShiftMinutes ? <> · <VacancyClockNote tzShiftMinutes={v.tzShiftMinutes} className="text-[11px] text-[#737373]" /></> : null}
                     </span>
                     {v.module !== "HOME_SERVICES" && (
                       <Link
