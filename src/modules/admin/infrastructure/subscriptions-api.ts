@@ -1,3 +1,4 @@
+import axios from "axios";
 import { z } from "zod";
 
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
@@ -79,7 +80,11 @@ export type AdminActionType =
   | "FEE_WAIVER_GRANTED"
   | "FEE_WAIVER_REVOKED"
   | "NETWORK_OWNER_SET"
-  | "NETWORK_UNIT_CREATED";
+  | "NETWORK_UNIT_CREATED"
+  // Preço combinado da loja (21/12/2026). A nota já vem pronta da API.
+  | "PLAN_PRICE_SET"
+  | "PLAN_PRICE_CHANGED"
+  | "PLAN_PRICE_REMOVED";
 
 export interface AdminAction {
   id: string;
@@ -354,6 +359,218 @@ export async function listActivePlanPrices(): Promise<ActivePlanPrice[]> {
     }
   }
   return active;
+}
+
+// ─── Preço combinado e Pix da renovação (21/12/2026) ────────────────────────
+// Contrato: docs_roadmap/2026-12-21-lote-dia/08-preco-combinado.md, seções 4.1 e 4.2.
+//
+// - `GET    /:storeId/plan-prices`            → `{ storeId, prices, openCharges }`
+// - `PUT    /:storeId/plan-prices/:planCode`  { amountInCents, reason } → `{ price, changed, openCharges }`
+// - `DELETE /:storeId/plan-prices/:planCode`  { reason }                → `{ price, changed, openCharges }`
+// - `GET    /:storeId/renewal-charge`         → `{ preview, blocked, live, recent }`
+// - `POST   /:storeId/renewal-charge`         {} ou { regenerate: true } → `{ charge, reused, replacedChargeId }`
+//
+// O valor cobrado é decidido SÓ pela API: o painel nunca manda valor no Pix.
+// Campo a mais é ignorado; os valores em centavos são obrigatórios (sem valor,
+// a leitura cai de propósito: dinheiro não aparece "chutado" na tela).
+// 404 nas duas leituras = API anterior a esta entrega: devolve `null` e a tela
+// esconde a seção, em vez de mostrar erro.
+
+const nullableNumber = z
+  .number()
+  .nullable()
+  .optional()
+  .transform((v) => v ?? null);
+
+const planPriceItemSchema = z.object({
+  planCode: z.string(),
+  planName: nullableText,
+  isActive: z.boolean().optional().default(true),
+  /** Mensalidade da tabela de planos (`shared.plans`). */
+  catalogPriceInCents: z.number(),
+  /** Preço combinado desta loja; `null` = sem preço combinado. */
+  storePriceInCents: nullableNumber,
+  /** O que a loja paga neste plano: o combinado, senão o da tabela. */
+  chargedPriceInCents: z.number(),
+  /** `STORE` = preço combinado; `CATALOG` = tabela. */
+  source: z.string(),
+  updatedAt: nullableText,
+  updatedByAdminEmail: nullableText,
+});
+
+/** Pix em aberto da loja (troca ou renovação), com o valor de agora do plano dele. */
+const openChargeSchema = z
+  .object({
+    id: z.string(),
+    /** `UPGRADE` (troca de plano) ou `RENEWAL` (renovação). */
+    kind: z.string(),
+    planCode: z.string(),
+    /** Valor gravado no Pix: é o que o QR cobra. */
+    amountInCents: z.number(),
+    /** Valor que a loja pagaria neste plano se o Pix fosse gerado agora. */
+    currentPriceInCents: z.number(),
+    priceChanged: z.boolean().optional(),
+    expiresAt: z.string(),
+    coversPeriodStart: nullableText,
+    coversPeriodEnd: nullableText,
+    /** `null` = gerado pela empresa (troca) ou pela rodada automática (renovação). */
+    createdByAdminEmail: nullableText,
+    displayStatus: nullableText,
+  })
+  .transform((charge) => ({
+    ...charge,
+    priceChanged: charge.priceChanged ?? charge.amountInCents !== charge.currentPriceInCents,
+  }));
+
+const planPricesSchema = z.object({
+  storeId: z.string(),
+  prices: z.array(planPriceItemSchema),
+  openCharges: z.array(openChargeSchema).optional().default([]),
+});
+
+const planPriceChangeSchema = z.object({
+  price: planPriceItemSchema,
+  /** `false` = já era este valor (ou não havia preço para tirar): nada foi gravado. */
+  changed: z.boolean(),
+  /** Pix em aberto lidos na mesma transação da gravação. */
+  openCharges: z.array(openChargeSchema).optional().default([]),
+});
+
+export type StorePlanPrice = z.infer<typeof planPriceItemSchema>;
+export type StoreOpenCharge = z.infer<typeof openChargeSchema>;
+export type StorePlanPrices = z.infer<typeof planPricesSchema>;
+export type PlanPriceChangeResult = z.infer<typeof planPriceChangeSchema>;
+
+/** A rota ainda não existe na API (ou a loja não existe): a tela esconde a seção. */
+function isNotFound(error: unknown): boolean {
+  return axios.isAxiosError(error) && error.response?.status === 404;
+}
+
+/** `null` = indisponível (404): a seção some. */
+export async function getPlanPrices(storeId: string): Promise<StorePlanPrices | null> {
+  try {
+    const res = await subscriptionsApi.get(`/${encodeURIComponent(storeId)}/plan-prices`);
+    return planPricesSchema.parse(res.data?.data);
+  } catch (error) {
+    if (isNotFound(error)) return null;
+    throw error;
+  }
+}
+
+/** Corpo só com `{ amountInCents, reason }` (a API recusa campo a mais); o plano vai na URL. */
+export async function setPlanPrice(
+  storeId: string,
+  planCode: string,
+  input: { amountInCents: number; reason: string },
+): Promise<PlanPriceChangeResult> {
+  const res = await subscriptionsApi.put(
+    `/${encodeURIComponent(storeId)}/plan-prices/${encodeURIComponent(planCode)}`,
+    { amountInCents: input.amountInCents, reason: input.reason },
+  );
+  return planPriceChangeSchema.parse(res.data?.data);
+}
+
+/** DELETE com corpo `{ reason }`, como o `DELETE …/fee-waiver`. */
+export async function removePlanPrice(
+  storeId: string,
+  planCode: string,
+  reason: string,
+): Promise<PlanPriceChangeResult> {
+  const res = await subscriptionsApi.delete(
+    `/${encodeURIComponent(storeId)}/plan-prices/${encodeURIComponent(planCode)}`,
+    { data: { reason } },
+  );
+  return planPriceChangeSchema.parse(res.data?.data);
+}
+
+/** O Pix da renovação como o painel recebe: o Pix de plano mais o ciclo que ele paga. */
+const renewalChargeSchema = planChargeSchema.extend({
+  kind: z.string().optional().default("RENEWAL"),
+  coversPeriodStart: nullableText,
+  coversPeriodEnd: nullableText,
+  /** Primeiro dia pago, em Brasília (AAAA-MM-DD). */
+  coversFromDate: nullableText,
+  /** Último dia pago, em Brasília (AAAA-MM-DD). */
+  coversUntilDate: nullableText,
+  /** Valor da loja neste plano agora; `null` = API não mandou. */
+  currentPriceInCents: nullableNumber,
+  priceChanged: z.boolean().optional().default(false),
+  /** Só em `live`: o Pix é de um ciclo (ou plano) que mudou e não vale mais para a renovação. */
+  stale: z.boolean().optional().default(false),
+});
+
+const renewalPreviewSchema = z.object({
+  planCode: z.string(),
+  planName: nullableText,
+  amountInCents: z.number(),
+  catalogPriceInCents: z.number(),
+  source: z.string(),
+  coversPeriodStart: z.string(),
+  coversPeriodEnd: z.string(),
+  coversFromDate: z.string(),
+  coversUntilDate: z.string(),
+  expiresAt: z.string(),
+});
+
+const renewalViewSchema = z.object({
+  /** O Pix que sairia agora; `null` quando bloqueado pelo plano ou pela assinatura. */
+  preview: renewalPreviewSchema
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
+  /** Por que não dá para gerar (mesmo código e texto do POST). */
+  blocked: z
+    .object({ code: z.string(), message: z.string() })
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
+  /** O Pix da renovação em aberto da loja, em qualquer ciclo. */
+  live: renewalChargeSchema
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
+  /** As 5 últimas renovações, a mais nova primeiro. */
+  recent: z.array(renewalChargeSchema).optional().default([]),
+});
+
+const openRenewalSchema = z.object({
+  charge: renewalChargeSchema,
+  /** `true` = já havia o Pix deste ciclo em aberto (da rodada automática ou de antes): é o mesmo. */
+  reused: z.boolean().optional().default(false),
+  /** Com `regenerate`: o Pix antigo que foi cancelado. */
+  replacedChargeId: nullableText,
+});
+
+export type AdminRenewalCharge = z.infer<typeof renewalChargeSchema>;
+export type RenewalPreview = z.infer<typeof renewalPreviewSchema>;
+export type AdminRenewalView = z.infer<typeof renewalViewSchema>;
+export type OpenRenewalChargeResult = z.infer<typeof openRenewalSchema>;
+
+/** `null` = indisponível (404): o bloco some. */
+export async function getRenewalCharge(storeId: string): Promise<AdminRenewalView | null> {
+  try {
+    const res = await subscriptionsApi.get(`/${encodeURIComponent(storeId)}/renewal-charge`);
+    return renewalViewSchema.parse(res.data?.data);
+  } catch (error) {
+    if (isNotFound(error)) return null;
+    throw error;
+  }
+}
+
+/**
+ * Gera o Pix do PRÓXIMO ciclo do plano atual. Sem valor no corpo: a API resolve
+ * (preço combinado, senão tabela). `regenerate` cancela o Pix em aberto na Woovi
+ * e gera outro.
+ */
+export async function openRenewalCharge(
+  storeId: string,
+  options: { regenerate?: boolean } = {},
+): Promise<OpenRenewalChargeResult> {
+  const res = await subscriptionsApi.post(
+    `/${encodeURIComponent(storeId)}/renewal-charge`,
+    options.regenerate ? { regenerate: true } : {},
+  );
+  return openRenewalSchema.parse(res.data?.data);
 }
 
 // ─── Semana sem taxa (lote) ─────────────────────────────────────────────────

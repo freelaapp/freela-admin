@@ -75,6 +75,9 @@ const ACTION_LABEL: Record<AdminActionType, string> = {
   FEE_WAIVER_REVOKED: "Semana sem taxa encerrada antes do prazo",
   NETWORK_OWNER_SET: "Virou matriz de rede",
   NETWORK_UNIT_CREATED: "Loja criada pelo painel na rede",
+  PLAN_PRICE_SET: "Preço combinado definido",
+  PLAN_PRICE_CHANGED: "Preço combinado alterado",
+  PLAN_PRICE_REMOVED: "Preço combinado tirado",
 };
 
 const fmtDate = (iso: string | null) => {
