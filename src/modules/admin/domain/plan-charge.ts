@@ -110,6 +110,10 @@ const CANCELLED_BY_SYSTEM: Record<string, string> = {
   "system:courtesy": "porque a empresa ganhou cortesia",
   "system:replaced": "porque outro Pix foi gerado",
   "system:provider-failed": "porque o Pix não chegou a ser gerado",
+  // Pix de troca gerado no painel foi pago: o que sobrou em aberto na loja morre junto.
+  "system:upgrade-paid": "porque outro Pix de troca de plano foi pago",
+  // Pix da renovação de um ciclo ou plano que mudou: estender, trocar direto, cortesia (R14, 21/12/2026).
+  "system:cycle-moved": "porque o ciclo ou o plano da empresa mudou",
 };
 
 /**

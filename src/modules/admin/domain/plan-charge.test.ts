@@ -148,6 +148,15 @@ describe("quem gerou e quem cancelou", () => {
     );
   });
 
+  it("Pix da renovação de um ciclo que mudou (R14) e sobra de um Pix de troca pago", () => {
+    expect(planChargeCancelledBy("system:cycle-moved")).toBe(
+      "porque o ciclo ou o plano da empresa mudou",
+    );
+    expect(planChargeCancelledBy("system:upgrade-paid")).toBe(
+      "porque outro Pix de troca de plano foi pago",
+    );
+  });
+
   it("sem marca (cancelada pelo caminho do site) ou marca desconhecida: sem texto", () => {
     expect(planChargeCancelledBy(null)).toBeNull();
     expect(planChargeCancelledBy("system:novo-motivo")).toBeNull();
