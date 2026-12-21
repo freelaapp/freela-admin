@@ -446,6 +446,27 @@ describe("Assinaturas — empresa que já pagou o próximo ciclo (R11, R13, R16)
     ).toBeInTheDocument();
   });
 
+  it("API sem a rota da renovação (imagem antiga, sem R11/R13/R16): os avisos não aparecem", async () => {
+    api.getSubscription.mockResolvedValue(
+      detail({
+        subscription: {
+          ...SUBSCRIPTION,
+          currentPeriodStart: CYCLE_END,
+          currentPeriodEnd: "2027-02-20T02:59:59.999Z",
+        },
+      }),
+    );
+    api.getRenewalCharge.mockResolvedValue(null);
+    renderPage();
+    await openStore();
+    // A leitura voltou 404: o bloco da renovação sumiu.
+    await waitFor(() =>
+      expect(screen.queryByText("Renovar o plano atual por Pix")).not.toBeInTheDocument(),
+    );
+
+    expect(screen.queryByText(/já pagou o próximo ciclo/)).not.toBeInTheDocument();
+  });
+
   it("ciclo normal: nenhum desses avisos", async () => {
     renderPage();
     await openStore();

@@ -384,21 +384,27 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
   const sub = detail?.subscription ?? null;
   const underCourtesy = !!sub?.courtesyUntil && new Date(sub.courtesyUntil) > new Date();
   // `null` = API sem a rota (404) ou ainda sem resposta: nenhum aviso, igual a antes.
-  const liveRenewal = renewal.data?.live ?? null;
-  const paidAhead = paidAheadUntil({
-    currentPeriodStart: sub?.currentPeriodStart,
-    currentPeriodEnd: sub?.currentPeriodEnd,
-    renewals: renewal.data?.recent,
-  });
-  const courtesyNotice = detail
-    ? courtesyEndNotice({
-        planCode: detail.plan.code,
+  // Os avisos de R11, R13 e R16 e o caminho do "Gerar Pix…" só valem com a API que
+  // tem a rota: se a imagem da API voltar, eles somem em vez de mentir.
+  const renewalApi = renewal.data ?? null;
+  const liveRenewal = renewalApi?.live ?? null;
+  const paidAhead = renewalApi
+    ? paidAheadUntil({
+        currentPeriodStart: sub?.currentPeriodStart,
         currentPeriodEnd: sub?.currentPeriodEnd,
-        courtesyUntil: sub?.courtesyUntil,
-        scheduledPlanCode: sub?.scheduledPlanCode,
-        cancelAtPeriodEnd: sub?.cancelAtPeriodEnd,
+        renewals: renewalApi.recent,
       })
     : null;
+  const courtesyNotice =
+    detail && renewalApi
+      ? courtesyEndNotice({
+          planCode: detail.plan.code,
+          currentPeriodEnd: sub?.currentPeriodEnd,
+          courtesyUntil: sub?.courtesyUntil,
+          scheduledPlanCode: sub?.scheduledPlanCode,
+          cancelAtPeriodEnd: sub?.cancelAtPeriodEnd,
+        })
+      : null;
   // Preço desta empresa: `undefined` = ainda não chegou (nada aparece); `null` = API sem a rota.
   const storePrices = planPrices.data === undefined ? undefined : (planPrices.data?.prices ?? null);
   // 8.1.1: o preço cobrado do plano atual, debaixo do nome do plano.
