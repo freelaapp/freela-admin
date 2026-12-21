@@ -177,6 +177,49 @@ describe("Solicitações (admin): abas e lista", () => {
     expect(screen.getByRole("tab", { name: "Abertas 1" })).toHaveAttribute("aria-selected", "true");
   });
 
+  it("fatia 3: pedido de empresa mostra Empresa · loja e em que condição a pessoa abriu; freelancer como antes", async () => {
+    vi.mocked(listSupportRequests).mockResolvedValue(
+      supportRequestList({
+        items: [
+          supportRequestItem({
+            id: "req-5",
+            subject: "Freelancer não chegou",
+            requesterName: "Carlos Melo",
+            requesterRole: "CONTRACTOR",
+            requesterCapacity: "STORE_MEMBER",
+            companyName: "Bar do Zé",
+          }),
+          supportRequestItem({
+            id: "req-6",
+            subject: "Troca de plano",
+            requesterName: "Rita Alves",
+            requesterRole: "CONTRACTOR",
+            requesterCapacity: "OWNER",
+            companyName: null,
+          }),
+          supportRequestItem(),
+        ],
+        counts: { open: 3, answered: 0, closed: 0 },
+      }),
+    );
+    renderPage();
+    const store = await screen.findByRole("article", {
+      name: "Carlos Melo · Freelancer não chegou",
+    });
+    expect(store).toHaveTextContent("Empresa · Bar do Zé");
+    expect(store).toHaveTextContent("Usuário da loja");
+
+    const owner = screen.getByRole("article", { name: "Rita Alves · Troca de plano" });
+    expect(owner).toHaveTextContent("Empresa");
+    expect(owner).not.toHaveTextContent("Empresa ·");
+    expect(owner).toHaveTextContent("Dono da conta");
+
+    const freelancer = screen.getByRole("article", { name: "Ana Souza · Não recebi o pagamento" });
+    expect(freelancer).toHaveTextContent("Freelancer");
+    expect(freelancer).not.toHaveTextContent("Empresa");
+    expect(freelancer).not.toHaveTextContent("Abriu como");
+  });
+
   it("respondida: com quem está e a última mensagem do suporte; encerrada: quem encerrou e quando", async () => {
     vi.mocked(listSupportRequests).mockResolvedValue(
       supportRequestList({

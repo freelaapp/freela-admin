@@ -12,8 +12,8 @@ import {
   isSupportRequestNotFound,
   isSupportRequestsDisabled,
   momentLabel,
+  requesterKindLabel,
   requesterNameLabel,
-  requesterRoleLabel,
   supportRequestStatusLabel,
   waitingLabel,
 } from "@/modules/admin/application/support-requests-presentation";
@@ -35,7 +35,8 @@ function BackLink() {
 
 /**
  * Uma solicitação (cartão 410d1ab9, fatia 1): a conversa com a caixa de resposta e o "Encerrar", e
- * ao lado o painel com os dados da pessoa e as vagas recentes dela. No celular é uma coluna só:
+ * ao lado o painel com os dados da pessoa e as vagas recentes dela (no pedido de empresa, fatia 3:
+ * o bloco "Empresa" e as vagas que ela publicou). No celular é uma coluna só:
  * conversa, resposta e depois os dados. A conversa se atualiza sozinha a cada 15 s enquanto o pedido
  * não está encerrado. Pedido que não existe (404) e solicitações desligadas na API: mensagem
  * simples, sem tela de erro.
@@ -142,7 +143,8 @@ export default function SolicitacaoPage() {
             {supportRequestStatusLabel(request.status)}
           </span>
           <span>
-            {requesterNameLabel(requester.name)} · {requesterRoleLabel(request.requesterRole)}
+            {requesterNameLabel(requester.name)} ·{" "}
+            {requesterKindLabel(request.requesterRole, data.company?.name ?? request.companyName)}
           </span>
           {openedAt && <span>Aberta {openedAt}</span>}
           {waiting && <span className="font-semibold text-[#8a5a00]">{waiting}</span>}
@@ -161,7 +163,11 @@ export default function SolicitacaoPage() {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
         <SupportRequestThread key={request.id} detail={data} now={now} />
-        <RequesterPanel requester={requester} requesterRole={request.requesterRole} />
+        <RequesterPanel
+          requester={requester}
+          requesterRole={request.requesterRole}
+          company={data.company}
+        />
       </div>
     </div>
   );

@@ -10,8 +10,9 @@ import {
   lastMessageLine,
   messageCountLabel,
   momentLabel,
+  requesterCapacityLabel,
+  requesterKindLabel,
   requesterNameLabel,
-  requesterRoleLabel,
   supportRequestStatusLabel,
   waitingLabel,
 } from "@/modules/admin/application/support-requests-presentation";
@@ -23,7 +24,8 @@ export function supportRequestHref(id: string): string {
 
 /**
  * Um pedido da lista: quem pediu, o assunto, o começo da última mensagem, há quanto tempo a pessoa
- * espera e com quem está. O cartão inteiro leva à conversa (alvo grande para o dedo no celular).
+ * espera e com quem está. Pedido de empresa (fatia 3): "Empresa · {loja}" e em que condição a pessoa
+ * abriu ("Usuário da loja"). O cartão inteiro leva à conversa (alvo grande para o dedo no celular).
  * Assunto e mensagem são texto da pessoa: saem como texto puro.
  */
 export function SupportRequestCard({ item, now }: { item: SupportRequestItem; now: Date }) {
@@ -34,6 +36,7 @@ export function SupportRequestCard({ item, now }: { item: SupportRequestItem; no
   const closed = closedLabel(item, now);
   const autoClose = autoCloseLabel(item);
   const lastAt = momentLabel(item.lastMessageAt, now);
+  const capacity = requesterCapacityLabel(item.requesterCapacity);
 
   return (
     <Link
@@ -44,9 +47,12 @@ export function SupportRequestCard({ item, now }: { item: SupportRequestItem; no
         <div className="flex flex-wrap items-start justify-between gap-2">
           <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-semibold text-[#1d1d1b]">
             <span className="break-words">{name}</span>
-            <span className="rounded bg-[#f7f7f7] px-2 py-0.5 text-xs font-semibold text-[#525252]">
-              {requesterRoleLabel(item.requesterRole)}
+            <span className="break-words rounded bg-[#f7f7f7] px-2 py-0.5 text-xs font-semibold text-[#525252]">
+              {requesterKindLabel(item.requesterRole, item.companyName)}
             </span>
+            {capacity && (
+              <span className="text-xs font-normal text-[#737373]">{capacity}</span>
+            )}
           </p>
           {waiting ? (
             <span className="inline-flex items-center gap-1 rounded bg-[#fff4dd] px-2 py-0.5 text-xs font-semibold text-[#8a5a00]">
