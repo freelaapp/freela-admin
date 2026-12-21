@@ -137,12 +137,24 @@ const ERROR_TEXT: Record<string, string> = {
 };
 
 /**
- * Texto do erro para o admin. Só os códigos que a rota documenta ganham texto
- * próprio; o resto (falha da Woovi com mensagem técnica, rota que a API ainda não
- * tem) sai com o texto simples de quem chamou.
+ * Texto do erro para o admin.
+ *
+ * - Os códigos que a rota documenta ganham texto próprio.
+ * - 404 da própria rota ("Loja não encontrada.", "Nenhuma assinatura encontrada
+ *   para esta loja.", "Cobrança não encontrada.") sai como a API escreveu: é um
+ *   caso que não se resolve tentando de novo.
+ * - O resto (falha da Woovi com mensagem técnica, rota que a API ainda não tem e
+ *   responde "Cannot POST …") sai com o texto simples de quem chamou.
  */
-export function planChargeErrorMessage(error: Pick<ApiError, "code">, fallback: string): string {
-  return error.code && has(ERROR_TEXT, error.code) ? ERROR_TEXT[error.code] : fallback;
+export function planChargeErrorMessage(
+  error: Pick<ApiError, "status" | "code" | "message">,
+  fallback: string,
+): string {
+  if (error.code && has(ERROR_TEXT, error.code)) return ERROR_TEXT[error.code];
+  if (error.status === 404 && error.message && !error.message.startsWith("Cannot ")) {
+    return error.message;
+  }
+  return fallback;
 }
 
 // ─── Endereços que vêm de fora ──────────────────────────────────────────────

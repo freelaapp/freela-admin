@@ -155,22 +155,45 @@ describe("quem gerou e quem cancelou", () => {
 });
 
 describe("planChargeErrorMessage", () => {
+  const coded = (code: string, status = 422) => ({ status, code, message: "texto da API" });
+  const FALLBACK = "Não foi possível gerar o Pix.";
+
   it("códigos da rota ganham texto próprio", () => {
-    expect(planChargeErrorMessage({ code: "UNDER_COURTESY" }, "x")).toMatch(/Encerre a cortesia/);
-    expect(planChargeErrorMessage({ code: "NOT_AN_UPGRADE" }, "x")).toMatch(/só para subir de plano/);
-    expect(planChargeErrorMessage({ code: "PLAN_NOT_PAYABLE" }, "x")).toMatch(/plano ativo e pago/);
-    expect(planChargeErrorMessage({ code: "CHECKOUT_UNAVAILABLE" }, "x")).toMatch(/fora do ar/);
-    expect(planChargeErrorMessage({ code: "CHARGE_REPLACED" }, "x")).toMatch(/gere de novo/);
-    expect(planChargeErrorMessage({ code: "CHARGE_NOT_PENDING" }, "x")).toMatch(/já foi pago/);
+    expect(planChargeErrorMessage(coded("UNDER_COURTESY"), "x")).toMatch(/Encerre a cortesia/);
+    expect(planChargeErrorMessage(coded("NOT_AN_UPGRADE"), "x")).toMatch(/só para subir de plano/);
+    expect(planChargeErrorMessage(coded("PLAN_NOT_PAYABLE"), "x")).toMatch(/plano ativo e pago/);
+    expect(planChargeErrorMessage(coded("CHECKOUT_UNAVAILABLE"), "x")).toMatch(/fora do ar/);
+    expect(planChargeErrorMessage(coded("CHARGE_REPLACED", 409), "x")).toMatch(/gere de novo/);
+    expect(planChargeErrorMessage(coded("CHARGE_NOT_PENDING", 409), "x")).toMatch(/já foi pago/);
   });
 
-  it("erro sem código conhecido (falha técnica da Woovi, rota que a API ainda não tem): o texto simples", () => {
-    expect(planChargeErrorMessage({ code: null }, "Não foi possível gerar o Pix.")).toBe(
-      "Não foi possível gerar o Pix.",
-    );
-    expect(planChargeErrorMessage({ code: "NOT_FOUND" }, "Não foi possível gerar o Pix.")).toBe(
-      "Não foi possível gerar o Pix.",
-    );
+  it("404 da própria rota (loja sem assinatura, cobrança que não existe): o texto da API", () => {
+    expect(
+      planChargeErrorMessage(
+        { status: 404, code: "NOT_FOUND", message: "Nenhuma assinatura encontrada para esta loja." },
+        FALLBACK,
+      ),
+    ).toBe("Nenhuma assinatura encontrada para esta loja.");
+  });
+
+  it("rota que a API ainda não tem (404 'Cannot POST …'): o texto simples, nunca o cru", () => {
+    expect(
+      planChargeErrorMessage(
+        { status: 404, code: "NOT_FOUND", message: "Cannot POST /v1/admin/subscriptions/x/plan-charge" },
+        FALLBACK,
+      ),
+    ).toBe(FALLBACK);
+    expect(planChargeErrorMessage({ status: 404, code: null, message: null }, FALLBACK)).toBe(FALLBACK);
+  });
+
+  it("falha técnica (Woovi fora, erro de rede): o texto simples", () => {
+    expect(
+      planChargeErrorMessage({ status: 502, code: null, message: "OpenPix timeout" }, FALLBACK),
+    ).toBe(FALLBACK);
+    expect(
+      planChargeErrorMessage({ status: 422, code: "PROVIDER_ERROR", message: "técnico" }, FALLBACK),
+    ).toBe(FALLBACK);
+    expect(planChargeErrorMessage({ status: null, code: null, message: null }, FALLBACK)).toBe(FALLBACK);
   });
 });
 

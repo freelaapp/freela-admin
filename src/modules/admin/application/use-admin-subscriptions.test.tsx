@@ -313,6 +313,24 @@ describe("usePlanChargeMutations — gerar o Pix", () => {
   });
 });
 
+describe("usePlanChargeMutations — loja sem assinatura", () => {
+  it("404 da rota: mostra o que a API disse, não 'tente de novo'", async () => {
+    vi.mocked(openPlanCharge).mockRejectedValue(
+      apiError(404, {
+        error: { code: "NOT_FOUND", message: "Nenhuma assinatura encontrada para esta loja." },
+      }),
+    );
+    const { Wrapper } = clientWrapper();
+    const { result } = renderHook(() => usePlanChargeMutations("store-1"), { wrapper: Wrapper });
+    await act(async () => {
+      result.current.generate.mutate({ storeId: "store-1", planCode: "VIP" });
+    });
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Nenhuma assinatura encontrada para esta loja."),
+    );
+  });
+});
+
 describe("usePlanChargeMutations — cancelar o Pix", () => {
   it("manda só a loja e a cobrança e lê o Pix de novo", async () => {
     vi.mocked(cancelPlanCharge).mockResolvedValue(CANCELLED);
