@@ -1,7 +1,10 @@
 import { formatInstantDate, formatVacancyDate, formatVacancyTime } from "@/lib/date.utils";
 import { apiErrorOf } from "../infrastructure/api-error";
 import type {
+  PublishedCompany,
+  PublishedVacancy,
   RecentVacancy,
+  SupportRequestCompany,
   SupportRequestFilter,
   SupportRequestItem,
   SupportRequestList,
@@ -10,6 +13,7 @@ import type {
   SupportRequester,
 } from "../infrastructure/support-requests-api";
 import { candidacyStatusLabel, vacancySituation } from "./engagement-format";
+import { formatCnpj } from "./ficha-presentation";
 import { dayHourLabel } from "./support-queue-presentation";
 
 /**
@@ -89,6 +93,33 @@ export function requesterRoleLabel(role: string): string {
   return role;
 }
 
+/**
+ * "Empresa · Bar do Zé" no pedido de empresa com o nome da loja (fatia 3); sem o nome, só o papel
+ * ("Empresa", "Freelancer"), como antes.
+ */
+export function requesterKindLabel(role: string, companyName: string | null | undefined): string {
+  const label = requesterRoleLabel(role);
+  const name = companyName?.trim();
+  return role === "CONTRACTOR" && name ? `${label} · ${name}` : label;
+}
+
+const CAPACITY_LABEL: Record<string, string> = {
+  OWNER: "Dono da conta",
+  NETWORK_OWNER: "Dono da rede, dentro da loja",
+  STORE_MEMBER: "Usuário da loja",
+  EMPLOYEE: "Gerente (login de funcionário)",
+};
+
+/**
+ * "Abriu como" (fatia 3): em que condição a pessoa abriu o pedido de empresa. Nulo no pedido de
+ * freelancer; valor que a tela ainda não conhece sai como veio.
+ */
+export function requesterCapacityLabel(capacity: string | null | undefined): string | null {
+  const value = capacity?.trim();
+  if (!value) return null;
+  return CAPACITY_LABEL[value] ?? value;
+}
+
 /** O nome do cadastro de agora; conta sem nome (ou anonimizada) ganha um texto no lugar. */
 export function requesterNameLabel(name: string | null | undefined): string {
   return name?.trim() || "Pessoa sem nome no cadastro";
@@ -127,15 +158,58 @@ export function assignedLabel(request: Pick<SupportRequestItem, "assignedAdminNa
   return name ? `Com ${name}` : null;
 }
 
-/** "Encerrada por Bruna Lima, hoje às 14h05". Nulo se o pedido não está encerrado. */
+/**
+ * Como terminou, conforme quem encerrou (`closedBy`, fatia 2):
+ *  - a pessoa: "Encerrada pela pessoa, hoje às 14h05";
+ *  - o sistema: "Encerrada sozinha (7 dias sem resposta da pessoa), hoje às 7h30";
+ *  - o suporte, nulo, ausente ou valor novo: "Encerrada por Bruna Lima, hoje às 14h05" (sem o nome
+ *    se a API não mandou).
+ * Nulo se o pedido não está encerrado.
+ */
 export function closedLabel(
-  request: Pick<SupportRequestItem, "status" | "closedAt" | "closedByAdminName">,
+  request: Pick<SupportRequestItem, "status" | "closedAt" | "closedByAdminName" | "closedBy">,
   now: Date,
 ): string | null {
   if (request.status !== "CLOSED") return null;
-  const by = request.closedByAdminName?.trim();
   const when = momentLabel(request.closedAt, now);
-  return `Encerrada${by ? ` por ${by}` : ""}${when ? `, ${when}` : ""}`;
+  const at = when ? `, ${when}` : "";
+  if (request.closedBy === "REQUESTER") return `Encerrada pela pessoa${at}`;
+  if (request.closedBy === "AUTO") return `Encerrada sozinha (7 dias sem resposta da pessoa)${at}`;
+  const by = request.closedByAdminName?.trim();
+  return `Encerrada${by ? ` por ${by}` : ""}${at}`;
+}
+
+const dayMonthBrt = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  day: "2-digit",
+  month: "2-digit",
+});
+
+/**
+ * "Encerra sozinha em 28/12 se a pessoa não responder." Só em pedido respondido com `autoCloseAt`
+ * (a API manda só com a chave do encerramento ligada). O dia é o de Brasília. Nulo nos outros casos.
+ */
+export function autoCloseLabel(
+  request: Pick<SupportRequestItem, "status" | "autoCloseAt">,
+): string | null {
+  if (request.status !== "ANSWERED" || !request.autoCloseAt) return null;
+  const at = new Date(request.autoCloseAt);
+  if (Number.isNaN(at.getTime())) return null;
+  return `Encerra sozinha em ${dayMonthBrt.format(at)} se a pessoa não responder.`;
+}
+
+/** Aviso da recusa 409 `SUPPORT_REQUEST_CLOSED` ao responder ou encerrar. */
+export const SUPPORT_REQUEST_ALREADY_CLOSED = "Esta solicitação já foi encerrada.";
+
+/**
+ * O aviso de uma escrita recusada (responder ou encerrar). Pedido já encerrado (409
+ * `SUPPORT_REQUEST_CLOSED`, por exemplo a pessoa tocou em "Resolvido, obrigado"): texto curto para
+ * o atendente, porque o da API fala com a pessoa. Outros erros: a frase da API ou o texto padrão.
+ */
+export function supportRequestWriteErrorMessage(error: unknown, fallback: string): string {
+  const e = apiErrorOf(error);
+  if (e.status === 409 && e.code === "SUPPORT_REQUEST_CLOSED") return SUPPORT_REQUEST_ALREADY_CLOSED;
+  return e.message ?? fallback;
 }
 
 /** O começo da última mensagem; a do suporte ganha "Suporte: " na frente. */
@@ -239,4 +313,74 @@ export function recentVacancySituation(
   vacancy: Pick<RecentVacancy, "candidacyStatus" | "vacancyStatus" | "jobStatus">,
 ): string {
   return `Candidatura: ${candidacyStatusLabel(vacancy.candidacyStatus)} · Vaga: ${vacancySituation(vacancy.vacancyStatus, vacancy.jobStatus)}`;
+}
+
+// ─── Fatia 3: pedido de empresa ─────────────────────────────────────────────
+
+/** O bloco "Empresa" do painel, pronto para a tela. Linha nula = a tela não mostra. */
+export interface CompanyBlockView {
+  name: string;
+  cnpj: string | null;
+  network: string | null;
+  situation: string | null;
+  capacity: string | null;
+  corporateReason: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  contactEmail: string | null;
+  place: string | null;
+}
+
+const trimmed = (value: string | null | undefined): string | null => value?.trim() || null;
+
+/**
+ * O bloco "Empresa": nome, CNPJ, rede, situação e "Abriu como" vêm do pedido (`company`); razão
+ * social, contato e cidade vêm da rota das vagas publicadas (`published`), que pode ainda não ter
+ * chegado ou ter falhado. Nome, CNPJ e situação que o pedido não trouxe (empresa sem linha em
+ * `shared.stores`) são completados pela rota.
+ *  - Rede: "Sem rede" só quando a loja existe e não tem rede; sem a loja, não dá para saber (nulo).
+ */
+export function companyBlockView(
+  company: SupportRequestCompany,
+  published: PublishedCompany | null | undefined,
+): CompanyBlockView {
+  const network = trimmed(company.networkName);
+  const isActive = company.isActive ?? published?.isActive ?? null;
+  const place = [trimmed(published?.city), trimmed(published?.uf)].filter(Boolean);
+  return {
+    name:
+      trimmed(company.name) ?? trimmed(published?.companyName) ?? "Empresa sem nome no cadastro",
+    cnpj: formatCnpj(trimmed(company.cnpj) ?? trimmed(published?.cnpj)),
+    network: network ?? (company.storeId ? "Sem rede" : null),
+    situation: isActive === null ? null : isActive ? "Ativa" : "Desativada",
+    capacity: requesterCapacityLabel(company.capacity),
+    corporateReason: trimmed(published?.corporateReason),
+    contactName: trimmed(published?.contactName),
+    contactPhone: trimmed(published?.contactPhone),
+    contactEmail: trimmed(published?.contactEmail),
+    place: place.length ? place.join(" / ") : null,
+  };
+}
+
+/** "Vaga: Aberta" (a vaga publicada não tem candidatura da pessoa). */
+export function publishedVacancySituation(
+  vacancy: Pick<PublishedVacancy, "vacancyStatus" | "jobStatus">,
+): string {
+  return `Vaga: ${vacancySituation(vacancy.vacancyStatus, vacancy.jobStatus)}`;
+}
+
+/** A vaga foi publicada pela pessoa que abriu o pedido? Vaga sem quem publicou nunca é. */
+export function publishedByRequester(
+  vacancy: Pick<PublishedVacancy, "publishedByUserId">,
+  requesterUserId: string,
+): boolean {
+  return !!vacancy.publishedByUserId && vacancy.publishedByUserId === requesterUserId;
+}
+
+/**
+ * A rota das vagas publicadas não existe nesta API (404): a API ainda não tem a fatia 3. Tentar de
+ * novo não adianta; outras falhas (rede, 500) podem passar ao tentar de novo.
+ */
+export function isPublishedVacanciesUnavailable(error: unknown): boolean {
+  return apiErrorOf(error).status === 404;
 }

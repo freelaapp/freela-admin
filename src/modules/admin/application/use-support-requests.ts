@@ -8,10 +8,12 @@ import {
 } from "@tanstack/react-query";
 import {
   closeSupportRequest,
+  getCompanyPublishedVacancies,
   getSupportRequest,
   getUserRecentVacancies,
   listSupportRequests,
   replySupportRequest,
+  type SupportReplyBody,
   type SupportRequestDetail,
   type SupportRequestFilter,
 } from "../infrastructure/support-requests-api";
@@ -130,6 +132,21 @@ export function useUserRecentVacancies(userId: string, enabled: boolean) {
 }
 
 /**
+ * Fatia 3: as vagas que a empresa do pedido publicou e o cadastro dela, para o pedido de empresa.
+ * `contractorUserId` é o `company.contractorUserId` do detalhe. Leitura à parte, como a das vagas
+ * recentes: se falhar, só o painel avisa e a conversa continua funcionando.
+ */
+export function useCompanyPublishedVacancies(contractorUserId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...KEY, "published-vacancies", contractorUserId],
+    queryFn: ({ signal }) => getCompanyPublishedVacancies(contractorUserId, signal),
+    enabled: enabled && !!contractorUserId,
+    staleTime: 60_000,
+    retry: 0,
+  });
+}
+
+/**
  * Responder e encerrar devolvem o pedido atualizado: ele entra direto na conversa aberta e as
  * listas recarregam. Se a API recusou (ex.: outra pessoa encerrou antes), ou gravou e respondeu fora
  * do formato, a conversa é lida de novo.
@@ -152,12 +169,14 @@ function useSupportRequestWrite(id: string) {
   };
 }
 
-/** Responder à pessoa. `clientMessageId` é o id deste envio: repetir o mesmo não duplica. */
+/**
+ * Responder à pessoa. `clientMessageId` é o id deste envio: repetir o mesmo não duplica.
+ * `attachmentIds` só quando há foto (a função da API não manda o campo vazio).
+ */
 export function useReplySupportRequest(id: string) {
   const write = useSupportRequestWrite(id);
   return useMutation({
-    mutationFn: (body: { content: string; clientMessageId: string }) =>
-      replySupportRequest(id, body),
+    mutationFn: (body: SupportReplyBody) => replySupportRequest(id, body),
     ...write,
   });
 }

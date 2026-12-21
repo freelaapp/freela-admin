@@ -1,5 +1,11 @@
 import type {
+  PublishedCompany,
+  PublishedVacancies,
+  PublishedVacancy,
   RecentVacancy,
+  SupportAttachment,
+  SupportAttachmentRules,
+  SupportRequestCompany,
   SupportRequestDetail,
   SupportRequestItem,
   SupportRequestList,
@@ -29,6 +35,10 @@ export function supportRequestItem(over: Partial<SupportRequestItem> = {}): Supp
     closedAt: null,
     closedByAdminId: null,
     closedByAdminName: null,
+    closedBy: null,
+    autoCloseAt: null,
+    requesterCapacity: null,
+    companyName: null,
     createdAt: brt("2026-12-21T09:00:00").toISOString(),
     ...over,
   };
@@ -52,6 +62,33 @@ export function supportRequestMessage(
     senderAdminId: null,
     content: "Trabalhei no sábado e o valor ainda não caiu.",
     createdAt: brt("2026-12-21T09:00:00").toISOString(),
+    attachments: [],
+    ...over,
+  };
+}
+
+/** Um anexo como a API manda: só id, tipo, tamanho e medidas (nunca endereço). */
+export function supportAttachment(over: Partial<SupportAttachment> = {}): SupportAttachment {
+  return {
+    id: "att-1",
+    kind: "IMAGE",
+    contentType: "image/jpeg",
+    sizeBytes: 245_760,
+    width: 1080,
+    height: 1920,
+    ...over,
+  };
+}
+
+/** As regras dos anexos com a chave ligada (os números do contrato). */
+export function supportAttachmentRules(
+  over: Partial<SupportAttachmentRules> = {},
+): SupportAttachmentRules {
+  return {
+    maxFileBytes: 5_242_880,
+    maxPerMessage: 3,
+    maxPerRequest: 20,
+    contentTypes: ["image/jpeg", "image/png", "image/webp"],
     ...over,
   };
 }
@@ -99,6 +136,8 @@ export function supportRequestDetail(
       }),
     ],
     requester: supportRequester(),
+    company: null,
+    attachmentRules: null,
     ...over,
   };
 }
@@ -111,6 +150,86 @@ export function openSupportRequestDetail(
     request: supportRequestItem(),
     messages: [supportRequestMessage()],
     requester: supportRequester(),
+    company: null,
+    attachmentRules: null,
+    ...over,
+  };
+}
+
+/** Fatia 3: a loja por quem a pessoa agia (um usuário da loja Bar do Zé, da rede Zé Bares). */
+export function supportRequestCompany(
+  over: Partial<SupportRequestCompany> = {},
+): SupportRequestCompany {
+  return {
+    contractorUserId: "company-user-1",
+    capacity: "STORE_MEMBER",
+    storeId: "store-1",
+    name: "Bar do Zé",
+    cnpj: "12345678000190",
+    isActive: true,
+    networkName: "Zé Bares",
+    ...over,
+  };
+}
+
+/** Fatia 3: o mesmo pedido respondido, aberto pela Ana como usuária da loja Bar do Zé. */
+export function companySupportRequestDetail(
+  over: Partial<SupportRequestDetail> = {},
+): SupportRequestDetail {
+  const base = supportRequestDetail();
+  return {
+    ...base,
+    request: {
+      ...base.request,
+      requesterRole: "CONTRACTOR",
+      requesterCapacity: "STORE_MEMBER",
+      companyName: "Bar do Zé",
+    },
+    company: supportRequestCompany(),
+    ...over,
+  };
+}
+
+export function publishedCompany(over: Partial<PublishedCompany> = {}): PublishedCompany {
+  return {
+    userId: "company-user-1",
+    companyName: "Bar do Zé",
+    corporateReason: "Zé Comércio de Bebidas Ltda",
+    cnpj: "12345678000190",
+    contactName: "José Lima",
+    contactPhone: "+5511977776666",
+    contactEmail: "contato@bardoze.com",
+    city: "Campinas",
+    uf: "SP",
+    isActive: true,
+    ...over,
+  };
+}
+
+export function publishedVacancy(over: Partial<PublishedVacancy> = {}): PublishedVacancy {
+  return {
+    vacancyId: "vac-10",
+    title: "Garçom",
+    serviceType: "garcom",
+    date: "2026-12-22T00:00:00.000Z",
+    // Hora de parede da cidade da vaga, gravada em -03:00 (ADR-042).
+    startTime: brt("2026-12-22T18:00:00").toISOString(),
+    endTime: brt("2026-12-22T23:00:00").toISOString(),
+    tzShiftMinutes: 0,
+    vacancyStatus: "OPEN",
+    jobStatus: null,
+    linkOnly: false,
+    lotId: null,
+    publishedByUserId: "user-1",
+    createdAt: brt("2026-12-20T10:00:00").toISOString(),
+    ...over,
+  };
+}
+
+export function publishedVacancies(over: Partial<PublishedVacancies> = {}): PublishedVacancies {
+  return {
+    company: publishedCompany(),
+    items: [publishedVacancy()],
     ...over,
   };
 }

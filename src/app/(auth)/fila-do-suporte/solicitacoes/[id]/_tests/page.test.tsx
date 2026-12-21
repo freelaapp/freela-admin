@@ -36,18 +36,24 @@ vi.mock("@/modules/admin/infrastructure/support-requests-api", () => ({
   replySupportRequest: vi.fn(),
   closeSupportRequest: vi.fn(),
   getUserRecentVacancies: vi.fn(),
+  getCompanyPublishedVacancies: vi.fn(),
 }));
 
 import { toast } from "sonner";
 import {
   closeSupportRequest,
+  getCompanyPublishedVacancies,
   getSupportRequest,
   getUserRecentVacancies,
   replySupportRequest,
 } from "@/modules/admin/infrastructure/support-requests-api";
 import {
   brt,
+  companySupportRequestDetail,
   openSupportRequestDetail,
+  publishedCompany,
+  publishedVacancies,
+  publishedVacancy,
   recentVacancy,
   supportRequestDetail,
   supportRequestItem,
@@ -104,6 +110,7 @@ beforeEach(() => {
   session.askedFor = "";
   session.permissions = ["JOBS", "USERS"];
   vi.mocked(getUserRecentVacancies).mockResolvedValue([]);
+  vi.mocked(getCompanyPublishedVacancies).mockResolvedValue(publishedVacancies());
   // Seg 21/12/2026, 11h05 (Brasília). Só o relógio de datas é falso: os timers seguem reais.
   vi.useFakeTimers({ toFake: ["Date"], now: brt("2026-12-21T11:05:00") });
 });
@@ -430,6 +437,117 @@ describe("Solicitação (admin): encerrar", () => {
   });
 });
 
+describe("Solicitação (admin): fatia 2", () => {
+  /** A resposta que a API manda hoje no 409 (fala com a pessoa, não com o atendente). */
+  const API_CLOSED_MESSAGE =
+    "Esta solicitação já foi encerrada. Abra uma nova se ainda precisar de ajuda.";
+
+  /** O pedido depois que a pessoa tocou em "Resolvido, obrigado", às 11h04. */
+  function closedByPersonDetail() {
+    const base = supportRequestDetail();
+    return {
+      ...base,
+      request: {
+        ...base.request,
+        status: "CLOSED" as const,
+        closedAt: brt("2026-12-21T11:04:00").toISOString(),
+        closedBy: "REQUESTER",
+      },
+    };
+  }
+
+  it("respondida com autoCloseAt: a linha de quando encerra sozinha, abaixo da conversa", async () => {
+    const base = supportRequestDetail();
+    vi.mocked(getSupportRequest).mockResolvedValue({
+      ...base,
+      request: { ...base.request, autoCloseAt: brt("2026-12-28T09:20:00").toISOString() },
+    });
+    renderPage();
+    expect(await screen.findByTestId("support-request-auto-close")).toHaveTextContent(
+      "Encerra sozinha em 28/12 se a pessoa não responder.",
+    );
+    // A caixa de resposta e o Encerrar continuam como antes.
+    expect(replyBox()).toBeInTheDocument();
+    expect(closeButton()).toBeEnabled();
+  });
+
+  it("respondida sem autoCloseAt (API antiga ou chave desligada): sem a linha", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(supportRequestDetail());
+    renderPage();
+    await screen.findByRole("heading", { name: "Não recebi o pagamento" });
+    expect(screen.queryByTestId("support-request-auto-close")).toBeNull();
+  });
+
+  it("encerrada pela pessoa: diz isso, sem nome de atendente e sem a linha do encerramento sozinho", async () => {
+    const detail = closedByPersonDetail();
+    vi.mocked(getSupportRequest).mockResolvedValue({
+      ...detail,
+      request: { ...detail.request, autoCloseAt: brt("2026-12-28T09:20:00").toISOString() },
+    });
+    renderPage();
+    expect(await screen.findByTestId("support-request-closed")).toHaveTextContent(
+      "Encerrada pela pessoa, hoje às 11h04. Se ainda precisar de ajuda, a pessoa abre uma nova solicitação.",
+    );
+    expect(screen.queryByTestId("support-request-auto-close")).toBeNull();
+    expect(screen.queryByLabelText("Sua resposta")).toBeNull();
+  });
+
+  it("encerrada sozinha: diz que foram 7 dias sem resposta da pessoa", async () => {
+    const base = supportRequestDetail();
+    vi.mocked(getSupportRequest).mockResolvedValue({
+      ...base,
+      request: {
+        ...base.request,
+        status: "CLOSED",
+        closedAt: brt("2026-12-21T07:30:00").toISOString(),
+        closedBy: "AUTO",
+      },
+    });
+    renderPage();
+    expect(await screen.findByTestId("support-request-closed")).toHaveTextContent(
+      "Encerrada sozinha (7 dias sem resposta da pessoa), hoje às 7h30.",
+    );
+  });
+
+  it("responder num pedido que a pessoa acabou de encerrar (409): aviso curto e a conversa é lida de novo", async () => {
+    vi.mocked(getSupportRequest)
+      .mockResolvedValueOnce(supportRequestDetail())
+      .mockResolvedValue(closedByPersonDetail());
+    vi.mocked(replySupportRequest).mockRejectedValue(
+      apiError(409, "SUPPORT_REQUEST_CLOSED", API_CLOSED_MESSAGE),
+    );
+    renderPage();
+    await screen.findByRole("heading", { name: "Não recebi o pagamento" });
+    fireEvent.change(replyBox(), { target: { value: "Conseguiu resolver?" } });
+    fireEvent.click(sendButton());
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Esta solicitação já foi encerrada."),
+    );
+    expect(toast.error).not.toHaveBeenCalledWith(API_CLOSED_MESSAGE);
+    await waitFor(() => expect(getSupportRequest).toHaveBeenCalledTimes(2));
+    expect(await screen.findByTestId("support-request-closed")).toHaveTextContent(
+      "Encerrada pela pessoa, hoje às 11h04.",
+    );
+  });
+
+  it("encerrar um pedido que já foi encerrado (409): o mesmo aviso curto", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(supportRequestDetail());
+    vi.mocked(closeSupportRequest).mockRejectedValue(
+      apiError(409, "SUPPORT_REQUEST_CLOSED", API_CLOSED_MESSAGE),
+    );
+    renderPage();
+    await screen.findByRole("heading", { name: "Não recebi o pagamento" });
+    fireEvent.click(closeButton());
+    const dialog = await screen.findByRole("dialog", { name: "Encerrar esta solicitação?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Encerrar solicitação" }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Esta solicitação já foi encerrada."),
+    );
+    expect(toast.error).not.toHaveBeenCalledWith(API_CLOSED_MESSAGE);
+    await waitFor(() => expect(getSupportRequest).toHaveBeenCalledTimes(2));
+  });
+});
+
 describe("Solicitação (admin): painel da pessoa", () => {
   it("quem é: nome, telefone com WhatsApp, e-mail, cidade, situação da conta e o link do cadastro", async () => {
     vi.mocked(getSupportRequest).mockResolvedValue(supportRequestDetail());
@@ -574,6 +692,190 @@ describe("Solicitação (admin): painel da pessoa", () => {
     vi.mocked(getUserRecentVacancies).mockResolvedValue([recentVacancy()]);
     fireEvent.click(within(alert).getByRole("button", { name: "Tentar de novo" }));
     expect(await within(panel).findByText("Garçom · Bar do Zé")).toBeInTheDocument();
+    expect(within(panel).queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("Solicitação (admin): pedido de empresa (fatia 3)", () => {
+  it("cabeçalho com a loja; bloco Empresa com o que veio do pedido e, da rota nova, razão social, contato e cidade", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(companySupportRequestDetail());
+    renderPage();
+    expect(await screen.findByTestId("support-request-header")).toHaveTextContent(
+      "Ana Souza · Empresa · Bar do Zé",
+    );
+
+    // "Quem é" continua sendo a pessoa.
+    const who = screen.getByRole("region", { name: "Quem é" });
+    expect(who).toHaveTextContent("Ana Souza");
+    expect(who).toHaveTextContent("Empresa");
+    expect(within(who).getByRole("link", { name: "ana@exemplo.com" })).toBeInTheDocument();
+
+    const company = screen.getByRole("region", { name: "Empresa" });
+    expect(company).toHaveTextContent("Bar do Zé");
+    expect(company).toHaveTextContent("CNPJ12.345.678/0001-90");
+    expect(company).toHaveTextContent("RedeZé Bares");
+    expect(company).toHaveTextContent("SituaçãoAtiva");
+    expect(company).toHaveTextContent("Abriu comoUsuário da loja");
+    // Da rota nova, quando ela responde.
+    expect(await within(company).findByText("Zé Comércio de Bebidas Ltda")).toBeInTheDocument();
+    expect(company).toHaveTextContent("CidadeCampinas / SP");
+    expect(company).toHaveTextContent("José Lima");
+    expect(within(company).getByRole("link", { name: "(11) 97777-6666" })).toHaveAttribute(
+      "href",
+      "tel:+5511977776666",
+    );
+    expect(within(company).getByRole("link", { name: "WhatsApp da empresa" })).toHaveAttribute(
+      "href",
+      "https://wa.me/5511977776666",
+    );
+    expect(within(company).getByRole("link", { name: "contato@bardoze.com" })).toHaveAttribute(
+      "href",
+      "mailto:contato@bardoze.com",
+    );
+  });
+
+  it("Vagas publicadas pela rota nova, com o id da empresa; a rota de candidaturas não é chamada", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(companySupportRequestDetail());
+    vi.mocked(getCompanyPublishedVacancies).mockResolvedValue(
+      publishedVacancies({
+        items: [
+          publishedVacancy(),
+          publishedVacancy({
+            vacancyId: "vac-11",
+            title: "Cumim",
+            vacancyStatus: "CLOSED",
+            jobStatus: "COMPLETED",
+            publishedByUserId: "user-2",
+          }),
+          publishedVacancy({ vacancyId: "vac-12", title: "Barman", publishedByUserId: null }),
+        ],
+      }),
+    );
+    renderPage();
+    const panel = await screen.findByRole("region", { name: "Vagas publicadas" });
+    const items = await within(panel).findAllByRole("listitem");
+    expect(items).toHaveLength(3);
+    expect(items[0]).toHaveTextContent("Garçom");
+    expect(items[0]).toHaveTextContent("22/12/2026 · 18:00 às 23:00");
+    expect(items[0]).toHaveTextContent("Vaga: Aberta");
+    expect(items[0]).toHaveTextContent("Publicada por esta pessoa");
+    expect(within(items[0]).getByRole("link", { name: "Abrir a vaga Garçom" })).toHaveAttribute(
+      "href",
+      "/jobs?vaga=vac-10",
+    );
+    expect(items[1]).toHaveTextContent("Vaga: Concluída");
+    expect(items[1]).not.toHaveTextContent("Publicada por esta pessoa");
+    expect(items[2]).not.toHaveTextContent("Publicada por esta pessoa");
+
+    expect(getCompanyPublishedVacancies).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(getCompanyPublishedVacancies).mock.calls[0][0]).toBe("company-user-1");
+    expect(getUserRecentVacancies).not.toHaveBeenCalled();
+    expect(screen.queryByRole("region", { name: "Vagas recentes" })).toBeNull();
+  });
+
+  it("empresa sem vagas publicadas: diz isso, sem o texto de candidatura", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(companySupportRequestDetail());
+    vi.mocked(getCompanyPublishedVacancies).mockResolvedValue(
+      publishedVacancies({ items: [] }),
+    );
+    renderPage();
+    const panel = await screen.findByRole("region", { name: "Vagas publicadas" });
+    expect(
+      await within(panel).findByText("Esta empresa ainda não publicou vagas."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Esta pessoa ainda não se candidatou a vagas.")).toBeNull();
+  });
+
+  it("empresa sem linha em shared.stores: nome e CNPJ vêm da rota nova", async () => {
+    const detail = companySupportRequestDetail();
+    vi.mocked(getSupportRequest).mockResolvedValue({
+      ...detail,
+      request: { ...detail.request, companyName: null, requesterCapacity: "OWNER" },
+      company: {
+        ...detail.company!,
+        capacity: "OWNER",
+        storeId: null,
+        name: null,
+        cnpj: null,
+        isActive: null,
+        networkName: null,
+      },
+    });
+    vi.mocked(getCompanyPublishedVacancies).mockResolvedValue(
+      publishedVacancies({ company: publishedCompany({ companyName: "Zé do Bar" }) }),
+    );
+    renderPage();
+    const company = await screen.findByRole("region", { name: "Empresa" });
+    expect(await within(company).findByText("Zé do Bar")).toBeInTheDocument();
+    expect(company).not.toHaveTextContent("Empresa sem nome no cadastro");
+    expect(company).toHaveTextContent("CNPJ12.345.678/0001-90");
+    expect(company).toHaveTextContent("Abriu comoDono da conta");
+    expect(company).not.toHaveTextContent("Rede");
+    expect(screen.getByTestId("support-request-header")).toHaveTextContent("Ana Souza · Empresa");
+  });
+
+  it("pedido de freelancer: a rota antiga, como hoje; sem bloco Empresa e sem a rota nova", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(supportRequestDetail());
+    vi.mocked(getUserRecentVacancies).mockResolvedValue([recentVacancy()]);
+    renderPage();
+    const panel = await screen.findByRole("region", { name: "Vagas recentes" });
+    expect(await within(panel).findByText("Garçom · Bar do Zé")).toBeInTheDocument();
+    expect(screen.getByTestId("support-request-header")).toHaveTextContent("Ana Souza · Freelancer");
+    expect(screen.queryByRole("region", { name: "Empresa" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Vagas publicadas" })).toBeNull();
+    expect(vi.mocked(getUserRecentVacancies).mock.calls[0][0]).toBe("user-1");
+    expect(getCompanyPublishedVacancies).not.toHaveBeenCalled();
+  });
+
+  it("rota nova fora do ar (404): o painel avisa, sem Tentar de novo; o bloco Empresa fica com o pedido e responder continua", async () => {
+    // O pedido de empresa ainda esperando o suporte (só a mensagem da pessoa).
+    const open = openSupportRequestDetail();
+    vi.mocked(getSupportRequest).mockResolvedValue({
+      ...companySupportRequestDetail(),
+      request: {
+        ...open.request,
+        requesterRole: "CONTRACTOR",
+        requesterCapacity: "STORE_MEMBER",
+        companyName: "Bar do Zé",
+      },
+      messages: open.messages,
+    });
+    vi.mocked(getCompanyPublishedVacancies).mockRejectedValue(apiError(404));
+    vi.mocked(replySupportRequest).mockResolvedValue(companySupportRequestDetail());
+    renderPage();
+    const panel = await screen.findByRole("region", { name: "Vagas publicadas" });
+    const alert = await within(panel).findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "As vagas publicadas ainda não aparecem aqui. A conversa continua funcionando.",
+    );
+    expect(within(alert).queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+
+    const company = screen.getByRole("region", { name: "Empresa" });
+    expect(company).toHaveTextContent("Bar do Zé");
+    expect(company).toHaveTextContent("Abriu comoUsuário da loja");
+    expect(company).not.toHaveTextContent("Razão social");
+
+    expect(
+      within(screen.getByRole("list", { name: "Mensagens" })).getAllByRole("listitem"),
+    ).toHaveLength(1);
+    fireEvent.change(replyBox(), { target: { value: "Oi!" } });
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(replySupportRequest).toHaveBeenCalledTimes(1));
+    expect(getUserRecentVacancies).not.toHaveBeenCalled();
+  });
+
+  it("falha de rede na rota nova: avisa com Tentar de novo, que busca de novo", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(companySupportRequestDetail());
+    vi.mocked(getCompanyPublishedVacancies).mockRejectedValue(new Error("Network Error"));
+    renderPage();
+    const panel = await screen.findByRole("region", { name: "Vagas publicadas" });
+    const alert = await within(panel).findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Não foi possível carregar as vagas desta empresa. A conversa continua funcionando.",
+    );
+    vi.mocked(getCompanyPublishedVacancies).mockResolvedValue(publishedVacancies());
+    fireEvent.click(within(alert).getByRole("button", { name: "Tentar de novo" }));
+    expect(await within(panel).findByText("Publicada por esta pessoa")).toBeInTheDocument();
     expect(within(panel).queryByRole("alert")).toBeNull();
   });
 });
