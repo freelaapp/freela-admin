@@ -13,6 +13,7 @@ import {
   getUserRecentVacancies,
   listSupportRequests,
   replySupportRequest,
+  type SupportReplyBody,
   type SupportRequestDetail,
   type SupportRequestFilter,
 } from "../infrastructure/support-requests-api";
@@ -168,12 +169,14 @@ function useSupportRequestWrite(id: string) {
   };
 }
 
-/** Responder à pessoa. `clientMessageId` é o id deste envio: repetir o mesmo não duplica. */
+/**
+ * Responder à pessoa. `clientMessageId` é o id deste envio: repetir o mesmo não duplica.
+ * `attachmentIds` só quando há foto (a função da API não manda o campo vazio).
+ */
 export function useReplySupportRequest(id: string) {
   const write = useSupportRequestWrite(id);
   return useMutation({
-    mutationFn: (body: { content: string; clientMessageId: string }) =>
-      replySupportRequest(id, body),
+    mutationFn: (body: SupportReplyBody) => replySupportRequest(id, body),
     ...write,
   });
 }

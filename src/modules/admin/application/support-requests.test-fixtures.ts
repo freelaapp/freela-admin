@@ -3,6 +3,8 @@ import type {
   PublishedVacancies,
   PublishedVacancy,
   RecentVacancy,
+  SupportAttachment,
+  SupportAttachmentRules,
   SupportRequestCompany,
   SupportRequestDetail,
   SupportRequestItem,
@@ -60,6 +62,33 @@ export function supportRequestMessage(
     senderAdminId: null,
     content: "Trabalhei no sábado e o valor ainda não caiu.",
     createdAt: brt("2026-12-21T09:00:00").toISOString(),
+    attachments: [],
+    ...over,
+  };
+}
+
+/** Um anexo como a API manda: só id, tipo, tamanho e medidas (nunca endereço). */
+export function supportAttachment(over: Partial<SupportAttachment> = {}): SupportAttachment {
+  return {
+    id: "att-1",
+    kind: "IMAGE",
+    contentType: "image/jpeg",
+    sizeBytes: 245_760,
+    width: 1080,
+    height: 1920,
+    ...over,
+  };
+}
+
+/** As regras dos anexos com a chave ligada (os números do contrato). */
+export function supportAttachmentRules(
+  over: Partial<SupportAttachmentRules> = {},
+): SupportAttachmentRules {
+  return {
+    maxFileBytes: 5_242_880,
+    maxPerMessage: 3,
+    maxPerRequest: 20,
+    contentTypes: ["image/jpeg", "image/png", "image/webp"],
     ...over,
   };
 }
@@ -108,6 +137,7 @@ export function supportRequestDetail(
     ],
     requester: supportRequester(),
     company: null,
+    attachmentRules: null,
     ...over,
   };
 }
@@ -121,6 +151,7 @@ export function openSupportRequestDetail(
     messages: [supportRequestMessage()],
     requester: supportRequester(),
     company: null,
+    attachmentRules: null,
     ...over,
   };
 }

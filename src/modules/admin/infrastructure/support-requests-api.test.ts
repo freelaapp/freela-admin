@@ -1,30 +1,39 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
-// O prefixo de cada cliente entra na chamada, para o teste conferir a rota inteira.
+// O prefixo de cada cliente entra na chamada, para o teste conferir a rota inteira. A configuração
+// do `post` (cabeçalho, tempo) só entra quando a chamada manda uma.
 vi.mock("@/modules/shared/infrastructure/authed-client", () => ({
   createAuthedClient: (prefix: string) => ({
     get: (path: string, config?: unknown) => get(`${prefix}${path}`, config),
-    post: (path: string, body?: unknown) => post(`${prefix}${path}`, body),
+    post: (path: string, body?: unknown, config?: unknown) =>
+      config === undefined
+        ? post(`${prefix}${path}`, body)
+        : post(`${prefix}${path}`, body, config),
   }),
 }));
 
 import {
   closeSupportRequest,
   getCompanyPublishedVacancies,
+  getSupportAttachmentUrl,
   getSupportRequest,
   getUserRecentVacancies,
   listSupportRequests,
   replySupportRequest,
+  uploadSupportAttachment,
 } from "./support-requests-api";
 import {
   companySupportRequestDetail,
   publishedCompany,
   publishedVacancy,
   recentVacancy,
+  supportAttachment,
+  supportAttachmentRules,
   supportRequestCompany,
   supportRequestDetail,
   supportRequestItem,
+  supportRequestMessage,
 } from "../application/support-requests.test-fixtures";
 
 const ok = (data: unknown) => ({ data: { data } });
@@ -355,5 +364,134 @@ describe("support-requests-api: fatia 3 (pedido de empresa)", () => {
     await expect(getCompanyPublishedVacancies("company-user-1")).rejects.toThrow();
     get.mockResolvedValue(ok({ company: null, items: "x" }));
     await expect(getCompanyPublishedVacancies("company-user-1")).rejects.toThrow();
+  });
+});
+
+describe("support-requests-api: anexos (04-suporte-anexos.md)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("API de antes (sem attachments e sem attachmentRules): o detalhe é lido sem erro, com lista vazia e sem regras", async () => {
+    const detail = supportRequestDetail();
+    get.mockResolvedValue(
+      ok({
+        ...without(detail, "attachmentRules"),
+        messages: detail.messages.map((m) => without(m, "attachments")),
+      }),
+    );
+    const out = await getSupportRequest("req-1");
+    expect(out.messages.map((m) => m.attachments)).toEqual([[], []]);
+    expect(out.attachmentRules).toBeNull();
+  });
+
+  it("lê os anexos de cada mensagem e as regras; anexo torto sai sozinho e regras tortas valem como desligadas", async () => {
+    const detail = supportRequestDetail({
+      messages: [
+        supportRequestMessage({
+          attachments: [
+            supportAttachment(),
+            { id: "torto" } as never,
+            supportAttachment({ id: "att-2", kind: "PDF", width: null, height: null }),
+          ],
+        }),
+      ],
+      attachmentRules: supportAttachmentRules({ maxPerMessage: 2 }),
+    });
+    get.mockResolvedValue(ok(detail));
+    const out = await getSupportRequest("req-1");
+    expect(out.messages[0].attachments).toEqual([
+      supportAttachment(),
+      supportAttachment({ id: "att-2", kind: "PDF", width: null, height: null }),
+    ]);
+    expect(out.attachmentRules).toEqual(supportAttachmentRules({ maxPerMessage: 2 }));
+
+    get.mockResolvedValue(
+      ok({ ...detail, attachmentRules: { maxFileBytes: "5MB" }, messages: [{ ...detail.messages[0], attachments: "x" }] }),
+    );
+    const torto = await getSupportRequest("req-1");
+    expect(torto.attachmentRules).toBeNull();
+    expect(torto.messages[0].attachments).toEqual([]);
+  });
+
+  it("um campo a mais no anexo (endereço, caminho) não passa para a tela", async () => {
+    get.mockResolvedValue(
+      ok(
+        supportRequestDetail({
+          messages: [
+            supportRequestMessage({
+              attachments: [
+                { ...supportAttachment(), url: "https://s3/x", key: "freela/documents/x" } as never,
+              ],
+            }),
+          ],
+        }),
+      ),
+    );
+    const out = await getSupportRequest("req-1");
+    expect(out.messages[0].attachments[0]).toEqual(supportAttachment());
+    expect(JSON.stringify(out)).not.toContain("freela/");
+  });
+
+  it("responder sem foto: o corpo não leva a chave attachmentIds, nem vazia", async () => {
+    post.mockResolvedValue(ok(supportRequestDetail()));
+    await replySupportRequest("req-1", { content: "Olá!", clientMessageId: "id-12345678" });
+    await replySupportRequest("req-1", {
+      content: "Olá!",
+      clientMessageId: "id-12345678",
+      attachmentIds: [],
+    });
+    for (const [, body] of post.mock.calls) {
+      expect(Object.keys(body as object).sort()).toEqual(["clientMessageId", "content"]);
+    }
+  });
+
+  it("responder com fotos: manda os ids na ordem", async () => {
+    post.mockResolvedValue(ok(supportRequestDetail()));
+    await replySupportRequest("req-1", {
+      content: "Segue o print.",
+      clientMessageId: "id-12345678",
+      attachmentIds: ["att-2", "att-1"],
+    });
+    expect(post).toHaveBeenCalledWith("/v1/admins/support-requests/req-1/messages", {
+      content: "Segue o print.",
+      clientMessageId: "id-12345678",
+      attachmentIds: ["att-2", "att-1"],
+    });
+  });
+
+  it("enviar foto: rota do Admin com o id do envio, uma parte `file` com nome fixo, multipart e 120 s; devolve o anexo", async () => {
+    post.mockResolvedValue(ok(supportAttachment()));
+    const blob = new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" });
+    const out = await uploadSupportAttachment(blob, "id:1.a_b-c");
+    expect(out).toEqual(supportAttachment());
+    const [path, body, config] = post.mock.calls[0];
+    expect(path).toBe("/v1/admins/support-requests/attachments?clientAttachmentId=id%3A1.a_b-c");
+    expect(config).toEqual({
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 120_000,
+    });
+    const form = body as FormData;
+    expect([...form.keys()]).toEqual(["file"]);
+    const file = form.get("file") as File;
+    expect(file.name).toBe("anexo.jpg");
+    expect(file.size).toBe(3);
+  });
+
+  it("enviar foto: resposta fora do formato lança; recusa da API continua lançando", async () => {
+    post.mockResolvedValue(ok({ id: "att-1" }));
+    await expect(uploadSupportAttachment(new Blob(["x"]), "id-12345678")).rejects.toThrow();
+    post.mockRejectedValue(new Error("415"));
+    await expect(uploadSupportAttachment(new Blob(["x"]), "id-12345678")).rejects.toThrow("415");
+  });
+
+  it("link de um anexo: rota do pedido e do anexo; devolve só o endereço", async () => {
+    get.mockResolvedValue(ok({ url: "https://s3.exemplo/assinado?x=1", expiresInSeconds: 300 }));
+    const out = await getSupportAttachmentUrl("req 1", "att/1");
+    expect(get).toHaveBeenCalledWith(
+      "/v1/admins/support-requests/req%201/attachments/att%2F1/url",
+      undefined,
+    );
+    expect(out).toEqual({ url: "https://s3.exemplo/assinado?x=1" });
+    get.mockResolvedValue(ok({ expiresInSeconds: 300 }));
+    await expect(getSupportAttachmentUrl("req-1", "att-1")).rejects.toThrow();
   });
 });

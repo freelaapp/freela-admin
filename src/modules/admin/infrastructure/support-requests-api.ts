@@ -13,6 +13,13 @@ import { createAuthedClient } from "@/modules/shared/infrastructure/authed-clien
  * publicou vêm de `/v1/bars-restaurants/admin/users/:userId/published-vacancies`. Tudo opcional: com
  * a API de antes os campos valem nulo e a tela fica como era.
  *
+ * Anexos (`04-suporte-anexos.md`, seção 4): o atendente sobe uma foto por chamada
+ * (`POST /attachments`, devolve um `id`) e manda a resposta com `attachmentIds`. Cada mensagem traz
+ * `attachments` (só id, tipo, tamanho e medidas; nunca endereço) e o detalhe traz `attachmentRules`
+ * só com a chave `SUPPORT_ATTACHMENTS_ENABLED` ligada. A foto abre por um link de 5 minutos, pedido
+ * na hora (`GET /:id/attachments/:attachmentId/url`). Com a API de antes: mensagens sem anexo e sem
+ * `attachmentRules`, e a tela esconde o botão.
+ *
  * Com a chave da API desligada (`SUPPORT_REQUESTS_ENABLED`), toda rota responde 404
  * `FEATURE_DISABLED`: a tela diz "As solicitações ainda não estão ligadas" e o item some do menu.
  *
@@ -94,6 +101,47 @@ const requestSchema = z.object({
   createdAt: z.string(),
 });
 
+/**
+ * Um anexo de mensagem: só o que a tela precisa para mostrar "Foto 1 · 240 KB". Nunca vem nome,
+ * endereço nem caminho. `kind` é `IMAGE` hoje; valor novo (o PDF, depois) passa como texto e a tela
+ * mostra "Arquivo".
+ */
+const attachmentSchema = z.object({
+  id: z.string().min(1),
+  kind: z.string(),
+  contentType: z.string(),
+  sizeBytes: z.number(),
+  width: z.number().nullable().optional().catch(null).transform((v) => v ?? null),
+  height: z.number().nullable().optional().catch(null).transform((v) => v ?? null),
+});
+
+/**
+ * Os anexos de uma mensagem. Ausente (API de antes) ou fora do formato = lista vazia; um anexo torto
+ * sai da lista sozinho, sem esconder os outros nem derrubar a conversa.
+ */
+const attachmentListSchema = z
+  .unknown()
+  .transform((value) =>
+    Array.isArray(value)
+      ? value.flatMap((item) => {
+          const parsed = attachmentSchema.safeParse(item);
+          return parsed.success ? [parsed.data] : [];
+        })
+      : [],
+  );
+
+/**
+ * As regras dos anexos. Presente = anexos ligados na API. Ausente (chave desligada ou API de antes)
+ * ou fora do formato = nulo: a tela não mostra o botão. A tela usa estes números; não repete os
+ * limites no código.
+ */
+const attachmentRulesSchema = z.object({
+  maxFileBytes: z.number().int().positive(),
+  maxPerMessage: z.number().int().positive(),
+  maxPerRequest: z.number().int().positive(),
+  contentTypes: z.array(z.string()).min(1),
+});
+
 const messageSchema = z.object({
   id: z.string(),
   senderKind: senderKindSchema,
@@ -102,6 +150,8 @@ const messageSchema = z.object({
   senderAdminId: text,
   content: z.string(),
   createdAt: z.string(),
+  /** Na ordem em que os arquivos subiram; vazio quando não há (ou com os anexos desligados). */
+  attachments: attachmentListSchema,
 });
 
 const requesterSchema = z.object({
@@ -147,6 +197,12 @@ const detailSchema = z.object({
    * fica como era (dados da pessoa e "Vagas recentes"), sem derrubar a conversa.
    */
   company: companySchema
+    .nullable()
+    .optional()
+    .catch(null)
+    .transform((v) => v ?? null),
+  /** Só com os anexos ligados na API. Nulo = sem o botão "Anexar foto". */
+  attachmentRules: attachmentRulesSchema
     .nullable()
     .optional()
     .catch(null)
@@ -232,6 +288,8 @@ export type SupportRequestStatus = z.infer<typeof statusSchema>;
 export type SupportSenderKind = z.infer<typeof senderKindSchema>;
 export type SupportRequestItem = z.infer<typeof requestSchema>;
 export type SupportRequestMessage = z.infer<typeof messageSchema>;
+export type SupportAttachment = z.infer<typeof attachmentSchema>;
+export type SupportAttachmentRules = z.infer<typeof attachmentRulesSchema>;
 export type SupportRequester = z.infer<typeof requesterSchema>;
 export type SupportRequestDetail = z.infer<typeof detailSchema>;
 export type SupportRequestList = z.infer<typeof listSchema>;
@@ -268,16 +326,76 @@ function writtenDetail(data: unknown): SupportRequestDetail | null {
   return parsed.success ? parsed.data : null;
 }
 
+export interface SupportReplyBody {
+  content: string;
+  clientMessageId: string;
+  /** Os `id` dos anexos já enviados, na ordem. Vazio ou ausente = mensagem só com texto. */
+  attachmentIds?: readonly string[];
+}
+
 /**
  * Responder à pessoa (o pedido vai para `ANSWERED`). `clientMessageId` é o id deste envio: repetir
- * o mesmo id não duplica a mensagem.
+ * o mesmo id não duplica a mensagem. Sem anexo, o corpo **não leva** `attachmentIds` (nem vazio):
+ * uma API de antes recusa campo que não conhece com 400.
  */
 export async function replySupportRequest(
   id: string,
-  body: { content: string; clientMessageId: string },
+  body: SupportReplyBody,
 ): Promise<SupportRequestDetail | null> {
-  const res = await requestsApi.post(`/${encodeURIComponent(id)}/messages`, body);
+  const payload: { content: string; clientMessageId: string; attachmentIds?: string[] } = {
+    content: body.content,
+    clientMessageId: body.clientMessageId,
+  };
+  if (body.attachmentIds && body.attachmentIds.length > 0) {
+    payload.attachmentIds = [...body.attachmentIds];
+  }
+  const res = await requestsApi.post(`/${encodeURIComponent(id)}/messages`, payload);
   return writtenDetail(res.data?.data);
+}
+
+/** Tempo para subir uma foto (até 5 MB numa conexão lenta), como no site. */
+export const SUPPORT_ATTACHMENT_UPLOAD_TIMEOUT_MS = 120_000;
+
+/**
+ * Sobe um arquivo para anexar a uma resposta (A1). Uma parte só, chamada `file`, com nome fixo: o
+ * servidor ignora o nome, e assim nada do computador do atendente vai junto. `clientAttachmentId`
+ * é o id deste envio: repetir o mesmo id devolve o mesmo anexo, sem guardar de novo. O header
+ * `multipart/form-data` sem boundary deixa o navegador montar o corpo (como no envio de banner).
+ */
+export async function uploadSupportAttachment(
+  file: Blob,
+  clientAttachmentId: string,
+): Promise<SupportAttachment> {
+  const formData = new FormData();
+  formData.append("file", file, "anexo.jpg");
+  const res = await requestsApi.post(
+    `/attachments?clientAttachmentId=${encodeURIComponent(clientAttachmentId)}`,
+    formData,
+    {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: SUPPORT_ATTACHMENT_UPLOAD_TIMEOUT_MS,
+    },
+  );
+  return attachmentSchema.parse(res.data?.data);
+}
+
+const attachmentUrlSchema = z.object({
+  url: z.string().min(1),
+  expiresInSeconds: z.number().optional(),
+});
+
+/**
+ * O link de um anexo (A2), para abrir agora: vale 5 minutos. Não guardar, não mostrar na tela, não
+ * mandar para registro de erro.
+ */
+export async function getSupportAttachmentUrl(
+  requestId: string,
+  attachmentId: string,
+): Promise<{ url: string }> {
+  const res = await requestsApi.get(
+    `/${encodeURIComponent(requestId)}/attachments/${encodeURIComponent(attachmentId)}/url`,
+  );
+  return { url: attachmentUrlSchema.parse(res.data?.data).url };
 }
 
 /** Encerrar (só depois de responder: pedido em `OPEN` leva 422 `SUPPORT_REQUEST_REPLY_REQUIRED`). */
