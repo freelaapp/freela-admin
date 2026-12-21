@@ -1,0 +1,579 @@
+import "@testing-library/jest-dom";
+import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { AxiosError, AxiosHeaders } from "axios";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const session = vi.hoisted(() => ({
+  isChecking: false,
+  allowed: true,
+  askedFor: "",
+  permissions: [] as string[],
+}));
+vi.mock("@/modules/auth/application/use-area-guard", () => ({
+  useAreaGuard: (permission: string) => {
+    session.askedFor = permission;
+    return { isChecking: session.isChecking, allowed: session.allowed };
+  },
+}));
+vi.mock("@/modules/auth/application/use-auth", () => ({
+  useAuth: () => ({
+    user: { id: "adm-1", name: "Bruna Lima" },
+    hasPermission: (p: string) => session.permissions.includes(p),
+  }),
+}));
+vi.mock("next/navigation", () => ({ useParams: () => ({ id: "req-1" }) }));
+vi.mock("sonner", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+}));
+vi.mock("@/modules/admin/infrastructure/support-requests-api", () => ({
+  listSupportRequests: vi.fn(),
+  getSupportRequest: vi.fn(),
+  replySupportRequest: vi.fn(),
+  closeSupportRequest: vi.fn(),
+  getUserRecentVacancies: vi.fn(),
+}));
+
+import { toast } from "sonner";
+import {
+  closeSupportRequest,
+  getSupportRequest,
+  getUserRecentVacancies,
+  replySupportRequest,
+} from "@/modules/admin/infrastructure/support-requests-api";
+import {
+  brt,
+  openSupportRequestDetail,
+  recentVacancy,
+  supportRequestDetail,
+  supportRequestItem,
+  supportRequestMessage,
+  supportRequester,
+} from "@/modules/admin/application/support-requests.test-fixtures";
+import SolicitacaoPage from "../page";
+
+function apiError(status: number, code?: string, message = "x") {
+  return new AxiosError(message, "ERR_BAD_REQUEST", undefined, undefined, {
+    status,
+    statusText: "",
+    headers: {},
+    config: { headers: new AxiosHeaders() },
+    data: code ? { error: { code, message } } : { message: "Cannot GET" },
+  });
+}
+
+function renderPage() {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false, retryDelay: 0 } },
+  });
+  return render(
+    <QueryClientProvider client={qc}>
+      <SolicitacaoPage />
+    </QueryClientProvider>,
+  );
+}
+
+/** O pedido depois de encerrado pela Bruna, às 11h10. */
+function closedDetail() {
+  const base = supportRequestDetail();
+  return {
+    ...base,
+    request: {
+      ...base.request,
+      status: "CLOSED" as const,
+      closedAt: brt("2026-12-21T11:10:00").toISOString(),
+      closedByAdminId: "adm-1",
+      closedByAdminName: "Bruna Lima",
+    },
+  };
+}
+
+const replyBox = () => screen.getByLabelText("Sua resposta") as HTMLTextAreaElement;
+const sendButton = () => screen.getByRole("button", { name: "Enviar resposta" });
+const closeButton = () => screen.getByRole("button", { name: "Encerrar solicitação" });
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  session.isChecking = false;
+  session.allowed = true;
+  session.askedFor = "";
+  session.permissions = ["JOBS", "USERS"];
+  vi.mocked(getUserRecentVacancies).mockResolvedValue([]);
+  // Seg 21/12/2026, 11h05 (Brasília). Só o relógio de datas é falso: os timers seguem reais.
+  vi.useFakeTimers({ toFake: ["Date"], now: brt("2026-12-21T11:05:00") });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  focusManager.setFocused(undefined);
+});
+// Vários arquivos de teste no mesmo processo (singleFork): a limpeza automática da Testing Library
+// só se registra para o primeiro deles. Aqui ela é pedida às claras, para valer em qualquer ordem.
+afterEach(() => {
+  cleanup();
+});
+
+describe("Solicitação (admin): estados da tela", () => {
+  it("carregando: esqueleto e o link de voltar", async () => {
+    vi.mocked(getSupportRequest).mockReturnValue(new Promise(() => {}));
+    renderPage();
+    expect(screen.getByTestId("support-request-skeleton")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Voltar para as solicitações" })).toHaveAttribute(
+      "href",
+      "/fila-do-suporte/solicitacoes",
+    );
+    await waitFor(() => expect(getSupportRequest).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(getSupportRequest).mock.calls[0][0]).toBe("req-1");
+  });
+
+  it("chave da API desligada (404 FEATURE_DISABLED): avisa que não estão ligadas, sem erro e sem insistir", async () => {
+    vi.mocked(getSupportRequest).mockRejectedValue(apiError(404, "FEATURE_DISABLED"));
+    renderPage();
+    expect(
+      await screen.findByText("As solicitações ainda não estão ligadas."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+    expect(getSupportRequest).toHaveBeenCalledTimes(1);
+    expect(getUserRecentVacancies).not.toHaveBeenCalled();
+  });
+
+  it("pedido que não existe (404 SUPPORT_REQUEST_NOT_FOUND): mensagem simples, sem insistir", async () => {
+    vi.mocked(getSupportRequest).mockRejectedValue(apiError(404, "SUPPORT_REQUEST_NOT_FOUND"));
+    renderPage();
+    expect(await screen.findByText("Não encontramos esta solicitação.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(getSupportRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("erro: mensagem e Tentar de novo", async () => {
+    vi.mocked(getSupportRequest).mockRejectedValue(new Error("Network Error"));
+    renderPage();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Não foi possível carregar a solicitação. Confira a conexão e toque em Tentar de novo.",
+    );
+    vi.mocked(getSupportRequest).mockResolvedValue(supportRequestDetail());
+    fireEvent.click(within(alert).getByRole("button", { name: "Tentar de novo" }));
+    expect(
+      await screen.findByRole("heading", { name: "Não recebi o pagamento" }),
+    ).toBeInTheDocument();
+  });
+
+  it("sem a permissão de Vagas a tela não abre e nada é pedido à API", () => {
+    session.allowed = false;
+    renderPage();
+    expect(session.askedFor).toBe("JOBS");
+    expect(screen.queryByRole("link", { name: "Voltar para as solicitações" })).toBeNull();
+    expect(getSupportRequest).not.toHaveBeenCalled();
+    expect(getUserRecentVacancies).not.toHaveBeenCalled();
+  });
+});
+
+describe("Solicitação (admin): a conversa", () => {
+  it("cabeçalho e mensagens na ordem, com quem escreveu e quando", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(supportRequestDetail());
+    renderPage();
+    expect(
+      await screen.findByRole("heading", { name: "Não recebi o pagamento" }),
+    ).toBeInTheDocument();
+    const header = screen.getByTestId("support-request-header");
+    expect(header).toHaveTextContent("Respondida");
+    expect(header).toHaveTextContent("Ana Souza · Freelancer");
+    expect(header).toHaveTextContent("Aberta hoje às 9h");
+    expect(header).toHaveTextContent("Com Bruna Lima");
+
+    const messages = within(screen.getByRole("list", { name: "Mensagens" })).getAllByRole(
+      "listitem",
+    );
+    expect(messages).toHaveLength(2);
+    expect(messages[0]).toHaveTextContent("Ana Souza · hoje às 9h");
+    expect(messages[0]).toHaveTextContent("Trabalhei no sábado e o valor ainda não caiu.");
+    expect(messages[1]).toHaveTextContent("Bruna Lima (suporte) · hoje às 9h20");
+    expect(messages[1]).toHaveTextContent("Oi, Ana! Vou conferir e já te falo.");
+  });
+
+  it("pedido aberto: mostra há quanto tempo a pessoa espera", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(openSupportRequestDetail());
+    renderPage();
+    await screen.findByRole("heading", { name: "Não recebi o pagamento" });
+    const header = screen.getByTestId("support-request-header");
+    expect(header).toHaveTextContent("Esperando resposta");
+    expect(header).toHaveTextContent("esperando há 2h05");
+  });
+
+  it("mensagem com HTML e quebras de linha aparece como texto puro, com as linhas", async () => {
+    const content = 'Oi <b>suporte</b>\n<img src=x onerror="alert(1)">\nobrigada';
+    vi.mocked(getSupportRequest).mockResolvedValue(
+      openSupportRequestDetail({ messages: [supportRequestMessage({ content })] }),
+    );
+    const { container } = renderPage();
+    const list = await screen.findByRole("list", { name: "Mensagens" });
+    const text = within(list).getByText(/Oi <b>suporte<\/b>/);
+    expect(text.textContent).toBe(content);
+    expect(text).toHaveClass("whitespace-pre-wrap", "break-words");
+    expect(container.querySelector("img")).toBeNull();
+    expect(list.querySelector("b")).toBeNull();
+  });
+});
+
+describe("Solicitação (admin): responder", () => {
+  it("envia o texto aparado com o id do envio, limpa a caixa e mostra a resposta, sem ler o pedido de novo", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(openSupportRequestDetail());
+    vi.mocked(replySupportRequest).mockResolvedValue(supportRequestDetail());
+    renderPage();
+    await screen.findByRole("heading", { name: "Não recebi o pagamento" });
+    expect(sendButton()).toBeDisabled();
+    fireEvent.change(replyBox(), { target: { value: "   " } });
+    expect(sendButton()).toBeDisabled();
+
+    fireEvent.change(replyBox(), { target: { value: "  Oi, Ana! Vou conferir e já te falo.  " } });
+    expect(screen.getByText("39/2000")).toBeInTheDocument();
+    fireEvent.click(sendButton());
+
+    await waitFor(() =>
+      expect(replySupportRequest).toHaveBeenCalledWith("req-1", {
+        content: "Oi, Ana! Vou conferir e já te falo.",
+        clientMessageId: expect.stringMatching(UUID),
+      }),
+    );
+    await waitFor(() => expect(replyBox().value).toBe(""));
+    expect(toast.success).toHaveBeenCalledWith("Resposta enviada.");
+    const messages = within(screen.getByRole("list", { name: "Mensagens" })).getAllByRole(
+      "listitem",
+    );
+    expect(messages).toHaveLength(2);
+    expect(messages[1]).toHaveTextContent("Bruna Lima (suporte)");
+    expect(screen.getByTestId("support-request-header")).toHaveTextContent("Respondida");
+    expect(getSupportRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("erro: mostra a mensagem da API, mantém o texto e tentar de novo reusa o mesmo id do envio", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(openSupportRequestDetail());
+    vi.mocked(replySupportRequest).mockRejectedValueOnce(
+      apiError(422, "SUPPORT_REQUEST_TOO_LONG", "Esta conversa chegou ao limite de mensagens."),
+    );
+    renderPage();
+    await screen.findByRole("heading", { name: "Não recebi o pagamento" });
+    fireEvent.change(replyBox(), { target: { value: "Já conferi." } });
+    fireEvent.click(sendButton());
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Esta conversa chegou ao limite de mensagens."),
+    );
+    expect(replyBox().value).toBe("Já conferi.");
+    expect(toast.success).not.toHaveBeenCalled();
+    // A recusa pode ser sinal de tela atrasada: a conversa é lida de novo.
+    await waitFor(() => expect(getSupportRequest).toHaveBeenCalledTimes(2));
+
+    vi.mocked(replySupportRequest).mockResolvedValue(supportRequestDetail());
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(replySupportRequest).toHaveBeenCalledTimes(2));
+    const [first, second] = vi.mocked(replySupportRequest).mock.calls;
+    expect(second[1].clientMessageId).toBe(first[1].clientMessageId);
+    await waitFor(() => expect(replyBox().value).toBe(""));
+  });
+
+  it("erro sem mensagem da API: texto padrão; mudar o texto gera outro id do envio", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(openSupportRequestDetail());
+    vi.mocked(replySupportRequest).mockRejectedValue(new Error("Network Error"));
+    renderPage();
+    await screen.findByRole("heading", { name: "Não recebi o pagamento" });
+    fireEvent.change(replyBox(), { target: { value: "Primeira versão" } });
+    fireEvent.click(sendButton());
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Não foi possível enviar a resposta. Tente de novo.",
+      ),
+    );
+    fireEvent.change(replyBox(), { target: { value: "Segunda versão" } });
+    await waitFor(() => expect(sendButton()).toBeEnabled());
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(replySupportRequest).toHaveBeenCalledTimes(2));
+    const [first, second] = vi.mocked(replySupportRequest).mock.calls;
+    expect(second[1].content).toBe("Segunda versão");
+    expect(second[1].clientMessageId).not.toBe(first[1].clientMessageId);
+  });
+
+  it("a atualização da conversa não mexe no que está sendo escrito", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(supportRequestDetail());
+    renderPage();
+    await screen.findByRole("heading", { name: "Não recebi o pagamento" });
+    fireEvent.change(replyBox(), { target: { value: "Rascunho pela metade" } });
+
+    // A pessoa escreveu de novo; a tela relê a conversa ao voltar para a aba do navegador.
+    const base = supportRequestDetail();
+    vi.mocked(getSupportRequest).mockResolvedValue({
+      ...base,
+      request: {
+        ...base.request,
+        status: "OPEN",
+        messageCount: 3,
+        waitingSince: brt("2026-12-21T11:05:10").toISOString(),
+      },
+      messages: [
+        ...base.messages,
+        supportRequestMessage({
+          id: "msg-3",
+          content: "Obrigada, fico no aguardo.",
+          createdAt: brt("2026-12-21T11:05:10").toISOString(),
+        }),
+      ],
+    });
+    vi.setSystemTime(brt("2026-12-21T11:05:20"));
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+
+    expect(await screen.findByText("Obrigada, fico no aguardo.")).toBeInTheDocument();
+    expect(getSupportRequest).toHaveBeenCalledTimes(2);
+    expect(replyBox().value).toBe("Rascunho pela metade");
+    expect(screen.getByTestId("support-request-header")).toHaveTextContent("Esperando resposta");
+  });
+});
+
+describe("Solicitação (admin): encerrar", () => {
+  it("pedido aberto: Encerrar desligado, com a explicação", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(openSupportRequestDetail());
+    renderPage();
+    await screen.findByRole("heading", { name: "Não recebi o pagamento" });
+    expect(closeButton()).toBeDisabled();
+    expect(closeButton()).toHaveAccessibleDescription("Responda à pessoa antes de encerrar.");
+    expect(screen.getByText("Responda à pessoa antes de encerrar.")).toBeInTheDocument();
+  });
+
+  it("pedido respondido: Encerrar ligado; confirma, encerra e a caixa de resposta some", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(supportRequestDetail());
+    vi.mocked(closeSupportRequest).mockResolvedValue(closedDetail());
+    renderPage();
+    await screen.findByRole("heading", { name: "Não recebi o pagamento" });
+    expect(closeButton()).toBeEnabled();
+    expect(screen.queryByText("Responda à pessoa antes de encerrar.")).toBeNull();
+
+    fireEvent.click(closeButton());
+    const dialog = await screen.findByRole("dialog", { name: "Encerrar esta solicitação?" });
+    expect(closeSupportRequest).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Encerrar solicitação" }));
+
+    await waitFor(() => expect(closeSupportRequest).toHaveBeenCalledWith("req-1"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Solicitação encerrada."));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByTestId("support-request-closed")).toHaveTextContent(
+      "Encerrada por Bruna Lima, hoje às 11h10. Se ainda precisar de ajuda, a pessoa abre uma nova solicitação.",
+    );
+    expect(screen.queryByLabelText("Sua resposta")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Enviar resposta" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Encerrar solicitação" })).toBeNull();
+    expect(screen.getByTestId("support-request-header")).toHaveTextContent("Encerrada");
+  });
+
+  it("Voltar no diálogo não encerra nada", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(supportRequestDetail());
+    renderPage();
+    await screen.findByRole("heading", { name: "Não recebi o pagamento" });
+    fireEvent.click(closeButton());
+    const dialog = await screen.findByRole("dialog", { name: "Encerrar esta solicitação?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Voltar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(closeSupportRequest).not.toHaveBeenCalled();
+  });
+
+  it("a API recusou (a pessoa escreveu de novo): mostra a mensagem da API e relê a conversa", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(supportRequestDetail());
+    vi.mocked(closeSupportRequest).mockRejectedValue(
+      apiError(
+        422,
+        "SUPPORT_REQUEST_REPLY_REQUIRED",
+        "Responda à pessoa antes de encerrar a solicitação.",
+      ),
+    );
+    renderPage();
+    await screen.findByRole("heading", { name: "Não recebi o pagamento" });
+    fireEvent.click(closeButton());
+    const dialog = await screen.findByRole("dialog", { name: "Encerrar esta solicitação?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Encerrar solicitação" }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Responda à pessoa antes de encerrar a solicitação.",
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(getSupportRequest).toHaveBeenCalledTimes(2));
+  });
+
+  it("pedido já encerrado: só a conversa e como terminou, sem caixa de resposta nem Encerrar", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(closedDetail());
+    renderPage();
+    expect(await screen.findByTestId("support-request-closed")).toHaveTextContent(
+      "Encerrada por Bruna Lima, hoje às 11h10.",
+    );
+    expect(screen.getAllByRole("listitem").length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByLabelText("Sua resposta")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Encerrar solicitação" })).toBeNull();
+  });
+
+  it("conversa no teto de 100 mensagens: sem caixa de resposta, com o aviso e o Encerrar ligado", async () => {
+    const base = supportRequestDetail();
+    vi.mocked(getSupportRequest).mockResolvedValue({
+      ...base,
+      request: supportRequestItem({ ...base.request, messageCount: 100 }),
+    });
+    renderPage();
+    expect(
+      await screen.findByText(/Esta conversa chegou ao limite de 100 mensagens/),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Sua resposta")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Enviar resposta" })).toBeNull();
+    expect(closeButton()).toBeEnabled();
+  });
+});
+
+describe("Solicitação (admin): painel da pessoa", () => {
+  it("quem é: nome, telefone com WhatsApp, e-mail, cidade, situação da conta e o link do cadastro", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(supportRequestDetail());
+    renderPage();
+    const who = await screen.findByRole("region", { name: "Quem é" });
+    expect(who).toHaveTextContent("Ana Souza");
+    expect(who).toHaveTextContent("Freelancer");
+    expect(within(who).getByRole("link", { name: "(11) 98888-7777" })).toHaveAttribute(
+      "href",
+      "tel:+5511988887777",
+    );
+    expect(within(who).getByRole("link", { name: "WhatsApp" })).toHaveAttribute(
+      "href",
+      "https://wa.me/5511988887777",
+    );
+    expect(within(who).getByRole("link", { name: "ana@exemplo.com" })).toHaveAttribute(
+      "href",
+      "mailto:ana@exemplo.com",
+    );
+    expect(who).toHaveTextContent("Campinas / SP");
+    expect(who).toHaveTextContent("Conta ativa · Cadastro em 12/03/2026");
+    expect(within(who).getByRole("link", { name: "Abrir o cadastro" })).toHaveAttribute(
+      "href",
+      "/usuarios?busca=ana%40exemplo.com",
+    );
+  });
+
+  it("cadastro incompleto: diz o que falta; sem a permissão de Usuários, não oferece o link do cadastro", async () => {
+    session.permissions = ["JOBS"];
+    vi.mocked(getSupportRequest).mockResolvedValue(
+      supportRequestDetail({
+        requester: supportRequester({
+          name: null,
+          phone: null,
+          email: null,
+          city: null,
+          state: null,
+          accountStatus: "PENDING_DELETION",
+        }),
+      }),
+    );
+    renderPage();
+    const who = await screen.findByRole("region", { name: "Quem é" });
+    expect(who).toHaveTextContent("Pessoa sem nome no cadastro");
+    expect(who).toHaveTextContent("Sem telefone no cadastro");
+    expect(who).toHaveTextContent("Sem e-mail no cadastro");
+    expect(who).toHaveTextContent("Sem cidade no cadastro");
+    expect(who).toHaveTextContent("Exclusão da conta pedida");
+    expect(within(who).queryByRole("link", { name: "Abrir o cadastro" })).toBeNull();
+    expect(within(who).queryByRole("link", { name: "WhatsApp" })).toBeNull();
+  });
+
+  it("com e-mail e sem a permissão de Usuários: o link do cadastro não aparece", async () => {
+    session.permissions = ["JOBS"];
+    vi.mocked(getSupportRequest).mockResolvedValue(supportRequestDetail());
+    renderPage();
+    const who = await screen.findByRole("region", { name: "Quem é" });
+    expect(within(who).queryByRole("link", { name: "Abrir o cadastro" })).toBeNull();
+    expect(within(who).getByRole("link", { name: "ana@exemplo.com" })).toBeInTheDocument();
+  });
+
+  it("vagas recentes: vaga, empresa, dia e horas, situação e o link para a vaga", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(supportRequestDetail());
+    vi.mocked(getUserRecentVacancies).mockResolvedValue([
+      recentVacancy(),
+      recentVacancy({
+        candidacyId: "cand-2",
+        vacancyId: "vac-2",
+        title: "Cumim",
+        companyName: null,
+        candidacyStatus: "PENDING",
+        vacancyStatus: "OPEN",
+        jobStatus: null,
+      }),
+    ]);
+    renderPage();
+    const panel = await screen.findByRole("region", { name: "Vagas recentes" });
+    const items = await within(panel).findAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("Garçom · Bar do Zé");
+    expect(items[0]).toHaveTextContent("19/12/2026 · 18:00 às 23:00");
+    expect(items[0]).toHaveTextContent("Candidatura: Aceita · Vaga: Concluída");
+    expect(within(items[0]).getByRole("link", { name: "Abrir a vaga Garçom" })).toHaveAttribute(
+      "href",
+      "/jobs?vaga=vac-1",
+    );
+    expect(items[1]).toHaveTextContent("Cumim");
+    expect(items[1]).toHaveTextContent("Candidatura: Aguardando · Vaga: Aberta");
+    expect(within(items[1]).getByRole("link", { name: "Abrir a vaga Cumim" })).toHaveAttribute(
+      "href",
+      "/jobs?vaga=vac-2",
+    );
+    expect(vi.mocked(getUserRecentVacancies).mock.calls[0][0]).toBe("user-1");
+    // Vagas no relógio de Brasília: sem a nota do fuso.
+    expect(within(panel).queryByTestId("vacancy-clock-note")).toBeNull();
+  });
+
+  it("vaga de outro fuso (tzShiftMinutes 60): mostra a hora da cidade da vaga, sem somar, com a nota", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(supportRequestDetail());
+    vi.mocked(getUserRecentVacancies).mockResolvedValue([
+      recentVacancy({ title: "Garçom em Manaus", tzShiftMinutes: 60 }),
+      recentVacancy({ candidacyId: "cand-2", vacancyId: "vac-2", title: "Garçom em Campinas" }),
+    ]);
+    renderPage();
+    const panel = await screen.findByRole("region", { name: "Vagas recentes" });
+    const [manaus, campinas] = await within(panel).findAllByRole("listitem");
+    expect(manaus).toHaveTextContent("19/12/2026 · 18:00 às 23:00");
+    expect(within(manaus).getByTestId("vacancy-clock-note")).toHaveTextContent(
+      "horário da cidade da vaga",
+    );
+    expect(campinas).toHaveTextContent("19/12/2026 · 18:00 às 23:00");
+    expect(within(campinas).queryByTestId("vacancy-clock-note")).toBeNull();
+  });
+
+  it("pessoa sem vagas: diz isso", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(supportRequestDetail());
+    renderPage();
+    const panel = await screen.findByRole("region", { name: "Vagas recentes" });
+    expect(
+      await within(panel).findByText("Esta pessoa ainda não se candidatou a vagas."),
+    ).toBeInTheDocument();
+  });
+
+  it("falha das vagas não derruba a conversa: aviso só no bloco, responder continua funcionando", async () => {
+    vi.mocked(getSupportRequest).mockResolvedValue(openSupportRequestDetail());
+    vi.mocked(getUserRecentVacancies).mockRejectedValue(new Error("Network Error"));
+    vi.mocked(replySupportRequest).mockResolvedValue(supportRequestDetail());
+    renderPage();
+    const panel = await screen.findByRole("region", { name: "Vagas recentes" });
+    const alert = await within(panel).findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Não foi possível carregar as vagas desta pessoa. A conversa continua funcionando.",
+    );
+    // A conversa está inteira e aceita resposta.
+    expect(
+      within(screen.getByRole("list", { name: "Mensagens" })).getAllByRole("listitem"),
+    ).toHaveLength(1);
+    fireEvent.change(replyBox(), { target: { value: "Oi!" } });
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(replySupportRequest).toHaveBeenCalledTimes(1));
+
+    vi.mocked(getUserRecentVacancies).mockResolvedValue([recentVacancy()]);
+    fireEvent.click(within(alert).getByRole("button", { name: "Tentar de novo" }));
+    expect(await within(panel).findByText("Garçom · Bar do Zé")).toBeInTheDocument();
+    expect(within(panel).queryByRole("alert")).toBeNull();
+  });
+});
