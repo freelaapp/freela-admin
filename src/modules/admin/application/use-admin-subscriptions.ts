@@ -1,20 +1,34 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
+import { formatCents } from "@/lib/money";
 import { getAxiosErrorMessage } from "./use-admin-cancel-vacancy";
 import {
   findNewlyPaidCharge,
   planChargeErrorMessage,
   planChargePlanLabel,
 } from "../domain/plan-charge";
+import {
+  planPriceErrorMessage,
+  planPriceName,
+  renewalChargeErrorMessage,
+} from "../domain/plan-price";
 import { apiErrorOf } from "../infrastructure/api-error";
 import {
   adjustQuota,
   assignPlan,
   cancelPlanCharge,
   extendPeriod,
+  getPlanPrices,
+  getRenewalCharge,
   getSubscription,
   grantCourtesy,
   grantFixedJobTrial,
@@ -23,12 +37,18 @@ import {
   listPlanCharges,
   listSubscriptions,
   openPlanCharge,
+  openRenewalCharge,
+  removePlanPrice,
   revokeCourtesy,
   revokeFixedJobTrial,
+  setPlanPrice,
   updateFixedJobTrial,
   type AdminPlanCharges,
+  type AdminRenewalView,
   type ListParams,
   type PlanCode,
+  type PlanPriceChangeResult,
+  type StorePlanPrices,
 } from "../infrastructure/subscriptions-api";
 
 const LIST_KEY = ["admin", "subscriptions"] as const;
@@ -277,8 +297,10 @@ export function usePlanCharges(storeId: string | null) {
  */
 export function usePlanChargeMutations(storeId: string | null) {
   const qc = useQueryClient();
+  // O Pix de troca também aparece no preço combinado (`openCharges`) e trava o
+  // Pix da renovação (`UPGRADE_OPEN`): os três são lidos de novo juntos.
   const refreshCharges = () => {
-    if (storeId) qc.invalidateQueries({ queryKey: planChargesKey(storeId) });
+    if (storeId) refreshPixReads(qc, storeId);
   };
   const refreshAll = () => {
     qc.invalidateQueries({ queryKey: LIST_KEY });
@@ -338,4 +360,211 @@ export function usePlanChargeMutations(storeId: string | null) {
   });
 
   return { generate, cancel };
+}
+
+// ─── Preço combinado e Pix da renovação (21/12/2026) ────────────────────────
+// Desenho: docs_roadmap/2026-12-21-lote-dia/08-preco-combinado.md (4.1, 4.2, 8.1).
+
+/**
+ * Debaixo da chave do detalhe da loja, como o Pix da troca: estender, trocar
+ * direto, cortesia e encerrar a cortesia já invalidam o detalhe e levam estes
+ * dois juntos (encerrar a cortesia libera o Pix da renovação, por exemplo).
+ */
+export const planPricesKey = (storeId: string) => [...detailKey(storeId), "plan-prices"] as const;
+export const renewalChargeKey = (storeId: string) =>
+  [...detailKey(storeId), "renewal-charge"] as const;
+
+/**
+ * Tudo o que mostra Pix ou preço da loja: o Pix da troca, o preço combinado (com
+ * os Pix em aberto) e o Pix da renovação. Um muda o outro: Pix de troca em aberto
+ * trava a renovação; preço novo muda o valor da prévia e marca o Pix velho.
+ */
+function refreshPixReads(qc: QueryClient, storeId: string) {
+  qc.invalidateQueries({ queryKey: planChargesKey(storeId) });
+  qc.invalidateQueries({ queryKey: planPricesKey(storeId) });
+  qc.invalidateQueries({ queryKey: renewalChargeKey(storeId) });
+}
+
+/**
+ * Preço de cada plano para esta loja e os Pix em aberto com o valor de agora.
+ * Sempre lê de novo ao abrir a loja: um Pix com valor antigo tem de aparecer.
+ * `data === null` = a API ainda não tem a rota (404): a seção some.
+ */
+export function usePlanPrices(storeId: string | null) {
+  return useQuery({
+    queryKey: planPricesKey(storeId ?? ""),
+    queryFn: () => getPlanPrices(storeId as string),
+    enabled: !!storeId,
+    staleTime: 0,
+    retry: (count, error) => !isClientError(error) && count < 2,
+  });
+}
+
+/**
+ * Combinar, trocar ou tirar o preço de um plano. Nenhuma das duas mexe em Pix já
+ * gerado: a resposta traz os Pix em aberto, e a tela mostra os de valor antigo.
+ */
+export function usePlanPriceMutations(storeId: string | null) {
+  const qc = useQueryClient();
+
+  const applyResult = (result: PlanPriceChangeResult, vars: { storeId: string }) => {
+    // A resposta já traz o preço e os Pix em aberto lidos junto com a gravação.
+    qc.setQueryData<StorePlanPrices | null>(planPricesKey(vars.storeId), (old) =>
+      old
+        ? {
+            ...old,
+            prices: old.prices.map((price) =>
+              price.planCode === result.price.planCode ? result.price : price,
+            ),
+            openCharges: result.openCharges,
+          }
+        : old,
+    );
+    // O histórico da loja ganhou uma linha; a prévia da renovação mudou de valor.
+    qc.invalidateQueries({ queryKey: detailKey(vars.storeId) });
+  };
+
+  const refreshOnError = () => {
+    if (storeId) qc.invalidateQueries({ queryKey: planPricesKey(storeId) });
+  };
+
+  const save = useMutation({
+    // Só o valor (centavos inteiros) e o motivo: o plano e a loja vão na URL.
+    mutationFn: (vars: { storeId: string; planCode: string; amountInCents: number; reason: string }) =>
+      setPlanPrice(vars.storeId, vars.planCode, {
+        amountInCents: vars.amountInCents,
+        reason: vars.reason,
+      }),
+    onSuccess: (result, vars) => {
+      applyResult(result, vars);
+      toast.success(
+        result.changed
+          ? `Preço combinado salvo: ${planPriceName(result.price)} por ${formatCents(result.price.chargedPriceInCents)}.`
+          : "Este já era o preço combinado.",
+      );
+    },
+    onError: (e) => {
+      refreshOnError();
+      toast.error(planPriceErrorMessage(apiErrorOf(e)));
+    },
+  });
+
+  const remove = useMutation({
+    mutationFn: (vars: { storeId: string; planCode: string; reason: string }) =>
+      removePlanPrice(vars.storeId, vars.planCode, vars.reason),
+    onSuccess: (result, vars) => {
+      applyResult(result, vars);
+      toast.success(
+        result.changed
+          ? `Preço combinado tirado: ${planPriceName(result.price)} volta a ${formatCents(result.price.chargedPriceInCents)}.`
+          : "Esta empresa não tinha preço combinado neste plano.",
+      );
+    },
+    onError: (e) => {
+      refreshOnError();
+      toast.error(
+        planPriceErrorMessage(apiErrorOf(e), "Não deu para tirar o preço. Tente de novo."),
+      );
+    },
+  });
+
+  return { save, remove };
+}
+
+/** As opções da consulta do Pix da renovação (exportadas para o teste do ritmo). */
+export function renewalChargeQueryOptions(storeId: string | null) {
+  return queryOptions({
+    queryKey: renewalChargeKey(storeId ?? ""),
+    queryFn: () => getRenewalCharge(storeId as string),
+    enabled: !!storeId,
+    staleTime: 0,
+    retry: (count, error) => !isClientError(error) && count < 2,
+    // Confere o pagamento só com um Pix pagável na tela. O de um ciclo que mudou
+    // (`stale`) não vale para a renovação: não há o que esperar.
+    refetchInterval: (query) => {
+      if (isClientError(query.state.error)) return false;
+      const live = query.state.data?.live;
+      return live && !live.stale && live.displayStatus === "AWAITING_PAYMENT"
+        ? PLAN_CHARGE_POLL_MS
+        : false;
+    },
+  });
+}
+
+/**
+ * Pix da renovação do plano atual: a prévia, o bloqueio, o Pix em aberto e os
+ * últimos. Quando um Pix que esta tela viu pendente aparece PAGO, avisa uma vez
+ * e recarrega a lista e o detalhe (o ciclo andou um mês).
+ */
+export function useRenewalCharge(storeId: string | null) {
+  const qc = useQueryClient();
+  const query = useQuery(renewalChargeQueryOptions(storeId));
+  const watched = useRef(new Set<string>());
+  const data = query.data;
+
+  useEffect(() => {
+    if (!data) return;
+    if (data.live && !data.live.stale) watched.current.add(data.live.id);
+    const paid = findNewlyPaidCharge(data.recent, watched.current);
+    if (!paid) return;
+    watched.current.delete(paid.id);
+    toast.success("Mensalidade paga. O próximo ciclo da empresa está pago.");
+    qc.invalidateQueries({ queryKey: LIST_KEY });
+    if (storeId) qc.invalidateQueries({ queryKey: detailKey(storeId) });
+  }, [data, qc, storeId]);
+
+  return query;
+}
+
+/**
+ * Gerar (ou gerar de novo) o Pix da renovação. O corpo nunca leva valor: a API
+ * cobra o preço combinado da loja, senão o da tabela.
+ */
+export function useRenewalChargeMutations(
+  options: {
+    /** `true` = quem chama mostra o erro na própria tela (sem aviso flutuante repetido). */
+    inlineErrors?: boolean;
+  } = {},
+) {
+  const qc = useQueryClient();
+  const { inlineErrors = false } = options;
+
+  const generate = useMutation({
+    mutationFn: (vars: { storeId: string; regenerate?: boolean }) =>
+      openRenewalCharge(vars.storeId, { regenerate: vars.regenerate }),
+    onSuccess: (result, vars) => {
+      // O QR aparece na hora; a leitura logo depois traz o resto certo.
+      if (result.charge.displayStatus === "AWAITING_PAYMENT") {
+        qc.setQueryData<AdminRenewalView | null>(renewalChargeKey(vars.storeId), (old) =>
+          old
+            ? {
+                ...old,
+                blocked: null,
+                live: result.charge,
+                recent: [
+                  result.charge,
+                  ...old.recent.filter((charge) => charge.id !== result.charge.id),
+                ].slice(0, 5),
+              }
+            : old,
+        );
+      }
+      refreshPixReads(qc, vars.storeId);
+      toast.success(
+        result.reused
+          ? "Esta empresa já tinha o Pix da renovação em aberto. É o mesmo."
+          : result.replacedChargeId
+            ? "Pix novo gerado. O antigo foi cancelado: avise a empresa que o código antigo não vale mais."
+            : "Pix da renovação gerado. Mande o código ou o link para a empresa.",
+      );
+    },
+    onError: (e, vars) => {
+      // Mesmo com erro a situação pode ter mudado (o Pix antigo pode já ter sido
+      // cancelado na Woovi): lê tudo de novo.
+      refreshPixReads(qc, vars.storeId);
+      if (!inlineErrors) toast.error(renewalChargeErrorMessage(apiErrorOf(e)));
+    },
+  });
+
+  return { generate };
 }

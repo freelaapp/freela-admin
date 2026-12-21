@@ -40,6 +40,8 @@ import {
   PLAN_CHARGE_POLL_MS,
   planChargesKey,
   planChargesQueryOptions,
+  planPricesKey,
+  renewalChargeKey,
   usePlanChargeMutations,
   usePlanCharges,
   useSubscriptionMutations,
@@ -328,6 +330,27 @@ describe("usePlanChargeMutations — loja sem assinatura", () => {
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith("Nenhuma assinatura encontrada para esta loja."),
     );
+  });
+});
+
+describe("usePlanChargeMutations — o preço combinado e a renovação andam junto", () => {
+  it("cancelar o Pix de troca relê também o preço combinado e o Pix da renovação", async () => {
+    // O Pix de troca aparece nos Pix em aberto do preço combinado e trava a
+    // renovação (UPGRADE_OPEN): os três são lidos de novo juntos.
+    vi.mocked(cancelPlanCharge).mockResolvedValue(CANCELLED);
+    const { qc, Wrapper } = clientWrapper();
+    qc.setQueryData(planChargesKey("store-1"), { live: PENDING, recent: [PENDING] });
+    qc.setQueryData(planPricesKey("store-1"), { storeId: "store-1", prices: [], openCharges: [] });
+    qc.setQueryData(renewalChargeKey("store-1"), { preview: null, blocked: null, live: null, recent: [] });
+    const { result } = renderHook(() => usePlanChargeMutations("store-1"), { wrapper: Wrapper });
+
+    await act(async () => {
+      result.current.cancel.mutate({ storeId: "store-1", chargeId: "ch-1" });
+    });
+
+    await waitFor(() => expect(isInvalidated(qc, planChargesKey("store-1"))).toBe(true));
+    expect(isInvalidated(qc, planPricesKey("store-1"))).toBe(true);
+    expect(isInvalidated(qc, renewalChargeKey("store-1"))).toBe(true);
   });
 });
 
