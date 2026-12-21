@@ -21,6 +21,7 @@ import {
   planPriceName,
   renewalChargeErrorMessage,
 } from "../domain/plan-price";
+import { courtesyStartsText, renewalCancelledSuffix } from "../domain/subscription-notices";
 import { apiErrorOf } from "../infrastructure/api-error";
 import {
   adjustQuota,
@@ -97,11 +98,11 @@ export function useSubscriptionMutations(storeId: string | null) {
     onSuccess: (data) => {
       invalidate();
       // Trocar direto cancela o Pix de troca em aberto (senão, pago depois, ele
-      // desfaria a troca). A tela avisa.
+      // desfaria a troca) e o Pix da renovação que deixou de valer (R14). A tela avisa.
       toast.success(
-        data.cancelledPendingCharges > 0
+        (data.cancelledPendingCharges > 0
           ? "Plano alterado. O Pix em aberto foi cancelado."
-          : "Plano alterado.",
+          : "Plano alterado.") + renewalCancelledSuffix(data.cancelledRenewalCharges),
       );
     },
     onError: (e) => toast.error(getAxiosErrorMessage(e, "Erro ao alterar o plano.")),
@@ -121,9 +122,13 @@ export function useSubscriptionMutations(storeId: string | null) {
       invalidate();
       const granted =
         vars.months === 1 ? "Um mês de cortesia liberado." : `${vars.months} meses de cortesia liberados.`;
-      // A cortesia também cancela o Pix de troca em aberto.
+      // Empresa que já pagou o próximo ciclo: a cortesia só começa depois dele (R11).
+      const startsAt = courtesyStartsText(data.courtesyStartsAt);
+      const text = startsAt ? `${granted} ${startsAt}` : granted;
+      // A cortesia também cancela o Pix de troca em aberto e o da renovação (R14).
       toast.success(
-        data.cancelledPendingCharges > 0 ? `${granted} O Pix em aberto foi cancelado.` : granted,
+        (data.cancelledPendingCharges > 0 ? `${text} O Pix em aberto foi cancelado.` : text) +
+          renewalCancelledSuffix(data.cancelledRenewalCharges),
       );
     },
     onError: (e) => toast.error(getAxiosErrorMessage(e, "Erro ao conceder a cortesia.")),
@@ -142,9 +147,12 @@ export function useSubscriptionMutations(storeId: string | null) {
   const extend = useMutation({
     mutationFn: (vars: { storeId: string; days: number; note?: string }) =>
       extendPeriod(vars.storeId, { days: vars.days, note: vars.note }),
-    onSuccess: (_data, vars) => {
+    onSuccess: (data, vars) => {
       invalidate();
-      toast.success(`Ciclo estendido em ${vars.days} dias.`);
+      // O Pix da renovação do fim antigo deixa de valer e é cancelado (R14).
+      toast.success(
+        `Ciclo estendido em ${vars.days} dias.${renewalCancelledSuffix(data?.cancelledRenewalCharges)}`,
+      );
     },
     onError: (e) => toast.error(getAxiosErrorMessage(e, "Erro ao estender o ciclo.")),
   });
@@ -491,6 +499,16 @@ export function renewalChargeQueryOptions(storeId: string | null) {
         : false;
     },
   });
+}
+
+/**
+ * Só a leitura do Pix da renovação, para os avisos da tela (8.1.7 e "pago
+ * adiantado"): a mesma consulta do bloco "Renovar o plano atual por Pix" (mesma
+ * chave, uma leitura só), SEM o aviso de "Mensalidade paga", que o bloco já dá.
+ * `data === null` = API sem a rota (404): nenhum aviso.
+ */
+export function useRenewalChargeRead(storeId: string | null) {
+  return useQuery(renewalChargeQueryOptions(storeId));
 }
 
 /**

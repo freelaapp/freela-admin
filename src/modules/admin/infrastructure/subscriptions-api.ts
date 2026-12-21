@@ -123,6 +123,8 @@ export interface SubscriptionDetail {
     currentPeriodStart: string;
     currentPeriodEnd: string;
     scheduledPlanCode: PlanCode | null;
+    /** A empresa pediu para sair do plano no fim do ciclo (a API manda a linha inteira). */
+    cancelAtPeriodEnd?: boolean;
     courtesyUntil: string | null;
     courtesyReason: string | null;
   } | null;
@@ -168,31 +170,61 @@ export async function getSubscription(storeId: string): Promise<SubscriptionDeta
 
 /**
  * Trocar direto e cortesia cancelam o Pix de troca de plano em aberto da loja
- * (API de 21/12/2026) e devolvem quantos foram. API anterior não manda o campo:
- * conta como zero. Nunca lança: a troca ou a cortesia já foi feita.
+ * (API de 21/12/2026) e devolvem quantos foram. Trocar direto, cortesia e
+ * estender também cancelam o Pix da RENOVAÇÃO que ficou de um ciclo ou plano que
+ * mudou (R14 de 08-preco-combinado.md) e devolvem quantos foram. API anterior
+ * não manda os campos: conta como zero. Nunca lança: a ação já foi feita.
  */
 export interface PlanPixCancelled {
   cancelledPendingCharges: number;
+  /** Pix da renovação cancelados junto (R14). `0` com a API anterior. */
+  cancelledRenewalCharges: number;
 }
 
-const cancelledPendingSchema = z.object({ cancelledPendingCharges: z.number() });
-
-function cancelledPendingChargesOf(data: unknown): number {
-  const parsed = cancelledPendingSchema.safeParse(data);
-  return parsed.success ? parsed.data.cancelledPendingCharges : 0;
+/** Cortesia: quando a empresa já pagou o próximo ciclo, a cortesia só começa depois dele (R11). */
+export interface CourtesyGranted extends PlanPixCancelled {
+  /** Instante em que a cortesia começa (o fim do ciclo pago). `null` = começa agora, como sempre. */
+  courtesyStartsAt: string | null;
 }
+
+const COUNT_SCHEMAS = {
+  cancelledPendingCharges: z.object({ cancelledPendingCharges: z.number() }),
+  cancelledRenewalCharges: z.object({ cancelledRenewalCharges: z.number() }),
+};
+
+/** Um número por vez: um campo estranho não zera o outro. */
+function countOf(data: unknown, field: keyof typeof COUNT_SCHEMAS): number {
+  const parsed = COUNT_SCHEMAS[field].safeParse(data);
+  if (!parsed.success) return 0;
+  const value = (parsed.data as Record<string, number>)[field];
+  return Number.isFinite(value) ? value : 0;
+}
+
+function cancelledOf(data: unknown): PlanPixCancelled {
+  return {
+    cancelledPendingCharges: countOf(data, "cancelledPendingCharges"),
+    cancelledRenewalCharges: countOf(data, "cancelledRenewalCharges"),
+  };
+}
+
+const courtesyStartsAtSchema = z.object({ courtesyStartsAt: z.string() });
 
 export async function assignPlan(storeId: string, planCode: PlanCode): Promise<PlanPixCancelled> {
   const res = await subscriptionsApi.patch(`/${storeId}`, { planCode, immediate: true });
-  return { cancelledPendingCharges: cancelledPendingChargesOf(res.data?.data) };
+  return cancelledOf(res.data?.data);
 }
 
 export async function grantCourtesy(
   storeId: string,
   input: { planCode?: PlanCode; months: number; note?: string },
-): Promise<PlanPixCancelled> {
+): Promise<CourtesyGranted> {
   const res = await subscriptionsApi.post(`/${storeId}/courtesy`, input);
-  return { cancelledPendingCharges: cancelledPendingChargesOf(res.data?.data) };
+  const data: unknown = res.data?.data;
+  const startsAt = courtesyStartsAtSchema.safeParse(data);
+  return {
+    ...cancelledOf(data),
+    courtesyStartsAt: startsAt.success ? startsAt.data.courtesyStartsAt : null,
+  };
 }
 
 export async function revokeCourtesy(storeId: string, note?: string) {
@@ -200,9 +232,13 @@ export async function revokeCourtesy(storeId: string, note?: string) {
   return res.data.data;
 }
 
-export async function extendPeriod(storeId: string, input: { days: number; note?: string }) {
+/** Estender só cancela o Pix da renovação (o de troca fica): conta só ele. */
+export async function extendPeriod(
+  storeId: string,
+  input: { days: number; note?: string },
+): Promise<Pick<PlanPixCancelled, "cancelledRenewalCharges">> {
   const res = await subscriptionsApi.post(`/${storeId}/extend`, input);
-  return res.data.data;
+  return { cancelledRenewalCharges: countOf(res.data?.data, "cancelledRenewalCharges") };
 }
 
 export async function adjustQuota(storeId: string, input: { delta: number; note?: string }) {

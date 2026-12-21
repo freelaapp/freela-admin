@@ -196,7 +196,7 @@ const isInvalidated = (qc: QueryClient, key: readonly unknown[]) =>
 
 describe("trocar direto e cortesia com Pix em aberto", () => {
   it("trocar direto avisa que o Pix em aberto foi cancelado", async () => {
-    vi.mocked(assignPlan).mockResolvedValueOnce({ cancelledPendingCharges: 1 });
+    vi.mocked(assignPlan).mockResolvedValueOnce({ cancelledPendingCharges: 1, cancelledRenewalCharges: 0 });
     const { result } = renderHook(() => useSubscriptionMutations("store-1"), { wrapper });
     await act(async () => {
       result.current.changePlan.mutate({ storeId: "store-1", planCode: "ENTERPRISE" });
@@ -209,7 +209,7 @@ describe("trocar direto e cortesia com Pix em aberto", () => {
   });
 
   it("sem Pix em aberto, a mensagem de sempre", async () => {
-    vi.mocked(assignPlan).mockResolvedValueOnce({ cancelledPendingCharges: 0 });
+    vi.mocked(assignPlan).mockResolvedValueOnce({ cancelledPendingCharges: 0, cancelledRenewalCharges: 0 });
     const { result } = renderHook(() => useSubscriptionMutations("store-1"), { wrapper });
     await act(async () => {
       result.current.changePlan.mutate({ storeId: "store-1", planCode: "VIP" });
@@ -218,7 +218,11 @@ describe("trocar direto e cortesia com Pix em aberto", () => {
   });
 
   it("cortesia com Pix em aberto avisa junto", async () => {
-    vi.mocked(grantCourtesy).mockResolvedValueOnce({ cancelledPendingCharges: 1 });
+    vi.mocked(grantCourtesy).mockResolvedValueOnce({
+      cancelledPendingCharges: 1,
+      cancelledRenewalCharges: 0,
+      courtesyStartsAt: null,
+    });
     const { result } = renderHook(() => useSubscriptionMutations("store-1"), { wrapper });
     await act(async () => {
       result.current.courtesy.mutate({ storeId: "store-1", months: 1 });
@@ -238,6 +242,80 @@ describe("trocar direto e cortesia com Pix em aberto", () => {
       result.current.changePlan.mutate({ storeId: "store-1", planCode: "ENTERPRISE" });
     });
     await waitFor(() => expect(isInvalidated(qc, planChargesKey("store-1"))).toBe(true));
+  });
+});
+
+/**
+ * R14 e R11 (08-preco-combinado.md, 8.1.5 e 8.1.7): estender, trocar direto e
+ * cortesia cancelam o Pix da renovação que deixou de valer, e a cortesia de quem
+ * já pagou o próximo ciclo começa depois dele. Sem os campos (API anterior), o
+ * texto de sempre.
+ */
+describe("Pix da renovação cancelado e cortesia depois do mês pago", () => {
+  it("trocar direto com o Pix da renovação cancelado: manda avisar a empresa", async () => {
+    vi.mocked(assignPlan).mockResolvedValueOnce({ cancelledPendingCharges: 0, cancelledRenewalCharges: 1 });
+    const { result } = renderHook(() => useSubscriptionMutations("store-1"), { wrapper });
+    await act(async () => {
+      result.current.changePlan.mutate({ storeId: "store-1", planCode: "VIP" });
+    });
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Plano alterado. Pix da renovação cancelado: avise a empresa.",
+      ),
+    );
+  });
+
+  it("trocar direto com os dois Pix cancelados: as duas frases", async () => {
+    vi.mocked(assignPlan).mockResolvedValueOnce({ cancelledPendingCharges: 1, cancelledRenewalCharges: 1 });
+    const { result } = renderHook(() => useSubscriptionMutations("store-1"), { wrapper });
+    await act(async () => {
+      result.current.changePlan.mutate({ storeId: "store-1", planCode: "ENTERPRISE" });
+    });
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Plano alterado. O Pix em aberto foi cancelado. Pix da renovação cancelado: avise a empresa.",
+      ),
+    );
+  });
+
+  it("estender com o Pix da renovação cancelado: manda avisar a empresa", async () => {
+    vi.mocked(extendPeriod).mockResolvedValueOnce({ cancelledRenewalCharges: 1 });
+    const { result } = renderHook(() => useSubscriptionMutations("store-1"), { wrapper });
+    await act(async () => {
+      result.current.extend.mutate({ storeId: "store-1", days: 2 });
+    });
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Ciclo estendido em 2 dias. Pix da renovação cancelado: avise a empresa.",
+      ),
+    );
+  });
+
+  it("estender sem Pix da renovação (ou API anterior): o texto de sempre", async () => {
+    vi.mocked(extendPeriod).mockResolvedValueOnce({ cancelledRenewalCharges: 0 });
+    const { result } = renderHook(() => useSubscriptionMutations("store-1"), { wrapper });
+    await act(async () => {
+      result.current.extend.mutate({ storeId: "store-1", days: 30 });
+    });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Ciclo estendido em 30 dias."));
+  });
+
+  it("cortesia numa empresa que já pagou o próximo ciclo: diz quando a cortesia começa", async () => {
+    vi.mocked(grantCourtesy).mockResolvedValueOnce({
+      cancelledPendingCharges: 0,
+      cancelledRenewalCharges: 1,
+      // Fim do ciclo pago: 19/02/2027 23:59:59 em Brasília. A cortesia começa em 20/02.
+      courtesyStartsAt: "2027-02-20T02:59:59.999Z",
+    });
+    const { result } = renderHook(() => useSubscriptionMutations("store-1"), { wrapper });
+    await act(async () => {
+      result.current.courtesy.mutate({ storeId: "store-1", months: 1 });
+    });
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Um mês de cortesia liberado. A cortesia começa depois do mês já pago, em 20/02/2027. Pix da renovação cancelado: avise a empresa.",
+      ),
+    );
   });
 });
 

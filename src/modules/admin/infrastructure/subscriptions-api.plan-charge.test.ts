@@ -14,6 +14,7 @@ vi.mock("@/modules/shared/infrastructure/authed-client", () => ({
 import {
   assignPlan,
   cancelPlanCharge,
+  extendPeriod,
   grantCourtesy,
   listActivePlanPrices,
   listPlanCharges,
@@ -156,15 +157,22 @@ describe("trocar direto e cortesia: quantos Pix em aberto foram cancelados junto
     const out = await assignPlan("store-1", "ENTERPRISE");
 
     expect(http.patch).toHaveBeenCalledWith("/store-1", { planCode: "ENTERPRISE", immediate: true });
-    expect(out).toEqual({ cancelledPendingCharges: 1 });
+    // API sem o número do Pix da renovação (R14): zero.
+    expect(out).toEqual({ cancelledPendingCharges: 1, cancelledRenewalCharges: 0 });
   });
 
   it("API anterior (sem o campo) ou resposta vazia: zero, sem erro; a troca já foi feita", async () => {
     http.patch.mockResolvedValue({ data: { data: { planCode: "VIP" } } });
-    expect(await assignPlan("store-1", "VIP")).toEqual({ cancelledPendingCharges: 0 });
+    expect(await assignPlan("store-1", "VIP")).toEqual({
+      cancelledPendingCharges: 0,
+      cancelledRenewalCharges: 0,
+    });
 
     http.patch.mockResolvedValue({ data: {} });
-    expect(await assignPlan("store-1", "VIP")).toEqual({ cancelledPendingCharges: 0 });
+    expect(await assignPlan("store-1", "VIP")).toEqual({
+      cancelledPendingCharges: 0,
+      cancelledRenewalCharges: 0,
+    });
   });
 
   it("cortesia manda o corpo como recebeu e lê o número", async () => {
@@ -173,7 +181,56 @@ describe("trocar direto e cortesia: quantos Pix em aberto foram cancelados junto
     const out = await grantCourtesy("store-1", { months: 1 });
 
     expect(http.post).toHaveBeenCalledWith("/store-1/courtesy", { months: 1 });
-    expect(out).toEqual({ cancelledPendingCharges: 2 });
+    expect(out).toEqual({
+      cancelledPendingCharges: 2,
+      cancelledRenewalCharges: 0,
+      courtesyStartsAt: null,
+    });
+  });
+
+  it("API de 21/12: lê também o Pix da renovação cancelado e o início da cortesia", async () => {
+    http.patch.mockResolvedValue({
+      data: { data: { planCode: "VIP", cancelledPendingCharges: 0, cancelledRenewalCharges: 1 } },
+    });
+    expect(await assignPlan("store-1", "VIP")).toEqual({
+      cancelledPendingCharges: 0,
+      cancelledRenewalCharges: 1,
+    });
+
+    http.post.mockResolvedValue({
+      data: {
+        data: {
+          id: "sub-1",
+          cancelledPendingCharges: 0,
+          cancelledRenewalCharges: 1,
+          courtesyStartsAt: "2027-02-20T02:59:59.999Z",
+        },
+      },
+    });
+    expect(await grantCourtesy("store-1", { months: 1 })).toEqual({
+      cancelledPendingCharges: 0,
+      cancelledRenewalCharges: 1,
+      courtesyStartsAt: "2027-02-20T02:59:59.999Z",
+    });
+  });
+
+  it("estender manda só { days, note } e lê o Pix da renovação cancelado; sem o campo, zero", async () => {
+    http.post.mockResolvedValue({ data: { data: { id: "sub-1", cancelledRenewalCharges: 1 } } });
+    expect(await extendPeriod("store-1", { days: 2 })).toEqual({ cancelledRenewalCharges: 1 });
+    expect(http.post).toHaveBeenCalledWith("/store-1/extend", { days: 2 });
+
+    http.post.mockResolvedValue({ data: { data: { id: "sub-1" } } });
+    expect(await extendPeriod("store-1", { days: 2 })).toEqual({ cancelledRenewalCharges: 0 });
+  });
+
+  it("um número estranho não zera o outro", async () => {
+    http.patch.mockResolvedValue({
+      data: { data: { cancelledPendingCharges: "x", cancelledRenewalCharges: 1 } },
+    });
+    expect(await assignPlan("store-1", "VIP")).toEqual({
+      cancelledPendingCharges: 0,
+      cancelledRenewalCharges: 1,
+    });
   });
 });
 
