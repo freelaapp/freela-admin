@@ -347,6 +347,28 @@ describe("PlanCardSection — link esperando o cadastro", () => {
   });
 });
 
+describe("PlanCardSection — troca paga no cartão cadastrada com a tela aberta", () => {
+  it("não diz que o plano trocou: o plano só troca quando o pagamento cair", async () => {
+    const upgrade = { ...PENDING, purpose: "UPGRADE", planCode: "ENTERPRISE", amountInCents: 29900 };
+    api.getPlanCard
+      .mockResolvedValueOnce(cardData({ current: upgrade }))
+      .mockResolvedValue(cardData({ current: { ...upgrade, status: "ACTIVE" } }));
+    const { client } = renderSection();
+    await screen.findByText("Esperando o cadastro");
+
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: CARD_KEY });
+    });
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Cartão cadastrado. O plano troca para Premium quando o pagamento cair.",
+      ),
+    );
+    expect(toast.success).not.toHaveBeenCalledWith(expect.stringMatching(/Plano trocado/));
+  });
+});
+
 describe("PlanCardSection — cartão ligado", () => {
   beforeEach(() => {
     api.getPlanCard.mockResolvedValue(

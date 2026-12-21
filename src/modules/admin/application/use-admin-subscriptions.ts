@@ -410,9 +410,11 @@ export function usePlanCard(storeId: string | null) {
     }
     if (current.status !== "ACTIVE" || !waiting.current.has(current.id)) return;
     waiting.current.delete(current.id);
+    // Ligado não quer dizer pago: na troca paga no cartão, o plano só troca
+    // quando o pagamento cair (pode vir depois de o cartão ligar).
     toast.success(
       current.purpose === "UPGRADE"
-        ? `Cartão cadastrado. Plano trocado para ${planChargePlanLabel(current.planCode)}.`
+        ? `Cartão cadastrado. O plano troca para ${planChargePlanLabel(current.planCode)} quando o pagamento cair.`
         : "Cartão cadastrado. A mensalidade agora é cobrada no cartão.",
     );
     qc.invalidateQueries({ queryKey: LIST_KEY });
@@ -425,11 +427,14 @@ export function usePlanCard(storeId: string | null) {
 /**
  * Só a situação do cartão que trocar, cortesia e estender desligariam (o ligado
  * ou o link esperando o cadastro). Lê o mesmo cache da seção, sem consultar de
- * novo no relógio e sem aviso. API sem o recurso: `null`, e nada muda na tela.
+ * novo no relógio e sem aviso. API sem o recurso: `status` nulo, e nada muda.
+ *
+ * `loading` = a primeira leitura do cartão ainda não voltou: a tela segura as
+ * três ações até saber se precisa avisar.
  */
 export function useLiveCardStatus(storeId: string | null) {
   const query = useQuery({ ...planCardQueryOptions(storeId), refetchInterval: false });
-  return liveCardStatus(query.data?.current);
+  return { status: liveCardStatus(query.data?.current), loading: query.isLoading };
 }
 
 /**

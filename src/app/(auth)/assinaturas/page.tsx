@@ -344,7 +344,7 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
   // Loja com cartão ligado (ou link do cartão esperando o cadastro): trocar de
   // plano, dar cortesia e estender o ciclo desligam o cartão, então pedem
   // confirmação com o aviso. Sem cartão, ou API sem o recurso: um clique, como antes.
-  const liveCard = useLiveCardStatus(storeId);
+  const { status: liveCard, loading: cardLoading } = useLiveCardStatus(storeId);
   const [cardGuarded, setCardGuarded] = useState<CardGuardedAction | null>(null);
   const guardCard = (title: string, run: () => void) => {
     if (liveCard) setCardGuarded({ title, run });
@@ -364,6 +364,8 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
     endCourtesy.isPending ||
     extend.isPending ||
     quota.isPending;
+  // As três ações que desligam o cartão esperam a primeira leitura do cartão.
+  const cardBusy = busy || cardLoading;
 
   return (
     <Dialog open={!!row} onOpenChange={(open) => !open && onClose()}>
@@ -486,7 +488,7 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                 </div>
               </div>
               <Button
-                disabled={busy || !Number(courtesyMonths)}
+                disabled={cardBusy || !Number(courtesyMonths)}
                 onClick={() =>
                   guardCard(`Liberar ${courtesyMonths} mês(es) de cortesia?`, () =>
                     courtesy.mutate({
@@ -529,7 +531,7 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                   aria-label="Trocar de plano"
                   options={planOptions}
                   value={pendingPlan ?? detail.plan.code}
-                  disabled={busy}
+                  disabled={cardBusy}
                   onChange={(planCode) =>
                     guardCard(`Trocar o plano para ${PLAN_LABEL[planCode]}?`, () => {
                       setPendingPlan(planCode);
@@ -580,7 +582,7 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                   />
                   <Button
                     variant="secondary"
-                    disabled={busy || !Number(extendDays)}
+                    disabled={cardBusy || !Number(extendDays)}
                     onClick={() =>
                       guardCard(`Estender o ciclo em ${extendDays} dias?`, () =>
                         extend.mutate({ storeId: row.storeId, days: Number(extendDays) }),

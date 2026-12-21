@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AxiosError, AxiosHeaders } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -136,6 +136,8 @@ async function openManage() {
   fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
   await screen.findByRole("radiogroup", { name: "Trocar de plano" });
   await waitFor(() => expect(api.getPlanCard).toHaveBeenCalled());
+  // As três ações ficam seguras até a primeira leitura do cartão voltar.
+  await waitFor(() => expect(screen.getByRole("button", { name: "Estender" })).toBeEnabled());
 }
 
 const changePlanTo = (label: string) =>
@@ -241,6 +243,37 @@ describe("loja com cartão ligado: as três ações avisam antes", () => {
         "Esta loja tem um link do cartão esperando o cadastro. Ao confirmar, o link deixa de valer e a loja continua no Pix. Dá para gerar outro depois.",
       ),
     ).toBeInTheDocument();
+  });
+});
+
+describe("enquanto o cartão não foi lido", () => {
+  it("trocar, cortesia e estender ficam seguros, para não pular o aviso", async () => {
+    let answer!: (card: AdminPlanCard) => void;
+    api.getPlanCard.mockReturnValue(
+      new Promise<AdminPlanCard>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <AssinaturasPage />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
+    const group = await screen.findByRole("radiogroup", { name: "Trocar de plano" });
+
+    expect(within(group).getByRole("radio", { name: "Premium" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Estender" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Liberar 1 mês(es) grátis" })).toBeDisabled();
+
+    await act(async () => answer(withCard(CARD)));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Estender" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Estender" }));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
   });
 });
 
