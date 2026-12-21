@@ -247,6 +247,29 @@ describe("as solicitações estão ligadas? (item do menu)", () => {
     expect(listSupportRequests).toHaveBeenCalledTimes(1);
   });
 
+  it("já respondeu uma vez: falha de rede na atualização não desliga; a resposta de desligadas (404), sim", async () => {
+    vi.mocked(listSupportRequests).mockResolvedValue(supportRequestList());
+    const { client, wrapper } = setup();
+    const { result } = renderHook(() => useSupportRequestsEnabled(true), { wrapper });
+    await waitFor(() => expect(result.current.enabled).toBe(true));
+
+    const key = ["admin", "support-requests", "list", "open"];
+    vi.mocked(listSupportRequests).mockRejectedValue(new Error("Network Error"));
+    await act(async () => {
+      await client.refetchQueries({ queryKey: key });
+    });
+    await waitFor(() => expect(client.getQueryState(key)?.status).toBe("error"));
+    expect(listSupportRequests).toHaveBeenCalledTimes(2);
+    expect(result.current.enabled).toBe(true);
+
+    vi.mocked(listSupportRequests).mockRejectedValue(featureDisabled());
+    await act(async () => {
+      await client.refetchQueries({ queryKey: key });
+    });
+    await waitFor(() => expect(result.current.enabled).toBe(false));
+    expect(listSupportRequests).toHaveBeenCalledTimes(3);
+  });
+
   it("quem não tem a área Vagas nem pergunta à API", () => {
     const { wrapper } = setup();
     const { result } = renderHook(() => useSupportRequestsEnabled(false), { wrapper });

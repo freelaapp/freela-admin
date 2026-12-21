@@ -58,10 +58,12 @@ export function supportRequestsQueryOptions(filter: SupportRequestFilter, enable
 }
 
 /**
- * As solicitações estão ligadas na API (`SUPPORT_REQUESTS_ENABLED`)? Desligadas ou sem resposta =
- * falso: o menu esconde o item. `enabled = false` não consulta (quem não tem a área Vagas).
- * Lê a mesma lista de "Abertas" da tela (uma chamada só quando as duas estão montadas), sem relógio
- * próprio: no menu basta saber se a rota responde.
+ * As solicitações estão ligadas na API (`SUPPORT_REQUESTS_ENABLED`)? Desligadas ou sem nenhuma
+ * resposta = falso: o menu esconde o item. `enabled = false` não consulta (quem não tem a área
+ * Vagas). Lê a mesma lista de "Abertas" da tela (uma chamada só quando as duas estão montadas), sem
+ * relógio próprio: no menu basta saber se a rota responde.
+ * Depois que a lista respondeu uma vez, uma atualização que falha por rede não esconde o item: só a
+ * resposta de "desligadas" (404) esconde.
  */
 export function useSupportRequestsEnabled(enabled: boolean = true): {
   enabled: boolean;
@@ -74,7 +76,10 @@ export function useSupportRequestsEnabled(enabled: boolean = true): {
     refetchInterval: false,
     refetchOnWindowFocus: false,
   });
-  return { enabled: query.isSuccess, isLoading: enabled && query.isPending };
+  return {
+    enabled: query.data !== undefined && !isSupportRequestsDisabled(query.error),
+    isLoading: enabled && query.isPending,
+  };
 }
 
 /**
