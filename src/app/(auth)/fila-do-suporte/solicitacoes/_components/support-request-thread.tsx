@@ -31,35 +31,38 @@ import {
   momentLabel,
   supportRequestWriteErrorMessage,
 } from "@/modules/admin/application/support-requests-presentation";
-
-/** Id deste envio (uuid v4): se o mesmo id chegar de novo, a API não duplica a mensagem. */
-function newClientMessageId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
+import {
+  SUPPORT_ATTACHMENT_FAILED_HINT,
+  SUPPORT_ATTACHMENT_NEEDS_TEXT,
+  isReplyAttachmentRefused,
+  newSupportClientId,
+  replySendKey,
+} from "@/modules/admin/application/support-attachments-presentation";
+import { useSupportAttachmentUploads } from "@/modules/admin/application/use-support-attachment-uploads";
+import { SupportAttachmentList } from "./support-attachment-list";
+import { SupportAttachmentPicker } from "./support-attachment-picker";
 
 /**
  * A conversa de um pedido: as mensagens (a mais antiga em cima), a caixa de resposta e o "Encerrar",
  * que só liga depois de responder. O texto das mensagens é da pessoa e do atendente: sai como texto
  * puro, com as quebras de linha. O rascunho da resposta fica aqui dentro: a atualização da conversa
  * a cada 15 s não mexe nele.
+ *
+ * Anexos (`04-suporte-anexos.md`): embaixo do texto de cada mensagem, "Foto 1 · 240 KB", que abre
+ * numa aba nova. Com as regras da API (`attachmentRules`), a resposta ganha o "Anexar foto"; sem
+ * elas, o botão não aparece. O "Enviar" espera as fotos subirem.
  */
 export function SupportRequestThread({ detail, now }: { detail: SupportRequestDetail; now: Date }) {
-  const { request, messages, requester } = detail;
+  const { request, messages, requester, attachmentRules } = detail;
   const reply = useReplySupportRequest(request.id);
   const close = useCloseSupportRequest(request.id);
   const [draft, setDraft] = useState("");
   const [confirmClose, setConfirmClose] = useState(false);
-  // O id vale para um texto exato: tentar de novo o mesmo texto reusa o id (a API não duplica);
-  // texto diferente é outra mensagem e ganha outro id.
-  const sendId = useRef<{ text: string; id: string }>({ text: "", id: "" });
+  const usedInRequest = messages.reduce((n, m) => n + m.attachments.length, 0);
+  const uploads = useSupportAttachmentUploads(attachmentRules, usedInRequest);
+  // O id vale para um texto exato com os mesmos anexos: tentar de novo reusa o id (a API não
+  // duplica); texto ou anexos diferentes são outra mensagem e ganham outro id.
+  const sendId = useRef<{ key: string; id: string }>({ key: "", id: "" });
   const listRef = useRef<HTMLOListElement>(null);
 
   // Mensagem nova (minha ou da pessoa): a conversa rola até ela.
@@ -73,18 +76,30 @@ export function SupportRequestThread({ detail, now }: { detail: SupportRequestDe
   const canClose = canCloseSupportRequest(request.status);
   const autoClose = autoCloseLabel(request);
   const content = draft.trim();
+  const attachmentIds = uploads.attachmentIds;
+  const hasPhotos = uploads.items.length > 0;
+  const canSend = !!content && !reply.isPending && !uploads.busy && !uploads.failed;
 
   async function send() {
-    if (!content || reply.isPending) return;
-    if (sendId.current.text !== content) {
-      sendId.current = { text: content, id: newClientMessageId() };
+    if (!canSend) return;
+    const key = replySendKey(content, attachmentIds);
+    if (sendId.current.key !== key) {
+      sendId.current = { key, id: newSupportClientId() };
     }
     try {
-      await reply.mutateAsync({ content, clientMessageId: sendId.current.id });
+      await reply.mutateAsync({
+        content,
+        clientMessageId: sendId.current.id,
+        ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
+      });
       setDraft("");
-      sendId.current = { text: "", id: "" };
+      uploads.clear();
+      sendId.current = { key: "", id: "" };
       toast.success("Resposta enviada.");
     } catch (err) {
+      // A API recusou as fotos (alguma não serve mais, ou os anexos foram desligados): elas saem da
+      // caixa e o texto fica, para mandar sem elas ou escolher de novo.
+      if (isReplyAttachmentRefused(err)) uploads.clear();
       toast.error(
         supportRequestWriteErrorMessage(err, "Não foi possível enviar a resposta. Tente de novo."),
       );
@@ -133,6 +148,7 @@ export function SupportRequestThread({ detail, now }: { detail: SupportRequestDe
                 <p className="mt-1 whitespace-pre-wrap break-words text-sm text-[#1d1d1b]">
                   {message.content}
                 </p>
+                <SupportAttachmentList requestId={request.id} attachments={message.attachments} />
               </div>
             </li>
           );
@@ -184,6 +200,19 @@ export function SupportRequestThread({ detail, now }: { detail: SupportRequestDe
                   {draft.length}/{SUPPORT_REPLY_MAX_LENGTH}
                 </span>
               </p>
+              <SupportAttachmentPicker
+                rules={attachmentRules}
+                uploads={uploads}
+                disabled={reply.isPending}
+              />
+              {hasPhotos && !content && (
+                <p className="mt-2 text-xs font-semibold text-[#8a5a00]">
+                  {SUPPORT_ATTACHMENT_NEEDS_TEXT}
+                </p>
+              )}
+              {uploads.failed && (
+                <p className="mt-2 text-xs text-[#737373]">{SUPPORT_ATTACHMENT_FAILED_HINT}</p>
+              )}
             </>
           ) : (
             <p className="text-sm text-[#737373]">
@@ -197,7 +226,7 @@ export function SupportRequestThread({ detail, now }: { detail: SupportRequestDe
               <Button
                 type="submit"
                 className="w-full sm:w-auto"
-                disabled={!content || reply.isPending}
+                disabled={!canSend}
               >
                 {reply.isPending ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
