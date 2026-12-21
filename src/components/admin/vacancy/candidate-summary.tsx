@@ -1,4 +1,4 @@
-import { AlertTriangle, Award, Briefcase, MapPin, Navigation, Star } from "lucide-react";
+import { AlertTriangle, Award, BadgeCheck, Briefcase, MapPin, Navigation, Star } from "lucide-react";
 import type { VacancyCandidacyProvider } from "@/modules/admin/infrastructure/admin-api";
 import {
   DISTANCE_UNAVAILABLE_HINT,
@@ -101,6 +101,18 @@ export function CandidateFacts({
           <Award className="h-3 w-3" />
           {provider.tierLabel}
         </span>
+        {/* Selo "VIP da loja": só com o `true` da API. Pílula cheia no âmbar com texto escuro
+            (≈8,2:1), redonda e com ícone, para não se confundir com o "Titular", que é retangular. */}
+        {provider.isVipOfContractor === true && (
+          <span
+            data-testid="selo-vip-da-loja"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#eca826] px-2 py-0.5 text-[11px] font-bold text-[#1d1d1b]"
+            title="Está no grupo VIP desta loja"
+          >
+            <BadgeCheck className="h-3 w-3" aria-hidden />
+            VIP da loja
+          </span>
+        )}
       </span>
 
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1">

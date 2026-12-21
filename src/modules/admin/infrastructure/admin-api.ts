@@ -854,6 +854,11 @@ export interface VacancyCandidacyProvider {
   /** Vídeo de apresentação (URL assinada do S3). */
   presentationVideoUrl: string | null;
   providerGlobalId: string | null;
+  /**
+   * Selo "VIP da loja": o freelancer está no grupo VIP da loja desta vaga. Só vem `true` (chave
+   * `VIP_CANDIDATE_BADGE_ENABLED` na API); ausente = não é VIP, chave desligada ou API de antes.
+   */
+  isVipOfContractor?: boolean;
 }
 
 export interface VacancyCandidacyItem {
