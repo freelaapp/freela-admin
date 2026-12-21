@@ -243,6 +243,10 @@ export function renewalCancelledSuffix(count: number | null | undefined): string
  *
  * Fora disso (sem cortesia, Grátis, saída ou descida marcada, ciclo estendido
  * além da cortesia): `null`, porque a frase não seria verdade.
+ *
+ * `adminPix: false` (API sem a rota da renovação, 404): a queda para o Grátis
+ * vale do mesmo jeito (é a rodada e a virada de hoje), mas o botão "Gerar Pix…"
+ * não existe, então o texto não fala dele.
  */
 export function courtesyEndNotice(input: {
   planCode: PlanCode;
@@ -250,6 +254,7 @@ export function courtesyEndNotice(input: {
   courtesyUntil: string | null | undefined;
   scheduledPlanCode?: PlanCode | null;
   cancelAtPeriodEnd?: boolean;
+  adminPix?: boolean;
   now?: Date;
 }): { text: string; short: string } | null {
   const now = input.now ?? new Date();
@@ -263,11 +268,24 @@ export function courtesyEndNotice(input: {
   // A rodada roda todo dia às 9h e pega o ciclo que acaba nos próximos 3 dias.
   const d3 = brtDayBefore(input.currentPeriodEnd as string, 3);
   const withRound = d3 !== null && brtDayKey(now) < d3.key;
-  const howTo = withRound
-    ? `Para ela continuar no ${plan} pagando, encerre a cortesia antes de ${d3.label}: a rodada automática gera o Pix sozinha 3 dias antes do fim do ciclo. Ou encerre e use “Gerar Pix para renovar o plano atual”.`
-    : `Para ela continuar no ${plan} pagando, encerre a cortesia e use “Gerar Pix para renovar o plano atual”.`;
+  const adminPix = input.adminPix ?? true;
+  const round = `Para ela continuar no ${plan} pagando, encerre a cortesia antes de ${d3?.label}: a rodada automática gera o Pix sozinha 3 dias antes do fim do ciclo.`;
+  const sentences = [
+    `Quando a cortesia acabar, em ${endDay}, a empresa volta ao Grátis se ninguém gerar o Pix da renovação.`,
+    adminPix
+      ? "Durante a cortesia, a rodada automática não gera esse Pix e o painel não deixa gerar."
+      : "Durante a cortesia, a rodada automática não gera esse Pix.",
+  ];
+  if (withRound) sentences.push(round);
+  if (adminPix) {
+    sentences.push(
+      withRound
+        ? "Ou encerre e use “Gerar Pix para renovar o plano atual”."
+        : `Para ela continuar no ${plan} pagando, encerre a cortesia e use “Gerar Pix para renovar o plano atual”.`,
+    );
+  }
   return {
-    text: `Quando a cortesia acabar, em ${endDay}, a empresa volta ao Grátis se ninguém gerar o Pix da renovação. Durante a cortesia, a rodada automática não gera esse Pix e o painel não deixa gerar. ${howTo}`,
+    text: sentences.join(" "),
     short: `Quando a cortesia acabar, em ${endDay}, a empresa volta ao Grátis se ninguém gerar este Pix. Encerre a cortesia para poder gerar.`,
   };
 }

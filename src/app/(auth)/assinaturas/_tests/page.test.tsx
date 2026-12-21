@@ -322,6 +322,29 @@ describe("Assinaturas — loja em cortesia", () => {
     expect(await screen.findByText(COURTESY_SHORT)).toBeInTheDocument();
   });
 
+  it("API sem a rota da renovação (404): ainda avisa que volta ao Grátis, sem falar do botão", async () => {
+    api.getSubscription.mockResolvedValue(
+      detail({
+        subscription: {
+          ...SUBSCRIPTION,
+          currentPeriodStart: "2026-11-25T15:00:00.000Z",
+          courtesyUntil: CYCLE_END,
+          courtesyReason: "Fechamento",
+        },
+      }),
+    );
+    api.getRenewalCharge.mockResolvedValue(null);
+    renderPage();
+    await openStore();
+
+    expect(
+      await screen.findByText(
+        "Quando a cortesia acabar, em 19/01/2027, a empresa volta ao Grátis se ninguém gerar o Pix da renovação. Durante a cortesia, a rodada automática não gera esse Pix. Para ela continuar no Premium pagando, encerre a cortesia antes de 16/01/2027: a rodada automática gera o Pix sozinha 3 dias antes do fim do ciclo.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Gerar Pix para renovar o plano atual/)).not.toBeInTheDocument();
+  });
+
   it("sem cortesia: nenhum desses avisos", async () => {
     renderPage();
     await openStore();

@@ -268,6 +268,17 @@ describe("courtesyEndNotice (loja em cortesia: o que acontece quando ela acaba)"
     expect(notice?.text).not.toMatch(/antes de/);
   });
 
+  it("API sem a rota da renovação (404): a queda para o Grátis continua, sem falar do botão do painel", () => {
+    expect(courtesyEndNotice({ ...CBJK, adminPix: false, now: NOW })?.text).toBe(
+      "Quando a cortesia acabar, em 19/01/2027, a empresa volta ao Grátis se ninguém gerar o Pix da renovação. Durante a cortesia, a rodada automática não gera esse Pix. Para ela continuar no Premium pagando, encerre a cortesia antes de 16/01/2027: a rodada automática gera o Pix sozinha 3 dias antes do fim do ciclo.",
+    );
+    expect(
+      courtesyEndNotice({ ...CBJK, adminPix: false, now: new Date("2027-01-16T15:00:00.000Z") })?.text,
+    ).toBe(
+      "Quando a cortesia acabar, em 19/01/2027, a empresa volta ao Grátis se ninguém gerar o Pix da renovação. Durante a cortesia, a rodada automática não gera esse Pix.",
+    );
+  });
+
   it("não é verdade, então não aparece: sem cortesia, Grátis, saída ou descida marcada, ciclo além da cortesia", () => {
     expect(courtesyEndNotice({ ...CBJK, courtesyUntil: null, now: NOW })).toBeNull();
     expect(

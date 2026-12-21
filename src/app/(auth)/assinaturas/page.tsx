@@ -384,8 +384,8 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
   const sub = detail?.subscription ?? null;
   const underCourtesy = !!sub?.courtesyUntil && new Date(sub.courtesyUntil) > new Date();
   // `null` = API sem a rota (404) ou ainda sem resposta: nenhum aviso, igual a antes.
-  // Os avisos de R11, R13 e R16 e o caminho do "Gerar Pix…" só valem com a API que
-  // tem a rota: se a imagem da API voltar, eles somem em vez de mentir.
+  // Os avisos de R11, R13 e R16 só valem com a API que tem a rota: se a imagem da
+  // API voltar, eles somem em vez de mentir.
   const renewalApi = renewal.data ?? null;
   const liveRenewal = renewalApi?.live ?? null;
   const paidAhead = renewalApi
@@ -395,14 +395,18 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
         renewals: renewalApi.recent,
       })
     : null;
+  // A queda para o Grátis no fim da cortesia vale também com a API antiga; só o
+  // caminho do "Gerar Pix…" depende da rota nova. Espera a leitura para não trocar
+  // o texto na frente de quem lê.
   const courtesyNotice =
-    detail && renewalApi
+    detail && !renewal.isPending
       ? courtesyEndNotice({
           planCode: detail.plan.code,
           currentPeriodEnd: sub?.currentPeriodEnd,
           courtesyUntil: sub?.courtesyUntil,
           scheduledPlanCode: sub?.scheduledPlanCode,
           cancelAtPeriodEnd: sub?.cancelAtPeriodEnd,
+          adminPix: renewalApi !== null,
         })
       : null;
   // Preço desta empresa: `undefined` = ainda não chegou (nada aparece); `null` = API sem a rota.
