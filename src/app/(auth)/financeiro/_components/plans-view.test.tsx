@@ -47,4 +47,41 @@ describe("PlansView", () => {
     expect(screen.getByText(/Loja Z · Premium \(cobrança vencida\)/)).toBeInTheDocument();
     expect(getPlansFinance).toHaveBeenCalledWith({ from: "2026-11-01", to: "2026-11-30" });
   });
+
+  it("(a) sem preços combinados (ou API anterior): a nota de sempre", async () => {
+    getPlansFinance.mockResolvedValue({
+      ...DATA,
+      contracted: { amountInCents: 36890, catalogAmountInCents: 36890, stores: 2 },
+    });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <PlansView range={{ from: "2026-12-01", to: "2026-12-31" }} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText(/2 loja\(s\) ativa\(s\) em plano pago\. F-contratada/)).toBeInTheDocument();
+    expect(screen.queryByText(/Pela tabela seria/)).not.toBeInTheDocument();
+  });
+
+  it("(b) com preço combinado: o valor cobrado e quanto seria pela tabela", async () => {
+    // Vip R$ 69,90 + Premium combinado R$ 199,00 (tabela R$ 299,00).
+    getPlansFinance.mockResolvedValue({
+      ...DATA,
+      contracted: { amountInCents: 26890, catalogAmountInCents: 36890, stores: 2 },
+    });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <PlansView range={{ from: "2026-12-01", to: "2026-12-31" }} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText("R$ 268,90")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "2 loja(s) ativa(s) em plano pago. Com preços combinados. Pela tabela seria R$ 368,90. F-contratada",
+      ),
+    ).toBeInTheDocument();
+  });
 });

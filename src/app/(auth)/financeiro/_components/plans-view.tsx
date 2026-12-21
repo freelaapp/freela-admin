@@ -24,6 +24,20 @@ function Card({ title, value, note }: { title: string; value: string; note: stri
   );
 }
 
+/**
+ * "Com preços combinados. Pela tabela seria R$ X." quando a soma pela tabela de
+ * planos é outra (08-preco-combinado.md, 8.1.6). Sem o campo (API anterior) ou
+ * igual: nada.
+ */
+function contractedCatalogNote(contracted: {
+  amountInCents: number;
+  catalogAmountInCents?: number;
+}): string {
+  const catalog = contracted.catalogAmountInCents;
+  if (typeof catalog !== "number" || catalog === contracted.amountInCents) return "";
+  return ` Com preços combinados. Pela tabela seria ${formatBrl(catalog)}.`;
+}
+
 function dayLabel(iso: string) {
   return formatInstantDate(iso);
 }
@@ -73,7 +87,7 @@ export function PlansView({ range }: { range: { from: string; to: string } }) {
         <Card
           title="Mensalidade contratada"
           value={formatBrl(data.contracted.amountInCents)}
-          note={`${data.contracted.stores} loja(s) ativa(s) em plano pago. ${data.formulas.contracted}`}
+          note={`${data.contracted.stores} loja(s) ativa(s) em plano pago.${contractedCatalogNote(data.contracted)} ${data.formulas.contracted}`}
         />
         <Card
           title="Vencem em até 7 dias"

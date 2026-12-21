@@ -7,7 +7,10 @@ export interface PlansFinanceUpcoming {
   storeId: string;
   storeName: string;
   planCode: string;
+  /** O valor que a loja paga (preço combinado, senão o do plano). API anterior a 21/12: o do plano. */
   monthlyPriceInCents: number;
+  /** O preço do plano na tabela (sem o combinado). Ausente = API anterior a 21/12/2026. */
+  catalogMonthlyPriceInCents?: number;
   status: string;
   currentPeriodStart: string;
   currentPeriodEnd: string;
@@ -42,7 +45,13 @@ export interface PlansFinanceOverview {
       paidAt: string | null;
     }[];
   };
-  contracted: { amountInCents: number; stores: number };
+  contracted: {
+    /** Soma do valor cobrado de cada loja (com os preços combinados). */
+    amountInCents: number;
+    /** A mesma soma pela tabela de planos. Ausente = API anterior a 21/12/2026. */
+    catalogAmountInCents?: number;
+    stores: number;
+  };
   expiringSoonCount: number;
   expiredCount: number;
   storesByPlan: {
