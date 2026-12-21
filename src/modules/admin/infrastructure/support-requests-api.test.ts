@@ -11,13 +11,18 @@ vi.mock("@/modules/shared/infrastructure/authed-client", () => ({
 
 import {
   closeSupportRequest,
+  getCompanyPublishedVacancies,
   getSupportRequest,
   getUserRecentVacancies,
   listSupportRequests,
   replySupportRequest,
 } from "./support-requests-api";
 import {
+  companySupportRequestDetail,
+  publishedCompany,
+  publishedVacancy,
   recentVacancy,
+  supportRequestCompany,
   supportRequestDetail,
   supportRequestItem,
 } from "../application/support-requests.test-fixtures";
@@ -190,5 +195,165 @@ describe("support-requests-api", () => {
     expect(item.tzShiftMinutes).toBeUndefined();
     get.mockResolvedValue(ok({ items: [{ vacancyId: "v" }] }));
     await expect(getUserRecentVacancies("user-1")).rejects.toThrow();
+  });
+});
+
+describe("support-requests-api: fatia 3 (pedido de empresa)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("API antiga (sem requesterCapacity, companyName e company): lista e detalhe continuam valendo, com os três nulos", async () => {
+    const raw = without(supportRequestItem(), "requesterCapacity", "companyName");
+    get.mockResolvedValue(ok({ items: [raw], counts: { open: 1, answered: 0, closed: 0 } }));
+    const [item] = (await listSupportRequests("open")).items;
+    expect(item.requesterCapacity).toBeNull();
+    expect(item.companyName).toBeNull();
+    expect(item.requesterRole).toBe("PROVIDER");
+
+    const detail = supportRequestDetail();
+    get.mockResolvedValue(
+      ok({
+        ...without(detail, "company"),
+        request: without(detail.request, "requesterCapacity", "companyName"),
+      }),
+    );
+    const out = await getSupportRequest("req-1");
+    expect(out.company).toBeNull();
+    expect(out.request.requesterCapacity).toBeNull();
+    expect(out.request.companyName).toBeNull();
+    expect(out.requester.userId).toBe("user-1");
+  });
+
+  it("API nova: o item traz a condição e o nome da loja; valor novo passa como texto e valor que não é texto vira nulo", async () => {
+    get.mockResolvedValue(
+      ok({
+        items: [
+          supportRequestItem({
+            id: "a",
+            requesterRole: "CONTRACTOR",
+            requesterCapacity: "STORE_MEMBER",
+            companyName: "Bar do Zé",
+          }),
+          { ...supportRequestItem({ id: "b", requesterRole: "CONTRACTOR" }), requesterCapacity: "SOCIO" },
+          { ...supportRequestItem({ id: "c" }), requesterCapacity: 7, companyName: { name: "x" } },
+          supportRequestItem({ id: "d" }),
+        ],
+        counts: { open: 4, answered: 0, closed: 0 },
+      }),
+    );
+    const { items } = await listSupportRequests("open");
+    expect(items.map((i) => i.requesterCapacity)).toEqual(["STORE_MEMBER", "SOCIO", null, null]);
+    expect(items.map((i) => i.companyName)).toEqual(["Bar do Zé", null, null, null]);
+  });
+
+  it("detalhe de empresa: lê o bloco company inteiro", async () => {
+    get.mockResolvedValue(ok(companySupportRequestDetail()));
+    const out = await getSupportRequest("req-1");
+    expect(out.request.requesterRole).toBe("CONTRACTOR");
+    expect(out.company).toEqual(supportRequestCompany());
+  });
+
+  it("bloco company sem loja (empresa sem linha em shared.stores): campos nulos, sem erro", async () => {
+    const detail = companySupportRequestDetail();
+    get.mockResolvedValue(
+      ok({
+        ...detail,
+        company: {
+          contractorUserId: "company-user-1",
+          capacity: "OWNER",
+          storeId: null,
+          name: null,
+          cnpj: null,
+          isActive: null,
+          networkName: null,
+        },
+      }),
+    );
+    const out = await getSupportRequest("req-1");
+    expect(out.company).toEqual({
+      contractorUserId: "company-user-1",
+      capacity: "OWNER",
+      storeId: null,
+      name: null,
+      cnpj: null,
+      isActive: null,
+      networkName: null,
+    });
+  });
+
+  it("bloco company fora do formato vira nulo sem derrubar a conversa", async () => {
+    const detail = companySupportRequestDetail();
+    for (const company of [{ name: "Bar do Zé" }, "Bar do Zé", { contractorUserId: "" }]) {
+      get.mockResolvedValue(ok({ ...detail, company }));
+      const out = await getSupportRequest("req-1");
+      expect(out.company).toBeNull();
+      expect(out.messages).toHaveLength(2);
+    }
+    // Campo torto dentro de um bloco bom: só ele vira nulo.
+    get.mockResolvedValue(
+      ok({ ...detail, company: { ...supportRequestCompany(), isActive: "sim", cnpj: 123 } }),
+    );
+    const out = await getSupportRequest("req-1");
+    expect(out.company?.contractorUserId).toBe("company-user-1");
+    expect(out.company?.isActive).toBeNull();
+    expect(out.company?.cnpj).toBeNull();
+  });
+
+  it("vagas publicadas: rota nova do módulo de bares e restaurantes, pelo id da empresa, com limite 5", async () => {
+    get.mockResolvedValue(
+      ok({
+        company: publishedCompany(),
+        items: [publishedVacancy(), publishedVacancy({ vacancyId: "vac-11", tzShiftMinutes: 60 })],
+      }),
+    );
+    const out = await getCompanyPublishedVacancies("company user 1");
+    expect(get).toHaveBeenCalledWith(
+      "/v1/bars-restaurants/admin/users/company%20user%201/published-vacancies",
+      { params: { limit: 5 }, signal: undefined },
+    );
+    expect(out.company).toEqual(publishedCompany());
+    expect(out.items.map((v) => v.vacancyId)).toEqual(["vac-10", "vac-11"]);
+    expect(out.items.map((v) => v.tzShiftMinutes)).toEqual([0, 60]);
+    expect(out.items[0].publishedByUserId).toBe("user-1");
+  });
+
+  it("vagas publicadas: id sem cadastro de empresa (company nulo, lista vazia) e campos ausentes viram nulo", async () => {
+    get.mockResolvedValue(ok({ company: null, items: [] }));
+    await expect(getCompanyPublishedVacancies("x")).resolves.toEqual({ company: null, items: [] });
+
+    const semCampos = without(
+      publishedVacancy(),
+      "title",
+      "jobStatus",
+      "linkOnly",
+      "lotId",
+      "publishedByUserId",
+      "tzShiftMinutes",
+      "createdAt",
+    );
+    get.mockResolvedValue(ok({ items: [semCampos] }));
+    const out = await getCompanyPublishedVacancies("company-user-1");
+    expect(out.company).toBeNull();
+    expect(out.items[0]).toMatchObject({
+      vacancyId: "vac-10",
+      title: "",
+      jobStatus: null,
+      linkOnly: null,
+      lotId: null,
+      publishedByUserId: null,
+      createdAt: null,
+    });
+    expect(out.items[0].tzShiftMinutes).toBeUndefined();
+  });
+
+  it("vagas publicadas: cadastro torto vira nulo; vaga sem id ou lista que não é lista lança", async () => {
+    get.mockResolvedValue(ok({ company: { companyName: "x" }, items: [publishedVacancy()] }));
+    const out = await getCompanyPublishedVacancies("company-user-1");
+    expect(out.company).toBeNull();
+    expect(out.items).toHaveLength(1);
+
+    get.mockResolvedValue(ok({ company: null, items: [{ title: "Garçom" }] }));
+    await expect(getCompanyPublishedVacancies("company-user-1")).rejects.toThrow();
+    get.mockResolvedValue(ok({ company: null, items: "x" }));
+    await expect(getCompanyPublishedVacancies("company-user-1")).rejects.toThrow();
   });
 });

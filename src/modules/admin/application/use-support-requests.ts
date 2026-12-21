@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query";
 import {
   closeSupportRequest,
+  getCompanyPublishedVacancies,
   getSupportRequest,
   getUserRecentVacancies,
   listSupportRequests,
@@ -124,6 +125,21 @@ export function useUserRecentVacancies(userId: string, enabled: boolean) {
     queryKey: [...KEY, "recent-vacancies", userId],
     queryFn: ({ signal }) => getUserRecentVacancies(userId, signal),
     enabled: enabled && !!userId,
+    staleTime: 60_000,
+    retry: 0,
+  });
+}
+
+/**
+ * Fatia 3: as vagas que a empresa do pedido publicou e o cadastro dela, para o pedido de empresa.
+ * `contractorUserId` é o `company.contractorUserId` do detalhe. Leitura à parte, como a das vagas
+ * recentes: se falhar, só o painel avisa e a conversa continua funcionando.
+ */
+export function useCompanyPublishedVacancies(contractorUserId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...KEY, "published-vacancies", contractorUserId],
+    queryFn: ({ signal }) => getCompanyPublishedVacancies(contractorUserId, signal),
+    enabled: enabled && !!contractorUserId,
     staleTime: 60_000,
     retry: 0,
   });

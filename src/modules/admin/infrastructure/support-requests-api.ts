@@ -8,6 +8,11 @@ import { createAuthedClient } from "@/modules/shared/infrastructure/authed-clien
  * permissão de Vagas (`JOBS`), a mesma da Fila do suporte. As vagas recentes da pessoa vêm do
  * módulo de bares e restaurantes (`/v1/bars-restaurants/admin/users/:userId/recent-vacancies`).
  *
+ * Fatia 3 (`03-suporte-empresa.md`, 4.8 e 4.9): a empresa também abre pedido. O item ganha
+ * `requesterCapacity` e `companyName`, o detalhe ganha o bloco `company`, e as vagas que a empresa
+ * publicou vêm de `/v1/bars-restaurants/admin/users/:userId/published-vacancies`. Tudo opcional: com
+ * a API de antes os campos valem nulo e a tela fica como era.
+ *
  * Com a chave da API desligada (`SUPPORT_REQUESTS_ENABLED`), toda rota responde 404
  * `FEATURE_DISABLED`: a tela diz "As solicitações ainda não estão ligadas" e o item some do menu.
  *
@@ -22,11 +27,21 @@ export type SupportRequestFilter = "open" | "answered" | "closed";
 
 /** Quantas vagas recentes o painel pede (a API aceita de 1 a 10). */
 export const RECENT_VACANCIES_LIMIT = 5;
+/** Quantas vagas publicadas pela empresa o painel pede (a API aceita de 1 a 10). */
+const PUBLISHED_VACANCIES_LIMIT = 5;
 
 const text = z
   .string()
   .nullable()
   .optional()
+  .transform((v) => v ?? null);
+
+/** Verdadeiro, falso ou nulo (ausente ou fora do formato também vale nulo). */
+const flag = z
+  .boolean()
+  .nullable()
+  .optional()
+  .catch(null)
   .transform((v) => v ?? null);
 
 const statusSchema = z.enum(["OPEN", "ANSWERED", "CLOSED"]);
@@ -68,6 +83,14 @@ const requestSchema = z.object({
    * nulo: a tela não mostra a linha.
    */
   autoCloseAt: text.catch(null),
+  /**
+   * Fatia 3: em que condição a pessoa abriu o pedido de empresa (`OWNER`, `NETWORK_OWNER`,
+   * `STORE_MEMBER` ou `EMPLOYEE`); nulo no pedido de freelancer. Texto livre: valor novo passa como
+   * veio; ausente (API antiga) ou fora do formato vale nulo.
+   */
+  requesterCapacity: text.catch(null),
+  /** Fatia 3: o nome da loja da empresa (`shared.stores.name`); nulo no pedido de freelancer. */
+  companyName: text.catch(null),
   createdAt: z.string(),
 });
 
@@ -98,10 +121,36 @@ const requesterSchema = z.object({
   registeredAt: text,
 });
 
+/**
+ * Fatia 3: a empresa (ou a loja) por quem a pessoa agia ao abrir o pedido. `contractorUserId` é o
+ * id que a rota das vagas publicadas recebe. Sem linha em `shared.stores`, nome, CNPJ, loja e
+ * situação vêm nulos (a tela completa com a rota das vagas publicadas).
+ */
+const companySchema = z.object({
+  contractorUserId: z.string().min(1),
+  /** `OWNER`, `NETWORK_OWNER`, `STORE_MEMBER` ou `EMPLOYEE`; texto livre para valor novo. */
+  capacity: text.catch(null),
+  storeId: text.catch(null),
+  name: text.catch(null),
+  cnpj: text.catch(null),
+  isActive: flag,
+  /** Nome da rede; nulo = loja sem rede. */
+  networkName: text.catch(null),
+});
+
 const detailSchema = z.object({
   request: requestSchema,
   messages: z.array(messageSchema),
   requester: requesterSchema,
+  /**
+   * Nulo no pedido de freelancer. Ausente (API antiga) ou fora do formato também vale nulo: a tela
+   * fica como era (dados da pessoa e "Vagas recentes"), sem derrubar a conversa.
+   */
+  company: companySchema
+    .nullable()
+    .optional()
+    .catch(null)
+    .transform((v) => v ?? null),
 });
 
 const listSchema = z.object({
@@ -132,6 +181,53 @@ const recentVacancySchema = z.object({
 
 const recentVacanciesSchema = z.object({ items: z.array(recentVacancySchema) });
 
+/** O cadastro da empresa no módulo de bares e restaurantes (rota das vagas publicadas). */
+const publishedCompanySchema = z.object({
+  userId: z.string(),
+  companyName: text.catch(null),
+  corporateReason: text.catch(null),
+  cnpj: text.catch(null),
+  contactName: text.catch(null),
+  contactPhone: text.catch(null),
+  contactEmail: text.catch(null),
+  city: text.catch(null),
+  uf: text.catch(null),
+  isActive: flag,
+});
+
+const publishedVacancySchema = z.object({
+  vacancyId: z.string(),
+  title: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => v ?? ""),
+  serviceType: text,
+  date: text,
+  /** Hora de parede da cidade da vaga (ADR-042), como na rota das vagas recentes. */
+  startTime: text,
+  endTime: text,
+  tzShiftMinutes: z.number().optional().catch(undefined),
+  vacancyStatus: z.string(),
+  /** Nulo = a vaga ainda não tem serviço criado. */
+  jobStatus: text,
+  linkOnly: flag,
+  lotId: text.catch(null),
+  /** Quem publicou (o usuário da sessão); nulo em vaga antiga ou de rotina. */
+  publishedByUserId: text.catch(null),
+  createdAt: text.catch(null),
+});
+
+const publishedVacanciesSchema = z.object({
+  /** Nulo quando o id não tem cadastro de empresa. */
+  company: publishedCompanySchema
+    .nullable()
+    .optional()
+    .catch(null)
+    .transform((v) => v ?? null),
+  items: z.array(publishedVacancySchema),
+});
+
 export type SupportRequestStatus = z.infer<typeof statusSchema>;
 export type SupportSenderKind = z.infer<typeof senderKindSchema>;
 export type SupportRequestItem = z.infer<typeof requestSchema>;
@@ -140,6 +236,10 @@ export type SupportRequester = z.infer<typeof requesterSchema>;
 export type SupportRequestDetail = z.infer<typeof detailSchema>;
 export type SupportRequestList = z.infer<typeof listSchema>;
 export type RecentVacancy = z.infer<typeof recentVacancySchema>;
+export type SupportRequestCompany = z.infer<typeof companySchema>;
+export type PublishedCompany = z.infer<typeof publishedCompanySchema>;
+export type PublishedVacancy = z.infer<typeof publishedVacancySchema>;
+export type PublishedVacancies = z.infer<typeof publishedVacanciesSchema>;
 
 /** A aba pedida (até 200 pedidos) e os contadores das três. */
 export async function listSupportRequests(
@@ -196,4 +296,19 @@ export async function getUserRecentVacancies(
     signal,
   });
   return recentVacanciesSchema.parse(res.data?.data).items;
+}
+
+/**
+ * Fatia 3: as vagas que a empresa publicou, da mais nova para a mais velha, e o cadastro dela.
+ * `contractorUserId` é o `company.contractorUserId` do detalhe do pedido.
+ */
+export async function getCompanyPublishedVacancies(
+  contractorUserId: string,
+  signal?: AbortSignal,
+): Promise<PublishedVacancies> {
+  const res = await adminApi.get(
+    `/users/${encodeURIComponent(contractorUserId)}/published-vacancies`,
+    { params: { limit: PUBLISHED_VACANCIES_LIMIT }, signal },
+  );
+  return publishedVacanciesSchema.parse(res.data?.data);
 }

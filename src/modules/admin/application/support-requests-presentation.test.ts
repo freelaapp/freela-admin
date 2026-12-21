@@ -9,16 +9,22 @@ import {
   canCloseSupportRequest,
   canReplySupportRequest,
   closedLabel,
+  companyBlockView,
+  isPublishedVacanciesUnavailable,
   isSupportRequestNotFound,
   isSupportRequestsDisabled,
   lastMessageLine,
   messageAuthorLabel,
   messageCountLabel,
   momentLabel,
+  publishedByRequester,
+  publishedVacancySituation,
   recentVacancyHref,
   recentVacancySituation,
   recentVacancyWhen,
   registeredLabel,
+  requesterCapacityLabel,
+  requesterKindLabel,
   requesterNameLabel,
   requesterPlaceLabel,
   requesterProfileHref,
@@ -31,7 +37,10 @@ import {
 } from "./support-requests-presentation";
 import {
   brt,
+  publishedCompany,
+  publishedVacancy,
   recentVacancy,
+  supportRequestCompany,
   supportRequestItem,
   supportRequestMessage,
   supportRequester,
@@ -298,5 +307,111 @@ describe("vagas recentes", () => {
         recentVacancy({ candidacyStatus: "WITHDRAWN", vacancyStatus: "CLOSED", jobStatus: "SCHEDULED" }),
       ),
     ).toBe("Candidatura: Desistiu · Vaga: Agendada");
+  });
+});
+
+describe("fatia 3: pedido de empresa", () => {
+  it("Abriu como: os quatro rótulos; freelancer (nulo ou vazio) não tem; valor novo sai como veio", () => {
+    expect(requesterCapacityLabel("OWNER")).toBe("Dono da conta");
+    expect(requesterCapacityLabel("NETWORK_OWNER")).toBe("Dono da rede, dentro da loja");
+    expect(requesterCapacityLabel("STORE_MEMBER")).toBe("Usuário da loja");
+    expect(requesterCapacityLabel("EMPLOYEE")).toBe("Gerente (login de funcionário)");
+    expect(requesterCapacityLabel(null)).toBeNull();
+    expect(requesterCapacityLabel(undefined)).toBeNull();
+    expect(requesterCapacityLabel("  ")).toBeNull();
+    expect(requesterCapacityLabel("SOCIO")).toBe("SOCIO");
+  });
+
+  it("quem abriu: Empresa com o nome da loja; sem o nome, só Empresa; freelancer como antes", () => {
+    expect(requesterKindLabel("CONTRACTOR", "Bar do Zé")).toBe("Empresa · Bar do Zé");
+    expect(requesterKindLabel("CONTRACTOR", "  ")).toBe("Empresa");
+    expect(requesterKindLabel("CONTRACTOR", null)).toBe("Empresa");
+    expect(requesterKindLabel("PROVIDER", null)).toBe("Freelancer");
+    // Nome de loja num pedido de freelancer (não deveria vir): ignorado.
+    expect(requesterKindLabel("PROVIDER", "Bar do Zé")).toBe("Freelancer");
+  });
+
+  it("bloco Empresa com o pedido e a rota nova: tudo preenchido", () => {
+    expect(companyBlockView(supportRequestCompany(), publishedCompany())).toEqual({
+      name: "Bar do Zé",
+      cnpj: "12.345.678/0001-90",
+      network: "Zé Bares",
+      situation: "Ativa",
+      capacity: "Usuário da loja",
+      corporateReason: "Zé Comércio de Bebidas Ltda",
+      contactName: "José Lima",
+      contactPhone: "+5511977776666",
+      contactEmail: "contato@bardoze.com",
+      place: "Campinas / SP",
+    });
+  });
+
+  it("bloco Empresa só com o pedido (rota nova ainda não chegou ou falhou): o que veio do pedido", () => {
+    expect(companyBlockView(supportRequestCompany({ isActive: false }), null)).toEqual({
+      name: "Bar do Zé",
+      cnpj: "12.345.678/0001-90",
+      network: "Zé Bares",
+      situation: "Desativada",
+      capacity: "Usuário da loja",
+      corporateReason: null,
+      contactName: null,
+      contactPhone: null,
+      contactEmail: null,
+      place: null,
+    });
+  });
+
+  it("empresa sem linha em shared.stores: nome, CNPJ e situação vêm da rota nova; rede fica sem dizer", () => {
+    const company = supportRequestCompany({
+      capacity: "OWNER",
+      storeId: null,
+      name: null,
+      cnpj: null,
+      isActive: null,
+      networkName: null,
+    });
+    const view = companyBlockView(company, publishedCompany({ companyName: "Zé do Bar", isActive: false }));
+    expect(view.name).toBe("Zé do Bar");
+    expect(view.cnpj).toBe("12.345.678/0001-90");
+    expect(view.situation).toBe("Desativada");
+    expect(view.network).toBeNull();
+    expect(view.capacity).toBe("Dono da conta");
+
+    const nada = companyBlockView(company, null);
+    expect(nada.name).toBe("Empresa sem nome no cadastro");
+    expect(nada.cnpj).toBeNull();
+    expect(nada.situation).toBeNull();
+  });
+
+  it("loja sem rede: Sem rede; cidade só com uma das partes", () => {
+    const view = companyBlockView(
+      supportRequestCompany({ networkName: null }),
+      publishedCompany({ uf: null }),
+    );
+    expect(view.network).toBe("Sem rede");
+    expect(view.place).toBe("Campinas");
+  });
+
+  it("vaga publicada: situação da vaga e a marca de quem publicou", () => {
+    expect(publishedVacancySituation(publishedVacancy())).toBe("Vaga: Aberta");
+    expect(
+      publishedVacancySituation(publishedVacancy({ vacancyStatus: "CLOSED", jobStatus: "COMPLETED" })),
+    ).toBe("Vaga: Concluída");
+    expect(
+      publishedVacancySituation(publishedVacancy({ vacancyStatus: "CANCELLED_BY_CONTRACTOR" })),
+    ).toBe("Vaga: Cancelada pela empresa");
+    expect(publishedByRequester(publishedVacancy(), "user-1")).toBe(true);
+    expect(publishedByRequester(publishedVacancy({ publishedByUserId: "user-2" }), "user-1")).toBe(
+      false,
+    );
+    expect(publishedByRequester(publishedVacancy({ publishedByUserId: null }), "user-1")).toBe(false);
+    expect(publishedByRequester(publishedVacancy({ publishedByUserId: "" }), "")).toBe(false);
+  });
+
+  it("rota nova fora do ar: só o 404 conta como fora do ar", () => {
+    expect(isPublishedVacanciesUnavailable(http(404))).toBe(true);
+    expect(isPublishedVacanciesUnavailable(http(404, "FEATURE_DISABLED"))).toBe(true);
+    expect(isPublishedVacanciesUnavailable(http(500))).toBe(false);
+    expect(isPublishedVacanciesUnavailable(new Error("Network Error"))).toBe(false);
   });
 });

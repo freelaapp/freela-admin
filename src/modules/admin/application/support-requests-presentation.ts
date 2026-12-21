@@ -1,7 +1,10 @@
 import { formatInstantDate, formatVacancyDate, formatVacancyTime } from "@/lib/date.utils";
 import { apiErrorOf } from "../infrastructure/api-error";
 import type {
+  PublishedCompany,
+  PublishedVacancy,
   RecentVacancy,
+  SupportRequestCompany,
   SupportRequestFilter,
   SupportRequestItem,
   SupportRequestList,
@@ -10,6 +13,7 @@ import type {
   SupportRequester,
 } from "../infrastructure/support-requests-api";
 import { candidacyStatusLabel, vacancySituation } from "./engagement-format";
+import { formatCnpj } from "./ficha-presentation";
 import { dayHourLabel } from "./support-queue-presentation";
 
 /**
@@ -87,6 +91,33 @@ export function requesterRoleLabel(role: string): string {
   if (role === "PROVIDER") return "Freelancer";
   if (role === "CONTRACTOR") return "Empresa";
   return role;
+}
+
+/**
+ * "Empresa · Bar do Zé" no pedido de empresa com o nome da loja (fatia 3); sem o nome, só o papel
+ * ("Empresa", "Freelancer"), como antes.
+ */
+export function requesterKindLabel(role: string, companyName: string | null | undefined): string {
+  const label = requesterRoleLabel(role);
+  const name = companyName?.trim();
+  return role === "CONTRACTOR" && name ? `${label} · ${name}` : label;
+}
+
+const CAPACITY_LABEL: Record<string, string> = {
+  OWNER: "Dono da conta",
+  NETWORK_OWNER: "Dono da rede, dentro da loja",
+  STORE_MEMBER: "Usuário da loja",
+  EMPLOYEE: "Gerente (login de funcionário)",
+};
+
+/**
+ * "Abriu como" (fatia 3): em que condição a pessoa abriu o pedido de empresa. Nulo no pedido de
+ * freelancer; valor que a tela ainda não conhece sai como veio.
+ */
+export function requesterCapacityLabel(capacity: string | null | undefined): string | null {
+  const value = capacity?.trim();
+  if (!value) return null;
+  return CAPACITY_LABEL[value] ?? value;
 }
 
 /** O nome do cadastro de agora; conta sem nome (ou anonimizada) ganha um texto no lugar. */
@@ -282,4 +313,74 @@ export function recentVacancySituation(
   vacancy: Pick<RecentVacancy, "candidacyStatus" | "vacancyStatus" | "jobStatus">,
 ): string {
   return `Candidatura: ${candidacyStatusLabel(vacancy.candidacyStatus)} · Vaga: ${vacancySituation(vacancy.vacancyStatus, vacancy.jobStatus)}`;
+}
+
+// ─── Fatia 3: pedido de empresa ─────────────────────────────────────────────
+
+/** O bloco "Empresa" do painel, pronto para a tela. Linha nula = a tela não mostra. */
+export interface CompanyBlockView {
+  name: string;
+  cnpj: string | null;
+  network: string | null;
+  situation: string | null;
+  capacity: string | null;
+  corporateReason: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  contactEmail: string | null;
+  place: string | null;
+}
+
+const trimmed = (value: string | null | undefined): string | null => value?.trim() || null;
+
+/**
+ * O bloco "Empresa": nome, CNPJ, rede, situação e "Abriu como" vêm do pedido (`company`); razão
+ * social, contato e cidade vêm da rota das vagas publicadas (`published`), que pode ainda não ter
+ * chegado ou ter falhado. Nome, CNPJ e situação que o pedido não trouxe (empresa sem linha em
+ * `shared.stores`) são completados pela rota.
+ *  - Rede: "Sem rede" só quando a loja existe e não tem rede; sem a loja, não dá para saber (nulo).
+ */
+export function companyBlockView(
+  company: SupportRequestCompany,
+  published: PublishedCompany | null | undefined,
+): CompanyBlockView {
+  const network = trimmed(company.networkName);
+  const isActive = company.isActive ?? published?.isActive ?? null;
+  const place = [trimmed(published?.city), trimmed(published?.uf)].filter(Boolean);
+  return {
+    name:
+      trimmed(company.name) ?? trimmed(published?.companyName) ?? "Empresa sem nome no cadastro",
+    cnpj: formatCnpj(trimmed(company.cnpj) ?? trimmed(published?.cnpj)),
+    network: network ?? (company.storeId ? "Sem rede" : null),
+    situation: isActive === null ? null : isActive ? "Ativa" : "Desativada",
+    capacity: requesterCapacityLabel(company.capacity),
+    corporateReason: trimmed(published?.corporateReason),
+    contactName: trimmed(published?.contactName),
+    contactPhone: trimmed(published?.contactPhone),
+    contactEmail: trimmed(published?.contactEmail),
+    place: place.length ? place.join(" / ") : null,
+  };
+}
+
+/** "Vaga: Aberta" (a vaga publicada não tem candidatura da pessoa). */
+export function publishedVacancySituation(
+  vacancy: Pick<PublishedVacancy, "vacancyStatus" | "jobStatus">,
+): string {
+  return `Vaga: ${vacancySituation(vacancy.vacancyStatus, vacancy.jobStatus)}`;
+}
+
+/** A vaga foi publicada pela pessoa que abriu o pedido? Vaga sem quem publicou nunca é. */
+export function publishedByRequester(
+  vacancy: Pick<PublishedVacancy, "publishedByUserId">,
+  requesterUserId: string,
+): boolean {
+  return !!vacancy.publishedByUserId && vacancy.publishedByUserId === requesterUserId;
+}
+
+/**
+ * A rota das vagas publicadas não existe nesta API (404): a API ainda não tem a fatia 3. Tentar de
+ * novo não adianta; outras falhas (rede, 500) podem passar ao tentar de novo.
+ */
+export function isPublishedVacanciesUnavailable(error: unknown): boolean {
+  return apiErrorOf(error).status === 404;
 }
