@@ -1,0 +1,222 @@
+/**
+ * Regras puras da mensalidade no cartão, no painel (21/12/2026, cartão 0f9b8f97).
+ * Sem React e sem rede: tudo aqui é testável isolado.
+ *
+ * O admin gera um link do Asaas e manda para a loja. A loja cadastra o cartão
+ * lá e a mensalidade passa a ser cobrada sozinha, todo mês. Na dúvida, o cartão
+ * é desligado e a loja volta ao Pix. Contrato: seções 4.2, 4.5 e 4.12 de
+ * docs_roadmap/2026-12-21-lote-dia/06-cartao-asaas-desenho.md.
+ */
+import { formatCents } from "@/lib/money";
+import type { ApiError } from "../infrastructure/api-error";
+import type {
+  ActivePlanPrice,
+  AdminPlanCardView,
+  PlanCardStatus,
+  PlanCode,
+} from "../infrastructure/subscriptions-api";
+import { PLAN_LABEL } from "./assignable-plans";
+
+const has = (map: object, key: string) => Object.prototype.hasOwnProperty.call(map, key);
+
+// ─── Situação ───────────────────────────────────────────────────────────────
+
+export interface PlanCardStatusView {
+  label: string;
+  variant: "warning" | "success" | "muted" | "outline" | "destructive";
+}
+
+const STATUS_VIEW: Record<PlanCardStatus, PlanCardStatusView> = {
+  PENDING_SETUP: { label: "Esperando o cadastro", variant: "warning" },
+  ACTIVE: { label: "Ligado", variant: "success" },
+  // O Asaas ainda não confirmou que parou de cobrar: não é "Desligado".
+  STOPPING: { label: "Desligando", variant: "warning" },
+  STOPPED: { label: "Desligado", variant: "outline" },
+  EXPIRED: { label: "Link vencido", variant: "muted" },
+};
+
+/** Texto e cor da situação. Situação que a tela não conhece sai como veio. */
+export function planCardStatus(status: string): PlanCardStatusView {
+  return has(STATUS_VIEW, status)
+    ? STATUS_VIEW[status as PlanCardStatus]
+    : { label: status, variant: "outline" };
+}
+
+/**
+ * Cartão que trocar de plano, dar cortesia ou estender o ciclo desligaria: o
+ * ligado e o link esperando o cadastro. Devolve a situação, ou `null`.
+ */
+export function liveCardStatus(
+  card: Pick<AdminPlanCardView, "status"> | null | undefined,
+): "ACTIVE" | "PENDING_SETUP" | null {
+  if (card?.status === "ACTIVE" || card?.status === "PENDING_SETUP") return card.status;
+  return null;
+}
+
+/** O aviso antes de trocar de plano, dar cortesia ou estender o ciclo (seção 4.12). */
+export function cardStopWarning(status: "ACTIVE" | "PENDING_SETUP"): string {
+  return status === "ACTIVE"
+    ? "Esta loja paga no cartão. Ao confirmar, o cartão é desligado e a loja volta ao Pix. Ela pode ligar de novo depois."
+    : "Esta loja tem um link do cartão esperando o cadastro. Ao confirmar, o link deixa de valer e a loja continua no Pix. Dá para gerar outro depois.";
+}
+
+/** Complemento do aviso de sucesso quando a API diz que desligou o cartão. */
+export function withCardStoppedNote(message: string, cardStopped: boolean): string {
+  return cardStopped ? `${message} O cartão foi desligado e a loja volta ao Pix.` : message;
+}
+
+/** "Visa final 1234", "final 1234", "Visa" ou `null` (o Asaas ainda não mandou). */
+export function cardLabel(
+  brand: string | null | undefined,
+  last4: string | null | undefined,
+): string | null {
+  const name = brand?.trim()
+    ? brand.trim().charAt(0).toUpperCase() + brand.trim().slice(1).toLowerCase()
+    : null;
+  const end = last4?.trim() ? `final ${last4.trim()}` : null;
+  if (name && end) return `${name} ${end}`;
+  return name ?? end;
+}
+
+// ─── Por que desligou ───────────────────────────────────────────────────────
+
+const STOP_REASON: Record<string, string> = {
+  PLAN_CHANGED: "o plano foi trocado",
+  DOWNGRADE_SCHEDULED: "a loja pediu para descer de plano",
+  PLAN_CANCELLED: "a loja cancelou o plano",
+  COURTESY: "a loja ganhou cortesia",
+  PERIOD_EXTENDED: "o ciclo foi estendido",
+  NOT_RENEWED: "o plano não foi renovado",
+  ACCOUNT_DELETED: "a conta foi apagada",
+  CARD_REFUSED: "o cartão foi recusado",
+  CHARGEBACK: "contestação no banco",
+  UNAPPLIED_PAYMENT: "um pagamento não pôde valer",
+  STORE_REQUEST: "a loja pediu",
+  ADMIN_REQUEST: "um admin pediu",
+  REPLACED: "outro cartão foi ligado",
+  ASAAS_SIDE: "a assinatura foi apagada no Asaas",
+};
+
+/** Motivo do desligamento em português. Motivo que a tela não conhece sai como veio. */
+export function planCardStopReason(reason: string | null | undefined): string | null {
+  if (!reason) return null;
+  return has(STOP_REASON, reason) ? STOP_REASON[reason] : reason;
+}
+
+// ─── Quem fez ───────────────────────────────────────────────────────────────
+
+/** "Asaas", "sistema" ou o e-mail de quem fez. `null` = ninguém registrado. */
+export function planCardActor(actor: string | null | undefined): string | null {
+  if (!actor) return null;
+  if (actor === "system:asaas") return "Asaas";
+  if (actor.startsWith("system:")) return "sistema";
+  return actor;
+}
+
+/** "pelo Asaas", "pelo sistema" ou "por fulano@…". `null` = ninguém registrado. */
+export function planCardByActor(actor: string | null | undefined): string | null {
+  const who = planCardActor(actor);
+  if (!who) return null;
+  return who === "Asaas" || who === "sistema" ? `pelo ${who}` : `por ${who}`;
+}
+
+// ─── Eventos ────────────────────────────────────────────────────────────────
+
+const EVENT_KIND: Record<string, string> = {
+  LINK_CREATED: "Link gerado",
+  LINKED: "Cartão ligado",
+  PAYMENT_PAID: "Mensalidade paga",
+  PAYMENT_REFUSED: "Cartão recusado",
+  STOP_REQUESTED: "Pedido para desligar",
+  STOPPED: "Cartão desligado",
+  CHARGEBACK: "Contestação no banco",
+  REFUNDED: "Estorno",
+  ORPHAN_PAYMENT: "Pagamento sem loja",
+};
+
+/** Nome do evento. Tipo que a tela não conhece sai como veio. */
+export function planCardEventLabel(kind: string): string {
+  return has(EVENT_KIND, kind) ? EVENT_KIND[kind] : kind;
+}
+
+// ─── Plano do link ──────────────────────────────────────────────────────────
+
+export interface CardLinkOption {
+  value: PlanCode;
+  label: string;
+  /** Mensalidade cheia do plano na tabela de planos. */
+  priceInCents: number;
+  /** `TURN_ON` = cartão no plano atual (cobra no fim do ciclo); `UPGRADE` = cobra na hora. */
+  kind: "TURN_ON" | "UPGRADE";
+}
+
+/**
+ * Planos para o link do cartão (seção 4.5.1): o plano atual, se é pago e ativo,
+ * para LIGAR o cartão; e os mais caros, para SUBIR pagando no cartão. Plano de
+ * preço zero nunca entra. O plano em que o cartão já está ligado sai (a API
+ * responderia "já ligado").
+ *
+ * Sem a lista de preços (carregando ou erro): nenhum. Sem preço, sem botão.
+ */
+export function cardLinkOptions(
+  plans: readonly ActivePlanPrice[] | null | undefined,
+  current: { code: PlanCode; monthlyPriceInCents: number },
+  cardOnPlan: string | null,
+): CardLinkOption[] {
+  const paid = (plans ?? []).filter((plan) => plan.monthlyPriceInCents > 0);
+  const turnOn = paid.find((plan) => plan.code === current.code && plan.code !== cardOnPlan);
+  const upgrades = paid
+    .filter((plan) => plan.monthlyPriceInCents > current.monthlyPriceInCents)
+    .sort((a, b) => a.monthlyPriceInCents - b.monthlyPriceInCents);
+  const options: CardLinkOption[] = [];
+  if (turnOn) {
+    options.push({
+      value: turnOn.code,
+      label: `Plano atual: ${PLAN_LABEL[turnOn.code]} · ${formatCents(turnOn.monthlyPriceInCents)}/mês`,
+      priceInCents: turnOn.monthlyPriceInCents,
+      kind: "TURN_ON",
+    });
+  }
+  for (const plan of upgrades) {
+    options.push({
+      value: plan.code,
+      label: `Subir para ${PLAN_LABEL[plan.code]} · ${formatCents(plan.monthlyPriceInCents)}/mês`,
+      priceInCents: plan.monthlyPriceInCents,
+      kind: "UPGRADE",
+    });
+  }
+  return options;
+}
+
+/** "21/01/2027" a partir de `AAAA-MM-DD`, sem conta de fuso. Fora do formato: `null`. */
+export function plainDateBr(day: string | null | undefined): string | null {
+  const match = day ? /^(\d{4})-(\d{2})-(\d{2})/.exec(day) : null;
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : null;
+}
+
+// ─── Erros ──────────────────────────────────────────────────────────────────
+
+const ERROR_TEXT: Record<string, string> = {
+  CARD_UNAVAILABLE: "O pagamento no cartão não está ligado agora.",
+  PLAN_NOT_PAYABLE: "Este plano não aceita cartão. Escolha um plano ativo e pago.",
+  NOT_AN_UPGRADE: "Escolha o plano atual ou um plano mais caro.",
+  UNDER_COURTESY: "Esta empresa está em cortesia. Encerre a cortesia antes de gerar o link.",
+  CARD_ALREADY_ON: "O cartão já está ligado neste plano.",
+  CARD_NOT_ON: "Esta empresa já não tem cartão ligado.",
+};
+
+/**
+ * Texto do erro para o admin. Os códigos da rota ganham texto próprio; o 404 da
+ * própria rota ("Loja não encontrada.") sai como a API escreveu; o resto (Asaas
+ * fora, rota que a API ainda não tem) sai com o texto simples de quem chamou.
+ */
+export function planCardErrorMessage(
+  error: Pick<ApiError, "status" | "code" | "message">,
+  fallback: string,
+): string {
+  if (error.code && has(ERROR_TEXT, error.code)) return ERROR_TEXT[error.code];
+  if (error.status === 404 && error.message && !error.message.startsWith("Cannot ")) {
+    return error.message;
+  }
+  return fallback;
+}

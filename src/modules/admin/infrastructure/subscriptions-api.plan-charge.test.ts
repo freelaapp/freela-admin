@@ -156,15 +156,21 @@ describe("trocar direto e cortesia: quantos Pix em aberto foram cancelados junto
     const out = await assignPlan("store-1", "ENTERPRISE");
 
     expect(http.patch).toHaveBeenCalledWith("/store-1", { planCode: "ENTERPRISE", immediate: true });
-    expect(out).toEqual({ cancelledPendingCharges: 1 });
+    expect(out).toEqual({ cancelledPendingCharges: 1, cardStopped: false });
   });
 
   it("API anterior (sem o campo) ou resposta vazia: zero, sem erro; a troca já foi feita", async () => {
     http.patch.mockResolvedValue({ data: { data: { planCode: "VIP" } } });
-    expect(await assignPlan("store-1", "VIP")).toEqual({ cancelledPendingCharges: 0 });
+    expect(await assignPlan("store-1", "VIP")).toEqual({
+      cancelledPendingCharges: 0,
+      cardStopped: false,
+    });
 
     http.patch.mockResolvedValue({ data: {} });
-    expect(await assignPlan("store-1", "VIP")).toEqual({ cancelledPendingCharges: 0 });
+    expect(await assignPlan("store-1", "VIP")).toEqual({
+      cancelledPendingCharges: 0,
+      cardStopped: false,
+    });
   });
 
   it("cortesia manda o corpo como recebeu e lê o número", async () => {
@@ -173,7 +179,7 @@ describe("trocar direto e cortesia: quantos Pix em aberto foram cancelados junto
     const out = await grantCourtesy("store-1", { months: 1 });
 
     expect(http.post).toHaveBeenCalledWith("/store-1/courtesy", { months: 1 });
-    expect(out).toEqual({ cancelledPendingCharges: 2 });
+    expect(out).toEqual({ cancelledPendingCharges: 2, cardStopped: false });
   });
 });
 

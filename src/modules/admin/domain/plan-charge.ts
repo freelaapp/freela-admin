@@ -14,8 +14,28 @@ import type {
   PlanCode,
 } from "../infrastructure/subscriptions-api";
 import { PLAN_LABEL } from "./assignable-plans";
+import { cardLabel } from "./plan-card";
 
 const has = (map: object, key: string) => Object.prototype.hasOwnProperty.call(map, key);
+
+// ─── Pix ou cartão ──────────────────────────────────────────────────────────
+
+/** A cobrança é (ou foi) paga no cartão. Sem o campo (API anterior): Pix. */
+export function isCardCharge(charge: Pick<AdminPlanCharge, "method">): boolean {
+  return charge.method === "CARD";
+}
+
+/**
+ * Rótulo da cobrança no cartão: "Cartão Visa final 1234", ou só "Cartão" antes
+ * de o Asaas mandar a bandeira. `null` = cobrança por Pix.
+ */
+export function planChargeCardLabel(
+  charge: Pick<AdminPlanCharge, "method" | "cardBrand" | "cardLast4">,
+): string | null {
+  if (!isCardCharge(charge)) return null;
+  const card = cardLabel(charge.cardBrand, charge.cardLast4);
+  return card ? `Cartão ${card}` : "Cartão";
+}
 
 // ─── Planos que aceitam Pix ─────────────────────────────────────────────────
 

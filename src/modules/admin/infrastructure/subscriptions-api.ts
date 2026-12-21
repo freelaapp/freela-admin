@@ -165,21 +165,35 @@ export async function getSubscription(storeId: string): Promise<SubscriptionDeta
  * Trocar direto e cortesia cancelam o Pix de troca de plano em aberto da loja
  * (API de 21/12/2026) e devolvem quantos foram. API anterior não manda o campo:
  * conta como zero. Nunca lança: a troca ou a cortesia já foi feita.
+ *
+ * `cardStopped` (cartão 0f9b8f97, mensalidade no cartão): trocar, dar cortesia
+ * e estender o ciclo desligam o cartão da loja, e a API diz se desligou. API sem
+ * o campo: `false`.
  */
 export interface PlanPixCancelled {
   cancelledPendingCharges: number;
+  cardStopped: boolean;
 }
 
 const cancelledPendingSchema = z.object({ cancelledPendingCharges: z.number() });
+const cardStoppedSchema = z.object({ cardStopped: z.boolean() });
 
 function cancelledPendingChargesOf(data: unknown): number {
   const parsed = cancelledPendingSchema.safeParse(data);
   return parsed.success ? parsed.data.cancelledPendingCharges : 0;
 }
 
+function cardStoppedOf(data: unknown): boolean {
+  const parsed = cardStoppedSchema.safeParse(data);
+  return parsed.success ? parsed.data.cardStopped : false;
+}
+
 export async function assignPlan(storeId: string, planCode: PlanCode): Promise<PlanPixCancelled> {
   const res = await subscriptionsApi.patch(`/${storeId}`, { planCode, immediate: true });
-  return { cancelledPendingCharges: cancelledPendingChargesOf(res.data?.data) };
+  return {
+    cancelledPendingCharges: cancelledPendingChargesOf(res.data?.data),
+    cardStopped: cardStoppedOf(res.data?.data),
+  };
 }
 
 export async function grantCourtesy(
@@ -187,7 +201,10 @@ export async function grantCourtesy(
   input: { planCode?: PlanCode; months: number; note?: string },
 ): Promise<PlanPixCancelled> {
   const res = await subscriptionsApi.post(`/${storeId}/courtesy`, input);
-  return { cancelledPendingCharges: cancelledPendingChargesOf(res.data?.data) };
+  return {
+    cancelledPendingCharges: cancelledPendingChargesOf(res.data?.data),
+    cardStopped: cardStoppedOf(res.data?.data),
+  };
 }
 
 export async function revokeCourtesy(storeId: string, note?: string) {
@@ -195,9 +212,13 @@ export async function revokeCourtesy(storeId: string, note?: string) {
   return res.data.data;
 }
 
-export async function extendPeriod(storeId: string, input: { days: number; note?: string }) {
+/** Nunca lança depois da resposta: o ciclo já foi estendido. */
+export async function extendPeriod(
+  storeId: string,
+  input: { days: number; note?: string },
+): Promise<{ cardStopped: boolean }> {
   const res = await subscriptionsApi.post(`/${storeId}/extend`, input);
-  return res.data.data;
+  return { cardStopped: cardStoppedOf(res.data?.data) };
 }
 
 export async function adjustQuota(storeId: string, input: { delta: number; note?: string }) {
@@ -278,6 +299,16 @@ const planChargeSchema = z.object({
   cancelledAt: nullableText,
   /** E-mail de quem cancelou, ou uma marca de sistema (`system:…`). */
   cancelledByAdminEmail: nullableText,
+  // Mensalidade no cartão (cartão 0f9b8f97). Todos opcionais: API anterior não
+  // manda, e ausente continua ausente (não vira `null`).
+  /** Por onde a cobrança é ou foi paga: `"PIX"` ou `"CARD"`. Ausente = Pix. */
+  method: z.string().nullable().optional(),
+  /** "VISA", "MASTERCARD"…: só em cobrança paga no cartão. */
+  cardBrand: z.string().nullable().optional(),
+  cardLast4: z.string().nullable().optional(),
+  /** Contestação no banco do dono do cartão (texto da API). */
+  chargebackStatus: z.string().nullable().optional(),
+  refundedAt: z.string().nullable().optional(),
 });
 
 const planChargesSchema = z.object({
@@ -323,6 +354,130 @@ export async function cancelPlanCharge(storeId: string, chargeId: string): Promi
     `/${encodeURIComponent(storeId)}/plan-charge/${encodeURIComponent(chargeId)}`,
   );
   return cancelPlanChargeSchema.parse(res.data?.data).charge;
+}
+
+// ─── Mensalidade no cartão (21/12/2026, cartão 0f9b8f97, 2ª parte) ──────────
+// O admin gera um link do Asaas e manda para a loja. A loja cadastra o cartão lá
+// e a mensalidade passa a ser cobrada sozinha, todo mês. Contrato: seção 4.5 de
+// docs_roadmap/2026-12-21-lote-dia/06-cartao-asaas-desenho.md.
+//
+// - `GET    /:storeId/card`                  → `{ available, current, nextChargeAt, events, history }`
+// - `POST   /:storeId/card-link { planCode }` → `{ card, checkoutUrl, expiresAt, reused }`
+// - `DELETE /:storeId/card`                  → `{ card }` (sem corpo)
+//
+// O `GET` e o `DELETE` funcionam com a chave da API desligada. API sem as rotas
+// responde 404: a tela não mostra nada de cartão. Situação, motivo e tipo de
+// evento são texto: valor novo não derruba a tela.
+
+/** Estado gravado do cartão (seção 4.2 do desenho). */
+export type PlanCardStatus = "PENDING_SETUP" | "ACTIVE" | "STOPPING" | "STOPPED" | "EXPIRED";
+
+const planCardViewSchema = z.object({
+  id: z.string(),
+  status: z.string(),
+  /** `"UPGRADE"` = troca de plano paga no cartão; `"RENEWAL"` = cartão no plano atual. */
+  purpose: nullableText,
+  planCode: z.string(),
+  /** Valor cobrado por mês, gravado na hora de gerar o link. */
+  amountInCents: z.number(),
+  brand: nullableText,
+  last4: nullableText,
+  asaasSubscriptionId: nullableText,
+  asaasCustomerId: nullableText,
+  asaasCheckoutId: nullableText,
+  checkoutUrl: nullableText,
+  checkoutExpiresAt: nullableText,
+  /** Dia da primeira cobrança, `AAAA-MM-DD`. */
+  firstChargeOn: nullableText,
+  /** E-mail de quem gerou o link; `null` = a própria empresa. */
+  createdBy: nullableText,
+  createdAt: nullableText,
+  linkedAt: nullableText,
+  stoppedAt: nullableText,
+  stopReason: nullableText,
+  stoppedBy: nullableText,
+  stopAttempts: z
+    .number()
+    .nullable()
+    .optional()
+    .transform((v) => v ?? 0),
+});
+
+const planCardEventSchema = z.object({
+  at: z.string(),
+  kind: z.string(),
+  asaasEvent: nullableText,
+  note: nullableText,
+  actor: nullableText,
+});
+
+/** Lista que larga o item fora do formato em vez de derrubar a seção inteira. */
+function lenientList<T extends z.ZodTypeAny>(item: T) {
+  return z
+    .array(z.unknown())
+    .nullable()
+    .optional()
+    .transform((list) =>
+      (list ?? []).flatMap((value) => {
+        const parsed = item.safeParse(value);
+        return parsed.success ? [parsed.data as z.infer<T>] : [];
+      }),
+    );
+}
+
+const planCardSchema = z.object({
+  /** A API aceita gerar link agora. Ausente = não. */
+  available: z.boolean().optional().default(false),
+  current: planCardViewSchema
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
+  /** Fim do ciclo, quando o cartão está ligado. */
+  nextChargeAt: nullableText,
+  /** Os 20 últimos eventos, do mais novo para o mais velho. */
+  events: lenientList(planCardEventSchema),
+  /** Cartões anteriores (os 5 últimos). */
+  history: lenientList(planCardViewSchema),
+});
+
+const openPlanCardLinkSchema = z.object({
+  card: planCardViewSchema,
+  checkoutUrl: nullableText,
+  expiresAt: nullableText,
+  reused: z.boolean().optional().default(false),
+});
+
+const stopPlanCardSchema = z.object({ card: planCardViewSchema });
+
+export type AdminPlanCardView = z.infer<typeof planCardViewSchema>;
+export type AdminPlanCardEvent = z.infer<typeof planCardEventSchema>;
+export type AdminPlanCard = z.infer<typeof planCardSchema>;
+/** `reused` = já existia um link vivo do mesmo plano e preço: é o mesmo. */
+export type OpenPlanCardLinkResult = z.infer<typeof openPlanCardLinkSchema>;
+
+export async function getPlanCard(storeId: string): Promise<AdminPlanCard> {
+  const res = await subscriptionsApi.get(`/${encodeURIComponent(storeId)}/card`);
+  return planCardSchema.parse(res.data?.data);
+}
+
+/**
+ * Corpo só com `{ planCode }`. Plano atual = ligar o cartão (cobra no fim do
+ * ciclo); plano mais caro = troca paga no cartão (cobra na hora). Vale 24 h.
+ */
+export async function openPlanCardLink(
+  storeId: string,
+  planCode: PlanCode,
+): Promise<OpenPlanCardLinkResult> {
+  const res = await subscriptionsApi.post(`/${encodeURIComponent(storeId)}/card-link`, {
+    planCode,
+  });
+  return openPlanCardLinkSchema.parse(res.data?.data);
+}
+
+/** Sem corpo. Desliga o cartão ligado ou cancela o link ainda não usado. */
+export async function stopPlanCard(storeId: string): Promise<AdminPlanCardView> {
+  const res = await subscriptionsApi.delete(`/${encodeURIComponent(storeId)}/card`);
+  return stopPlanCardSchema.parse(res.data?.data).card;
 }
 
 /** Plano ativo com a mensalidade da tabela de planos (`GET /v1/plans`). */
