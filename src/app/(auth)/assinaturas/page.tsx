@@ -56,6 +56,8 @@ import {
 } from "@/modules/admin/application/subscription-quota-presentation";
 import { FixedJobTrialSection } from "./_components/fixed-job-trial-section";
 import { PlanPixSection } from "./_components/plan-pix-section";
+import { PlanPriceSection } from "./_components/plan-price-section";
+import { RenewalPixBlock } from "./_components/renewal-pix-block";
 
 
 
@@ -498,6 +500,14 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
               trial={detail.fixedJobTrial}
             />
 
+            {/* ── Preço combinado (valor próprio desta empresa por plano) ── */}
+            <PlanPriceSection
+              key={`price-${row.storeId}`}
+              storeId={row.storeId}
+              currentPlan={detail.plan}
+              courtesyUntil={sub?.courtesyUntil ?? null}
+            />
+
             {/* ── Plano, ciclo e cota ────────────────────────────── */}
             <section className="grid grid-cols-1 sm:grid-cols-2 gap-5 border-t border-neutral-200 pt-5">
               <div className="space-y-2">
@@ -532,6 +542,15 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                 storeId={row.storeId}
                 currentPlan={detail.plan}
                 courtesyUntil={sub?.courtesyUntil ?? null}
+              />
+
+              {/* Pix do PRÓXIMO ciclo do plano atual (renovar). Logo depois do Pix de troca:
+                  no celular, abaixo dele; no computador, também na largura toda. */}
+              <RenewalPixBlock
+                key={`renewal-${row.storeId}`}
+                className="sm:order-last sm:col-span-2"
+                storeId={row.storeId}
+                currentPeriodEnd={sub?.currentPeriodEnd ?? null}
               />
 
               <div className="space-y-2">
