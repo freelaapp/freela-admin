@@ -55,10 +55,12 @@ import {
   Gavel,
   Gauge,
   MapPinHouse,
+  MessagesSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMapEnabled } from "@/modules/admin/application/use-map-enabled";
 import { useAddressReviewEnabled } from "@/modules/admin/application/use-address-review";
+import { useSupportRequestsEnabled } from "@/modules/admin/application/use-support-requests";
 import { useNewVacancyChime } from "@/modules/admin/application/use-new-vacancy-chime";
 import { useAuth } from "@/modules/auth/application/use-auth";
 import {
@@ -103,6 +105,10 @@ const navItems: NavItem[] = [
   { label: "Confirmação do dia", icon: PhoneCall, path: "/confirmacao-do-dia", permission: "JOBS" },
   // Fluxo v2, fatia C2: as vagas que o sistema não resolveu sozinho (mesma chave de Vagas).
   { label: "Fila do suporte", icon: LifeBuoy, path: "/fila-do-suporte", permission: "JOBS" },
+  // Cartão 410d1ab9: os pedidos de ajuda que os freelancers abrem pelo site (mesma chave de Vagas).
+  // Só aparece com SUPPORT_REQUESTS_ENABLED ligada na API. O menu acende pelo caminho exato, então
+  // este item e a "Fila do suporte" nunca acendem juntos.
+  { label: "Solicitações", icon: MessagesSquare, path: "/fila-do-suporte/solicitacoes", permission: "JOBS" },
   // B6, D1: o serviço que a empresa contestou em até 48 h (mesma chave de Vagas).
   { label: "Contestações", icon: Flag, path: "/contestacoes", permission: "JOBS" },
   // Rodízio (F3 do risco trabalhista): limite de turnos do mesmo freelancer com a mesma empresa (mesma chave de Vagas).
@@ -228,6 +234,8 @@ export function AdminLayout({
   const { enabled: mapEnabled } = useMapEnabled(hasPermission("JOBS"));
   // "Endereços a conferir" só aparece com ADMIN_ADDRESS_FIX_ENABLED ligada na API (lote 01/12, item 7).
   const { enabled: addressReviewEnabled } = useAddressReviewEnabled(hasPermission("COMPANIES"));
+  // "Solicitações" só aparece com SUPPORT_REQUESTS_ENABLED ligada na API (cartão 410d1ab9).
+  const { enabled: supportRequestsEnabled } = useSupportRequestsEnabled(hasPermission("JOBS"));
 
   // A vertical vem da URL (não de estado guardado): link compartilhado e refresh
   // caem sempre na mesma tela.
@@ -244,6 +252,7 @@ export function AdminLayout({
       (!item.superAdminOnly || isSuperAdmin) &&
       (item.path !== "/mapa" || mapEnabled) &&
       (item.path !== "/enderecos-a-conferir" || addressReviewEnabled) &&
+      (item.path !== "/fila-do-suporte/solicitacoes" || supportRequestsEnabled) &&
       (!item.permission || hasPermission(item.permission)) &&
       (!item.permissionAny || item.permissionAny.some((p) => hasPermission(p))),
   );
