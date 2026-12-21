@@ -37,6 +37,7 @@ import {
 import {
   useActivePlanCodes,
   usePlanPrices,
+  useRenewalChargeRead,
   useSubscriptionDetail,
   useSubscriptionMutations,
   useSubscriptions,
@@ -55,6 +56,16 @@ import {
   quotaCell,
   quotaSummary,
 } from "@/modules/admin/application/subscription-quota-presentation";
+import {
+  courtesyEndNotice,
+  currentPlanPriceLine,
+  extendedPeriodEnd,
+  paidAheadCourtesyText,
+  paidAheadDirectChangeText,
+  paidAheadUntil,
+  renewalAutoEligible,
+  renewalPixCancelWarning,
+} from "@/modules/admin/domain/subscription-notices";
 import { FixedJobTrialSection } from "./_components/fixed-job-trial-section";
 import { PlanPixSection } from "./_components/plan-pix-section";
 import { PlanPriceSection } from "./_components/plan-price-section";
@@ -100,6 +111,26 @@ const fmtCnpj = (cnpj: string | null) => {
   if (d.length !== 14) return cnpj;
   return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`;
 };
+
+/** Aviso amarelo de um formulário (antes de salvar). */
+function FormNotice({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <p role="note" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 break-words">
+      {text}
+    </p>
+  );
+}
+
+/** Aviso azul de "pago adiantado": informa, não pede nada. */
+function InfoNotice({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <p role="note" className="rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900 break-words">
+      {text}
+    </p>
+  );
+}
 
 /** Coluna "Teste vaga fixa": valendo em destaque; acabado discreto, mas visível. */
 function FixedJobTrialCell({ trial }: { trial: SubscriptionRow["fixedJobTrial"] }) {
@@ -332,6 +363,9 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
   // Preço desta empresa por plano: o Pix de troca mostra o valor que a API cobra.
   // Mesma consulta da seção "Preço combinado" (uma leitura só, no cache).
   const planPrices = usePlanPrices(storeId);
+  // Pix da renovação (a mesma leitura do bloco "Renovar o plano atual por Pix"): os
+  // avisos de estender, trocar direto e cortesia, e o sinal "pago adiantado".
+  const renewal = useRenewalChargeRead(storeId);
   const { changePlan, courtesy, endCourtesy, extend, quota } = useSubscriptionMutations(storeId);
 
   const [courtesyMonths, setCourtesyMonths] = useState("1");
@@ -349,6 +383,32 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
 
   const sub = detail?.subscription ?? null;
   const underCourtesy = !!sub?.courtesyUntil && new Date(sub.courtesyUntil) > new Date();
+  // `null` = API sem a rota (404) ou ainda sem resposta: nenhum aviso, igual a antes.
+  const liveRenewal = renewal.data?.live ?? null;
+  const paidAhead = paidAheadUntil({
+    currentPeriodStart: sub?.currentPeriodStart,
+    currentPeriodEnd: sub?.currentPeriodEnd,
+    renewals: renewal.data?.recent,
+  });
+  const courtesyNotice = detail
+    ? courtesyEndNotice({
+        planCode: detail.plan.code,
+        currentPeriodEnd: sub?.currentPeriodEnd,
+        courtesyUntil: sub?.courtesyUntil,
+        scheduledPlanCode: sub?.scheduledPlanCode,
+        cancelAtPeriodEnd: sub?.cancelAtPeriodEnd,
+      })
+    : null;
+  // Preço desta empresa: `undefined` = ainda não chegou (nada aparece); `null` = API sem a rota.
+  const storePrices = planPrices.data === undefined ? undefined : (planPrices.data?.prices ?? null);
+  // 8.1.1: o preço cobrado do plano atual, debaixo do nome do plano.
+  const planPriceLine = detail
+    ? currentPlanPriceLine({
+        planCode: detail.plan.code,
+        catalogPriceInCents: detail.plan.monthlyPriceInCents,
+        storePrices,
+      })
+    : null;
   const busy =
     changePlan.isPending ||
     courtesy.isPending ||
@@ -378,9 +438,12 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
           <div className="space-y-6">
             {/* ── Situação atual ─────────────────────────────────── */}
             <section className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-lg bg-neutral-50 p-4">
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-neutral-500">Plano</p>
                 <p className="font-medium">{PLAN_LABEL[detail.plan.code]}</p>
+                {planPriceLine && (
+                  <p className="text-xs text-neutral-600 tabular-nums break-words">{planPriceLine}</p>
+                )}
               </div>
               <div>
                 <p className="text-xs text-neutral-500">Taxa</p>
@@ -413,6 +476,11 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                     {sub?.courtesyReason || "Sem motivo registrado."} O plano está liberado e a
                     cobrança fica suspensa até essa data.
                   </p>
+                  {courtesyNotice && (
+                    <p className="text-sm font-medium text-green-900 mt-2 break-words">
+                      {courtesyNotice.text}
+                    </p>
+                  )}
                 </div>
                 <Button
                   size="sm"
@@ -442,6 +510,18 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                 </Link>{" "}
                 (Dias sem taxa para empresa nova).
               </p>
+              <p className="text-sm text-neutral-600">
+                Quando a cortesia acabar, a empresa volta ao Grátis se ninguém gerar o Pix da
+                renovação. Esse Pix só pode ser gerado depois de encerrar a cortesia.
+              </p>
+              <InfoNotice
+                text={
+                  paidAhead
+                    ? paidAheadCourtesyText({ until: paidAhead, courtesyUntil: sub?.courtesyUntil })
+                    : null
+                }
+              />
+              <FormNotice text={renewalPixCancelWarning({ live: liveRenewal, form: "COURTESY" })} />
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <Label>Plano</Label>
@@ -522,6 +602,10 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                 <p className="text-sm text-neutral-600">
                   Vale na hora, sem cobrança. Se houver Pix em aberto, ele é cancelado.
                 </p>
+                <InfoNotice text={paidAhead ? paidAheadDirectChangeText(paidAhead) : null} />
+                <FormNotice
+                  text={renewalPixCancelWarning({ live: liveRenewal, form: "CHANGE_PLAN" })}
+                />
                 <ChoicePills<PlanCode>
                   aria-label="Trocar de plano"
                   options={planOptions}
@@ -547,6 +631,7 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                 currentPlan={detail.plan}
                 courtesyUntil={sub?.courtesyUntil ?? null}
                 planPrices={planPrices}
+                paidAheadUntil={paidAhead}
               />
 
               {/* Pix do PRÓXIMO ciclo do plano atual (renovar). Logo depois do Pix de troca:
@@ -556,6 +641,7 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                 className="sm:order-last sm:col-span-2"
                 storeId={row.storeId}
                 currentPeriodEnd={sub?.currentPeriodEnd ?? null}
+                courtesyNote={courtesyNotice?.short ?? null}
               />
 
               <div className="space-y-2">
@@ -564,6 +650,19 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                   Estender o ciclo
                 </h3>
                 <p className="text-sm text-neutral-600">Empurra a data de virada.</p>
+                <FormNotice
+                  text={renewalPixCancelWarning({
+                    live: liveRenewal,
+                    form: "EXTEND",
+                    extendedEnd: extendedPeriodEnd(sub?.currentPeriodEnd, Number(extendDays)),
+                    autoRenewal: renewalAutoEligible({
+                      planCode: detail.plan.code,
+                      courtesyUntil: sub?.courtesyUntil,
+                      scheduledPlanCode: sub?.scheduledPlanCode,
+                      cancelAtPeriodEnd: sub?.cancelAtPeriodEnd,
+                    }),
+                  })}
+                />
                 <div className="flex gap-2">
                   <Input
                     type="number"

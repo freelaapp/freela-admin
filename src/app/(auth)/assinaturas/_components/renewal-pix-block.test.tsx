@@ -91,7 +91,7 @@ function apiError(status: number, body: unknown) {
   });
 }
 
-function renderBlock(props: { currentPeriodEnd?: string | null } = {}) {
+function renderBlock(props: { currentPeriodEnd?: string | null; courtesyNote?: string | null } = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -100,6 +100,7 @@ function renderBlock(props: { currentPeriodEnd?: string | null } = {}) {
       <RenewalPixBlock
         storeId="store-1"
         currentPeriodEnd={props.currentPeriodEnd === undefined ? CYCLE_END : props.currentPeriodEnd}
+        courtesyNote={props.courtesyNote}
       />
     </QueryClientProvider>,
   );
@@ -383,6 +384,41 @@ describe("RenewalPixBlock — bloqueado", () => {
     ).toBeDisabled();
   });
 
+  it("cortesia: diz que a empresa volta ao Grátis quando ela acabar, se ninguém gerar o Pix", async () => {
+    const note =
+      "Quando a cortesia acabar, em 19/01/2027, a empresa volta ao Grátis se ninguém gerar este Pix. Encerre a cortesia para poder gerar.";
+    api.getRenewalCharge.mockResolvedValue(
+      view({
+        blocked: {
+          code: "UNDER_COURTESY",
+          message: "Esta empresa está em cortesia. Encerre a cortesia antes de gerar o Pix.",
+        },
+      }),
+    );
+    renderBlock({ courtesyNote: note });
+
+    expect(await screen.findByText(note)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Gerar Pix para renovar o plano atual" }),
+    ).toBeDisabled();
+  });
+
+  it("a nota da cortesia só aparece na recusa da cortesia", async () => {
+    api.getRenewalCharge.mockResolvedValue(
+      view({
+        blocked: {
+          code: "CANCEL_SCHEDULED",
+          message:
+            "A empresa pediu para sair do plano no fim do ciclo. Não dá para gerar o Pix da renovação.",
+        },
+      }),
+    );
+    renderBlock({ courtesyNote: "NOTA DA CORTESIA" });
+
+    expect(await screen.findByText(/pediu para sair do plano/)).toBeInTheDocument();
+    expect(screen.queryByText("NOTA DA CORTESIA")).not.toBeInTheDocument();
+  });
+
   it("Pix de troca em aberto: o texto e o atalho para o bloco do Pix de troca", async () => {
     const target = document.createElement("h3");
     target.id = "plan-pix-title";
@@ -506,6 +542,29 @@ describe("RenewalPixBlock — últimos Pix", () => {
     expect(screen.getByText("Pago")).toBeInTheDocument();
     expect(
       screen.getByText("Premium · paga de 20/12/2026 a 19/01/2027 · gerado pela rodada automática"),
+    ).toBeInTheDocument();
+  });
+
+  it("cancelado porque o ciclo mudou (R14): diz quando e por quê", async () => {
+    const cancelled = {
+      ...LIVE,
+      id: "r-old",
+      status: "CANCELLED",
+      displayStatus: "CANCELLED",
+      brCode: null,
+      qrCodeImage: null,
+      paymentLinkUrl: null,
+      cancelledAt: "2026-12-21T17:32:00.000Z", // 21/12 às 14:32 em Brasília
+      cancelledByAdminEmail: "system:cycle-moved",
+    };
+    api.getRenewalCharge.mockResolvedValue(view({ recent: [cancelled] }));
+    renderBlock();
+
+    expect(await screen.findByText("Cancelado")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Premium · paga de 20/01/2027 a 19/02/2027 · gerado por denner@freela.com · cancelado em 21/12 às 14:32 porque o ciclo ou o plano da empresa mudou",
+      ),
     ).toBeInTheDocument();
   });
 });

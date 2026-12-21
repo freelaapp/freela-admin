@@ -37,6 +37,7 @@ import {
   pixPlanValueText,
   withStorePrices,
 } from "@/modules/admin/domain/plan-price";
+import { paidAheadUpgradePixText } from "@/modules/admin/domain/subscription-notices";
 import type {
   AdminPlanCharge,
   PlanCode,
@@ -112,6 +113,7 @@ export function PlanPixSection({
   currentPlan,
   courtesyUntil,
   planPrices,
+  paidAheadUntil,
   className,
 }: {
   storeId: string;
@@ -125,6 +127,11 @@ export function PlanPixSection({
    * chega (ou com erro), não há botão de gerar: sem o preço certo, sem Pix.
    */
   planPrices?: StorePlanPricesRead;
+  /**
+   * A empresa já pagou o próximo ciclo (sinal "pago adiantado"): até quando ela tem
+   * o plano. Subir por Pix agora não encurta esse fim (R16). Ausente = sem aviso.
+   */
+  paidAheadUntil?: string | null;
   className?: string;
 }) {
   const prices = useActivePlanPrices();
@@ -216,6 +223,12 @@ export function PlanPixSection({
 
       {charges.data && (
         <div className="space-y-3" aria-live="polite">
+          {paidAheadUntil && !underCourtesy && (live || selected) && (
+            <p className="rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900 break-words">
+              {paidAheadUpgradePixText(paidAheadUntil)}
+            </p>
+          )}
+
           {paidNotApplied && (
             <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
               <p className="font-semibold">Pago depois de cancelado: o plano NÃO foi trocado.</p>

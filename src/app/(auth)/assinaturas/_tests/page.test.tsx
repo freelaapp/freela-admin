@@ -1,0 +1,456 @@
+import "@testing-library/jest-dom";
+import * as React from "react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type {
+  AdminRenewalCharge,
+  AdminRenewalView,
+  StorePlanPrice,
+  SubscriptionDetail,
+  SubscriptionRow,
+} from "@/modules/admin/infrastructure/subscriptions-api";
+
+/**
+ * T-ADM-6 e T-ADM-7 (08-preco-combinado.md, seção 10): a tela de Assinaturas com o
+ * preço combinado e o Pix da renovação. Tudo pela API de mentira (o módulo
+ * `subscriptions-api`): a tela é a de verdade.
+ */
+
+const api = vi.hoisted(() => ({
+  listSubscriptions: vi.fn(),
+  listActivePlanCodes: vi.fn(),
+  getSubscription: vi.fn(),
+  getPlanPrices: vi.fn(),
+  getRenewalCharge: vi.fn(),
+  listActivePlanPrices: vi.fn(),
+  listPlanCharges: vi.fn(),
+  assignPlan: vi.fn(),
+  grantCourtesy: vi.fn(),
+  extendPeriod: vi.fn(),
+}));
+
+vi.mock("@/modules/admin/infrastructure/subscriptions-api", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ...api,
+}));
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+import AssinaturasPage from "../page";
+
+/** Agora: 21/12/2026, 12h em Brasília. */
+const NOW = "2026-12-21T15:00:00.000Z";
+/** CBJK: ciclo (e cortesia) até 19/01/2027 23:59:59 de Brasília. */
+const CYCLE_END = "2027-01-20T02:59:59.999Z";
+
+const ROW: SubscriptionRow = {
+  storeId: "store-1",
+  organizationId: "org-1",
+  organizationName: "CBJK",
+  contractorUserId: "user-1",
+  name: "CBJK COMERCIO DE ALIMENTOS LTDA",
+  tradeName: "Coco Bambu JK",
+  cnpj: null,
+  taxRegime: null,
+  planCode: "ENTERPRISE",
+  status: "ACTIVE",
+  scheduledPlanCode: null,
+  currentPeriodEnd: CYCLE_END,
+  courtesyUntil: null,
+  underCourtesy: false,
+};
+
+const SUBSCRIPTION = {
+  status: "ACTIVE" as const,
+  currentPeriodStart: "2026-12-20T02:59:59.999Z",
+  currentPeriodEnd: CYCLE_END,
+  scheduledPlanCode: null,
+  cancelAtPeriodEnd: false,
+  courtesyUntil: null,
+  courtesyReason: null,
+};
+
+const detail = (over: Partial<SubscriptionDetail> = {}): SubscriptionDetail => ({
+  store: {
+    id: "store-1",
+    name: ROW.name,
+    cnpj: null,
+    taxRegime: null,
+    contractorUserId: "user-1",
+    organizationName: "CBJK",
+    tradeName: "Coco Bambu JK",
+  },
+  plan: { code: "ENTERPRISE", name: "Premium", monthlyPriceInCents: 29900, serviceFeePercent: 10 },
+  subscription: SUBSCRIPTION,
+  quota: null,
+  quotaLedger: [],
+  adminActions: [],
+  fixedJobTrial: null,
+  ...over,
+});
+
+const price = (over: Partial<StorePlanPrice>): StorePlanPrice => ({
+  planCode: "ENTERPRISE",
+  planName: "Premium",
+  isActive: true,
+  catalogPriceInCents: 29900,
+  storePriceInCents: null,
+  chargedPriceInCents: 29900,
+  source: "CATALOG",
+  updatedAt: null,
+  updatedByAdminEmail: null,
+  ...over,
+});
+
+const VIP = price({ planCode: "VIP", planName: "Vip", catalogPriceInCents: 6990, chargedPriceInCents: 6990 });
+const PREMIUM_199 = price({
+  storePriceInCents: 19900,
+  chargedPriceInCents: 19900,
+  source: "STORE",
+  updatedAt: "2026-12-21T15:10:00.000Z",
+  updatedByAdminEmail: "denner@freela.com",
+});
+
+const LIVE: AdminRenewalCharge = {
+  id: "r-1",
+  planCode: "ENTERPRISE",
+  amountInCents: 19900,
+  status: "PENDING",
+  displayStatus: "AWAITING_PAYMENT",
+  brCode: "00020126580014br.gov.bcb.pix-r-1",
+  qrCodeImage: "https://api.woovi.com/qr/r-1.png",
+  paymentLinkUrl: "https://woovi.com/pay/r-1",
+  expiresAt: "2027-01-23T02:59:59.999Z",
+  paidAt: null,
+  createdAt: "2026-12-21T14:20:00.000Z",
+  createdByAdminEmail: "denner@freela.com",
+  cancelledAt: null,
+  cancelledByAdminEmail: null,
+  kind: "RENEWAL",
+  coversPeriodStart: CYCLE_END,
+  coversPeriodEnd: "2027-02-20T02:59:59.999Z",
+  coversFromDate: "2027-01-20",
+  coversUntilDate: "2027-02-19",
+  currentPriceInCents: 19900,
+  priceChanged: false,
+  stale: false,
+};
+
+const renewalView = (over: Partial<AdminRenewalView> = {}): AdminRenewalView => ({
+  preview: null,
+  blocked: null,
+  live: null,
+  recent: [],
+  ...over,
+});
+
+const WARNING_HEAD = "Há um Pix da renovação em aberto (R$ 199,00, gerado em 21/12).";
+
+function renderPage() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <AssinaturasPage />
+    </QueryClientProvider>,
+  );
+  return client;
+}
+
+async function openStore() {
+  fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
+  // O detalhe chegou: o bloco do Pix de troca já está na tela.
+  await screen.findByText("Cobrar por Pix");
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(NOW));
+  api.listSubscriptions.mockResolvedValue({
+    rows: [ROW],
+    meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+  });
+  api.listActivePlanCodes.mockResolvedValue(["FREE", "VIP", "ENTERPRISE"]);
+  api.getSubscription.mockResolvedValue(detail());
+  api.getPlanPrices.mockResolvedValue({ storeId: "store-1", prices: [VIP, PREMIUM_199], openCharges: [] });
+  api.getRenewalCharge.mockResolvedValue(renewalView());
+  api.listActivePlanPrices.mockResolvedValue([
+    { code: "FREE", monthlyPriceInCents: 0 },
+    { code: "VIP", monthlyPriceInCents: 6990 },
+    { code: "ENTERPRISE", monthlyPriceInCents: 29900 },
+  ]);
+  api.listPlanCharges.mockResolvedValue({ live: null, recent: [] });
+  api.assignPlan.mockResolvedValue({ cancelledPendingCharges: 0, cancelledRenewalCharges: 0 });
+  api.grantCourtesy.mockResolvedValue({
+    cancelledPendingCharges: 0,
+    cancelledRenewalCharges: 0,
+    courtesyStartsAt: null,
+  });
+  api.extendPeriod.mockResolvedValue({ cancelledRenewalCharges: 0 });
+});
+
+afterEach(() => {
+  // Desmonta na mão: com vários arquivos no mesmo processo (`singleFork`), a limpeza
+  // automática da Testing Library só é registrada no primeiro arquivo que a importa.
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("Assinaturas — Situação atual e histórico (T-ADM-6)", () => {
+  it("(b) a célula Plano mostra o preço combinado e o catálogo", async () => {
+    renderPage();
+    await openStore();
+
+    expect(await screen.findByText("R$ 199,00/mês (catálogo R$ 299,00)")).toBeInTheDocument();
+  });
+
+  it("(a) sem preço combinado: o preço da tabela", async () => {
+    api.getPlanPrices.mockResolvedValue({ storeId: "store-1", prices: [VIP, price({})], openCharges: [] });
+    renderPage();
+    await openStore();
+
+    expect(await screen.findByText("R$ 299,00/mês")).toBeInTheDocument();
+  });
+
+  it("Grátis: nada debaixo do nome do plano", async () => {
+    api.getSubscription.mockResolvedValue(
+      detail({ plan: { code: "FREE", name: "Grátis", monthlyPriceInCents: 0, serviceFeePercent: 20 } }),
+    );
+    renderPage();
+    await openStore();
+    // A seção do preço combinado já leu os preços da loja.
+    await screen.findByText(/Vip · R\$ 69,90\/mês, preço da tabela/);
+
+    // As pílulas e as linhas da seção começam pelo nome do plano; a linha da célula, pelo valor.
+    expect(screen.queryByText(/^R\$ [\d.,]+\/mês/)).not.toBeInTheDocument();
+  });
+
+  it("o histórico mostra os três rótulos do preço combinado e a nota pronta da API", async () => {
+    const at = (minute: number) => `2026-12-21T15:${String(minute).padStart(2, "0")}:00.000Z`;
+    const action = (id: string, kind: string, note: string, minute: number) => ({
+      id,
+      action: kind as SubscriptionDetail["adminActions"][number]["action"],
+      fromPlanCode: null,
+      toPlanCode: null,
+      courtesyUntil: null,
+      quotaDelta: null,
+      note,
+      adminEmail: "denner@freela.com",
+      createdAt: at(minute),
+    });
+    api.getSubscription.mockResolvedValue(
+      detail({
+        adminActions: [
+          action(
+            "a3",
+            "PLAN_PRICE_REMOVED",
+            "Preço combinado do Premium tirado: era R$ 179,00, volta ao catálogo, R$ 299,00. Motivo: teste",
+            30,
+          ),
+          action(
+            "a2",
+            "PLAN_PRICE_CHANGED",
+            "Preço combinado do Premium: R$ 199,00 → R$ 179,00 (catálogo R$ 299,00). Motivo: teste",
+            20,
+          ),
+          action(
+            "a1",
+            "PLAN_PRICE_SET",
+            "Preço combinado do Premium: R$ 199,00 (catálogo R$ 299,00). Motivo: Desconto do Diego",
+            10,
+          ),
+        ],
+      }),
+    );
+    renderPage();
+    await openStore();
+
+    expect(await screen.findByText("Preço combinado definido")).toBeInTheDocument();
+    expect(screen.getByText("Preço combinado alterado")).toBeInTheDocument();
+    expect(screen.getByText("Preço combinado tirado")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "· Preço combinado do Premium: R$ 199,00 (catálogo R$ 299,00). Motivo: Desconto do Diego",
+      ),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Assinaturas — loja em cortesia", () => {
+  const COURTESY_TEXT =
+    "Quando a cortesia acabar, em 19/01/2027, a empresa volta ao Grátis se ninguém gerar o Pix da renovação. Durante a cortesia, a rodada automática não gera esse Pix e o painel não deixa gerar. Para ela continuar no Premium pagando, encerre a cortesia antes de 16/01/2027: a rodada automática gera o Pix sozinha 3 dias antes do fim do ciclo. Ou encerre e use “Gerar Pix para renovar o plano atual”.";
+  const COURTESY_SHORT =
+    "Quando a cortesia acabar, em 19/01/2027, a empresa volta ao Grátis se ninguém gerar este Pix. Encerre a cortesia para poder gerar.";
+
+  it("CBJK em cortesia até o fim do ciclo: diz que volta ao Grátis se ninguém gerar o Pix", async () => {
+    api.getSubscription.mockResolvedValue(
+      detail({
+        subscription: {
+          ...SUBSCRIPTION,
+          currentPeriodStart: "2026-11-25T15:00:00.000Z",
+          courtesyUntil: CYCLE_END,
+          courtesyReason: "Fechamento",
+        },
+      }),
+    );
+    api.getRenewalCharge.mockResolvedValue(
+      renewalView({
+        blocked: {
+          code: "UNDER_COURTESY",
+          message: "Esta empresa está em cortesia. Encerre a cortesia antes de gerar o Pix.",
+        },
+      }),
+    );
+    renderPage();
+    await openStore();
+
+    expect(await screen.findByText(COURTESY_TEXT)).toBeInTheDocument();
+    // E no bloco da renovação, junto da recusa da cortesia.
+    expect(await screen.findByText(COURTESY_SHORT)).toBeInTheDocument();
+  });
+
+  it("sem cortesia: nenhum desses avisos", async () => {
+    renderPage();
+    await openStore();
+    await waitFor(() => expect(api.getRenewalCharge).toHaveBeenCalled());
+
+    expect(screen.queryByText(COURTESY_TEXT)).not.toBeInTheDocument();
+    expect(screen.queryByText(COURTESY_SHORT)).not.toBeInTheDocument();
+  });
+});
+
+describe("Assinaturas — estender, trocar direto e cortesia com Pix da renovação em aberto (T-ADM-7)", () => {
+  it("com Pix em aberto: o aviso de cada formulário antes de salvar", async () => {
+    api.getRenewalCharge.mockResolvedValue(renewalView({ live: LIVE }));
+    renderPage();
+    await openStore();
+
+    expect(
+      await screen.findByText(
+        `${WARNING_HEAD} Estender o ciclo cancela esse Pix. Se a empresa já tem o código, avise que ele não vale mais. A rodada automática gera outro 3 dias antes do novo fim do ciclo (18/02).`,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        `${WARNING_HEAD} Trocar o plano aqui cancela esse Pix. Se a empresa já tem o código, avise que ele não vale mais. Num plano pago, a mensalidade do plano novo sai 3 dias antes do fim do ciclo novo. No Grátis não há mensalidade.`,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        `${WARNING_HEAD} Dar a cortesia cancela esse Pix. Se a empresa já tem o código, avise que ele não vale mais. Durante a cortesia não há cobrança.`,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("estender com Pix em aberto: depois de salvar, manda avisar a empresa", async () => {
+    api.getRenewalCharge.mockResolvedValue(renewalView({ live: LIVE }));
+    api.extendPeriod.mockResolvedValue({ cancelledRenewalCharges: 1 });
+    renderPage();
+    await openStore();
+    await screen.findByText(/Estender o ciclo cancela esse Pix/);
+
+    fireEvent.change(screen.getByLabelText("Dias de extensão"), { target: { value: "2" } });
+    expect(
+      screen.getByText(/A rodada automática gera outro 3 dias antes do novo fim do ciclo \(21\/01\)\./),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Estender" }));
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Ciclo estendido em 2 dias. Pix da renovação cancelado: avise a empresa.",
+      ),
+    );
+    expect(api.extendPeriod).toHaveBeenCalledWith("store-1", { days: 2, note: undefined });
+  });
+
+  it("trocar direto com Pix em aberto: depois de salvar, manda avisar a empresa", async () => {
+    api.getRenewalCharge.mockResolvedValue(renewalView({ live: LIVE }));
+    api.assignPlan.mockResolvedValue({ cancelledPendingCharges: 0, cancelledRenewalCharges: 1 });
+    renderPage();
+    await openStore();
+    await screen.findByText(/Trocar o plano aqui cancela esse Pix/);
+
+    const trocar = screen.getByRole("radiogroup", { name: "Trocar de plano" });
+    fireEvent.click(within(trocar).getByRole("radio", { name: "Vip" }));
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Plano alterado. Pix da renovação cancelado: avise a empresa.",
+      ),
+    );
+  });
+
+  it("sem Pix da renovação em aberto: nenhum aviso novo, igual a hoje", async () => {
+    renderPage();
+    await openStore();
+    await waitFor(() => expect(api.getRenewalCharge).toHaveBeenCalled());
+    await screen.findByText("Renovar o plano atual por Pix");
+
+    expect(screen.queryByText(/Há um Pix da renovação em aberto/)).not.toBeInTheDocument();
+  });
+
+  it("API sem a rota da renovação (404): nenhum aviso novo e o bloco some", async () => {
+    api.getRenewalCharge.mockResolvedValue(null);
+    renderPage();
+    await openStore();
+    await waitFor(() => expect(api.getRenewalCharge).toHaveBeenCalled());
+
+    expect(screen.queryByText(/Há um Pix da renovação em aberto/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Renovar o plano atual por Pix")).not.toBeInTheDocument();
+  });
+});
+
+describe("Assinaturas — empresa que já pagou o próximo ciclo (R11, R13, R16)", () => {
+  it("os três avisos: troca direta, cortesia e Pix de troca", async () => {
+    // Pagou a renovação: o ciclo de agora começa em 20/01 e vai até 19/02.
+    api.getSubscription.mockResolvedValue(
+      detail({
+        plan: { code: "VIP", name: "Vip", monthlyPriceInCents: 6990, serviceFeePercent: 15 },
+        subscription: {
+          ...SUBSCRIPTION,
+          currentPeriodStart: CYCLE_END,
+          currentPeriodEnd: "2027-02-20T02:59:59.999Z",
+        },
+      }),
+    );
+    renderPage();
+    await openStore();
+
+    expect(
+      await screen.findByText(
+        "Esta empresa já pagou o próximo ciclo (até 19/02/2027). A troca vale na hora e o fim do ciclo continua em 19/02/2027.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Esta empresa já pagou o próximo ciclo (até 19/02/2027). A cortesia começa depois dele, em 20/02/2027.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "Esta empresa já pagou o próximo ciclo (até 19/02/2027). Se ela subir de plano por Pix agora, o plano novo vale no dia do pagamento e o fim do ciclo continua em 19/02/2027.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("ciclo normal: nenhum desses avisos", async () => {
+    renderPage();
+    await openStore();
+    await waitFor(() => expect(api.getRenewalCharge).toHaveBeenCalled());
+
+    expect(screen.queryByText(/já pagou o próximo ciclo/)).not.toBeInTheDocument();
+  });
+});

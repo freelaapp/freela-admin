@@ -90,6 +90,7 @@ function renderSection(
     currentPlan?: { code: PlanCode; monthlyPriceInCents: number };
     courtesyUntil?: string | null;
     planPrices?: StorePlanPricesRead;
+    paidAheadUntil?: string | null;
   } = {},
 ) {
   const client = new QueryClient({
@@ -102,6 +103,7 @@ function renderSection(
         currentPlan={props.currentPlan ?? { code: "FREE", monthlyPriceInCents: 0 }}
         courtesyUntil={props.courtesyUntil ?? null}
         planPrices={props.planPrices}
+        paidAheadUntil={props.paidAheadUntil}
       />
     </QueryClientProvider>,
   );
@@ -624,5 +626,41 @@ describe("PlanPixSection — preço combinado da empresa", () => {
       expect(screen.queryByText(/Valor:/)).not.toBeInTheDocument();
       expect(screen.getByAltText("QR Code do Pix")).toBeInTheDocument();
     });
+  });
+});
+
+describe("PlanPixSection — empresa que já pagou o próximo ciclo (R16)", () => {
+  const PAID_TEXT =
+    "Esta empresa já pagou o próximo ciclo (até 19/02/2027). Se ela subir de plano por Pix agora, o plano novo vale no dia do pagamento e o fim do ciclo continua em 19/02/2027.";
+
+  it("avisa que o fim do ciclo pago continua, antes de gerar", async () => {
+    api.listPlanCharges.mockResolvedValue({ live: null, recent: [] });
+    renderSection({
+      currentPlan: { code: "VIP", monthlyPriceInCents: 6990 },
+      paidAheadUntil: "2027-02-20T02:59:59.999Z",
+    });
+
+    expect(await screen.findByText(PAID_TEXT)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Gerar Pix de R$ 299,00" })).toBeInTheDocument();
+  });
+
+  it("sem o sinal: nenhum aviso novo", async () => {
+    api.listPlanCharges.mockResolvedValue({ live: null, recent: [] });
+    renderSection({ currentPlan: { code: "VIP", monthlyPriceInCents: 6990 } });
+
+    expect(await screen.findByRole("button", { name: "Gerar Pix de R$ 299,00" })).toBeInTheDocument();
+    expect(screen.queryByText(/já pagou o próximo ciclo/)).not.toBeInTheDocument();
+  });
+
+  it("empresa em cortesia: o aviso não aparece (não dá para gerar)", async () => {
+    api.listPlanCharges.mockResolvedValue({ live: null, recent: [] });
+    renderSection({
+      currentPlan: { code: "VIP", monthlyPriceInCents: 6990 },
+      courtesyUntil: "2027-03-20T02:59:59.999Z",
+      paidAheadUntil: "2027-02-20T02:59:59.999Z",
+    });
+
+    expect(await screen.findByText(/Encerre a cortesia para cobrar por Pix/)).toBeInTheDocument();
+    expect(screen.queryByText(/já pagou o próximo ciclo/)).not.toBeInTheDocument();
   });
 });

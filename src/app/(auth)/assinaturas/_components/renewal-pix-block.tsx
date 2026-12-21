@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { formatInstantBrt } from "@/modules/admin/application/invoice-presentation";
 import {
   useRenewalCharge,
   useRenewalChargeMutations,
@@ -22,6 +23,7 @@ import {
 import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import {
   httpsUrlOrNull,
+  planChargeCancelledBy,
   planChargePlanLabel,
   planChargeStatus,
 } from "@/modules/admin/domain/plan-charge";
@@ -67,6 +69,18 @@ function previewText(preview: RenewalPreview): string {
   return `Cobra o próximo ciclo do plano ${plan}: de ${isoDayLabel(preview.coversFromDate)} a ${isoDayLabel(preview.coversUntilDate)}. Valor: ${value}. O ciclo de agora não muda: pagar antes só soma um mês no fim. O Pix vale até ${validUntilLabel(preview.expiresAt)}.`;
 }
 
+/**
+ * Linha de baixo de cada Pix da lista "Ver os últimos Pix da renovação". O cancelado
+ * diz quando e por quê ("porque o ciclo ou o plano da empresa mudou", R14).
+ */
+function recentRenewalLine(charge: AdminRenewalCharge): string {
+  const base = `${planChargePlanLabel(charge.planCode)} · paga ${renewalPeriodLabel(charge)} · ${renewalOrigin(charge)}`;
+  if (charge.displayStatus !== "CANCELLED") return base;
+  const by = planChargeCancelledBy(charge.cancelledByAdminEmail);
+  const when = charge.cancelledAt ? ` em ${formatInstantBrt(charge.cancelledAt).replace(" ", " às ")}` : "";
+  return `${base} · cancelado${when}${by ? ` ${by}` : ""}`;
+}
+
 type Confirming = { chargeId: string; stale: boolean };
 
 /**
@@ -88,11 +102,18 @@ type Confirming = { chargeId: string; stale: boolean };
 export function RenewalPixBlock({
   storeId,
   currentPeriodEnd,
+  courtesyNote,
   className,
 }: {
   storeId: string;
   /** Fim do ciclo de agora (para dizer onde o ciclo termina e se já está na tolerância). */
   currentPeriodEnd: string | null;
+  /**
+   * Loja em cortesia: o que acontece quando ela acaba ("volta ao Grátis se ninguém
+   * gerar este Pix"). Aparece junto da recusa `UNDER_COURTESY`. Quem calcula é a
+   * página (`courtesyEndNotice`), que sabe o plano e as datas.
+   */
+  courtesyNote?: string | null;
   className?: string;
 }) {
   const query = useRenewalCharge(storeId);
@@ -313,9 +334,12 @@ export function RenewalPixBlock({
             blocked.code !== "NEXT_CYCLE_ALREADY_PAID" &&
             blocked.code !== "UPGRADE_OPEN" && (
               <div className="space-y-2">
-                <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 break-words">
-                  {blocked.message}
-                </p>
+                <div className="space-y-1 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  <p className="break-words">{blocked.message}</p>
+                  {blocked.code === "UNDER_COURTESY" && courtesyNote && (
+                    <p className="break-words font-medium">{courtesyNote}</p>
+                  )}
+                </div>
                 <Button className={TOUCH_WRAP} disabled>
                   Gerar Pix para renovar o plano atual
                 </Button>
@@ -354,7 +378,7 @@ export function RenewalPixBlock({
                       </Badge>
                     </div>
                     <p className="text-xs text-neutral-500 break-words">
-                      {`${planChargePlanLabel(charge.planCode)} · paga ${renewalPeriodLabel(charge)} · ${renewalOrigin(charge)}`}
+                      {recentRenewalLine(charge)}
                     </p>
                   </li>
                 ))}
