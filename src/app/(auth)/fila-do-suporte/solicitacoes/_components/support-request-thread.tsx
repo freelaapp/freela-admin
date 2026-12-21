@@ -14,7 +14,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import type { SupportRequestDetail } from "@/modules/admin/infrastructure/support-requests-api";
 import {
   useCloseSupportRequest,
@@ -24,11 +23,13 @@ import {
   CLOSE_NEEDS_REPLY_HINT,
   SUPPORT_REPLY_MAX_LENGTH,
   SUPPORT_REQUEST_MAX_MESSAGES,
+  autoCloseLabel,
   canCloseSupportRequest,
   canReplySupportRequest,
   closedLabel,
   messageAuthorLabel,
   momentLabel,
+  supportRequestWriteErrorMessage,
 } from "@/modules/admin/application/support-requests-presentation";
 
 /** Id deste envio (uuid v4): se o mesmo id chegar de novo, a API não duplica a mensagem. */
@@ -70,6 +71,7 @@ export function SupportRequestThread({ detail, now }: { detail: SupportRequestDe
   const closed = request.status === "CLOSED";
   const canReply = canReplySupportRequest(request);
   const canClose = canCloseSupportRequest(request.status);
+  const autoClose = autoCloseLabel(request);
   const content = draft.trim();
 
   async function send() {
@@ -84,7 +86,7 @@ export function SupportRequestThread({ detail, now }: { detail: SupportRequestDe
       toast.success("Resposta enviada.");
     } catch (err) {
       toast.error(
-        apiErrorOf(err).message ?? "Não foi possível enviar a resposta. Tente de novo.",
+        supportRequestWriteErrorMessage(err, "Não foi possível enviar a resposta. Tente de novo."),
       );
     }
   }
@@ -95,7 +97,10 @@ export function SupportRequestThread({ detail, now }: { detail: SupportRequestDe
       toast.success("Solicitação encerrada.");
     } catch (err) {
       toast.error(
-        apiErrorOf(err).message ?? "Não foi possível encerrar a solicitação. Tente de novo.",
+        supportRequestWriteErrorMessage(
+          err,
+          "Não foi possível encerrar a solicitação. Tente de novo.",
+        ),
       );
     } finally {
       setConfirmClose(false);
@@ -133,6 +138,12 @@ export function SupportRequestThread({ detail, now }: { detail: SupportRequestDe
           );
         })}
       </ol>
+
+      {autoClose && (
+        <p data-testid="support-request-auto-close" className="mt-2 text-xs text-[#737373]">
+          {autoClose}
+        </p>
+      )}
 
       {closed ? (
         <p

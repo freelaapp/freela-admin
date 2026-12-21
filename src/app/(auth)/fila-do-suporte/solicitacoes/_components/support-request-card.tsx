@@ -5,6 +5,7 @@ import { ChevronRight, Clock, UserRoundCheck } from "lucide-react";
 import type { SupportRequestItem } from "@/modules/admin/infrastructure/support-requests-api";
 import {
   assignedLabel,
+  autoCloseLabel,
   closedLabel,
   lastMessageLine,
   messageCountLabel,
@@ -31,6 +32,7 @@ export function SupportRequestCard({ item, now }: { item: SupportRequestItem; no
   const preview = lastMessageLine(item);
   const assigned = assignedLabel(item);
   const closed = closedLabel(item, now);
+  const autoClose = autoCloseLabel(item);
   const lastAt = momentLabel(item.lastMessageAt, now);
 
   return (
@@ -62,6 +64,12 @@ export function SupportRequestCard({ item, now }: { item: SupportRequestItem; no
 
         {preview && (
           <p className="mt-0.5 line-clamp-2 break-words text-sm text-[#737373]">{preview}</p>
+        )}
+
+        {autoClose && (
+          <p data-testid="support-request-auto-close" className="mt-1 text-xs text-[#737373]">
+            {autoClose}
+          </p>
         )}
 
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-[#737373]">

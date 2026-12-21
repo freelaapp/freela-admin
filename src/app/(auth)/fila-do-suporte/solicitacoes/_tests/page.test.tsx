@@ -215,6 +215,8 @@ describe("Solicitações (admin): abas e lista", () => {
     expect(answered).toHaveTextContent("Suporte: Oi, Ana! Vou conferir e já te falo.");
     expect(answered).toHaveTextContent("Última mensagem hoje às 9h20");
     expect(answered).not.toHaveTextContent("esperando há");
+    // Sem `autoCloseAt` (API antiga ou chave desligada): sem a linha do encerramento sozinho.
+    expect(answered).not.toHaveTextContent("Encerra sozinha");
 
     const closed = screen.getByRole("article", {
       name: "Pessoa sem nome no cadastro · Troca de e-mail",
@@ -222,6 +224,62 @@ describe("Solicitações (admin): abas e lista", () => {
     expect(closed).toHaveTextContent("Encerrada por Carla Dias, ontem às 18h");
     expect(closed).toHaveTextContent("4 mensagens");
     expect(closed.closest("a")).toHaveAttribute("href", "/fila-do-suporte/solicitacoes/req-3");
+  });
+
+  it("fatia 2: respondida mostra quando encerra sozinha; encerrada pela pessoa e encerrada sozinha", async () => {
+    vi.mocked(listSupportRequests).mockResolvedValue(
+      supportRequestList({
+        items: [
+          supportRequestItem({
+            id: "req-2",
+            status: "ANSWERED",
+            waitingSince: null,
+            messageCount: 2,
+            lastMessagePreview: "Oi, Ana! Vou conferir e já te falo.",
+            lastMessageSenderKind: "SUPPORT",
+            lastMessageAt: brt("2026-12-21T09:20:00").toISOString(),
+            assignedAdminName: "Bruna Lima",
+            autoCloseAt: brt("2026-12-28T09:20:00").toISOString(),
+          }),
+          supportRequestItem({
+            id: "req-3",
+            subject: "Troca de e-mail",
+            status: "CLOSED",
+            waitingSince: null,
+            messageCount: 3,
+            assignedAdminName: "Bruna Lima",
+            closedAt: brt("2026-12-20T18:00:00").toISOString(),
+            closedBy: "REQUESTER",
+          }),
+          supportRequestItem({
+            id: "req-4",
+            subject: "Documento recusado",
+            status: "CLOSED",
+            waitingSince: null,
+            messageCount: 2,
+            assignedAdminName: "Bruna Lima",
+            closedAt: brt("2026-12-21T07:30:00").toISOString(),
+            closedBy: "AUTO",
+          }),
+        ],
+        counts: { open: 0, answered: 1, closed: 2 },
+      }),
+    );
+    renderPage();
+    const answered = await screen.findByRole("article", {
+      name: "Ana Souza · Não recebi o pagamento",
+    });
+    expect(answered).toHaveTextContent("Encerra sozinha em 28/12 se a pessoa não responder.");
+    expect(answered).toHaveTextContent("Última mensagem hoje às 9h20");
+
+    const byPerson = screen.getByRole("article", { name: "Ana Souza · Troca de e-mail" });
+    expect(byPerson).toHaveTextContent("Encerrada pela pessoa, ontem às 18h");
+    expect(byPerson).not.toHaveTextContent("Encerra sozinha");
+
+    const auto = screen.getByRole("article", { name: "Ana Souza · Documento recusado" });
+    expect(auto).toHaveTextContent(
+      "Encerrada sozinha (7 dias sem resposta da pessoa), hoje às 7h30",
+    );
   });
 
   it("assunto e mensagem com HTML aparecem como texto, sem virar elemento da página", async () => {
