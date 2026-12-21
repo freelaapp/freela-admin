@@ -156,9 +156,12 @@ export function PlanPixSection({
     storePrices,
   );
   const selected = options.find((option) => option.value === choice) ?? options[0] ?? null;
-  // Sem a lista da loja ainda, a origem do valor do Pix em aberto não é afirmada.
-  const liveValue = live && !storePricesMissing ? livePlanChargeValue(live, storePrices) : null;
   const underCourtesy = !!courtesyUntil && new Date(courtesyUntil) > new Date();
+  // Sem a lista da loja ainda, a origem do valor do Pix em aberto não é afirmada.
+  // "Cancele e gere outro" só quando o bloco gera outro Pix deste plano depois.
+  const canPixAgain = !underCourtesy && options.some((option) => option.value === live?.planCode);
+  const liveValue =
+    live && !storePricesMissing ? livePlanChargeValue(live, storePrices, canPixAgain) : null;
   const busy = generate.isPending || cancel.isPending;
 
   const qrUrl = live && brokenQrOf !== live.id ? httpsUrlOrNull(live.qrCodeImage) : null;

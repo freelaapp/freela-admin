@@ -506,7 +506,7 @@ describe("PlanPixSection — preço combinado da empresa", () => {
 
     const button = await screen.findByRole("button", { name: "Gerar Pix de R$ 199,00" });
     expect(screen.getAllByRole("radio").map((radio) => radio.textContent)).toEqual([
-      "Premium · R$ 199,00/mês (catálogo R$ 299,00)",
+      "Premium · R$ 199,00/mês",
     ]);
     expect(
       screen.getByText(
@@ -529,7 +529,7 @@ describe("PlanPixSection — preço combinado da empresa", () => {
 
     expect(await screen.findByRole("button", { name: "Gerar Pix de R$ 49,90" })).toBeEnabled();
     expect(screen.getAllByRole("radio").map((radio) => radio.textContent)).toEqual([
-      "Premium · R$ 49,90/mês (catálogo R$ 299,00)",
+      "Premium · R$ 49,90/mês",
     ]);
   });
 
@@ -601,6 +601,19 @@ describe("PlanPixSection — preço combinado da empresa", () => {
       expect(screen.queryByText(/da tabela de planos/)).not.toBeInTheDocument();
       // A ação para isso está no próprio bloco.
       expect(screen.getByRole("button", { name: "Cancelar este Pix" })).toBeEnabled();
+    });
+
+    it("Pix de valor antigo com a empresa em cortesia: sem mandar cancelar e gerar outro (não daria)", async () => {
+      api.listPlanCharges.mockResolvedValue({ live: LIVE_299, recent: [LIVE_299] });
+      renderSection({
+        courtesyUntil: "2027-01-20T02:59:59.999Z",
+        planPrices: read([VIP_TABLE, PREMIUM_199]),
+      });
+
+      expect(
+        await screen.findByText("Este Pix tem o valor antigo (R$ 299,00). O valor de agora é R$ 199,00."),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/cancele este Pix e gere outro/)).not.toBeInTheDocument();
     });
 
     it("preço da empresa ainda carregando: mostra o valor do Pix, sem dizer de onde veio", async () => {

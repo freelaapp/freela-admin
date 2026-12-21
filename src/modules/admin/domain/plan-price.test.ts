@@ -297,12 +297,12 @@ describe("withStorePrices — valor das opções do Pix de troca", () => {
     ]);
   });
 
-  it("(b) Premium combinado a R$ 199,00: valor e rótulo com o combinado e a tabela entre parênteses", () => {
+  it("(b) Premium combinado a R$ 199,00: valor e rótulo com o combinado (a tabela fica na frase de baixo)", () => {
     const out = withStorePrices(pixPlanOptions(CATALOG, 6990), [VIP_TABLE, PREMIUM_199]);
     expect(out).toEqual([
       {
         value: "ENTERPRISE",
-        label: "Premium · R$ 199,00/mês (catálogo R$ 299,00)",
+        label: "Premium · R$ 199,00/mês",
         priceInCents: 19900,
         catalogPriceInCents: 29900,
         storePrice: true,
@@ -386,6 +386,13 @@ describe("livePlanChargeValue — o Pix de troca em aberto", () => {
       oldPriceText:
         "Este Pix tem o valor antigo (R$ 299,00). O valor de agora é R$ 199,00. Para cobrar o valor novo, cancele este Pix e gere outro.",
     });
+  });
+
+  it("sem como gerar outro (cortesia, plano que não é subida): só a linha do valor antigo, sem mandar cancelar", () => {
+    expect(
+      livePlanChargeValue({ planCode: "ENTERPRISE", amountInCents: 29900 }, [PREMIUM_199], false)
+        .oldPriceText,
+    ).toBe("Este Pix tem o valor antigo (R$ 299,00). O valor de agora é R$ 199,00.");
   });
 
   it("Pix de R$ 199,00 depois que o preço combinado foi tirado: volta a R$ 299,00", () => {

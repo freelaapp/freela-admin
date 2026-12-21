@@ -212,9 +212,10 @@ export function useSubscriptionMutations(storeId: string | null) {
 // ─── Pix na troca de plano (20/12/2026, cartão 0f9b8f97) ────────────────────
 
 /**
- * Planos ativos com a mensalidade, para o botão do Pix mostrar o valor antes de
- * gerar. Um minuto de validade: é dinheiro na tela. O valor cobrado de verdade é
- * o que a API lê na tabela de planos na hora de gerar e grava na cobrança.
+ * Planos ativos com a mensalidade da tabela, para o bloco do Pix saber quais
+ * planos são subida. Um minuto de validade: é dinheiro na tela. O valor cobrado
+ * de verdade é o que a API resolve na hora de gerar (o preço combinado da loja,
+ * senão a tabela) e grava na cobrança; a tela mostra esse com `usePlanPrices`.
  */
 export function useActivePlanPrices() {
   return useQuery({
@@ -308,7 +309,8 @@ export function usePlanChargeMutations(storeId: string | null) {
   };
 
   const generate = useMutation({
-    // Só o plano: o valor é o da tabela de planos, lido pela API na hora de gerar.
+    // Só o plano: o valor é resolvido pela API na hora de gerar (preço combinado
+    // da loja, senão a tabela de planos).
     mutationFn: (vars: { storeId: string; planCode: PlanCode }) =>
       openPlanCharge(vars.storeId, vars.planCode),
     onSuccess: (result, vars) => {

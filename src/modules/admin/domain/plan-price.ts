@@ -262,7 +262,8 @@ const findPrice = (prices: readonly StorePlanPrice[] | null | undefined, planCod
  * Quais planos entram e a ordem NÃO mudam: continuam pela tabela (R3), em
  * `pixPlanOptions`. Sem a lista da loja, ou plano fora dela: o valor da tabela.
  *
- * "Premium · R$ 199,00/mês (catálogo R$ 299,00)" com preço combinado.
+ * Rótulo curto, para a pílula caber numa linha no celular: "Premium · R$ 199,00/mês".
+ * A tabela ("catálogo R$ 299,00") aparece na frase logo abaixo (`pixPlanValueText`).
  */
 export function withStorePrices(
   options: readonly PixPlanOption[],
@@ -273,14 +274,9 @@ export function withStorePrices(
     if (!price) {
       return { ...option, catalogPriceInCents: option.priceInCents, storePrice: false };
     }
-    const name = planChargePlanLabel(option.value);
-    const label =
-      price.chargedPriceInCents === price.catalogPriceInCents
-        ? `${name} · ${formatCents(price.chargedPriceInCents)}/mês`
-        : `${name} · ${formatCents(price.chargedPriceInCents)}/mês (catálogo ${formatCents(price.catalogPriceInCents)})`;
     return {
       value: option.value,
-      label,
+      label: `${planChargePlanLabel(option.value)} · ${formatCents(price.chargedPriceInCents)}/mês`,
       priceInCents: price.chargedPriceInCents,
       catalogPriceInCents: price.catalogPriceInCents,
       storePrice: hasStorePrice(price),
@@ -309,13 +305,15 @@ export function pixPlanValueText(option: PricedPixPlanOption): string {
  *
  * - Sem a lista da loja (API sem preço combinado) ou plano fora dela: o texto de antes.
  * - O Pix cobra outro número que o de agora: diz só que o valor foi gravado ao gerar
- *   (a origem não dá para saber) e dá a linha do valor antigo.
+ *   (a origem não dá para saber) e dá a linha do valor antigo. Com `canPixAgain`
+ *   (o bloco gera outro Pix deste plano depois de cancelar), diz como cobrar o novo.
  * - Igual ao preço combinado: "o preço combinado desta empresa…".
  * - Igual à tabela, sem preço combinado: o texto de antes.
  */
 export function livePlanChargeValue(
   charge: Pick<AdminPlanCharge, "planCode" | "amountInCents">,
   storePrices: readonly StorePlanPrice[] | null | undefined,
+  canPixAgain = true,
 ): { text: string; oldPriceText: string | null } {
   const name = planChargePlanLabel(charge.planCode);
   const tableText = `Valor: mensalidade cheia do plano ${name}, da tabela de planos, lida na hora de gerar. Sem proporcional.`;
@@ -326,7 +324,9 @@ export function livePlanChargeValue(
   if (charge.amountInCents !== price.chargedPriceInCents) {
     return {
       text: recordedText,
-      oldPriceText: `${oldPriceLine(charge.amountInCents, price.chargedPriceInCents)} Para cobrar o valor novo, cancele este Pix e gere outro.`,
+      oldPriceText: canPixAgain
+        ? `${oldPriceLine(charge.amountInCents, price.chargedPriceInCents)} Para cobrar o valor novo, cancele este Pix e gere outro.`
+        : oldPriceLine(charge.amountInCents, price.chargedPriceInCents),
     };
   }
   if (hasStorePrice(price)) {
