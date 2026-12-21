@@ -31,6 +31,11 @@ vi.mock("@/modules/admin/infrastructure/support-cases-api", () => ({
   closeSupportCase: vi.fn(),
   decideNotArrivedReview: vi.fn(),
 }));
+// Cartão 410d1ab9: o cabeçalho lê quantas solicitações esperam resposta (a tela delas tem teste
+// próprio). Por padrão, a chave das solicitações está desligada (ver o `beforeEach`).
+vi.mock("@/modules/admin/infrastructure/support-requests-api", () => ({
+  listSupportRequests: vi.fn(),
+}));
 // Item 4 (01/12): o cartão do "Não chegou" lê o detalhe da vaga; aqui, a chave dele desligada.
 vi.mock("@/modules/admin/infrastructure/vacancy-ops-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/modules/admin/infrastructure/vacancy-ops-api")>()),
@@ -57,6 +62,7 @@ import {
   listSupportCases,
   recordSupportContact,
 } from "@/modules/admin/infrastructure/support-cases-api";
+import { listSupportRequests } from "@/modules/admin/infrastructure/support-requests-api";
 import {
   brt,
   notArrivedCaseItem,
@@ -100,6 +106,7 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(listSupportRequests).mockRejectedValue(apiError(404, "FEATURE_DISABLED"));
   // Os casos de exemplo são de sáb 07/11; a fila mostra por padrão só os de hoje (C3). Só o
   // relógio de datas é falso: os timers seguem reais (TanStack e findBy).
   vi.useFakeTimers({ toFake: ["Date"], now: brt("2026-11-07T10:00:00") });
@@ -759,5 +766,33 @@ describe("Fila do suporte: Não chegou · conferir a falta (lote 01/12, item 4)"
     ).toBeInTheDocument();
     expect(screen.getByText("Não foi falta")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Falta confirmada/ })).toBeNull();
+  });
+});
+
+describe("Fila do suporte: atalho para as Solicitações (cartão 410d1ab9)", () => {
+  it("mostra quantas solicitações esperam resposta e leva à tela delas, mesmo com a fila desligada", async () => {
+    vi.mocked(listSupportCases).mockRejectedValue(apiError(404, "FEATURE_DISABLED"));
+    vi.mocked(listSupportRequests).mockResolvedValue({
+      items: [],
+      counts: { open: 3, answered: 1, closed: 0 },
+    });
+    renderPage();
+    const link = await screen.findByRole("link", {
+      name: "Solicitações: 3 esperando resposta",
+    });
+    expect(link).toHaveAttribute("href", "/fila-do-suporte/solicitacoes");
+    expect(link).toHaveTextContent("Solicitações 3");
+    expect(
+      await screen.findByText("A fila do suporte ainda não está ligada."),
+    ).toBeInTheDocument();
+    expect(vi.mocked(listSupportRequests).mock.calls[0][0]).toBe("open");
+  });
+
+  it("solicitações desligadas na API: o atalho não aparece e a fila segue normal, sem insistir", async () => {
+    vi.mocked(listSupportCases).mockResolvedValue(supportCaseList());
+    renderPage();
+    expect(await screen.findByRole("article")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Solicitações/ })).toBeNull();
+    expect(listSupportRequests).toHaveBeenCalledTimes(1);
   });
 });

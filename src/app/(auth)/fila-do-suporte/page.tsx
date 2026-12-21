@@ -43,6 +43,7 @@ import { CaseToolsDialog } from "./_components/case-tools-dialog";
 import { ApproveOnBehalfDialog } from "./_components/approve-on-behalf-dialog";
 import { NotArrivedDecisionDialog } from "./_components/not-arrived-decision-dialog";
 import { PrestartKeepDialog } from "./_components/prestart-keep-dialog";
+import { SupportRequestsLink } from "./solicitacoes/_components/support-requests-link";
 
 const EMPTY: Record<SupportCaseFilter, string> = {
   open: "Nenhum caso aberto. O sistema está dando conta sozinho.",
@@ -122,7 +123,9 @@ export default function FilaDoSuportePage() {
       title="Fila do suporte"
       description={`Vagas que o sistema não resolveu sozinho. A de início mais próximo fica em cima. A empresa nunca fica mais de ${firstNewsMinutes} min sem notícia.`}
       action={
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {/* Solicitações abertas pelos freelancers (cartão 410d1ab9): tela e chave próprias. */}
+          <SupportRequestsLink enabled={allowed} />
           <UpdatedAgo updatedAt={cases.dataUpdatedAt} />
           <Button
             variant="outline"

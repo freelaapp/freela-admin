@@ -20,6 +20,11 @@ vi.mock("@/modules/admin/application/use-address-review", () => ({
     return { enabled: auth.addressReviewEnabled, isLoading: false };
   },
 }));
+// Cartão 410d1ab9: o menu também lê a chave das Solicitações por useQuery; aqui desligada (o item
+// tem teste próprio em admin-layout.solicitacoes.test.tsx).
+vi.mock("@/modules/admin/application/use-support-requests", () => ({
+  useSupportRequestsEnabled: () => ({ enabled: false, isLoading: false }),
+}));
 vi.mock("@/modules/admin/application/use-new-vacancy-chime", () => ({
   useNewVacancyChime: () => ({
     ativo: false,
