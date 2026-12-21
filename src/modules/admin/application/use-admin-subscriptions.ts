@@ -552,8 +552,15 @@ export function useRenewalChargeMutations(
   const { inlineErrors = false } = options;
 
   const generate = useMutation({
-    mutationFn: (vars: { storeId: string; regenerate?: boolean }) =>
-      openRenewalCharge(vars.storeId, { regenerate: vars.regenerate }),
+    mutationFn: (vars: {
+      storeId: string;
+      regenerate?: boolean;
+      expectedAmountInCents?: number;
+    }) =>
+      openRenewalCharge(vars.storeId, {
+        regenerate: vars.regenerate,
+        expectedAmountInCents: vars.expectedAmountInCents,
+      }),
     onSuccess: (result, vars) => {
       // O QR aparece na hora; a leitura logo depois traz o resto certo.
       if (result.charge.displayStatus === "AWAITING_PAYMENT") {

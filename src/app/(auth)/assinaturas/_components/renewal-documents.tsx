@@ -31,7 +31,7 @@ function noteLine(note: RenewalNote | null): string {
   if (!note) return "Nota fiscal ainda não emitida.";
   if (note.status === "ISSUED") return `Nota fiscal nº ${note.number ?? "—"} emitida.`;
   if (note.status === "FAILED") {
-    return `A prefeitura recusou a nota fiscal${note.failureReason ? `: ${note.failureReason}` : "."}`;
+    return `A nota fiscal não saiu${note.failureReason ? `: ${note.failureReason}` : "."}`;
   }
   return "Nota fiscal em processamento na prefeitura. Quando sair, vai para a empresa por e-mail.";
 }
@@ -39,7 +39,7 @@ function noteLine(note: RenewalNote | null): string {
 /** Por que a nota não foi pedida, quando não foi. */
 function outcomeProblem(result: SendRenewalDocumentsResult): string | null {
   if (result.nfseOutcome === "OTHER_NOTE_ALIVE") {
-    return "A nota não foi emitida: já existe outra nota deste ciclo, do Pix antigo, com outro valor. Cancele a antiga na Asaas e envie de novo.";
+    return "A nota não foi emitida: já existe outra nota desta mensalidade, de um Pix antigo com outro valor ou período. Cancele a antiga na Asaas e, quando o cancelamento sair, envie de novo.";
   }
   if (result.nfseOutcome === "DISABLED") {
     return "A emissão de nota fiscal da mensalidade está desligada no servidor.";

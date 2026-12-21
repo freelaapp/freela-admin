@@ -146,7 +146,12 @@ export function RenewalPixBlock({
   const confirmSend = async () => {
     try {
       const chargeId =
-        confirmingSend === "live" ? live?.id : (await generate.mutateAsync({ storeId })).charge.id;
+        confirmingSend === "live" ? live?.id : (
+              await generate.mutateAsync({
+                storeId,
+                expectedAmountInCents: preview?.amountInCents,
+              })
+            ).charge.id;
       if (chargeId) await sendDocuments.mutateAsync({ storeId, chargeId });
     } catch {
       // O erro de cada passo aparece no próprio bloco.
@@ -436,7 +441,9 @@ export function RenewalPixBlock({
             (confirmingSend === "live" ? live?.amountInCents : preview?.amountInCents) ?? 0
           }
           documents={documents}
-          note={confirmingSend === "live" ? documents.nfse : null}
+          note={
+            confirmingSend === "live" && documents.chargeId === live?.id ? documents.nfse : null
+          }
           busy={busy}
           onClose={() => setConfirmingSend(null)}
           onConfirm={confirmSend}

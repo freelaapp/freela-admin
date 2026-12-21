@@ -621,6 +621,7 @@ describe("RenewalPixBlock — cobrança em PDF e nota fiscal", () => {
 
     expect(await screen.findByText("Cobrança enviada para dono@loja.com.")).toBeInTheDocument();
     expect(api.openRenewalCharge).toHaveBeenCalledTimes(1);
+    expect(api.openRenewalCharge.mock.calls[0][1]).toMatchObject({ expectedAmountInCents: 19900 });
     expect(api.sendRenewalDocuments).toHaveBeenCalledTimes(1);
     expect(api.sendRenewalDocuments).toHaveBeenCalledWith("store-1", "r-1");
     expect(await screen.findByText(/em processamento na prefeitura/)).toBeInTheDocument();

@@ -600,11 +600,20 @@ export async function getRenewalCharge(storeId: string): Promise<AdminRenewalVie
  */
 export async function openRenewalCharge(
   storeId: string,
-  options: { regenerate?: boolean } = {},
+  options: {
+    regenerate?: boolean;
+    /** O valor que o operador confirmou: se mudou, a API recusa em vez de cobrar outro. */
+    expectedAmountInCents?: number;
+  } = {},
 ): Promise<OpenRenewalChargeResult> {
   const res = await subscriptionsApi.post(
     `/${encodeURIComponent(storeId)}/renewal-charge`,
-    options.regenerate ? { regenerate: true } : {},
+    {
+      ...(options.regenerate ? { regenerate: true } : {}),
+      ...(options.expectedAmountInCents !== undefined
+        ? { expectedAmountInCents: options.expectedAmountInCents }
+        : {}),
+    },
   );
   return openRenewalSchema.parse(res.data?.data);
 }
