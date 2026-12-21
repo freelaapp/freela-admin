@@ -2,8 +2,10 @@ import { AxiosError, AxiosHeaders } from "axios";
 import { describe, expect, it } from "vitest";
 
 import {
+  SUPPORT_REQUEST_ALREADY_CLOSED,
   accountStatusLabel,
   assignedLabel,
+  autoCloseLabel,
   canCloseSupportRequest,
   canReplySupportRequest,
   closedLabel,
@@ -24,6 +26,7 @@ import {
   supportRequestEmptyLabel,
   supportRequestStatusLabel,
   supportRequestTabLabel,
+  supportRequestWriteErrorMessage,
   waitingLabel,
 } from "./support-requests-presentation";
 import {
@@ -34,13 +37,13 @@ import {
   supportRequester,
 } from "./support-requests.test-fixtures";
 
-function http(status: number, code?: string) {
+function http(status: number, code?: string, message = "x") {
   return new AxiosError(String(status), "ERR_BAD_REQUEST", undefined, undefined, {
     status,
     statusText: "",
     headers: {},
     config: { headers: new AxiosHeaders() },
-    data: code ? { error: { code, message: "x" } } : { message: "Cannot GET /v1/admins/support-requests" },
+    data: code ? { error: { code, message } } : { message: "Cannot GET /v1/admins/support-requests" },
   });
 }
 
@@ -136,6 +139,88 @@ describe("textos da lista", () => {
     expect(lastMessageLine(supportRequestItem({ lastMessagePreview: null }))).toBeNull();
     expect(messageCountLabel(1)).toBe("1 mensagem");
     expect(messageCountLabel(4)).toBe("4 mensagens");
+  });
+});
+
+describe("fatia 2: quem encerrou, encerramento sozinho e pedido já encerrado", () => {
+  const closedAt = brt("2026-12-21T10:00:00").toISOString();
+  const closed = supportRequestItem({ status: "CLOSED", closedAt });
+
+  it("como terminou, conforme quem encerrou", () => {
+    expect(closedLabel({ ...closed, closedBy: "REQUESTER" }, now)).toBe(
+      "Encerrada pela pessoa, hoje às 10h",
+    );
+    // Nome de atendente que venha junto não entra: quem encerrou foi a pessoa.
+    expect(
+      closedLabel({ ...closed, closedBy: "REQUESTER", closedByAdminName: "Bruna Lima" }, now),
+    ).toBe("Encerrada pela pessoa, hoje às 10h");
+    expect(
+      closedLabel(
+        { ...closed, closedBy: "AUTO", closedAt: brt("2026-12-21T07:30:00").toISOString() },
+        now,
+      ),
+    ).toBe("Encerrada sozinha (7 dias sem resposta da pessoa), hoje às 7h30");
+    expect(closedLabel({ ...closed, closedBy: "REQUESTER", closedAt: null }, now)).toBe(
+      "Encerrada pela pessoa",
+    );
+  });
+
+  it("suporte, pedido antigo sem o campo e valor novo: o texto de antes", () => {
+    const withAdmin = { ...closed, closedByAdminName: "Bruna Lima" };
+    expect(closedLabel({ ...withAdmin, closedBy: "SUPPORT" }, now)).toBe(
+      "Encerrada por Bruna Lima, hoje às 10h",
+    );
+    expect(closedLabel({ ...withAdmin, closedBy: null }, now)).toBe(
+      "Encerrada por Bruna Lima, hoje às 10h",
+    );
+    expect(closedLabel({ ...withAdmin, closedBy: "OUTRO" }, now)).toBe(
+      "Encerrada por Bruna Lima, hoje às 10h",
+    );
+    expect(closedLabel({ ...closed, closedBy: null }, now)).toBe("Encerrada, hoje às 10h");
+    // Pedido que não está encerrado não tem texto de encerramento, qualquer que seja o campo.
+    expect(closedLabel({ ...supportRequestItem({ status: "ANSWERED" }), closedBy: "AUTO" }, now)).toBeNull();
+  });
+
+  it("Encerra sozinha em…: só em pedido respondido, com o dia de Brasília", () => {
+    const answered = supportRequestItem({
+      status: "ANSWERED",
+      autoCloseAt: brt("2026-12-28T09:20:00").toISOString(),
+    });
+    expect(autoCloseLabel(answered)).toBe("Encerra sozinha em 28/12 se a pessoa não responder.");
+    // 23h30 de Brasília já é dia 29 em UTC: vale o dia de Brasília.
+    expect(
+      autoCloseLabel({ ...answered, autoCloseAt: brt("2026-12-28T23:30:00").toISOString() }),
+    ).toBe("Encerra sozinha em 28/12 se a pessoa não responder.");
+    expect(autoCloseLabel({ ...answered, autoCloseAt: null })).toBeNull();
+    expect(autoCloseLabel({ ...answered, autoCloseAt: "não é data" })).toBeNull();
+    expect(autoCloseLabel({ ...answered, status: "OPEN" })).toBeNull();
+    expect(autoCloseLabel({ ...answered, status: "CLOSED" })).toBeNull();
+  });
+
+  it("recusa 409 de pedido já encerrado: texto curto para o atendente; outros erros como antes", () => {
+    expect(SUPPORT_REQUEST_ALREADY_CLOSED).toBe("Esta solicitação já foi encerrada.");
+    // A frase da API fala com a pessoa ("Abra uma nova…"): o Admin troca pela dele.
+    const closedError = http(
+      409,
+      "SUPPORT_REQUEST_CLOSED",
+      "Esta solicitação já foi encerrada. Abra uma nova se ainda precisar de ajuda.",
+    );
+    expect(supportRequestWriteErrorMessage(closedError, "padrão")).toBe(
+      "Esta solicitação já foi encerrada.",
+    );
+    expect(
+      supportRequestWriteErrorMessage(
+        http(409, "SUPPORT_MESSAGE_ID_CONFLICT", "Não foi possível enviar a mensagem. Tente de novo."),
+        "padrão",
+      ),
+    ).toBe("Não foi possível enviar a mensagem. Tente de novo.");
+    expect(
+      supportRequestWriteErrorMessage(
+        http(422, "SUPPORT_REQUEST_REPLY_REQUIRED", "Responda à pessoa antes de encerrar a solicitação."),
+        "padrão",
+      ),
+    ).toBe("Responda à pessoa antes de encerrar a solicitação.");
+    expect(supportRequestWriteErrorMessage(new Error("rede"), "padrão")).toBe("padrão");
   });
 });
 

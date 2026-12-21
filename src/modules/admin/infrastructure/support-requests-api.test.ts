@@ -76,6 +76,57 @@ describe("support-requests-api", () => {
     await expect(listSupportRequests("open")).rejects.toThrow();
   });
 
+  it("API antiga (sem closedBy e sem autoCloseAt): lista e detalhe continuam valendo, com os dois nulos", async () => {
+    const raw = without(
+      supportRequestItem({
+        status: "CLOSED",
+        closedAt: "2026-12-21T13:00:00.000Z",
+        closedByAdminName: "Bruna Lima",
+      }),
+      "closedBy",
+      "autoCloseAt",
+    );
+    get.mockResolvedValue(ok({ items: [raw], counts: { open: 0, answered: 0, closed: 1 } }));
+    const [item] = (await listSupportRequests("closed")).items;
+    expect(item.closedBy).toBeNull();
+    expect(item.autoCloseAt).toBeNull();
+    expect(item.closedByAdminName).toBe("Bruna Lima");
+
+    const detail = supportRequestDetail();
+    get.mockResolvedValue(
+      ok({ ...detail, request: without(detail.request, "closedBy", "autoCloseAt") }),
+    );
+    const out = await getSupportRequest("req-1");
+    expect(out.request.closedBy).toBeNull();
+    expect(out.request.autoCloseAt).toBeNull();
+  });
+
+  it("fatia 2: lê quem encerrou e a data do encerramento sozinho; valor novo passa como texto e valor que não é texto vira nulo sem derrubar a lista", async () => {
+    get.mockResolvedValue(
+      ok({
+        items: [
+          supportRequestItem({
+            id: "a",
+            status: "ANSWERED",
+            autoCloseAt: "2026-12-28T12:20:00.000Z",
+          }),
+          supportRequestItem({ id: "b", status: "CLOSED", closedBy: "REQUESTER" }),
+          { ...supportRequestItem({ id: "c", status: "CLOSED" }), closedBy: "ROBO" },
+          { ...supportRequestItem({ id: "d", status: "ANSWERED" }), closedBy: 42, autoCloseAt: { at: 1 } },
+        ],
+        counts: { open: 0, answered: 2, closed: 2 },
+      }),
+    );
+    const { items } = await listSupportRequests("answered");
+    expect(items.map((i) => i.closedBy)).toEqual([null, "REQUESTER", "ROBO", null]);
+    expect(items.map((i) => i.autoCloseAt)).toEqual([
+      "2026-12-28T12:20:00.000Z",
+      null,
+      null,
+      null,
+    ]);
+  });
+
   it("detalhe: conversa, atendente e os dados da pessoa", async () => {
     get.mockResolvedValue(ok(supportRequestDetail()));
     const out = await getSupportRequest("req 1");

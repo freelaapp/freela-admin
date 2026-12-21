@@ -53,8 +53,21 @@ const requestSchema = z.object({
   assignedAdminName: text,
   assignedAt: text,
   closedAt: text,
+  /** Nulos quando quem encerrou foi a pessoa ou o sistema (fatia 2). */
   closedByAdminId: text,
   closedByAdminName: text,
+  /**
+   * Fatia 2: quem encerrou (`SUPPORT`, `REQUESTER` ou `AUTO`; nulo enquanto aberto). Texto livre:
+   * API antiga (sem o campo), valor novo ou valor que não é texto valem como nulo e a tela usa o
+   * texto de antes. Nunca derruba a lista.
+   */
+  closedBy: text.catch(null),
+  /**
+   * Fatia 2: quando o pedido respondido completa 7 dias sem a pessoa escrever e passa a poder ser
+   * encerrado sozinho (só em `ANSWERED` e com a chave da API ligada). Ausente ou fora do formato =
+   * nulo: a tela não mostra a linha.
+   */
+  autoCloseAt: text.catch(null),
   createdAt: z.string(),
 });
 

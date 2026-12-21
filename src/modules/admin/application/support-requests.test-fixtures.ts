@@ -29,6 +29,8 @@ export function supportRequestItem(over: Partial<SupportRequestItem> = {}): Supp
     closedAt: null,
     closedByAdminId: null,
     closedByAdminName: null,
+    closedBy: null,
+    autoCloseAt: null,
     createdAt: brt("2026-12-21T09:00:00").toISOString(),
     ...over,
   };

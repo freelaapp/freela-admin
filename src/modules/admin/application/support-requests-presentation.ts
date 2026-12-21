@@ -127,15 +127,58 @@ export function assignedLabel(request: Pick<SupportRequestItem, "assignedAdminNa
   return name ? `Com ${name}` : null;
 }
 
-/** "Encerrada por Bruna Lima, hoje às 14h05". Nulo se o pedido não está encerrado. */
+/**
+ * Como terminou, conforme quem encerrou (`closedBy`, fatia 2):
+ *  - a pessoa: "Encerrada pela pessoa, hoje às 14h05";
+ *  - o sistema: "Encerrada sozinha (7 dias sem resposta da pessoa), hoje às 7h30";
+ *  - o suporte, nulo, ausente ou valor novo: "Encerrada por Bruna Lima, hoje às 14h05" (sem o nome
+ *    se a API não mandou).
+ * Nulo se o pedido não está encerrado.
+ */
 export function closedLabel(
-  request: Pick<SupportRequestItem, "status" | "closedAt" | "closedByAdminName">,
+  request: Pick<SupportRequestItem, "status" | "closedAt" | "closedByAdminName" | "closedBy">,
   now: Date,
 ): string | null {
   if (request.status !== "CLOSED") return null;
-  const by = request.closedByAdminName?.trim();
   const when = momentLabel(request.closedAt, now);
-  return `Encerrada${by ? ` por ${by}` : ""}${when ? `, ${when}` : ""}`;
+  const at = when ? `, ${when}` : "";
+  if (request.closedBy === "REQUESTER") return `Encerrada pela pessoa${at}`;
+  if (request.closedBy === "AUTO") return `Encerrada sozinha (7 dias sem resposta da pessoa)${at}`;
+  const by = request.closedByAdminName?.trim();
+  return `Encerrada${by ? ` por ${by}` : ""}${at}`;
+}
+
+const dayMonthBrt = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  day: "2-digit",
+  month: "2-digit",
+});
+
+/**
+ * "Encerra sozinha em 28/12 se a pessoa não responder." Só em pedido respondido com `autoCloseAt`
+ * (a API manda só com a chave do encerramento ligada). O dia é o de Brasília. Nulo nos outros casos.
+ */
+export function autoCloseLabel(
+  request: Pick<SupportRequestItem, "status" | "autoCloseAt">,
+): string | null {
+  if (request.status !== "ANSWERED" || !request.autoCloseAt) return null;
+  const at = new Date(request.autoCloseAt);
+  if (Number.isNaN(at.getTime())) return null;
+  return `Encerra sozinha em ${dayMonthBrt.format(at)} se a pessoa não responder.`;
+}
+
+/** Aviso da recusa 409 `SUPPORT_REQUEST_CLOSED` ao responder ou encerrar. */
+export const SUPPORT_REQUEST_ALREADY_CLOSED = "Esta solicitação já foi encerrada.";
+
+/**
+ * O aviso de uma escrita recusada (responder ou encerrar). Pedido já encerrado (409
+ * `SUPPORT_REQUEST_CLOSED`, por exemplo a pessoa tocou em "Resolvido, obrigado"): texto curto para
+ * o atendente, porque o da API fala com a pessoa. Outros erros: a frase da API ou o texto padrão.
+ */
+export function supportRequestWriteErrorMessage(error: unknown, fallback: string): string {
+  const e = apiErrorOf(error);
+  if (e.status === 409 && e.code === "SUPPORT_REQUEST_CLOSED") return SUPPORT_REQUEST_ALREADY_CLOSED;
+  return e.message ?? fallback;
 }
 
 /** O começo da última mensagem; a do suporte ganha "Suporte: " na frente. */
