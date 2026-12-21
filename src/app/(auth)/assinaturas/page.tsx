@@ -55,6 +55,7 @@ import {
   quotaSummary,
 } from "@/modules/admin/application/subscription-quota-presentation";
 import { FixedJobTrialSection } from "./_components/fixed-job-trial-section";
+import { PlanPixSection } from "./_components/plan-pix-section";
 
 
 
@@ -501,7 +502,9 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                   <BadgePercent className="w-4 h-4 text-neutral-500" />
                   Trocar de plano
                 </h3>
-                <p className="text-sm text-neutral-600">Vale na hora, sem cobrança.</p>
+                <p className="text-sm text-neutral-600">
+                  Vale na hora, sem cobrança. Se houver Pix em aberto, ele é cancelado.
+                </p>
                 <ChoicePills<PlanCode>
                   aria-label="Trocar de plano"
                   options={planOptions}
@@ -516,6 +519,17 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                   }}
                 />
               </div>
+
+              {/* Cobrar por Pix: opcional, o plano só muda quando o pagamento cair. No celular
+                  fica logo abaixo de "Trocar de plano"; no computador ocupa a largura toda,
+                  depois dos blocos de sempre (que não saem do lugar). */}
+              <PlanPixSection
+                key={row.storeId}
+                className="sm:order-last sm:col-span-2"
+                storeId={row.storeId}
+                currentPlan={detail.plan}
+                courtesyUntil={sub?.courtesyUntil ?? null}
+              />
 
               <div className="space-y-2">
                 <h3 className="font-medium flex items-center gap-2">
