@@ -609,6 +609,59 @@ export async function openRenewalCharge(
   return openRenewalSchema.parse(res.data?.data);
 }
 
+// ─── Cobrança em PDF e nota fiscal do Pix da renovação ──────────────────────
+
+const renewalNoteSchema = z.object({
+  status: z.enum(["PENDING", "ISSUED", "FAILED"]),
+  number: nullableText,
+  pdfUrl: nullableText,
+  failureReason: nullableText,
+});
+
+const renewalDocumentsSchema = z.object({
+  /** Chave da API. `false` = o painel gera só o Pix. */
+  enabled: z.boolean(),
+  emailTo: nullableText,
+  /** O Pix em aberto a que `nfse` se refere. */
+  chargeId: nullableText,
+  nfse: renewalNoteSchema.nullable(),
+});
+
+const sendRenewalDocumentsSchema = z.object({
+  email: z.object({ sent: z.boolean(), to: nullableText, error: nullableText }),
+  nfse: renewalNoteSchema.nullable(),
+  nfseOutcome: z.string(),
+});
+
+export type RenewalNote = z.infer<typeof renewalNoteSchema>;
+export type RenewalDocuments = z.infer<typeof renewalDocumentsSchema>;
+export type SendRenewalDocumentsResult = z.infer<typeof sendRenewalDocumentsSchema>;
+
+/** `null` = API sem a rota (404): nada de documentos na tela. */
+export async function getRenewalDocuments(storeId: string): Promise<RenewalDocuments | null> {
+  try {
+    const res = await subscriptionsApi.get(
+      `/${encodeURIComponent(storeId)}/renewal-charge/documents`,
+    );
+    return renewalDocumentsSchema.parse(res.data?.data);
+  } catch (error) {
+    if (isNotFound(error)) return null;
+    throw error;
+  }
+}
+
+/** Manda a cobrança em PDF à empresa e emite a nota fiscal ANTES do pagamento. */
+export async function sendRenewalDocuments(
+  storeId: string,
+  chargeId: string,
+): Promise<SendRenewalDocumentsResult> {
+  const res = await subscriptionsApi.post(
+    `/${encodeURIComponent(storeId)}/renewal-charge/documents`,
+    { chargeId },
+  );
+  return sendRenewalDocumentsSchema.parse(res.data?.data);
+}
+
 // ─── Semana sem taxa (lote) ─────────────────────────────────────────────────
 
 export interface FeeWaiverGrantRow {

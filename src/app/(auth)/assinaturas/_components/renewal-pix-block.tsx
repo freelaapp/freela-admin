@@ -13,12 +13,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { RenewalDocumentsPanel, SendDocumentsDialog } from "./renewal-documents";
 import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { formatInstantBrt } from "@/modules/admin/application/invoice-presentation";
 import {
   useRenewalCharge,
   useRenewalChargeMutations,
+  useRenewalDocuments,
+  useSendRenewalDocuments,
 } from "@/modules/admin/application/use-admin-subscriptions";
 import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import {
@@ -89,7 +92,8 @@ type Confirming = { chargeId: string; stale: boolean };
  * O admin gera o Pix do PRÓXIMO ciclo do plano que a empresa já tem e manda o
  * código para ela. O ciclo de agora não muda: pagar antes só soma um mês no fim.
  * O valor é o que a API decide (preço combinado da loja, senão a tabela); o
- * painel nunca manda valor. Nenhum aviso sai para a empresa.
+ * painel nunca manda valor. Com a chave dos documentos ligada na API, a empresa
+ * recebe a cobrança em PDF e a nota fiscal; sem ela, nenhum aviso sai.
  *
  * - "Gerar de novo" (Pix com valor antigo ou de um ciclo que mudou) pede
  *   confirmação: o código antigo para de valer na Woovi.
@@ -122,6 +126,10 @@ export function RenewalPixBlock({
   // Imagem do QR que não carregou, por cobrança: fica só o copia e cola.
   const [brokenQrOf, setBrokenQrOf] = useState<string | null>(null);
   const ids = useId();
+  // Cobrança em PDF e nota fiscal (chave da API). Desligada, sem a rota ou com erro: só o Pix.
+  const documentsQuery = useRenewalDocuments(storeId);
+  const sendDocuments = useSendRenewalDocuments();
+  const [confirmingSend, setConfirmingSend] = useState<"generate" | "live" | null>(null);
 
   // API anterior a esta entrega (404): nada aparece.
   if (query.data === null) return null;
@@ -131,7 +139,21 @@ export function RenewalPixBlock({
   const blocked = view?.blocked ?? null;
   const preview = view?.preview ?? null;
   const recent = view?.recent ?? [];
-  const busy = generate.isPending;
+  const documents = documentsQuery.data?.enabled ? documentsQuery.data : null;
+  const busy = generate.isPending || sendDocuments.isPending;
+
+  /** Um clique só: gera o Pix (quando falta) e manda a cobrança e a nota. */
+  const confirmSend = async () => {
+    try {
+      const chargeId =
+        confirmingSend === "live" ? live?.id : (await generate.mutateAsync({ storeId })).charge.id;
+      if (chargeId) await sendDocuments.mutateAsync({ storeId, chargeId });
+    } catch {
+      // O erro de cada passo aparece no próprio bloco.
+    } finally {
+      setConfirmingSend(null);
+    }
+  };
 
   // Na tolerância (o ciclo já acabou), o Pix do ciclo de agora não é trocado.
   const cycleEnd = currentPeriodEnd ?? live?.coversPeriodStart ?? null;
@@ -312,6 +334,16 @@ export function RenewalPixBlock({
                 </div>
               )}
 
+              {payable && documents && live.brCode && !live.priceChanged && (
+                <RenewalDocumentsPanel
+                  chargeId={live.id}
+                  documents={documents}
+                  send={sendDocuments}
+                  busy={busy}
+                  onSend={() => setConfirmingSend("live")}
+                />
+              )}
+
               {payable && (
                 <p className="text-xs text-neutral-500 break-words">
                   A empresa também vê este Pix em Financeiro › Plano, no site e no app. Esta tela
@@ -359,7 +391,9 @@ export function RenewalPixBlock({
               <Button
                 className={TOUCH_WRAP}
                 disabled={busy}
-                onClick={() => generate.mutate({ storeId })}
+                onClick={() =>
+                  documents ? setConfirmingSend("generate") : generate.mutate({ storeId })
+                }
               >
                 {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                 {`Gerar Pix para renovar o plano atual (${formatCents(preview.amountInCents)})`}
@@ -393,6 +427,23 @@ export function RenewalPixBlock({
             </details>
           )}
         </div>
+      )}
+
+      {documents && confirmingSend && (
+        <SendDocumentsDialog
+          generating={confirmingSend === "generate"}
+          amountInCents={
+            (confirmingSend === "live" ? live?.amountInCents : preview?.amountInCents) ?? 0
+          }
+          documents={documents}
+          note={confirmingSend === "live" ? documents.nfse : null}
+          busy={busy}
+          onClose={() => setConfirmingSend(null)}
+          onConfirm={confirmSend}
+          onOnlyPix={() =>
+            generate.mutate({ storeId }, { onSettled: () => setConfirmingSend(null) })
+          }
+        />
       )}
 
       {/* ── Confirmar "Gerar de novo" ─────────────────────────── */}

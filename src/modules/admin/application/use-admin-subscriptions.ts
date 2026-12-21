@@ -30,6 +30,7 @@ import {
   extendPeriod,
   getPlanPrices,
   getRenewalCharge,
+  getRenewalDocuments,
   getSubscription,
   grantCourtesy,
   grantFixedJobTrial,
@@ -42,6 +43,7 @@ import {
   removePlanPrice,
   revokeCourtesy,
   revokeFixedJobTrial,
+  sendRenewalDocuments,
   setPlanPrice,
   updateFixedJobTrial,
   type AdminPlanCharges,
@@ -587,4 +589,29 @@ export function useRenewalChargeMutations(
   });
 
   return { generate };
+}
+
+const renewalDocumentsKey = (storeId: string) =>
+  [...renewalChargeKey(storeId), "documents"] as const;
+
+/** Para onde a cobrança e a nota vão e a situação da nota. Relê enquanto a prefeitura não responde. */
+export function useRenewalDocuments(storeId: string) {
+  return useQuery({
+    queryKey: renewalDocumentsKey(storeId),
+    queryFn: () => getRenewalDocuments(storeId),
+    staleTime: 0,
+    retry: (count, error) => !isClientError(error) && count < 2,
+    refetchInterval: (query) => (query.state.data?.nfse?.status === "PENDING" ? 30_000 : false),
+  });
+}
+
+/** Manda a cobrança em PDF e pede a nota. O resultado (e o erro) aparece na própria tela. */
+export function useSendRenewalDocuments() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { storeId: string; chargeId: string }) =>
+      sendRenewalDocuments(vars.storeId, vars.chargeId),
+    onSettled: (_data, _error, vars) =>
+      qc.invalidateQueries({ queryKey: renewalDocumentsKey(vars.storeId) }),
+  });
 }

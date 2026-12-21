@@ -17,6 +17,8 @@ import { RenewalPixBlock } from "./renewal-pix-block";
 const api = vi.hoisted(() => ({
   getRenewalCharge: vi.fn(),
   openRenewalCharge: vi.fn(),
+  getRenewalDocuments: vi.fn(),
+  sendRenewalDocuments: vi.fn(),
 }));
 
 vi.mock("@/modules/admin/infrastructure/subscriptions-api", async (importOriginal) => ({
@@ -112,6 +114,8 @@ const writeText = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
   api.getRenewalCharge.mockResolvedValue(view());
+  // Chave desligada: a tela é a de antes.
+  api.getRenewalDocuments.mockResolvedValue(null);
   writeText.mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   // Só o relógio: agora é 21/12/2026, 12h em Brasília.
@@ -578,5 +582,105 @@ describe("RenewalPixBlock — últimos Pix", () => {
         "Premium · paga de 20/01/2027 a 19/02/2027 · gerado por denner@freela.com · cancelado em 21/12 às 14:32 porque o ciclo ou o plano da empresa mudou",
       ),
     ).toBeInTheDocument();
+  });
+});
+
+describe("RenewalPixBlock — cobrança em PDF e nota fiscal", () => {
+  const DOCS = { enabled: true, emailTo: "dono@loja.com", chargeId: null, nfse: null };
+  const PENDING = { status: "PENDING", number: null, pdfUrl: null, failureReason: null };
+  const GENERATE = "Gerar Pix para renovar o plano atual (R$ 199,00)";
+
+  /** Espera a leitura dos documentos chegar antes de clicar. */
+  const openGenerate = async () => {
+    renderBlock();
+    const button = await screen.findByRole("button", { name: GENERATE });
+    await waitFor(() => expect(api.getRenewalDocuments).toHaveBeenCalled());
+    await act(async () => {});
+    fireEvent.click(button);
+    return screen.findByRole("dialog");
+  };
+
+  it("um clique: confirma, gera o Pix e manda a cobrança e a nota daquele Pix", async () => {
+    api.getRenewalDocuments.mockResolvedValue(DOCS);
+    api.openRenewalCharge.mockImplementation(async () => {
+      api.getRenewalCharge.mockResolvedValue(view({ live: LIVE, recent: [LIVE] }));
+      api.getRenewalDocuments.mockResolvedValue({ ...DOCS, chargeId: "r-1", nfse: PENDING });
+      return { charge: LIVE, reused: false, replacedChargeId: null };
+    });
+    api.sendRenewalDocuments.mockResolvedValue({
+      email: { sent: true, to: "dono@loja.com", error: null },
+      nfse: PENDING,
+      nfseOutcome: "SUBMITTED",
+    });
+
+    const dialog = await openGenerate();
+    expect(api.openRenewalCharge).not.toHaveBeenCalled();
+    expect(dialog).toHaveTextContent("vai agora para dono@loja.com");
+    expect(dialog).toHaveTextContent("emitida antes do pagamento");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Gerar e enviar" }));
+
+    expect(await screen.findByText("Cobrança enviada para dono@loja.com.")).toBeInTheDocument();
+    expect(api.openRenewalCharge).toHaveBeenCalledTimes(1);
+    expect(api.sendRenewalDocuments).toHaveBeenCalledTimes(1);
+    expect(api.sendRenewalDocuments).toHaveBeenCalledWith("store-1", "r-1");
+    expect(await screen.findByText(/em processamento na prefeitura/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("“Só gerar o Pix” não manda nada à empresa", async () => {
+    api.getRenewalDocuments.mockResolvedValue(DOCS);
+    api.openRenewalCharge.mockResolvedValue({ charge: LIVE, reused: false, replacedChargeId: null });
+    const dialog = await openGenerate();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Só gerar o Pix" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(api.openRenewalCharge).toHaveBeenCalledTimes(1);
+    expect(api.sendRenewalDocuments).not.toHaveBeenCalled();
+  });
+
+  it("o Pix não saiu: nada é enviado", async () => {
+    api.getRenewalDocuments.mockResolvedValue(DOCS);
+    api.openRenewalCharge.mockRejectedValue(
+      apiError(502, { error: { code: "PROVIDER_FAILED", message: "A Woovi não gerou o Pix." } }),
+    );
+    const dialog = await openGenerate();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Gerar e enviar" }));
+    expect(await screen.findByText("A Woovi não gerou o Pix.")).toBeInTheDocument();
+    expect(api.sendRenewalDocuments).not.toHaveBeenCalled();
+  });
+
+  it("Pix já aberto: envia; outra nota viva do ciclo aparece como problema", async () => {
+    api.getRenewalCharge.mockResolvedValue(view({ live: LIVE, recent: [LIVE] }));
+    api.getRenewalDocuments.mockResolvedValue({ ...DOCS, chargeId: "r-1" });
+    api.sendRenewalDocuments.mockResolvedValue({
+      email: { sent: true, to: "dono@loja.com", error: null },
+      nfse: null,
+      nfseOutcome: "OTHER_NOTE_ALIVE",
+    });
+    renderBlock();
+    fireEvent.click(await screen.findByRole("button", { name: "Enviar cobrança e nota fiscal" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Enviar" }),
+    );
+    expect(await screen.findByText(/Cancele a antiga na Asaas/)).toBeInTheDocument();
+    expect(api.openRenewalCharge).not.toHaveBeenCalled();
+  });
+
+  it("nota emitida: número, link e só o reenvio da cobrança", async () => {
+    api.getRenewalCharge.mockResolvedValue(view({ live: LIVE, recent: [LIVE] }));
+    api.getRenewalDocuments.mockResolvedValue({
+      ...DOCS,
+      chargeId: "r-1",
+      nfse: { status: "ISSUED", number: "58", pdfUrl: "https://nf/58.pdf", failureReason: null },
+    });
+    renderBlock();
+    expect(await screen.findByText("Nota fiscal nº 58 emitida.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Abrir a nota" })).toHaveAttribute(
+      "href",
+      "https://nf/58.pdf",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Enviar a cobrança de novo" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "A nota fiscal não é emitida de novo.",
+    );
   });
 });
