@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/table";
 import {
   useActivePlanCodes,
+  usePlanPrices,
   useSubscriptionDetail,
   useSubscriptionMutations,
   useSubscriptions,
@@ -328,6 +329,9 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
   const planOptions = assignablePlanOptions(activePlans.data);
   const storeId = row?.storeId ?? null;
   const { data: detail, isLoading } = useSubscriptionDetail(storeId);
+  // Preço desta empresa por plano: o Pix de troca mostra o valor que a API cobra.
+  // Mesma consulta da seção "Preço combinado" (uma leitura só, no cache).
+  const planPrices = usePlanPrices(storeId);
   const { changePlan, courtesy, endCourtesy, extend, quota } = useSubscriptionMutations(storeId);
 
   const [courtesyMonths, setCourtesyMonths] = useState("1");
@@ -542,6 +546,7 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                 storeId={row.storeId}
                 currentPlan={detail.plan}
                 courtesyUntil={sub?.courtesyUntil ?? null}
+                planPrices={planPrices}
               />
 
               {/* Pix do PRÓXIMO ciclo do plano atual (renovar). Logo depois do Pix de troca:

@@ -9,10 +9,11 @@
 import { formatCents } from "@/lib/money";
 import type { ApiError } from "../infrastructure/api-error";
 import type {
+  AdminPlanCharge,
   StoreOpenCharge,
   StorePlanPrice,
 } from "../infrastructure/subscriptions-api";
-import { planChargePlanLabel } from "./plan-charge";
+import { planChargePlanLabel, type PixPlanOption } from "./plan-charge";
 
 const has = (map: object, key: string) => Object.prototype.hasOwnProperty.call(map, key);
 
@@ -239,6 +240,105 @@ export function oldPriceChargeText(charge: StoreOpenCharge): string {
 /** "Este Pix tem o valor antigo (R$ 299,00). O valor de agora é R$ 199,00." */
 export function oldPriceLine(amountInCents: number, currentPriceInCents: number): string {
   return `Este Pix tem o valor antigo (${formatCents(amountInCents)}). O valor de agora é ${formatCents(currentPriceInCents)}.`;
+}
+
+// ─── Bloco "Cobrar por Pix" (troca de plano) com o preço desta empresa ──────
+// Desenho: 08-preco-combinado.md, 8.1.4. A API cobra no Pix de troca o preço
+// combinado da loja (senão o da tabela). A tela mostra esse mesmo valor.
+
+/** Opção do Pix de troca com o valor que a API vai cobrar desta empresa. */
+export interface PricedPixPlanOption extends PixPlanOption {
+  /** Mensalidade da tabela de planos. */
+  catalogPriceInCents: number;
+  /** `true` = esta empresa tem preço combinado neste plano: `priceInCents` é ele. */
+  storePrice: boolean;
+}
+
+const findPrice = (prices: readonly StorePlanPrice[] | null | undefined, planCode: string) =>
+  prices?.find((price) => price.planCode === planCode) ?? null;
+
+/**
+ * Troca o valor das opções pelo que a API cobra desta empresa (`chargedPriceInCents`).
+ * Quais planos entram e a ordem NÃO mudam: continuam pela tabela (R3), em
+ * `pixPlanOptions`. Sem a lista da loja, ou plano fora dela: o valor da tabela.
+ *
+ * "Premium · R$ 199,00/mês (catálogo R$ 299,00)" com preço combinado.
+ */
+export function withStorePrices(
+  options: readonly PixPlanOption[],
+  storePrices: readonly StorePlanPrice[] | null | undefined,
+): PricedPixPlanOption[] {
+  return options.map((option) => {
+    const price = findPrice(storePrices, option.value);
+    if (!price) {
+      return { ...option, catalogPriceInCents: option.priceInCents, storePrice: false };
+    }
+    const name = planChargePlanLabel(option.value);
+    const label =
+      price.chargedPriceInCents === price.catalogPriceInCents
+        ? `${name} · ${formatCents(price.chargedPriceInCents)}/mês`
+        : `${name} · ${formatCents(price.chargedPriceInCents)}/mês (catálogo ${formatCents(price.catalogPriceInCents)})`;
+    return {
+      value: option.value,
+      label,
+      priceInCents: price.chargedPriceInCents,
+      catalogPriceInCents: price.catalogPriceInCents,
+      storePrice: hasStorePrice(price),
+    };
+  });
+}
+
+/** "(catálogo R$ 299,00)" quando o valor é outro; vazio quando é o mesmo. */
+const catalogNote = (amountInCents: number, catalogPriceInCents: number) =>
+  amountInCents === catalogPriceInCents ? "" : ` (catálogo ${formatCents(catalogPriceInCents)})`;
+
+/**
+ * De onde vem o valor do Pix que vai ser gerado. Sem preço combinado, o texto de antes.
+ * "Valor: R$ 199,00, o preço combinado desta empresa para o Premium (catálogo R$ 299,00). …"
+ */
+export function pixPlanValueText(option: PricedPixPlanOption): string {
+  const name = planChargePlanLabel(option.value);
+  const value = formatCents(option.priceInCents);
+  return option.storePrice
+    ? `Valor: ${value}, o preço combinado desta empresa para o ${name}${catalogNote(option.priceInCents, option.catalogPriceInCents)}. Sem proporcional. O Pix vale por 24 horas.`
+    : `Valor: ${value}, a mensalidade cheia do plano ${name} na tabela de planos. Sem proporcional. O Pix vale por 24 horas.`;
+}
+
+/**
+ * Valor do Pix de troca em aberto e de onde ele vem.
+ *
+ * - Sem a lista da loja (API sem preço combinado) ou plano fora dela: o texto de antes.
+ * - O Pix cobra outro número que o de agora: diz só que o valor foi gravado ao gerar
+ *   (a origem não dá para saber) e dá a linha do valor antigo.
+ * - Igual ao preço combinado: "o preço combinado desta empresa…".
+ * - Igual à tabela, sem preço combinado: o texto de antes.
+ */
+export function livePlanChargeValue(
+  charge: Pick<AdminPlanCharge, "planCode" | "amountInCents">,
+  storePrices: readonly StorePlanPrice[] | null | undefined,
+): { text: string; oldPriceText: string | null } {
+  const name = planChargePlanLabel(charge.planCode);
+  const tableText = `Valor: mensalidade cheia do plano ${name}, da tabela de planos, lida na hora de gerar. Sem proporcional.`;
+  const recordedText = `Valor: ${formatCents(charge.amountInCents)}, gravado no Pix na hora de gerar. Sem proporcional.`;
+  const price = findPrice(storePrices, charge.planCode);
+  if (!price) return { text: tableText, oldPriceText: null };
+
+  if (charge.amountInCents !== price.chargedPriceInCents) {
+    return {
+      text: recordedText,
+      oldPriceText: `${oldPriceLine(charge.amountInCents, price.chargedPriceInCents)} Para cobrar o valor novo, cancele este Pix e gere outro.`,
+    };
+  }
+  if (hasStorePrice(price)) {
+    return {
+      text: `Valor: ${formatCents(charge.amountInCents)}, o preço combinado desta empresa para o ${name}${catalogNote(charge.amountInCents, price.catalogPriceInCents)}, lido na hora de gerar. Sem proporcional.`,
+      oldPriceText: null,
+    };
+  }
+  return {
+    text: charge.amountInCents === price.catalogPriceInCents ? tableText : recordedText,
+    oldPriceText: null,
+  };
 }
 
 // ─── Erros ──────────────────────────────────────────────────────────────────

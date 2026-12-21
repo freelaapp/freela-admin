@@ -7,10 +7,12 @@ import {
   coversFromDayLabel,
   isPlanPriceReasonOk,
   isoDayLabel,
+  livePlanChargeValue,
   oldAppsWarning,
   oldPriceChargeText,
   oldPriceLine,
   parsePlanPriceInput,
+  pixPlanValueText,
   planPriceAdminLabel,
   planPriceDeltaText,
   planPriceErrorMessage,
@@ -19,7 +21,9 @@ import {
   renewalChargeErrorMessage,
   renewalPeriodLabel,
   validUntilLabel,
+  withStorePrices,
 } from "./plan-price";
+import { pixPlanOptions } from "./plan-charge";
 
 const price = (over: Partial<StorePlanPrice> = {}): StorePlanPrice => ({
   planCode: "ENTERPRISE",
@@ -258,6 +262,145 @@ describe("erros", () => {
     );
     expect(renewalChargeErrorMessage({ message: "Cannot POST /v1/admin/…" })).toBe(
       "Não deu para gerar o Pix. Tente de novo.",
+    );
+  });
+});
+
+// ─── Bloco "Cobrar por Pix" (troca de plano), 8.1.4 / T-ADM-5 ───────────────
+// A API cobra no Pix de troca o preço combinado da loja (`chargedPriceInCents`).
+// (a) sem preço combinado: o valor e o texto de antes; (b) com: o combinado.
+
+/** Tabela de planos: Grátis R$ 0, Vip R$ 69,90, Premium R$ 299,00. */
+const CATALOG = [
+  { code: "FREE" as const, monthlyPriceInCents: 0 },
+  { code: "VIP" as const, monthlyPriceInCents: 6990 },
+  { code: "ENTERPRISE" as const, monthlyPriceInCents: 29900 },
+];
+const VIP_TABLE = price({ planCode: "VIP", planName: "Vip", catalogPriceInCents: 6990, chargedPriceInCents: 6990 });
+const PREMIUM_TABLE = price();
+const PREMIUM_199 = price({ storePriceInCents: 19900, chargedPriceInCents: 19900, source: "STORE" });
+
+describe("withStorePrices — valor das opções do Pix de troca", () => {
+  it("(a) sem a lista da loja (API sem preço combinado): o mesmo valor e rótulo de antes", () => {
+    const before = pixPlanOptions(CATALOG, 0);
+    const out = withStorePrices(before, null);
+    expect(out.map(({ value, label, priceInCents }) => ({ value, label, priceInCents }))).toEqual(before);
+    expect(out.every((option) => !option.storePrice)).toBe(true);
+    expect(out.map((option) => option.catalogPriceInCents)).toEqual([6990, 29900]);
+  });
+
+  it("(a) lista da loja sem preço combinado: igual à tabela", () => {
+    const out = withStorePrices(pixPlanOptions(CATALOG, 0), [VIP_TABLE, PREMIUM_TABLE]);
+    expect(out).toEqual([
+      { value: "VIP", label: "Vip · R$ 69,90/mês", priceInCents: 6990, catalogPriceInCents: 6990, storePrice: false },
+      { value: "ENTERPRISE", label: "Premium · R$ 299,00/mês", priceInCents: 29900, catalogPriceInCents: 29900, storePrice: false },
+    ]);
+  });
+
+  it("(b) Premium combinado a R$ 199,00: valor e rótulo com o combinado e a tabela entre parênteses", () => {
+    const out = withStorePrices(pixPlanOptions(CATALOG, 6990), [VIP_TABLE, PREMIUM_199]);
+    expect(out).toEqual([
+      {
+        value: "ENTERPRISE",
+        label: "Premium · R$ 199,00/mês (catálogo R$ 299,00)",
+        priceInCents: 19900,
+        catalogPriceInCents: 29900,
+        storePrice: true,
+      },
+    ]);
+  });
+
+  it("R3: quais planos entram continua pela tabela (Premium combinado abaixo do Vip ainda é subida)", () => {
+    const premium4990 = price({ storePriceInCents: 4990, chargedPriceInCents: 4990, source: "STORE" });
+    const out = withStorePrices(pixPlanOptions(CATALOG, 6990), [VIP_TABLE, premium4990]);
+    expect(out.map((option) => [option.value, option.priceInCents])).toEqual([["ENTERPRISE", 4990]]);
+    // Loja no Premium: nenhum, mesmo com o Vip mais barato na tabela.
+    expect(withStorePrices(pixPlanOptions(CATALOG, 29900), [VIP_TABLE, premium4990])).toEqual([]);
+  });
+
+  it("plano que não veio na lista da loja fica com o valor da tabela", () => {
+    const out = withStorePrices(pixPlanOptions(CATALOG, 0), [PREMIUM_199]);
+    expect(out.map((option) => [option.value, option.priceInCents, option.storePrice])).toEqual([
+      ["VIP", 6990, false],
+      ["ENTERPRISE", 19900, true],
+    ]);
+  });
+});
+
+describe("pixPlanValueText — de onde vem o valor do Pix que vai ser gerado", () => {
+  it("(a) sem preço combinado: o texto de antes", () => {
+    const [premium] = withStorePrices(pixPlanOptions(CATALOG, 6990), [PREMIUM_TABLE]);
+    expect(pixPlanValueText(premium)).toBe(
+      "Valor: R$ 299,00, a mensalidade cheia do plano Premium na tabela de planos. Sem proporcional. O Pix vale por 24 horas.",
+    );
+  });
+
+  it("(b) com preço combinado: o combinado, e a tabela entre parênteses", () => {
+    const [premium] = withStorePrices(pixPlanOptions(CATALOG, 6990), [PREMIUM_199]);
+    expect(pixPlanValueText(premium)).toBe(
+      "Valor: R$ 199,00, o preço combinado desta empresa para o Premium (catálogo R$ 299,00). Sem proporcional. O Pix vale por 24 horas.",
+    );
+  });
+
+  it("preço combinado igual à tabela: diz que é o combinado, sem a tabela repetida", () => {
+    const same = price({ storePriceInCents: 29900, chargedPriceInCents: 29900, source: "STORE" });
+    const [premium] = withStorePrices(pixPlanOptions(CATALOG, 6990), [same]);
+    expect(premium.label).toBe("Premium · R$ 299,00/mês");
+    expect(pixPlanValueText(premium)).toBe(
+      "Valor: R$ 299,00, o preço combinado desta empresa para o Premium. Sem proporcional. O Pix vale por 24 horas.",
+    );
+  });
+});
+
+describe("livePlanChargeValue — o Pix de troca em aberto", () => {
+  const TABLE_TEXT =
+    "Valor: mensalidade cheia do plano Premium, da tabela de planos, lida na hora de gerar. Sem proporcional.";
+
+  it("(a) sem a lista da loja: o texto de antes", () => {
+    expect(livePlanChargeValue({ planCode: "ENTERPRISE", amountInCents: 29900 }, null)).toEqual({
+      text: TABLE_TEXT,
+      oldPriceText: null,
+    });
+  });
+
+  it("(a) Pix com o valor da tabela e sem preço combinado: o texto de antes", () => {
+    expect(
+      livePlanChargeValue({ planCode: "ENTERPRISE", amountInCents: 29900 }, [PREMIUM_TABLE]),
+    ).toEqual({ text: TABLE_TEXT, oldPriceText: null });
+  });
+
+  it("(b) Pix com o preço combinado: diz que é o combinado (não 'da tabela')", () => {
+    expect(
+      livePlanChargeValue({ planCode: "ENTERPRISE", amountInCents: 19900 }, [PREMIUM_199]),
+    ).toEqual({
+      text: "Valor: R$ 199,00, o preço combinado desta empresa para o Premium (catálogo R$ 299,00), lido na hora de gerar. Sem proporcional.",
+      oldPriceText: null,
+    });
+  });
+
+  it("Pix de R$ 299,00 gerado antes do preço combinado: valor gravado, sem afirmar a origem, e a linha do valor antigo", () => {
+    expect(
+      livePlanChargeValue({ planCode: "ENTERPRISE", amountInCents: 29900 }, [PREMIUM_199]),
+    ).toEqual({
+      text: "Valor: R$ 299,00, gravado no Pix na hora de gerar. Sem proporcional.",
+      oldPriceText:
+        "Este Pix tem o valor antigo (R$ 299,00). O valor de agora é R$ 199,00. Para cobrar o valor novo, cancele este Pix e gere outro.",
+    });
+  });
+
+  it("Pix de R$ 199,00 depois que o preço combinado foi tirado: volta a R$ 299,00", () => {
+    expect(
+      livePlanChargeValue({ planCode: "ENTERPRISE", amountInCents: 19900 }, [PREMIUM_TABLE]),
+    ).toEqual({
+      text: "Valor: R$ 199,00, gravado no Pix na hora de gerar. Sem proporcional.",
+      oldPriceText:
+        "Este Pix tem o valor antigo (R$ 199,00). O valor de agora é R$ 299,00. Para cobrar o valor novo, cancele este Pix e gere outro.",
+    });
+  });
+
+  it("plano do Pix fora da lista da loja: o texto de antes", () => {
+    expect(livePlanChargeValue({ planCode: "VIP", amountInCents: 6990 }, [PREMIUM_199]).text).toBe(
+      "Valor: mensalidade cheia do plano Vip, da tabela de planos, lida na hora de gerar. Sem proporcional.",
     );
   });
 });

@@ -24,7 +24,6 @@ import {
   usePlanChargeMutations,
   usePlanCharges,
 } from "@/modules/admin/application/use-admin-subscriptions";
-import { PLAN_LABEL } from "@/modules/admin/domain/assignable-plans";
 import {
   httpsUrlOrNull,
   pixPlanOptions,
@@ -33,7 +32,27 @@ import {
   planChargePlanLabel,
   planChargeStatus,
 } from "@/modules/admin/domain/plan-charge";
-import type { AdminPlanCharge, PlanCode } from "@/modules/admin/infrastructure/subscriptions-api";
+import {
+  livePlanChargeValue,
+  pixPlanValueText,
+  withStorePrices,
+} from "@/modules/admin/domain/plan-price";
+import type {
+  AdminPlanCharge,
+  PlanCode,
+  StorePlanPrices,
+} from "@/modules/admin/infrastructure/subscriptions-api";
+
+/**
+ * A leitura do preço desta empresa por plano (`usePlanPrices`), como a tela precisa.
+ * `data`: `undefined` = ainda não chegou (ou deu erro); `null` = API sem a rota (404).
+ */
+export interface StorePlanPricesRead {
+  data: StorePlanPrices | null | undefined;
+  isError: boolean;
+  isFetching: boolean;
+  refetch: () => unknown;
+}
 
 /** "21/12 às 14:32", sempre em Brasília (não no fuso do navegador). */
 const at = (iso: string | null) => formatInstantBrt(iso).replace(" ", " às ");
@@ -81,8 +100,10 @@ const TOUCH = "h-11 w-full sm:h-9 sm:w-auto";
  * na hora, sem cobrança.
  *
  * - Aqui a pílula só ESCOLHE; quem gera é o botão, que mostra o valor antes.
- * - O valor é sempre a mensalidade cheia do plano na tabela de planos. Depois de
- *   gerar, a tela mostra o valor gravado na cobrança, não o da tabela de agora.
+ * - O valor é o que a API cobra: o preço combinado desta empresa para o plano,
+ *   senão a mensalidade cheia da tabela de planos (21/12/2026, `planPrices`).
+ *   Quais planos aparecem continua pela tabela. Depois de gerar, a tela mostra o
+ *   valor gravado na cobrança, não o de agora.
  * - Enquanto há Pix pendente, a tela confere o pagamento sozinha (`usePlanCharges`).
  * - Cancelar pede confirmação: não tem desfazer.
  */
@@ -90,6 +111,7 @@ export function PlanPixSection({
   storeId,
   currentPlan,
   courtesyUntil,
+  planPrices,
   className,
 }: {
   storeId: string;
@@ -97,11 +119,22 @@ export function PlanPixSection({
   currentPlan: { code: PlanCode; monthlyPriceInCents: number };
   /** Loja em cortesia não recebe Pix: a cortesia tem de ser encerrada antes. */
   courtesyUntil: string | null;
+  /**
+   * Preço desta empresa por plano (08-preco-combinado.md, 8.1.4). Sem a prop, ou
+   * com `data: null` (API sem a rota), vale a tabela, como antes. Enquanto não
+   * chega (ou com erro), não há botão de gerar: sem o preço certo, sem Pix.
+   */
+  planPrices?: StorePlanPricesRead;
   className?: string;
 }) {
   const prices = useActivePlanPrices();
   const charges = usePlanCharges(storeId);
   const { generate, cancel } = usePlanChargeMutations(storeId);
+
+  // `null` = vale a tabela (sem a prop, ou API sem a rota).
+  const storePrices = planPrices?.data?.prices ?? null;
+  const storePricesMissing = !!planPrices && planPrices.data === undefined;
+  const storePricesFailed = storePricesMissing && planPrices?.isError === true;
 
   // `null` = segue a primeira opção (o plano mais barato acima do atual).
   const [choice, setChoice] = useState<PlanCode | null>(null);
@@ -117,8 +150,14 @@ export function PlanPixSection({
   const earlier = recent.filter((charge) => charge.id !== latest?.id);
   const paidNotApplied = recent.some((charge) => charge.displayStatus === "PAID_NOT_APPLIED");
 
-  const options = pixPlanOptions(prices.data, currentPlan.monthlyPriceInCents);
+  // Quais planos: pela tabela (R3). O valor: o que a API cobra desta empresa.
+  const options = withStorePrices(
+    pixPlanOptions(prices.data, currentPlan.monthlyPriceInCents),
+    storePrices,
+  );
   const selected = options.find((option) => option.value === choice) ?? options[0] ?? null;
+  // Sem a lista da loja ainda, a origem do valor do Pix em aberto não é afirmada.
+  const liveValue = live && !storePricesMissing ? livePlanChargeValue(live, storePrices) : null;
   const underCourtesy = !!courtesyUntil && new Date(courtesyUntil) > new Date();
   const busy = generate.isPending || cancel.isPending;
 
@@ -205,9 +244,12 @@ export function PlanPixSection({
 
               {live && (
                 <>
-                  <p className="text-xs text-neutral-500">
-                    {`Valor: mensalidade cheia do plano ${planChargePlanLabel(live.planCode)}, da tabela de planos, lida na hora de gerar. Sem proporcional.`}
-                  </p>
+                  {liveValue && <p className="text-xs text-neutral-500">{liveValue.text}</p>}
+                  {liveValue?.oldPriceText && (
+                    <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                      {liveValue.oldPriceText}
+                    </p>
+                  )}
 
                   {qrUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element -- imagem do QR vem da Woovi (host externo)
@@ -282,11 +324,25 @@ export function PlanPixSection({
             </p>
           )}
 
-          {!live && !underCourtesy && prices.isLoading && (
+          {!live && !underCourtesy && (prices.isLoading || (storePricesMissing && !storePricesFailed)) && (
             <p className="text-sm text-neutral-500">
               <Loader2 className="w-4 h-4 animate-spin inline mr-2" aria-hidden="true" />
               Carregando os planos…
             </p>
+          )}
+
+          {!live && !underCourtesy && storePricesFailed && (
+            <div className="space-y-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              <p>Não foi possível carregar o preço desta empresa. Sem o preço, o Pix não é gerado.</p>
+              <Button
+                variant="outline"
+                className={TOUCH}
+                disabled={planPrices?.isFetching}
+                onClick={() => planPrices?.refetch()}
+              >
+                Tentar de novo
+              </Button>
+            </div>
           )}
 
           {!live && !underCourtesy && prices.isError && !prices.data && (
@@ -309,7 +365,7 @@ export function PlanPixSection({
             </p>
           )}
 
-          {!live && !underCourtesy && selected && (
+          {!live && !underCourtesy && selected && !storePricesMissing && (
             <div className="space-y-3">
               <div>
                 <p className="text-sm font-medium">Plano a cobrar</p>
@@ -322,9 +378,7 @@ export function PlanPixSection({
                   onChange={setChoice}
                 />
               </div>
-              <p className="text-sm text-neutral-600">
-                {`Valor: ${formatCents(selected.priceInCents)}, a mensalidade cheia do plano ${PLAN_LABEL[selected.value]} na tabela de planos. Sem proporcional. O Pix vale por 24 horas.`}
-              </p>
+              <p className="text-sm text-neutral-600">{pixPlanValueText(selected)}</p>
               <Button
                 className={TOUCH}
                 disabled={busy}

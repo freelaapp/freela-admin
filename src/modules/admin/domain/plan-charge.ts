@@ -3,7 +3,9 @@
  * Sem React e sem rede: tudo aqui é testável isolado.
  *
  * O admin escolhe o plano, gera o Pix e o plano SÓ muda quando o pagamento cai.
- * O Pix é só para subir de plano, pelo valor cheio da tabela de planos.
+ * O Pix é só para subir de plano (pela tabela de planos). O VALOR cobrado é o
+ * preço combinado da loja, senão o da tabela: a tela troca o valor das opções
+ * com `withStorePrices` (plan-price.ts, 21/12/2026).
  */
 import { formatCents } from "@/lib/money";
 import type { ApiError } from "../infrastructure/api-error";

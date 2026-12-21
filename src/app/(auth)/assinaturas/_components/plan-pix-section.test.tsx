@@ -9,9 +9,10 @@ import type {
   AdminPlanCharge,
   OpenPlanChargeResult,
   PlanCode,
+  StorePlanPrice,
 } from "@/modules/admin/infrastructure/subscriptions-api";
 
-import { PlanPixSection } from "./plan-pix-section";
+import { PlanPixSection, type StorePlanPricesRead } from "./plan-pix-section";
 
 const api = vi.hoisted(() => ({
   listActivePlanPrices: vi.fn(),
@@ -88,6 +89,7 @@ function renderSection(
   props: {
     currentPlan?: { code: PlanCode; monthlyPriceInCents: number };
     courtesyUntil?: string | null;
+    planPrices?: StorePlanPricesRead;
   } = {},
 ) {
   const client = new QueryClient({
@@ -99,6 +101,7 @@ function renderSection(
         storeId="store-1"
         currentPlan={props.currentPlan ?? { code: "FREE", monthlyPriceInCents: 0 }}
         courtesyUntil={props.courtesyUntil ?? null}
+        planPrices={props.planPrices}
       />
     </QueryClientProvider>,
   );
@@ -440,5 +443,173 @@ describe("PlanPixSection — último Pix e cobranças anteriores", () => {
     expect(screen.getByText("Cancelado")).toBeInTheDocument();
     expect(screen.getByText("Premium · R$ 299,00")).toBeInTheDocument();
     expect(screen.getByText("Pago")).toBeInTheDocument();
+  });
+});
+
+// ─── Preço combinado da empresa (21/12/2026, 8.1.4 / T-ADM-5) ───────────────
+// A API cobra no Pix de troca o preço combinado da loja. Sem `planPrices`, os
+// testes acima são a foto do texto de antes, que não muda.
+
+const storePrice = (over: Partial<StorePlanPrice>): StorePlanPrice => ({
+  planCode: "ENTERPRISE",
+  planName: "Premium",
+  isActive: true,
+  catalogPriceInCents: 29900,
+  storePriceInCents: null,
+  chargedPriceInCents: 29900,
+  source: "CATALOG",
+  updatedAt: null,
+  updatedByAdminEmail: null,
+  ...over,
+});
+const VIP_TABLE = storePrice({ planCode: "VIP", planName: "Vip", catalogPriceInCents: 6990, chargedPriceInCents: 6990 });
+const PREMIUM_TABLE = storePrice({});
+/** O desconto do Coco Bambu JK: Premium de R$ 299,00 por R$ 199,00. */
+const PREMIUM_199 = storePrice({ storePriceInCents: 19900, chargedPriceInCents: 19900, source: "STORE" });
+
+const read = (prices: StorePlanPrice[] | null, over: Partial<StorePlanPricesRead> = {}): StorePlanPricesRead => ({
+  data: prices ? { storeId: "store-1", prices, openCharges: [] } : null,
+  isError: false,
+  isFetching: false,
+  refetch: vi.fn(),
+  ...over,
+});
+
+describe("PlanPixSection — preço combinado da empresa", () => {
+  it("(a) lista da loja sem preço combinado: os mesmos textos e valores de antes", async () => {
+    renderSection({ planPrices: read([VIP_TABLE, PREMIUM_TABLE]) });
+
+    expect(await screen.findByRole("button", { name: "Gerar Pix de R$ 69,90" })).toBeEnabled();
+    expect(
+      screen.getByText(
+        "Valor: R$ 69,90, a mensalidade cheia do plano Vip na tabela de planos. Sem proporcional. O Pix vale por 24 horas.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("radio").map((radio) => radio.textContent)).toEqual([
+      "Vip · R$ 69,90/mês",
+      "Premium · R$ 299,00/mês",
+    ]);
+  });
+
+  it("(a) API sem a rota do preço (data null): como antes", async () => {
+    renderSection({ currentPlan: { code: "VIP", monthlyPriceInCents: 6990 }, planPrices: read(null) });
+
+    expect(await screen.findByRole("button", { name: "Gerar Pix de R$ 299,00" })).toBeEnabled();
+  });
+
+  it("(b) Premium combinado a R$ 199,00: rótulo, texto e botão com o combinado; o pedido leva só a loja e o plano", async () => {
+    api.openPlanCharge.mockResolvedValue({ charge: { ...PENDING, planCode: "ENTERPRISE", amountInCents: 19900 }, reused: false });
+    renderSection({
+      currentPlan: { code: "VIP", monthlyPriceInCents: 6990 },
+      planPrices: read([VIP_TABLE, PREMIUM_199]),
+    });
+
+    const button = await screen.findByRole("button", { name: "Gerar Pix de R$ 199,00" });
+    expect(screen.getAllByRole("radio").map((radio) => radio.textContent)).toEqual([
+      "Premium · R$ 199,00/mês (catálogo R$ 299,00)",
+    ]);
+    expect(
+      screen.getByText(
+        "Valor: R$ 199,00, o preço combinado desta empresa para o Premium (catálogo R$ 299,00). Sem proporcional. O Pix vale por 24 horas.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/R\$ 299,00, a mensalidade cheia/)).not.toBeInTheDocument();
+
+    fireEvent.click(button);
+    await waitFor(() => expect(api.openPlanCharge).toHaveBeenCalledTimes(1));
+    // Nunca vai valor no pedido: quem decide é a API.
+    expect(api.openPlanCharge.mock.calls[0]).toEqual(["store-1", "ENTERPRISE"]);
+  });
+
+  it("R3: loja no Vip com o Premium combinado a R$ 49,90 (abaixo do Vip) ainda vê o Premium", async () => {
+    renderSection({
+      currentPlan: { code: "VIP", monthlyPriceInCents: 6990 },
+      planPrices: read([VIP_TABLE, storePrice({ storePriceInCents: 4990, chargedPriceInCents: 4990, source: "STORE" })]),
+    });
+
+    expect(await screen.findByRole("button", { name: "Gerar Pix de R$ 49,90" })).toBeEnabled();
+    expect(screen.getAllByRole("radio").map((radio) => radio.textContent)).toEqual([
+      "Premium · R$ 49,90/mês (catálogo R$ 299,00)",
+    ]);
+  });
+
+  it("preço da empresa ainda carregando: sem botão de gerar (não mostra o valor da tabela)", async () => {
+    renderSection({ planPrices: { ...read(null), data: undefined } });
+
+    expect(await screen.findByText("Carregando os planos…")).toBeInTheDocument();
+    // A tabela e os Pix já chegaram; mesmo assim, nada de botão.
+    await waitFor(() => expect(api.listActivePlanPrices).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: /Gerar/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/R\$ 69,90/)).not.toBeInTheDocument();
+  });
+
+  it("preço da empresa com erro: explica, sem botão de gerar, e 'Tentar de novo' lê de novo", async () => {
+    const refetch = vi.fn();
+    renderSection({ planPrices: { ...read(null), data: undefined, isError: true, refetch } });
+
+    expect(
+      await screen.findByText("Não foi possível carregar o preço desta empresa. Sem o preço, o Pix não é gerado."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Gerar/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Carregando os planos…")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  describe("Pix em aberto", () => {
+    const LIVE_199 = { ...PENDING, planCode: "ENTERPRISE", amountInCents: 19900 };
+    const LIVE_299 = { ...PENDING, planCode: "ENTERPRISE", amountInCents: 29900 };
+
+    it("(b) Pix com o preço combinado: diz que é o combinado, não 'da tabela de planos'", async () => {
+      api.listPlanCharges.mockResolvedValue({ live: LIVE_199, recent: [LIVE_199] });
+      renderSection({ planPrices: read([VIP_TABLE, PREMIUM_199]) });
+
+      expect(await screen.findByText("Premium · R$ 199,00")).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "Valor: R$ 199,00, o preço combinado desta empresa para o Premium (catálogo R$ 299,00), lido na hora de gerar. Sem proporcional.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/da tabela de planos/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/valor antigo/)).not.toBeInTheDocument();
+    });
+
+    it("(a) Pix com o valor da tabela e sem preço combinado: o texto de antes", async () => {
+      api.listPlanCharges.mockResolvedValue({ live: LIVE_299, recent: [LIVE_299] });
+      renderSection({ planPrices: read([VIP_TABLE, PREMIUM_TABLE]) });
+
+      expect(
+        await screen.findByText(
+          "Valor: mensalidade cheia do plano Premium, da tabela de planos, lida na hora de gerar. Sem proporcional.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/valor antigo/)).not.toBeInTheDocument();
+    });
+
+    it("Pix de R$ 299,00 de antes do desconto: valor gravado e a linha do valor antigo", async () => {
+      api.listPlanCharges.mockResolvedValue({ live: LIVE_299, recent: [LIVE_299] });
+      renderSection({ planPrices: read([VIP_TABLE, PREMIUM_199]) });
+
+      expect(
+        await screen.findByText(
+          "Este Pix tem o valor antigo (R$ 299,00). O valor de agora é R$ 199,00. Para cobrar o valor novo, cancele este Pix e gere outro.",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("Valor: R$ 299,00, gravado no Pix na hora de gerar. Sem proporcional."),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/da tabela de planos/)).not.toBeInTheDocument();
+      // A ação para isso está no próprio bloco.
+      expect(screen.getByRole("button", { name: "Cancelar este Pix" })).toBeEnabled();
+    });
+
+    it("preço da empresa ainda carregando: mostra o valor do Pix, sem dizer de onde veio", async () => {
+      api.listPlanCharges.mockResolvedValue({ live: LIVE_199, recent: [LIVE_199] });
+      renderSection({ planPrices: { ...read(null), data: undefined } });
+
+      expect(await screen.findByText("Premium · R$ 199,00")).toBeInTheDocument();
+      expect(screen.queryByText(/Valor:/)).not.toBeInTheDocument();
+      expect(screen.getByAltText("QR Code do Pix")).toBeInTheDocument();
+    });
   });
 });
