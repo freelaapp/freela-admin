@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 import type { FixedJobTrialAdmin, FixedJobTrialSummary } from "../domain/fixed-job-trial";
 
@@ -159,17 +161,33 @@ export async function getSubscription(storeId: string): Promise<SubscriptionDeta
   return res.data.data;
 }
 
-export async function assignPlan(storeId: string, planCode: PlanCode) {
+/**
+ * Trocar direto e cortesia cancelam o Pix de troca de plano em aberto da loja
+ * (API de 21/12/2026) e devolvem quantos foram. API anterior não manda o campo:
+ * conta como zero. Nunca lança: a troca ou a cortesia já foi feita.
+ */
+export interface PlanPixCancelled {
+  cancelledPendingCharges: number;
+}
+
+const cancelledPendingSchema = z.object({ cancelledPendingCharges: z.number() });
+
+function cancelledPendingChargesOf(data: unknown): number {
+  const parsed = cancelledPendingSchema.safeParse(data);
+  return parsed.success ? parsed.data.cancelledPendingCharges : 0;
+}
+
+export async function assignPlan(storeId: string, planCode: PlanCode): Promise<PlanPixCancelled> {
   const res = await subscriptionsApi.patch(`/${storeId}`, { planCode, immediate: true });
-  return res.data.data;
+  return { cancelledPendingCharges: cancelledPendingChargesOf(res.data?.data) };
 }
 
 export async function grantCourtesy(
   storeId: string,
   input: { planCode?: PlanCode; months: number; note?: string },
-) {
+): Promise<PlanPixCancelled> {
   const res = await subscriptionsApi.post(`/${storeId}/courtesy`, input);
-  return res.data.data;
+  return { cancelledPendingCharges: cancelledPendingChargesOf(res.data?.data) };
 }
 
 export async function revokeCourtesy(storeId: string, note?: string) {
@@ -209,6 +227,133 @@ export async function updateFixedJobTrial(
 export async function revokeFixedJobTrial(storeId: string, note?: string): Promise<FixedJobTrialAdmin> {
   const res = await subscriptionsApi.delete(`/${storeId}/fixed-job-trial`, { data: { note } });
   return res.data.data;
+}
+
+// ─── Pix na troca de plano (20/12/2026, cartão 0f9b8f97) ────────────────────
+// O admin gera o Pix e o plano SÓ muda quando o pagamento cai (pela API, no aviso
+// da Woovi). Trocar direto (`assignPlan`) continua existindo, na hora e sem cobrança.
+//
+// - `POST   /:storeId/plan-charge { planCode }` → `{ charge, reused }`
+// - `GET    /:storeId/plan-charges`             → `{ live, recent }`
+// - `DELETE /:storeId/plan-charge/:chargeId`    → `{ charge }` (sem corpo)
+//
+// Formato lido do controller e de `subscription-charge-view.ts` da API. Respostas
+// validadas com Zod na fronteira; campo a mais é ignorado e situação desconhecida
+// não derruba a tela (vira texto cru).
+
+const nullableText = z
+  .string()
+  .nullable()
+  .optional()
+  .transform((v) => v ?? null);
+
+/**
+ * Situação da cobrança, calculada pela API na leitura (nada grava "vencido"):
+ * `PAID_NOT_APPLIED` = o dinheiro entrou depois de a cobrança ser cancelada ou
+ * vencer, e o plano NÃO foi trocado.
+ */
+export type PlanChargeDisplayStatus =
+  | "AWAITING_PAYMENT"
+  | "EXPIRED"
+  | "PAID"
+  | "CANCELLED"
+  | "PAID_NOT_APPLIED";
+
+const planChargeSchema = z.object({
+  id: z.string(),
+  planCode: z.string(),
+  /** Mensalidade cheia do plano, gravada na cobrança na hora de gerar. */
+  amountInCents: z.number(),
+  status: z.string(),
+  displayStatus: z.string(),
+  /** Código, imagem e link só vêm preenchidos enquanto a cobrança espera o pagamento. */
+  brCode: nullableText,
+  qrCodeImage: nullableText,
+  paymentLinkUrl: nullableText,
+  expiresAt: z.string(),
+  paidAt: nullableText,
+  createdAt: z.string(),
+  /** Quem gerou pelo painel; `null` = a própria empresa, no site ou no app. */
+  createdByAdminEmail: nullableText,
+  cancelledAt: nullableText,
+  /** E-mail de quem cancelou, ou uma marca de sistema (`system:…`). */
+  cancelledByAdminEmail: nullableText,
+});
+
+const planChargesSchema = z.object({
+  live: planChargeSchema
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
+  recent: z.array(planChargeSchema).optional().default([]),
+});
+
+const openPlanChargeSchema = z.object({
+  charge: planChargeSchema,
+  reused: z.boolean().optional().default(false),
+});
+
+const cancelPlanChargeSchema = z.object({ charge: planChargeSchema });
+
+export type AdminPlanCharge = z.infer<typeof planChargeSchema>;
+/** `live` = a cobrança de troca que dá para pagar agora; `recent` = as 5 últimas. */
+export type AdminPlanCharges = z.infer<typeof planChargesSchema>;
+/** `reused` = já existia uma cobrança viva do mesmo plano e preço: é a mesma. */
+export type OpenPlanChargeResult = z.infer<typeof openPlanChargeSchema>;
+
+/** Corpo só com `{ planCode }`: o valor nunca vai no pedido (a API recusa campo a mais). */
+export async function openPlanCharge(
+  storeId: string,
+  planCode: PlanCode,
+): Promise<OpenPlanChargeResult> {
+  const res = await subscriptionsApi.post(`/${encodeURIComponent(storeId)}/plan-charge`, {
+    planCode,
+  });
+  return openPlanChargeSchema.parse(res.data?.data);
+}
+
+export async function listPlanCharges(storeId: string): Promise<AdminPlanCharges> {
+  const res = await subscriptionsApi.get(`/${encodeURIComponent(storeId)}/plan-charges`);
+  return planChargesSchema.parse(res.data?.data);
+}
+
+/** Sem corpo: a loja e a cobrança vão na URL. */
+export async function cancelPlanCharge(storeId: string, chargeId: string): Promise<AdminPlanCharge> {
+  const res = await subscriptionsApi.delete(
+    `/${encodeURIComponent(storeId)}/plan-charge/${encodeURIComponent(chargeId)}`,
+  );
+  return cancelPlanChargeSchema.parse(res.data?.data).charge;
+}
+
+/** Plano ativo com a mensalidade da tabela de planos (`GET /v1/plans`). */
+export interface ActivePlanPrice {
+  code: PlanCode;
+  monthlyPriceInCents: number;
+}
+
+const PLAN_CODES: readonly string[] = ["FREE", "BASIC", "VIP", "ENTERPRISE"];
+const isPlanCode = (code: string): code is PlanCode => PLAN_CODES.includes(code);
+
+const planPriceSchema = z.object({
+  code: z.string(),
+  monthlyPriceInCents: z.number(),
+  isActive: z.boolean().optional(),
+});
+
+/**
+ * Planos ativos com o preço, para o botão do Pix mostrar o valor antes de gerar.
+ * Plano sem preço na resposta derruba a leitura de propósito: sem preço, sem botão.
+ */
+export async function listActivePlanPrices(): Promise<ActivePlanPrice[]> {
+  const res = await plansApi.get("");
+  const plans = z.array(planPriceSchema).parse(res.data?.data);
+  const active: ActivePlanPrice[] = [];
+  for (const plan of plans) {
+    if (plan.isActive !== false && isPlanCode(plan.code)) {
+      active.push({ code: plan.code, monthlyPriceInCents: plan.monthlyPriceInCents });
+    }
+  }
+  return active;
 }
 
 // ─── Semana sem taxa (lote) ─────────────────────────────────────────────────
