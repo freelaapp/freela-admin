@@ -442,3 +442,43 @@ describe("PlanPixSection — último Pix e cobranças anteriores", () => {
     expect(screen.getByText("Pago")).toBeInTheDocument();
   });
 });
+
+describe("PlanPixSection — cobrança de troca paga no cartão", () => {
+  it("mostra 'Cartão' com bandeira e final, e não chama a linha de Pix", async () => {
+    const card = closed({
+      id: "ch-7",
+      status: "PAID",
+      displayStatus: "PAID",
+      paidAt: "2026-12-20T17:40:00.000Z",
+      method: "CARD",
+      cardBrand: "VISA",
+      cardLast4: "1234",
+    });
+    api.listPlanCharges.mockResolvedValue({ live: null, recent: [card] });
+    renderSection();
+
+    expect(await screen.findByText("Última cobrança no cartão")).toBeInTheDocument();
+    expect(screen.getByText("Cartão Visa final 1234")).toBeInTheDocument();
+    expect(screen.queryByText("Último Pix")).not.toBeInTheDocument();
+  });
+
+  it("troca no cartão esperando o pagamento, contestada ou estornada: a linha diz", async () => {
+    const waiting = closed({ id: "ch-8", displayStatus: "AWAITING_PAYMENT", method: "CARD" });
+    const disputed = closed({
+      id: "ch-6",
+      status: "PAID",
+      displayStatus: "PAID",
+      paidAt: "2026-12-19T12:00:00.000Z",
+      method: "CARD",
+      chargebackStatus: "REQUESTED",
+      refundedAt: "2026-12-20T12:00:00.000Z",
+    });
+    api.listPlanCharges.mockResolvedValue({ live: null, recent: [waiting, disputed] });
+    renderSection();
+
+    expect(await screen.findByText(/esperando o cartão até 21\/12 às 14:32/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/pago em 19\/12 às 09:00 · contestado no banco · estornado em 20\/12 às 09:00/),
+    ).toBeInTheDocument();
+  });
+});

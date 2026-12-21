@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/table";
 import {
   useActivePlanCodes,
+  useLiveCardStatus,
   useSubscriptionDetail,
   useSubscriptionMutations,
   useSubscriptions,
@@ -54,7 +55,12 @@ import {
   quotaCell,
   quotaSummary,
 } from "@/modules/admin/application/subscription-quota-presentation";
+import {
+  CardStopConfirmDialog,
+  type CardGuardedAction,
+} from "./_components/card-stop-confirm-dialog";
 import { FixedJobTrialSection } from "./_components/fixed-job-trial-section";
+import { PlanCardSection } from "./_components/plan-card-section";
 import { PlanPixSection } from "./_components/plan-pix-section";
 
 
@@ -335,6 +341,18 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
   // refetch chegar (parecia que a troca "fechava" sozinha). `null` = segue o
   // detalhe; volta a `null` quando a troca falha.
   const [pendingPlan, setPendingPlan] = useState<PlanCode | null>(null);
+  // Loja com cartão ligado (ou link do cartão esperando o cadastro): trocar de
+  // plano, dar cortesia e estender o ciclo desligam o cartão, então pedem
+  // confirmação com o aviso. Sem cartão, ou API sem o recurso: um clique, como antes.
+  const liveCard = useLiveCardStatus(storeId);
+  const [cardGuarded, setCardGuarded] = useState<CardGuardedAction | null>(null);
+  const guardCard = (title: string, run: () => void) => {
+    if (liveCard) setCardGuarded({ title, run });
+    else run();
+  };
+  // O cartão deixou de estar ligado com a confirmação aberta: fecha, sem rodar.
+  // Assim ela também não reabre sozinha se um cartão for ligado depois.
+  if (cardGuarded && !liveCard) setCardGuarded(null);
 
   if (!row) return null;
 
@@ -470,12 +488,14 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
               <Button
                 disabled={busy || !Number(courtesyMonths)}
                 onClick={() =>
-                  courtesy.mutate({
-                    storeId: row.storeId,
-                    months: Number(courtesyMonths),
-                    ...(courtesyPlan ? { planCode: courtesyPlan } : {}),
-                    ...(courtesyNote.trim() ? { note: courtesyNote.trim() } : {}),
-                  })
+                  guardCard(`Liberar ${courtesyMonths} mês(es) de cortesia?`, () =>
+                    courtesy.mutate({
+                      storeId: row.storeId,
+                      months: Number(courtesyMonths),
+                      ...(courtesyPlan ? { planCode: courtesyPlan } : {}),
+                      ...(courtesyNote.trim() ? { note: courtesyNote.trim() } : {}),
+                    }),
+                  )
                 }
               >
                 {courtesy.isPending ? (
@@ -510,13 +530,15 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                   options={planOptions}
                   value={pendingPlan ?? detail.plan.code}
                   disabled={busy}
-                  onChange={(planCode) => {
-                    setPendingPlan(planCode);
-                    changePlan.mutate(
-                      { storeId: row.storeId, planCode },
-                      { onSettled: () => setPendingPlan(null) },
-                    );
-                  }}
+                  onChange={(planCode) =>
+                    guardCard(`Trocar o plano para ${PLAN_LABEL[planCode]}?`, () => {
+                      setPendingPlan(planCode);
+                      changePlan.mutate(
+                        { storeId: row.storeId, planCode },
+                        { onSettled: () => setPendingPlan(null) },
+                      );
+                    })
+                  }
                 />
               </div>
 
@@ -529,6 +551,16 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                 storeId={row.storeId}
                 currentPlan={detail.plan}
                 courtesyUntil={sub?.courtesyUntil ?? null}
+              />
+
+              {/* Mensalidade no cartão: logo depois do Pix. API sem o recurso: não aparece. */}
+              <PlanCardSection
+                key={`card-${row.storeId}`}
+                className="sm:order-last sm:col-span-2"
+                storeId={row.storeId}
+                currentPlan={detail.plan}
+                courtesyUntil={sub?.courtesyUntil ?? null}
+                currentPeriodEnd={sub?.currentPeriodEnd ?? null}
               />
 
               <div className="space-y-2">
@@ -550,7 +582,9 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                     variant="secondary"
                     disabled={busy || !Number(extendDays)}
                     onClick={() =>
-                      extend.mutate({ storeId: row.storeId, days: Number(extendDays) })
+                      guardCard(`Estender o ciclo em ${extendDays} dias?`, () =>
+                        extend.mutate({ storeId: row.storeId, days: Number(extendDays) }),
+                      )
                     }
                   >
                     Estender
@@ -632,6 +666,14 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
             Fechar
           </Button>
         </DialogFooter>
+
+        {liveCard && (
+          <CardStopConfirmDialog
+            action={cardGuarded}
+            cardStatus={liveCard}
+            onClose={() => setCardGuarded(null)}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
