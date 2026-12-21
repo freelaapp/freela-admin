@@ -212,11 +212,18 @@ export function RenewalPixBlock({
           {live?.stale && (
             <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
               <p className="break-words">
-                {`Pix da renovação de um ciclo que mudou: ${formatCents(live.amountInCents)} · pagaria ${renewalPeriodLabel(live)}.`}
-                {currentPeriodEnd
-                  ? ` O ciclo da empresa agora termina em ${brtDayLabel(currentPeriodEnd)}.`
-                  : ""}
-                {" Este Pix não vale mais para a renovação."}
+                {!live.brCode && blocked ? (
+                  // Do ciclo certo, só sem código Pix: o texto é o da API.
+                  blocked.message
+                ) : (
+                  <>
+                    {`Pix da renovação de um ciclo que mudou: ${formatCents(live.amountInCents)} · pagaria ${renewalPeriodLabel(live)}.`}
+                    {currentPeriodEnd
+                      ? ` O ciclo da empresa agora termina em ${brtDayLabel(currentPeriodEnd)}.`
+                      : ""}
+                    {" Este Pix não vale mais para a renovação."}
+                  </>
+                )}
               </p>
               <Button
                 className={TOUCH}

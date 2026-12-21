@@ -95,7 +95,9 @@ describe("paidAheadUntil (sinal 'pago adiantado', o mesmo da API)", () => {
       paidAheadUntil({
         currentPeriodStart: "2026-12-21T14:00:00.000Z",
         currentPeriodEnd: "2027-02-20T02:59:59.999Z",
-        renewals: [{ status: "PAID", coversPeriodStart: CYCLE_END }],
+        renewals: [
+          { status: "PAID", coversPeriodStart: CYCLE_END, coversPeriodEnd: "2027-02-20T02:59:59.999Z" },
+        ],
         now: NOW,
       }),
     ).toBe("2027-02-20T02:59:59.999Z");
@@ -107,9 +109,22 @@ describe("paidAheadUntil (sinal 'pago adiantado', o mesmo da API)", () => {
         currentPeriodStart: "2026-12-20T03:00:00.000Z",
         currentPeriodEnd: CYCLE_END,
         renewals: [
-          { status: "PENDING", coversPeriodStart: CYCLE_END },
-          { status: "PAID", coversPeriodStart: "2026-12-20T02:59:59.999Z" },
-          { status: "CANCELLED", coversPeriodStart: CYCLE_END },
+          { status: "PENDING", coversPeriodStart: CYCLE_END, coversPeriodEnd: CYCLE_END },
+          { status: "PAID", coversPeriodStart: "2026-12-20T02:59:59.999Z", coversPeriodEnd: CYCLE_END },
+          { status: "CANCELLED", coversPeriodStart: CYCLE_END, coversPeriodEnd: CYCLE_END },
+        ],
+        now: NOW,
+      }),
+    ).toBeNull();
+  });
+
+  it("mensalidade paga que não entrou no ciclo (loja em outro plano): não é pago adiantado", () => {
+    expect(
+      paidAheadUntil({
+        currentPeriodStart: "2026-12-20T03:00:00.000Z",
+        currentPeriodEnd: CYCLE_END,
+        renewals: [
+          { status: "PAID", coversPeriodStart: CYCLE_END, coversPeriodEnd: "2027-02-20T02:59:59.999Z" },
         ],
         now: NOW,
       }),

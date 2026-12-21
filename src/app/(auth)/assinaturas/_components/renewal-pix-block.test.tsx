@@ -276,6 +276,18 @@ describe("RenewalPixBlock — Pix em aberto", () => {
     expect(screen.queryByRole("button", { name: /Gerar de novo/ })).not.toBeInTheDocument();
   });
 
+  it("Pix do ciclo certo, só sem código Pix: o texto é o da API", async () => {
+    const message = "Há um Pix da renovação sem código Pix: a Woovi não chegou a gerar o QR.";
+    api.getRenewalCharge.mockResolvedValue(
+      view({ blocked: { code: "STALE_RENEWAL_OPEN", message }, live: { ...LIVE, brCode: null, stale: true } }),
+    );
+    renderBlock({ currentPeriodEnd: "2027-01-20T02:59:59.999Z" });
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByText(/de um ciclo que mudou/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Gerar de novo" })).toBeInTheDocument();
+  });
+
   it("Pix de um ciclo que mudou: sem QR nem código, só \"Gerar de novo\" com confirmação", async () => {
     const stale = {
       ...LIVE,

@@ -89,14 +89,15 @@ export function currentPlanPriceLine(input: {
 
 /**
  * Sinal "pago adiantado", o mesmo da API (`isPaidAhead`): o ciclo de agora ainda
- * não começou, ou há mensalidade PAGA cobrindo um ciclo que começa depois de agora.
+ * não começou, ou há mensalidade PAGA cobrindo um ciclo que começa depois de agora e
+ * que já entrou no fim do ciclo (paga sem efeito, com a loja em outro plano, não conta).
  * Devolve o fim do ciclo pago (até quando a empresa tem o plano), ou `null`.
  */
 export function paidAheadUntil(input: {
   currentPeriodStart: string | null | undefined;
   currentPeriodEnd: string | null | undefined;
   /** `recent` do Pix da renovação (as últimas mensalidades da loja). */
-  renewals?: readonly Pick<AdminRenewalCharge, "status" | "coversPeriodStart">[] | null;
+  renewals?: readonly Pick<AdminRenewalCharge, "status" | "coversPeriodStart" | "coversPeriodEnd">[] | null;
   now?: Date;
 }): string | null {
   const now = (input.now ?? new Date()).getTime();
@@ -105,7 +106,14 @@ export function paidAheadUntil(input: {
   const start = timeOf(input.currentPeriodStart);
   const paidLater = (input.renewals ?? []).some((charge) => {
     const covers = timeOf(charge.coversPeriodStart);
-    return charge.status === "PAID" && covers !== null && covers > now;
+    const coversEnd = timeOf(charge.coversPeriodEnd);
+    return (
+      charge.status === "PAID" &&
+      covers !== null &&
+      covers > now &&
+      coversEnd !== null &&
+      coversEnd <= end
+    );
   });
   return (start !== null && start > now) || paidLater ? (input.currentPeriodEnd as string) : null;
 }
