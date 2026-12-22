@@ -9,6 +9,7 @@ import { useFailedWithdrawals, useRetryWithdrawal } from "@/modules/admin/applic
 import type { FailedWithdrawalItem } from "@/modules/admin/infrastructure/held-repasses-api";
 import { Button } from "@/components/ui/button";
 import { ActionDialog, ReasonField, useReason } from "./invoice-action-dialogs";
+import { ConfirmWithdrawalDialog } from "./confirm-withdrawal-dialog";
 import { KeyMoveDialog } from "./key-move-dialog";
 import { WithdrawalNotSentCheck } from "./withdrawal-not-sent-check";
 
@@ -109,6 +110,7 @@ export function FailedWithdrawalsPanel() {
   const query = useFailedWithdrawals();
   const [retrying, setRetrying] = useState<FailedWithdrawalItem | null>(null);
   const [moving, setMoving] = useState<FailedWithdrawalItem | null>(null);
+  const [confirming, setConfirming] = useState<FailedWithdrawalItem | null>(null);
   const items = query.data ?? [];
   if (items.length === 0) return null;
   const total = items.reduce((sum, item) => sum + item.amountInCents, 0);
@@ -127,6 +129,7 @@ export function FailedWithdrawalsPanel() {
           <p className="text-sm text-[#525252]">
             O dinheiro já está na subconta do freelancer, mas o Pix para o banco foi recusado pela Woovi. Reenvie quando o
             motivo for resolvido. Se a chave Pix estava errada e já foi trocada, use &ldquo;Levar para a chave nova&rdquo;.
+            Se o Pix caiu mesmo assim, use &ldquo;O saque saiu&rdquo;.
           </p>
         </div>
       </div>
@@ -155,6 +158,16 @@ export function FailedWithdrawalsPanel() {
                 <Button
                   variant="outline"
                   className="min-h-11 w-full sm:w-auto"
+                  aria-label={`O saque de ${formatBrl(item.amountInCents)} de ${item.freelancerName ?? "freelancer"} saiu`}
+                  onClick={() => setConfirming(item)}
+                >
+                  O saque saiu
+                </Button>
+              )}
+              {!item.movingToNewKey && (
+                <Button
+                  variant="outline"
+                  className="min-h-11 w-full sm:w-auto"
                   aria-label={`Reenviar saque de ${formatBrl(item.amountInCents)} para ${item.freelancerName ?? "o freelancer"}`}
                   onClick={() => setRetrying(item)}
                 >
@@ -166,6 +179,9 @@ export function FailedWithdrawalsPanel() {
         ))}
       </ul>
       {retrying && <RetryWithdrawalDialog key={retrying.repasseId} item={retrying} onClose={() => setRetrying(null)} />}
+      {confirming && (
+        <ConfirmWithdrawalDialog key={confirming.repasseId} item={confirming} onClose={() => setConfirming(null)} />
+      )}
       {moving && <KeyMoveDialog key={moving.repasseId} item={moving} onClose={() => setMoving(null)} />}
     </section>
   );

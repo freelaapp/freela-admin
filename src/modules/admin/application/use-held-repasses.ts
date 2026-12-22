@@ -11,6 +11,7 @@ import {
   previewKeyMove,
   releaseHeldRepasse,
   retryRepasse,
+  confirmWithdrawal,
   retryWithdrawal,
   type HeldRepassesParams,
   type MarkPaidExternallyInput,
@@ -178,5 +179,20 @@ export function useMarkRepassePaidExternally() {
     onError: (error) => {
       if (paidExternallyErrorOf(error, { name: null, amountInCents: 0 }).refresh) return refresh();
     },
+  });
+}
+
+export function useConfirmWithdrawal() {
+  const qc = useQueryClient();
+  const refresh = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ["admin", "repasses"] }),
+      qc.invalidateQueries({ queryKey: ["admin", "finance"] }),
+    ]);
+  return useMutation({
+    mutationFn: ({ repasseId, ...input }: { repasseId: string; endToEndId: string; reason: string }) =>
+      confirmWithdrawal(repasseId, input),
+    onSuccess: refresh,
+    onError: refresh,
   });
 }

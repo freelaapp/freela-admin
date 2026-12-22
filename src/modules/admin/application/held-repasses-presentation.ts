@@ -386,6 +386,15 @@ export function keyMoveErrorOf(err: unknown): string {
   return 'Não conseguimos confirmar o que aconteceu. Atualize a lista: se aparecer "Conferir a mudança", espere 2 minutos e clique nele. Não peça de novo antes disso.';
 }
 
+/** Erro do "O saque saiu". Este botão nunca envia dinheiro. */
+export function confirmWithdrawalErrorOf(err: unknown): string {
+  const { status, message } = apiErrorOf(err);
+  if (status === 403) return "Só quem tem acesso ao Financeiro pode confirmar um saque.";
+  if (status === 404) return "Esta ação ainda não está disponível neste ambiente. Nada mudou.";
+  if (status !== null && status >= 400 && status < 500) return message ?? "Não foi possível confirmar. Nada mudou.";
+  return "Não conseguimos confirmar agora. Atualize a lista e tente de novo. Nenhum dinheiro foi movido.";
+}
+
 /** Erro do "Tentar pagar de novo", com o que aconteceu com o dinheiro. */
 export function retryRepasseErrorOf(err: unknown): string {
   const { status, code } = apiErrorOf(err);

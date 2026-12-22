@@ -11,11 +11,13 @@ vi.mock("@/modules/admin/infrastructure/held-repasses-api", async (importOrigina
   ...(await importOriginal<typeof import("@/modules/admin/infrastructure/held-repasses-api")>()),
   listFailedWithdrawals: vi.fn(),
   retryWithdrawal: vi.fn(),
+  confirmWithdrawal: vi.fn(),
   previewKeyMove: vi.fn(),
   moveToNewKey: vi.fn(),
 }));
 
 import {
+  confirmWithdrawal,
   listFailedWithdrawals,
   moveToNewKey,
   previewKeyMove,
@@ -235,6 +237,30 @@ describe("Levar para a chave nova", () => {
     expect(submit).toBeDisabled();
     fireEvent.click(screen.getByRole("checkbox"));
     expect(submit).toBeEnabled();
+  });
+
+  it("o saque saiu: exige o código E2E e o motivo, e mostra a recusa da API", async () => {
+    vi.mocked(listFailedWithdrawals).mockResolvedValue(ITEMS);
+    vi.mocked(confirmWithdrawal)
+      .mockRejectedValueOnce(apiError(409, "WITHDRAWAL_MISMATCH"))
+      .mockResolvedValueOnce(undefined);
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "O saque de R$ 125,00 de Jaqueline Ribeiro saiu" }));
+
+    const submit = screen.getByRole("button", { name: "Conferir e fechar" });
+    const code = screen.getByLabelText("Código E2E do Pix (obrigatório)");
+    const e2e = `E${"1".repeat(31)}`;
+    fireEvent.change(screen.getByLabelText("Motivo (obrigatório)"), { target: { value: "Vi no extrato" } });
+    fireEvent.change(code, { target: { value: "E123" } });
+    expect(submit).toBeDisabled();
+    fireEvent.change(code, { target: { value: ` ${e2e} ` } });
+    fireEvent.click(submit);
+    expect(await screen.findByText("WITHDRAWAL_MISMATCH")).toBeInTheDocument();
+    expect(toast.success).not.toHaveBeenCalled();
+
+    fireEvent.click(submit);
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(confirmWithdrawal).toHaveBeenLastCalledWith("rep-1", { endToEndId: e2e, reason: "Vi no extrato" });
   });
 
   it("queda de rede no envio: não diz que nada foi enviado", async () => {

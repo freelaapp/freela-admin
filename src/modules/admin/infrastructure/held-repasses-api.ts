@@ -362,6 +362,17 @@ export async function retryWithdrawal(
   };
 }
 
+/** "O saque saiu": a API confere o código E2E na Woovi e fecha o pagamento. Não movimenta dinheiro. */
+export async function confirmWithdrawal(
+  repasseId: string,
+  input: { endToEndId: string; reason: string },
+): Promise<void> {
+  await adminApi.post(`/repasses/${encodeURIComponent(repasseId)}/confirm-withdrawal`, {
+    endToEndId: input.endToEndId.trim(),
+    reason: input.reason.trim(),
+  });
+}
+
 // ─── "Levar para a chave nova" (22/12/2026) ─────────────────────────────────
 
 /**
