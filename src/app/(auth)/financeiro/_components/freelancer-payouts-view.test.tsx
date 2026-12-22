@@ -311,6 +311,13 @@ describe("Pagamentos aos freelancers — aguardando fatura", () => {
       }),
     );
     expect(screen.getByText(/O Pix da Freela falhou: chave Pix inválida\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    // "Tentar pagar de novo": só no que falhou, e abre o diálogo daquela linha.
+    const retry = within(table).getAllByRole("button", { name: /^Tentar pagar de novo/ });
+    expect(retry).toHaveLength(1);
+    fireEvent.click(retry[0]);
+    expect(screen.getByRole("heading", { name: /Pagar R\$\s95,00 para Guilherme Hiago\?/ })).toBeInTheDocument();
   });
 
   it("nenhum retido: texto verdadeiro com a regra ligada ou desligada", async () => {

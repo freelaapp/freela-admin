@@ -8,6 +8,7 @@ import {
   listHeldRepasses,
   markRepassePaidExternally,
   releaseHeldRepasse,
+  retryRepasse,
   retryWithdrawal,
   type HeldRepassesParams,
   type MarkPaidExternallyInput,
@@ -92,6 +93,22 @@ export function useRetryWithdrawal() {
   return useMutation({
     mutationFn: (input: { repasseId: string; reason: string }) =>
       retryWithdrawal(input.repasseId, { reason: input.reason }),
+    onSuccess: refresh,
+    onError: refresh,
+  });
+}
+
+/** "Tentar pagar de novo": depois (deu certo ou não), recarrega os repasses e o Financeiro. */
+export function useRetryRepasse() {
+  const qc = useQueryClient();
+  const refresh = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ["admin", "repasses"] }),
+      qc.invalidateQueries({ queryKey: ["admin", "finance"] }),
+    ]);
+  return useMutation({
+    mutationFn: (input: { vacancyId: string; reason: string }) =>
+      retryRepasse(input.vacancyId, { reason: input.reason }),
     onSuccess: refresh,
     onError: refresh,
   });
