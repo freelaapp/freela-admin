@@ -157,8 +157,8 @@ describe("trocar direto e cortesia: quantos Pix em aberto foram cancelados junto
     const out = await assignPlan("store-1", "ENTERPRISE");
 
     expect(http.patch).toHaveBeenCalledWith("/store-1", { planCode: "ENTERPRISE", immediate: true });
-    // API sem o número do Pix da renovação (R14): zero.
-    expect(out).toEqual({ cancelledPendingCharges: 1, cancelledRenewalCharges: 0 });
+    // API sem o número do Pix da renovação (R14): zero; sem o do cartão: false.
+    expect(out).toEqual({ cancelledPendingCharges: 1, cancelledRenewalCharges: 0, cardStopped: false });
   });
 
   it("API anterior (sem o campo) ou resposta vazia: zero, sem erro; a troca já foi feita", async () => {
@@ -166,12 +166,14 @@ describe("trocar direto e cortesia: quantos Pix em aberto foram cancelados junto
     expect(await assignPlan("store-1", "VIP")).toEqual({
       cancelledPendingCharges: 0,
       cancelledRenewalCharges: 0,
+      cardStopped: false,
     });
 
     http.patch.mockResolvedValue({ data: {} });
     expect(await assignPlan("store-1", "VIP")).toEqual({
       cancelledPendingCharges: 0,
       cancelledRenewalCharges: 0,
+      cardStopped: false,
     });
   });
 
@@ -184,6 +186,7 @@ describe("trocar direto e cortesia: quantos Pix em aberto foram cancelados junto
     expect(out).toEqual({
       cancelledPendingCharges: 2,
       cancelledRenewalCharges: 0,
+      cardStopped: false,
       courtesyStartsAt: null,
     });
   });
@@ -195,6 +198,7 @@ describe("trocar direto e cortesia: quantos Pix em aberto foram cancelados junto
     expect(await assignPlan("store-1", "VIP")).toEqual({
       cancelledPendingCharges: 0,
       cancelledRenewalCharges: 1,
+      cardStopped: false,
     });
 
     http.post.mockResolvedValue({
@@ -210,17 +214,24 @@ describe("trocar direto e cortesia: quantos Pix em aberto foram cancelados junto
     expect(await grantCourtesy("store-1", { months: 1 })).toEqual({
       cancelledPendingCharges: 0,
       cancelledRenewalCharges: 1,
+      cardStopped: false,
       courtesyStartsAt: "2027-02-20T02:59:59.999Z",
     });
   });
 
   it("estender manda só { days, note } e lê o Pix da renovação cancelado; sem o campo, zero", async () => {
     http.post.mockResolvedValue({ data: { data: { id: "sub-1", cancelledRenewalCharges: 1 } } });
-    expect(await extendPeriod("store-1", { days: 2 })).toEqual({ cancelledRenewalCharges: 1 });
+    expect(await extendPeriod("store-1", { days: 2 })).toEqual({
+      cancelledRenewalCharges: 1,
+      cardStopped: false,
+    });
     expect(http.post).toHaveBeenCalledWith("/store-1/extend", { days: 2 });
 
     http.post.mockResolvedValue({ data: { data: { id: "sub-1" } } });
-    expect(await extendPeriod("store-1", { days: 2 })).toEqual({ cancelledRenewalCharges: 0 });
+    expect(await extendPeriod("store-1", { days: 2 })).toEqual({
+      cancelledRenewalCharges: 0,
+      cardStopped: false,
+    });
   });
 
   it("um número estranho não zera o outro", async () => {
@@ -230,6 +241,7 @@ describe("trocar direto e cortesia: quantos Pix em aberto foram cancelados junto
     expect(await assignPlan("store-1", "VIP")).toEqual({
       cancelledPendingCharges: 0,
       cancelledRenewalCharges: 1,
+      cardStopped: false,
     });
   });
 });

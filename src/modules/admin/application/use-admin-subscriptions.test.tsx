@@ -11,15 +11,18 @@ vi.mock("../infrastructure/subscriptions-api", () => ({
   assignPlan: vi.fn().mockResolvedValue({}),
   cancelPlanCharge: vi.fn(),
   extendPeriod: vi.fn().mockResolvedValue({}),
+  getPlanCard: vi.fn(),
   getSubscription: vi.fn(),
   grantCourtesy: vi.fn().mockResolvedValue({}),
   grantFixedJobTrial: vi.fn().mockResolvedValue({}),
   listActivePlanPrices: vi.fn(),
   listPlanCharges: vi.fn(),
   listSubscriptions: vi.fn(),
+  openPlanCardLink: vi.fn(),
   openPlanCharge: vi.fn(),
   revokeCourtesy: vi.fn().mockResolvedValue({}),
   revokeFixedJobTrial: vi.fn().mockResolvedValue({}),
+  stopPlanCard: vi.fn(),
   updateFixedJobTrial: vi.fn().mockResolvedValue({}),
 }));
 
@@ -31,17 +34,24 @@ import {
   grantCourtesy,
   grantFixedJobTrial,
   listPlanCharges,
+  openPlanCardLink,
   openPlanCharge,
   revokeFixedJobTrial,
+  stopPlanCard,
   updateFixedJobTrial,
+  type AdminPlanCardView,
   type AdminPlanCharge,
 } from "../infrastructure/subscriptions-api";
 import {
+  PLAN_CARD_POLL_MS,
   PLAN_CHARGE_POLL_MS,
+  planCardKey,
+  planCardQueryOptions,
   planChargesKey,
   planChargesQueryOptions,
   planPricesKey,
   renewalChargeKey,
+  usePlanCardMutations,
   usePlanChargeMutations,
   usePlanCharges,
   useSubscriptionMutations,
@@ -196,7 +206,7 @@ const isInvalidated = (qc: QueryClient, key: readonly unknown[]) =>
 
 describe("trocar direto e cortesia com Pix em aberto", () => {
   it("trocar direto avisa que o Pix em aberto foi cancelado", async () => {
-    vi.mocked(assignPlan).mockResolvedValueOnce({ cancelledPendingCharges: 1, cancelledRenewalCharges: 0 });
+    vi.mocked(assignPlan).mockResolvedValueOnce({ cancelledPendingCharges: 1, cancelledRenewalCharges: 0, cardStopped: false });
     const { result } = renderHook(() => useSubscriptionMutations("store-1"), { wrapper });
     await act(async () => {
       result.current.changePlan.mutate({ storeId: "store-1", planCode: "ENTERPRISE" });
@@ -209,7 +219,7 @@ describe("trocar direto e cortesia com Pix em aberto", () => {
   });
 
   it("sem Pix em aberto, a mensagem de sempre", async () => {
-    vi.mocked(assignPlan).mockResolvedValueOnce({ cancelledPendingCharges: 0, cancelledRenewalCharges: 0 });
+    vi.mocked(assignPlan).mockResolvedValueOnce({ cancelledPendingCharges: 0, cancelledRenewalCharges: 0, cardStopped: false });
     const { result } = renderHook(() => useSubscriptionMutations("store-1"), { wrapper });
     await act(async () => {
       result.current.changePlan.mutate({ storeId: "store-1", planCode: "VIP" });
@@ -221,6 +231,7 @@ describe("trocar direto e cortesia com Pix em aberto", () => {
     vi.mocked(grantCourtesy).mockResolvedValueOnce({
       cancelledPendingCharges: 1,
       cancelledRenewalCharges: 0,
+      cardStopped: false,
       courtesyStartsAt: null,
     });
     const { result } = renderHook(() => useSubscriptionMutations("store-1"), { wrapper });
@@ -253,7 +264,7 @@ describe("trocar direto e cortesia com Pix em aberto", () => {
  */
 describe("Pix da renovação cancelado e cortesia depois do mês pago", () => {
   it("trocar direto com o Pix da renovação cancelado: manda avisar a empresa", async () => {
-    vi.mocked(assignPlan).mockResolvedValueOnce({ cancelledPendingCharges: 0, cancelledRenewalCharges: 1 });
+    vi.mocked(assignPlan).mockResolvedValueOnce({ cancelledPendingCharges: 0, cancelledRenewalCharges: 1, cardStopped: false });
     const { result } = renderHook(() => useSubscriptionMutations("store-1"), { wrapper });
     await act(async () => {
       result.current.changePlan.mutate({ storeId: "store-1", planCode: "VIP" });
@@ -266,7 +277,7 @@ describe("Pix da renovação cancelado e cortesia depois do mês pago", () => {
   });
 
   it("trocar direto com os dois Pix cancelados: as duas frases", async () => {
-    vi.mocked(assignPlan).mockResolvedValueOnce({ cancelledPendingCharges: 1, cancelledRenewalCharges: 1 });
+    vi.mocked(assignPlan).mockResolvedValueOnce({ cancelledPendingCharges: 1, cancelledRenewalCharges: 1, cardStopped: false });
     const { result } = renderHook(() => useSubscriptionMutations("store-1"), { wrapper });
     await act(async () => {
       result.current.changePlan.mutate({ storeId: "store-1", planCode: "ENTERPRISE" });
@@ -279,7 +290,7 @@ describe("Pix da renovação cancelado e cortesia depois do mês pago", () => {
   });
 
   it("estender com o Pix da renovação cancelado: manda avisar a empresa", async () => {
-    vi.mocked(extendPeriod).mockResolvedValueOnce({ cancelledRenewalCharges: 1 });
+    vi.mocked(extendPeriod).mockResolvedValueOnce({ cancelledRenewalCharges: 1, cardStopped: false });
     const { result } = renderHook(() => useSubscriptionMutations("store-1"), { wrapper });
     await act(async () => {
       result.current.extend.mutate({ storeId: "store-1", days: 2 });
@@ -292,7 +303,7 @@ describe("Pix da renovação cancelado e cortesia depois do mês pago", () => {
   });
 
   it("estender sem Pix da renovação (ou API anterior): o texto de sempre", async () => {
-    vi.mocked(extendPeriod).mockResolvedValueOnce({ cancelledRenewalCharges: 0 });
+    vi.mocked(extendPeriod).mockResolvedValueOnce({ cancelledRenewalCharges: 0, cardStopped: false });
     const { result } = renderHook(() => useSubscriptionMutations("store-1"), { wrapper });
     await act(async () => {
       result.current.extend.mutate({ storeId: "store-1", days: 30 });
@@ -304,6 +315,7 @@ describe("Pix da renovação cancelado e cortesia depois do mês pago", () => {
     vi.mocked(grantCourtesy).mockResolvedValueOnce({
       cancelledPendingCharges: 0,
       cancelledRenewalCharges: 1,
+      cardStopped: false,
       // Fim do ciclo pago: 19/02/2027 23:59:59 em Brasília. A cortesia começa em 20/02.
       courtesyStartsAt: "2027-02-20T02:59:59.999Z",
     });
@@ -576,5 +588,210 @@ describe("usePlanCharges — só o Pix pago comemora", () => {
     const { result } = renderHook(() => usePlanCharges("store-1"), { wrapper: Wrapper });
     await waitFor(() => expect(result.current.data?.recent).toHaveLength(1));
     expect(toast.success).not.toHaveBeenCalled();
+  });
+});
+
+// ─── Mensalidade no cartão (21/12/2026, cartão 0f9b8f97, 2ª parte) ──────────
+
+describe("trocar, cortesia e estender que desligaram o cartão", () => {
+  it("trocar: o aviso diz que o cartão foi desligado", async () => {
+    vi.mocked(assignPlan).mockResolvedValueOnce({
+      cancelledPendingCharges: 1,
+      cancelledRenewalCharges: 0,
+      cardStopped: true,
+    });
+    const { result } = renderHook(() => useSubscriptionMutations("store-1"), { wrapper });
+    await act(async () => {
+      result.current.changePlan.mutate({ storeId: "store-1", planCode: "ENTERPRISE" });
+    });
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Plano alterado. O Pix em aberto foi cancelado. O cartão foi desligado e a loja volta ao Pix.",
+      ),
+    );
+  });
+
+  it("cortesia e estender: idem; sem o campo, a mensagem de sempre", async () => {
+    vi.mocked(grantCourtesy).mockResolvedValueOnce({
+      cancelledPendingCharges: 0,
+      cancelledRenewalCharges: 0,
+      cardStopped: true,
+      courtesyStartsAt: null,
+    });
+    vi.mocked(extendPeriod).mockResolvedValueOnce({ cancelledRenewalCharges: 0, cardStopped: true });
+    const { result } = renderHook(() => useSubscriptionMutations("store-1"), { wrapper });
+    await act(async () => {
+      result.current.courtesy.mutate({ storeId: "store-1", months: 2 });
+      result.current.extend.mutate({ storeId: "store-1", days: 30 });
+    });
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "2 meses de cortesia liberados. O cartão foi desligado e a loja volta ao Pix.",
+      ),
+    );
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Ciclo estendido em 30 dias. O cartão foi desligado e a loja volta ao Pix.",
+      ),
+    );
+  });
+
+  it("trocar recarrega também o cartão da loja", async () => {
+    const { qc, Wrapper } = clientWrapper();
+    qc.setQueryData(planCardKey("store-1"), { available: true, current: null, events: [], history: [] });
+    const { result } = renderHook(() => useSubscriptionMutations("store-1"), { wrapper: Wrapper });
+    await act(async () => {
+      result.current.changePlan.mutate({ storeId: "store-1", planCode: "VIP" });
+    });
+    await waitFor(() => expect(isInvalidated(qc, planCardKey("store-1"))).toBe(true));
+  });
+});
+
+const CARD: AdminPlanCardView = {
+  id: "card-1",
+  status: "PENDING_SETUP",
+  purpose: "RENEWAL",
+  planCode: "VIP",
+  amountInCents: 6990,
+  brand: null,
+  last4: null,
+  asaasSubscriptionId: null,
+  asaasCustomerId: null,
+  asaasCheckoutId: "chk_1",
+  checkoutUrl: null,
+  checkoutExpiresAt: null,
+  firstChargeOn: "2027-01-21",
+  createdBy: "fulano@freela.com",
+  createdAt: "2026-12-20T17:32:00.000Z",
+  linkedAt: null,
+  stoppedAt: null,
+  stopReason: null,
+  stoppedBy: null,
+  stopAttempts: 0,
+};
+
+describe("ritmo de consulta do cartão", () => {
+  const options = planCardQueryOptions("store-1");
+  const interval = options.refetchInterval as (q: never) => number | false;
+  const withStatus = (status: string) => ({ available: true, current: { ...CARD, status } });
+
+  it("a cada 15 s enquanto o link espera o cadastro ou o Asaas não confirma que parou", () => {
+    expect(PLAN_CARD_POLL_MS).toBe(15_000);
+    expect(interval(queryWith({ data: withStatus("PENDING_SETUP") }))).toBe(15_000);
+    expect(interval(queryWith({ data: withStatus("STOPPING") }))).toBe(15_000);
+  });
+
+  it("sem cartão, ligado, desligado ou vencido: para", () => {
+    expect(interval(queryWith({}))).toBe(false);
+    expect(interval(queryWith({ data: { available: true, current: null } }))).toBe(false);
+    for (const status of ["ACTIVE", "STOPPED", "EXPIRED"]) {
+      expect(interval(queryWith({ data: withStatus(status) }))).toBe(false);
+    }
+  });
+
+  it("API sem o recurso (4xx): para e não tenta de novo", () => {
+    expect(interval(queryWith({ data: withStatus("PENDING_SETUP"), error: apiError(404, {}) }))).toBe(
+      false,
+    );
+    const retry = options.retry as (count: number, error: unknown) => boolean;
+    expect(retry(0, apiError(404, {}))).toBe(false);
+    expect(retry(0, new Error("Network Error"))).toBe(true);
+  });
+
+  it("fica debaixo da chave do detalhe da loja e lê de novo toda vez que abre", () => {
+    expect(options.queryKey).toEqual(["admin", "subscriptions", "store-1", "card"]);
+    expect(options.staleTime).toBe(0);
+    expect(planCardQueryOptions(null).enabled).toBe(false);
+  });
+});
+
+describe("usePlanCardMutations", () => {
+  it("gerar o link: manda só a loja e o plano, guarda o link e recarrega o cartão e as cobranças", async () => {
+    vi.mocked(openPlanCardLink).mockResolvedValue({
+      card: CARD,
+      checkoutUrl: "https://asaas.com/c/1",
+      expiresAt: "2026-12-21T17:32:00.000Z",
+      reused: false,
+    });
+    const { qc, Wrapper } = clientWrapper();
+    qc.setQueryData(planCardKey("store-1"), {
+      available: true,
+      current: null,
+      nextChargeAt: null,
+      events: [],
+      history: [],
+    });
+    qc.setQueryData(planChargesKey("store-1"), { live: null, recent: [] });
+    const { result } = renderHook(() => usePlanCardMutations("store-1"), { wrapper: Wrapper });
+
+    await act(async () => {
+      result.current.link.mutate({ storeId: "store-1", planCode: "VIP" });
+    });
+
+    await waitFor(() => expect(openPlanCardLink).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(openPlanCardLink).mock.calls[0]).toEqual(["store-1", "VIP"]);
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Link gerado. Copie e mande para a empresa. Vale por 24 horas.",
+      ),
+    );
+    // O link da resposta entra no cartão quando o cartão veio sem ele.
+    const cached = qc.getQueryData<{ current: AdminPlanCardView }>(planCardKey("store-1"));
+    expect(cached?.current.checkoutUrl).toBe("https://asaas.com/c/1");
+    expect(cached?.current.checkoutExpiresAt).toBe("2026-12-21T17:32:00.000Z");
+    expect(isInvalidated(qc, planCardKey("store-1"))).toBe(true);
+    expect(isInvalidated(qc, planChargesKey("store-1"))).toBe(true);
+    // Gerar o link não muda o plano.
+    expect(assignPlan).not.toHaveBeenCalled();
+  });
+
+  it("link reaproveitado: diz que é o mesmo", async () => {
+    vi.mocked(openPlanCardLink).mockResolvedValue({
+      card: CARD,
+      checkoutUrl: "https://asaas.com/c/1",
+      expiresAt: null,
+      reused: true,
+    });
+    const { Wrapper } = clientWrapper();
+    const { result } = renderHook(() => usePlanCardMutations("store-1"), { wrapper: Wrapper });
+    await act(async () => {
+      result.current.link.mutate({ storeId: "store-1", planCode: "VIP" });
+    });
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("Esta empresa já tinha este link aberto. É o mesmo."),
+    );
+  });
+
+  it("Asaas fora (502): texto simples, nunca a mensagem crua", async () => {
+    vi.mocked(openPlanCardLink).mockRejectedValue(
+      apiError(502, { error: { code: "ASAAS_ERROR", message: "upstream connect error" } }),
+    );
+    const { Wrapper } = clientWrapper();
+    const { result } = renderHook(() => usePlanCardMutations("store-1"), { wrapper: Wrapper });
+    await act(async () => {
+      result.current.link.mutate({ storeId: "store-1", planCode: "VIP" });
+    });
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Não foi possível gerar o link. Tente de novo em instantes.",
+      ),
+    );
+  });
+
+  it("desligar sem cartão vivo (409 CARD_NOT_ON): avisa e lê o cartão de novo", async () => {
+    vi.mocked(stopPlanCard).mockRejectedValue(
+      apiError(409, { error: { code: "CARD_NOT_ON", message: "texto da API" } }),
+    );
+    const { qc, Wrapper } = clientWrapper();
+    qc.setQueryData(planCardKey("store-1"), { available: true, current: CARD, events: [], history: [] });
+    const { result } = renderHook(() => usePlanCardMutations("store-1"), { wrapper: Wrapper });
+    await act(async () => {
+      result.current.stop.mutate({ storeId: "store-1" });
+    });
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Esta empresa já não tem cartão ligado."),
+    );
+    expect(vi.mocked(stopPlanCard).mock.calls[0]).toEqual(["store-1"]);
+    expect(isInvalidated(qc, planCardKey("store-1"))).toBe(true);
   });
 });

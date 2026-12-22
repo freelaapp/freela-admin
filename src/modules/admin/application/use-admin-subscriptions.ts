@@ -22,12 +22,14 @@ import {
   renewalChargeErrorMessage,
 } from "../domain/plan-price";
 import { courtesyStartsText, renewalCancelledSuffix } from "../domain/subscription-notices";
+import { liveCardStatus, planCardErrorMessage, withCardStoppedNote } from "../domain/plan-card";
 import { apiErrorOf } from "../infrastructure/api-error";
 import {
   adjustQuota,
   assignPlan,
   cancelPlanCharge,
   extendPeriod,
+  getPlanCard,
   getPlanPrices,
   getRenewalCharge,
   getRenewalDocuments,
@@ -38,6 +40,7 @@ import {
   listActivePlanPrices,
   listPlanCharges,
   listSubscriptions,
+  openPlanCardLink,
   openPlanCharge,
   openRenewalCharge,
   removePlanPrice,
@@ -45,7 +48,9 @@ import {
   revokeFixedJobTrial,
   sendRenewalDocuments,
   setPlanPrice,
+  stopPlanCard,
   updateFixedJobTrial,
+  type AdminPlanCard,
   type AdminPlanCharges,
   type AdminRenewalView,
   type ListParams,
@@ -100,11 +105,15 @@ export function useSubscriptionMutations(storeId: string | null) {
     onSuccess: (data) => {
       invalidate();
       // Trocar direto cancela o Pix de troca em aberto (senão, pago depois, ele
-      // desfaria a troca) e o Pix da renovação que deixou de valer (R14). A tela avisa.
+      // desfaria a troca), o Pix da renovação que deixou de valer (R14) e desliga o
+      // cartão. A tela avisa os três.
       toast.success(
-        (data.cancelledPendingCharges > 0
-          ? "Plano alterado. O Pix em aberto foi cancelado."
-          : "Plano alterado.") + renewalCancelledSuffix(data.cancelledRenewalCharges),
+        withCardStoppedNote(
+          (data.cancelledPendingCharges > 0
+            ? "Plano alterado. O Pix em aberto foi cancelado."
+            : "Plano alterado.") + renewalCancelledSuffix(data.cancelledRenewalCharges),
+          !!data.cardStopped,
+        ),
       );
     },
     onError: (e) => toast.error(getAxiosErrorMessage(e, "Erro ao alterar o plano.")),
@@ -127,10 +136,14 @@ export function useSubscriptionMutations(storeId: string | null) {
       // Empresa que já pagou o próximo ciclo: a cortesia só começa depois dele (R11).
       const startsAt = courtesyStartsText(data.courtesyStartsAt);
       const text = startsAt ? `${granted} ${startsAt}` : granted;
-      // A cortesia também cancela o Pix de troca em aberto e o da renovação (R14).
+      // A cortesia também cancela o Pix de troca em aberto e o da renovação (R14), e
+      // desliga o cartão.
       toast.success(
-        (data.cancelledPendingCharges > 0 ? `${text} O Pix em aberto foi cancelado.` : text) +
-          renewalCancelledSuffix(data.cancelledRenewalCharges),
+        withCardStoppedNote(
+          (data.cancelledPendingCharges > 0 ? `${text} O Pix em aberto foi cancelado.` : text) +
+            renewalCancelledSuffix(data.cancelledRenewalCharges),
+          !!data.cardStopped,
+        ),
       );
     },
     onError: (e) => toast.error(getAxiosErrorMessage(e, "Erro ao conceder a cortesia.")),
@@ -151,9 +164,13 @@ export function useSubscriptionMutations(storeId: string | null) {
       extendPeriod(vars.storeId, { days: vars.days, note: vars.note }),
     onSuccess: (data, vars) => {
       invalidate();
-      // O Pix da renovação do fim antigo deixa de valer e é cancelado (R14).
+      // O Pix da renovação do fim antigo deixa de valer e é cancelado (R14). Estender também
+      // desliga o cartão: o dia da cobrança no Asaas não acompanharia.
       toast.success(
-        `Ciclo estendido em ${vars.days} dias.${renewalCancelledSuffix(data?.cancelledRenewalCharges)}`,
+        withCardStoppedNote(
+          `Ciclo estendido em ${vars.days} dias.${renewalCancelledSuffix(data?.cancelledRenewalCharges)}`,
+          !!data?.cardStopped,
+        ),
       );
     },
     onError: (e) => toast.error(getAxiosErrorMessage(e, "Erro ao estender o ciclo.")),
@@ -621,4 +638,160 @@ export function useSendRenewalDocuments() {
     onSettled: (_data, _error, vars) =>
       qc.invalidateQueries({ queryKey: renewalDocumentsKey(vars.storeId) }),
   });
+}
+
+// ─── Mensalidade no cartão (21/12/2026, cartão 0f9b8f97, 2ª parte) ──────────
+
+/**
+ * De quanto em quanto tempo a tela confere o cartão enquanto espera: a loja
+ * cadastrar o cartão no link, ou o Asaas confirmar que parou de cobrar.
+ */
+export const PLAN_CARD_POLL_MS = 15_000;
+
+/** Debaixo da chave do detalhe: trocar, cortesia e estender já leem o cartão de novo. */
+export const planCardKey = (storeId: string) => [...detailKey(storeId), "card"] as const;
+
+/** Situações em que a resposta muda sozinha, sem ninguém clicar. */
+const WAITING_CARD_STATUS = new Set(["PENDING_SETUP", "STOPPING"]);
+
+/** As opções da consulta (exportadas para o teste do ritmo de atualização). */
+export function planCardQueryOptions(storeId: string | null) {
+  return queryOptions({
+    queryKey: planCardKey(storeId ?? ""),
+    queryFn: () => getPlanCard(storeId as string),
+    enabled: !!storeId,
+    staleTime: 0,
+    // 4xx (API sem a rota, sem permissão): a resposta não muda tentando de novo.
+    retry: (count, error) => !isClientError(error) && count < 2,
+    refetchInterval: (query) => {
+      if (isClientError(query.state.error)) return false;
+      const status = query.state.data?.current?.status;
+      return status && WAITING_CARD_STATUS.has(status) ? PLAN_CARD_POLL_MS : false;
+    },
+  });
+}
+
+/** API sem o recurso do cartão (rota que não existe): a tela não mostra nada de cartão. */
+export function isPlanCardMissing(error: unknown): boolean {
+  return isClientError(error);
+}
+
+/**
+ * O cartão da loja, para a seção do cartão.
+ *
+ * Quando um link que esta tela viu esperando o cadastro aparece LIGADO, avisa
+ * uma vez e recarrega a lista e o detalhe (na troca paga no cartão, o plano
+ * mudou). Use em UM lugar só da tela, senão o aviso sai repetido.
+ */
+export function usePlanCard(storeId: string | null) {
+  const qc = useQueryClient();
+  const query = useQuery(planCardQueryOptions(storeId));
+  const waiting = useRef(new Set<string>());
+  const data = query.data;
+
+  useEffect(() => {
+    const current = data?.current;
+    if (!current) return;
+    if (current.status === "PENDING_SETUP") {
+      waiting.current.add(current.id);
+      return;
+    }
+    if (current.status !== "ACTIVE" || !waiting.current.has(current.id)) return;
+    waiting.current.delete(current.id);
+    // Ligado não quer dizer pago: na troca paga no cartão, o plano só troca
+    // quando o pagamento cair (pode vir depois de o cartão ligar).
+    toast.success(
+      current.purpose === "UPGRADE"
+        ? `Cartão cadastrado. O plano troca para ${planChargePlanLabel(current.planCode)} quando o pagamento cair.`
+        : "Cartão cadastrado. A mensalidade agora é cobrada no cartão.",
+    );
+    qc.invalidateQueries({ queryKey: LIST_KEY });
+    if (storeId) qc.invalidateQueries({ queryKey: detailKey(storeId) });
+  }, [data, qc, storeId]);
+
+  return query;
+}
+
+/**
+ * Só a situação do cartão que trocar, cortesia e estender desligariam (o ligado
+ * ou o link esperando o cadastro). Lê o mesmo cache da seção, sem consultar de
+ * novo no relógio e sem aviso. API sem o recurso: `status` nulo, e nada muda.
+ *
+ * `loading` = a primeira leitura do cartão ainda não voltou: a tela segura as
+ * três ações até saber se precisa avisar.
+ */
+export function useLiveCardStatus(storeId: string | null) {
+  const query = useQuery({ ...planCardQueryOptions(storeId), refetchInterval: false });
+  return { status: liveCardStatus(query.data?.current), loading: query.isLoading };
+}
+
+/**
+ * Gerar o link do cartão e desligar o cartão. Gerar não cobra nada: quem cobra é
+ * o Asaas, depois que a loja cadastra o cartão no link.
+ */
+export function usePlanCardMutations(storeId: string | null) {
+  const qc = useQueryClient();
+  // O link de troca paga e o desligar mexem também nas cobranças de troca da loja.
+  const refresh = () => {
+    if (!storeId) return;
+    qc.invalidateQueries({ queryKey: planCardKey(storeId) });
+    qc.invalidateQueries({ queryKey: planChargesKey(storeId) });
+  };
+
+  const link = useMutation({
+    // Só o plano: o valor é o da tabela de planos, lido pela API na hora de gerar.
+    mutationFn: (vars: { storeId: string; planCode: PlanCode }) =>
+      openPlanCardLink(vars.storeId, vars.planCode),
+    onSuccess: (result, vars) => {
+      // O link aparece na hora; a leitura logo depois traz os eventos.
+      const card = {
+        ...result.card,
+        checkoutUrl: result.card.checkoutUrl ?? result.checkoutUrl,
+        checkoutExpiresAt: result.card.checkoutExpiresAt ?? result.expiresAt,
+      };
+      qc.setQueryData<AdminPlanCard>(planCardKey(vars.storeId), (old) =>
+        old ? { ...old, current: card } : old,
+      );
+      refresh();
+      toast.success(
+        result.reused
+          ? "Esta empresa já tinha este link aberto. É o mesmo."
+          : "Link gerado. Copie e mande para a empresa. Vale por 24 horas.",
+      );
+    },
+    onError: (e) => {
+      refresh();
+      toast.error(
+        planCardErrorMessage(apiErrorOf(e), "Não foi possível gerar o link. Tente de novo em instantes."),
+      );
+    },
+  });
+
+  const stop = useMutation({
+    // Sem corpo: a loja vai na URL. `linkOnly` só escolhe o texto do aviso.
+    mutationFn: (vars: { storeId: string; linkOnly?: boolean }) => stopPlanCard(vars.storeId),
+    onSuccess: (card, vars) => {
+      qc.setQueryData<AdminPlanCard>(planCardKey(vars.storeId), (old) =>
+        old ? { ...old, current: card } : old,
+      );
+      refresh();
+      if (card.status === "STOPPING") {
+        toast.success("Pedido enviado. O Asaas ainda não confirmou. O sistema tenta de novo sozinho.");
+      } else {
+        toast.success(
+          vars.linkOnly
+            ? "Link cancelado. Nada foi cobrado."
+            : "Cartão desligado. A próxima mensalidade será por Pix.",
+        );
+      }
+    },
+    onError: (e) => {
+      refresh();
+      toast.error(
+        planCardErrorMessage(apiErrorOf(e), "Não foi possível desligar o cartão. Tente de novo."),
+      );
+    },
+  });
+
+  return { link, stop };
 }

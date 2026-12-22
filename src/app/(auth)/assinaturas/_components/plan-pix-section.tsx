@@ -26,7 +26,9 @@ import {
 } from "@/modules/admin/application/use-admin-subscriptions";
 import {
   httpsUrlOrNull,
+  isCardCharge,
   pixPlanOptions,
+  planChargeCardLabel,
   planChargeCancelledBy,
   planChargeOrigin,
   planChargePlanLabel,
@@ -63,7 +65,11 @@ function chargeStory(charge: AdminPlanCharge): string {
   const parts: string[] = [];
   switch (charge.displayStatus) {
     case "AWAITING_PAYMENT":
-      parts.push(`pagável até ${at(charge.expiresAt)}`);
+      parts.push(
+        isCardCharge(charge)
+          ? `esperando o cartão até ${at(charge.expiresAt)}`
+          : `pagável até ${at(charge.expiresAt)}`,
+      );
       break;
     case "PAID":
       parts.push(charge.paidAt ? `pago em ${at(charge.paidAt)}` : "pago");
@@ -85,8 +91,17 @@ function chargeStory(charge: AdminPlanCharge): string {
       );
       break;
   }
+  // Cartão: contestação e estorno não mudam o plano sozinhos; a equipe decide.
+  if (charge.chargebackStatus) parts.push("contestado no banco");
+  if (charge.refundedAt) parts.push(`estornado em ${at(charge.refundedAt)}`);
   parts.push(planChargeOrigin(charge));
   return parts.join(" · ");
+}
+
+/** "Cartão Visa final 1234" ao lado da cobrança paga no cartão. Pix: nada. */
+function CardChargeBadge({ charge }: { charge: AdminPlanCharge }) {
+  const label = planChargeCardLabel(charge);
+  return label ? <Badge variant="outline">{label}</Badge> : null;
 }
 
 /** Botão com a área de toque inteira no celular e do tamanho de sempre no computador. */
@@ -245,7 +260,9 @@ export function PlanPixSection({
           {latest && (
             <div className="space-y-3 rounded-lg bg-neutral-50 p-3">
               <div>
-                <p className="text-xs text-neutral-500">{live ? "Pix em aberto" : "Último Pix"}</p>
+                <p className="text-xs text-neutral-500">
+                  {live ? "Pix em aberto" : isCardCharge(latest) ? "Última cobrança no cartão" : "Último Pix"}
+                </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium tabular-nums">
                     {planChargePlanLabel(latest.planCode)} · {formatCents(latest.amountInCents)}
@@ -253,6 +270,7 @@ export function PlanPixSection({
                   <Badge variant={planChargeStatus(latest.displayStatus).variant}>
                     {planChargeStatus(latest.displayStatus).label}
                   </Badge>
+                  <CardChargeBadge charge={latest} />
                 </div>
               </div>
 
@@ -426,6 +444,7 @@ export function PlanPixSection({
                       <Badge variant={planChargeStatus(charge.displayStatus).variant}>
                         {planChargeStatus(charge.displayStatus).label}
                       </Badge>
+                      <CardChargeBadge charge={charge} />
                     </div>
                     <p className="text-xs text-neutral-500 break-words">{chargeStory(charge)}</p>
                   </li>

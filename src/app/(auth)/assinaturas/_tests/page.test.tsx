@@ -30,6 +30,8 @@ const api = vi.hoisted(() => ({
   assignPlan: vi.fn(),
   grantCourtesy: vi.fn(),
   extendPeriod: vi.fn(),
+  getPlanCard: vi.fn(),
+  getRenewalDocuments: vi.fn(),
 }));
 
 vi.mock("@/modules/admin/infrastructure/subscriptions-api", async (importOriginal) => ({
@@ -173,6 +175,8 @@ async function openStore() {
   fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
   // O detalhe chegou: o bloco do Pix de troca já está na tela.
   await screen.findByText("Cobrar por Pix");
+  // Trocar, cortesia e estender ficam seguros até a primeira leitura do cartão voltar.
+  await waitFor(() => expect(screen.getByRole("button", { name: "Estender" })).toBeEnabled());
 }
 
 beforeEach(() => {
@@ -193,13 +197,23 @@ beforeEach(() => {
     { code: "ENTERPRISE", monthlyPriceInCents: 29900 },
   ]);
   api.listPlanCharges.mockResolvedValue({ live: null, recent: [] });
-  api.assignPlan.mockResolvedValue({ cancelledPendingCharges: 0, cancelledRenewalCharges: 0 });
+  // Sem cartão e sem os documentos da renovação: a tela de antes.
+  api.getPlanCard.mockResolvedValue({
+    available: false,
+    current: null,
+    nextChargeAt: null,
+    events: [],
+    history: [],
+  });
+  api.getRenewalDocuments.mockResolvedValue(null);
+  api.assignPlan.mockResolvedValue({ cancelledPendingCharges: 0, cancelledRenewalCharges: 0, cardStopped: false });
   api.grantCourtesy.mockResolvedValue({
     cancelledPendingCharges: 0,
     cancelledRenewalCharges: 0,
+    cardStopped: false,
     courtesyStartsAt: null,
   });
-  api.extendPeriod.mockResolvedValue({ cancelledRenewalCharges: 0 });
+  api.extendPeriod.mockResolvedValue({ cancelledRenewalCharges: 0, cardStopped: false });
 });
 
 afterEach(() => {
@@ -380,7 +394,7 @@ describe("Assinaturas — estender, trocar direto e cortesia com Pix da renovaç
 
   it("estender com Pix em aberto: depois de salvar, manda avisar a empresa", async () => {
     api.getRenewalCharge.mockResolvedValue(renewalView({ live: LIVE }));
-    api.extendPeriod.mockResolvedValue({ cancelledRenewalCharges: 1 });
+    api.extendPeriod.mockResolvedValue({ cancelledRenewalCharges: 1, cardStopped: false });
     renderPage();
     await openStore();
     await screen.findByText(/Estender o ciclo cancela esse Pix/);
@@ -401,7 +415,7 @@ describe("Assinaturas — estender, trocar direto e cortesia com Pix da renovaç
 
   it("trocar direto com Pix em aberto: depois de salvar, manda avisar a empresa", async () => {
     api.getRenewalCharge.mockResolvedValue(renewalView({ live: LIVE }));
-    api.assignPlan.mockResolvedValue({ cancelledPendingCharges: 0, cancelledRenewalCharges: 1 });
+    api.assignPlan.mockResolvedValue({ cancelledPendingCharges: 0, cancelledRenewalCharges: 1, cardStopped: false });
     renderPage();
     await openStore();
     await screen.findByText(/Trocar o plano aqui cancela esse Pix/);
