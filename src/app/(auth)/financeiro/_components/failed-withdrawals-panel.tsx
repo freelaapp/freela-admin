@@ -9,8 +9,9 @@ import { useFailedWithdrawals, useRetryWithdrawal } from "@/modules/admin/applic
 import type { FailedWithdrawalItem } from "@/modules/admin/infrastructure/held-repasses-api";
 import { Button } from "@/components/ui/button";
 import { ActionDialog, ReasonField, useReason } from "./invoice-action-dialogs";
+import { KeyMoveDialog } from "./key-move-dialog";
 
-const REASON_SHORTCUTS = ["Bloqueio da Woovi liberado", "Chave Pix corrigida"];
+const REASON_SHORTCUTS = ["Bloqueio da Woovi liberado", "Limite da Woovi liberado"];
 
 /**
  * "Reenviar saque": o crédito na subconta do freelancer saiu, mas o saque para o
@@ -99,6 +100,7 @@ function RetryWithdrawalDialog({ item, onClose }: { item: FailedWithdrawalItem; 
 export function FailedWithdrawalsPanel() {
   const query = useFailedWithdrawals();
   const [retrying, setRetrying] = useState<FailedWithdrawalItem | null>(null);
+  const [moving, setMoving] = useState<FailedWithdrawalItem | null>(null);
   const items = query.data ?? [];
   if (items.length === 0) return null;
   const total = items.reduce((sum, item) => sum + item.amountInCents, 0);
@@ -116,7 +118,7 @@ export function FailedWithdrawalsPanel() {
           </h2>
           <p className="text-sm text-[#525252]">
             O dinheiro já está na subconta do freelancer, mas o Pix para o banco foi recusado pela Woovi. Reenvie quando o
-            motivo for resolvido.
+            motivo for resolvido. Se a chave Pix estava errada e já foi trocada, use &ldquo;Levar para a chave nova&rdquo;.
           </p>
         </div>
       </div>
@@ -132,18 +134,31 @@ export function FailedWithdrawalsPanel() {
                 {item.failureReason ? ` · ${item.failureReason}` : ""}
               </p>
             </div>
-            <Button
-              variant="outline"
-              className="min-h-11 w-full sm:w-auto"
-              aria-label={`Reenviar saque de ${formatBrl(item.amountInCents)} para ${item.freelancerName ?? "o freelancer"}`}
-              onClick={() => setRetrying(item)}
-            >
-              Reenviar saque
-            </Button>
+            <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+              <Button
+                variant="outline"
+                className="min-h-11 w-full sm:w-auto"
+                aria-label={`${item.movingToNewKey ? "Conferir a mudança" : "Levar para a chave nova"} de ${formatBrl(item.amountInCents)} de ${item.freelancerName ?? "freelancer"}`}
+                onClick={() => setMoving(item)}
+              >
+                {item.movingToNewKey ? "Conferir a mudança" : "Levar para a chave nova"}
+              </Button>
+              {!item.movingToNewKey && (
+                <Button
+                  variant="outline"
+                  className="min-h-11 w-full sm:w-auto"
+                  aria-label={`Reenviar saque de ${formatBrl(item.amountInCents)} para ${item.freelancerName ?? "o freelancer"}`}
+                  onClick={() => setRetrying(item)}
+                >
+                  Reenviar saque
+                </Button>
+              )}
+            </div>
           </li>
         ))}
       </ul>
       {retrying && <RetryWithdrawalDialog key={retrying.repasseId} item={retrying} onClose={() => setRetrying(null)} />}
+      {moving && <KeyMoveDialog key={moving.repasseId} item={moving} onClose={() => setMoving(null)} />}
     </section>
   );
 }

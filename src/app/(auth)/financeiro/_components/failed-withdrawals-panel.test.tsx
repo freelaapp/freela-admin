@@ -11,10 +11,14 @@ vi.mock("@/modules/admin/infrastructure/held-repasses-api", async (importOrigina
   ...(await importOriginal<typeof import("@/modules/admin/infrastructure/held-repasses-api")>()),
   listFailedWithdrawals: vi.fn(),
   retryWithdrawal: vi.fn(),
+  previewKeyMove: vi.fn(),
+  moveToNewKey: vi.fn(),
 }));
 
 import {
   listFailedWithdrawals,
+  moveToNewKey,
+  previewKeyMove,
   retryWithdrawal,
   type FailedWithdrawalItem,
 } from "@/modules/admin/infrastructure/held-repasses-api";
@@ -28,6 +32,7 @@ const ITEMS: FailedWithdrawalItem[] = [
     freelancerName: "Jaqueline Ribeiro",
     failureReason: "OpenPix rejected withdraw: muitas chaves Pix que não existem",
     failedAt: "2026-10-17T22:05:00.000Z",
+    movingToNewKey: false,
   },
   {
     repasseId: "rep-2",
@@ -36,6 +41,7 @@ const ITEMS: FailedWithdrawalItem[] = [
     freelancerName: "Bianca Melo",
     failureReason: null,
     failedAt: null,
+    movingToNewKey: false,
   },
 ];
 
@@ -140,5 +146,71 @@ describe("FailedWithdrawalsPanel", () => {
 
     expect(await screen.findByText(/não tem mais este valor/)).toBeInTheDocument();
     expect(screen.getByText(/Nada foi enviado/)).toBeInTheDocument();
+  });
+});
+
+describe("Levar para a chave nova", () => {
+  const PREVIEW = {
+    amountInCents: 12500,
+    fromKeyMasked: "j***@gmal.com",
+    toKeyMasked: "j***@gmail.com",
+    holderName: "JAQUELINE RIBEIRO",
+    bankName: "Banco X",
+    awaitingCheck: false,
+  };
+  const openMove = async () =>
+    fireEvent.click(await screen.findByRole("button", { name: /Levar para a chave nova de R\$ 125,00/ }));
+
+  it("mostra o titular antes, só envia com motivo e uma vez", async () => {
+    vi.mocked(listFailedWithdrawals).mockResolvedValue(ITEMS);
+    vi.mocked(previewKeyMove).mockResolvedValue(PREVIEW);
+    vi.mocked(moveToNewKey).mockResolvedValue({ repasseId: "rep-1", vacancyId: "v", withdrawalStatus: "PENDING", failureReason: null });
+    renderPanel();
+    await openMove();
+
+    expect(await screen.findByText("JAQUELINE RIBEIRO")).toBeInTheDocument();
+    const submit = screen.getByRole("button", { name: /Enviar R\$ 125,00/ });
+    expect(submit).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Por que levar/), { target: { value: "Chave corrigida" } });
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(moveToNewKey).toHaveBeenCalledTimes(1);
+    expect(moveToNewKey).toHaveBeenCalledWith("rep-1", { reason: "Chave corrigida" });
+  });
+
+  it("chave ainda não trocada: mostra a frase da API e não deixa enviar", async () => {
+    vi.mocked(listFailedWithdrawals).mockResolvedValue(ITEMS);
+    vi.mocked(previewKeyMove).mockRejectedValue(apiError(409, "KEY_NOT_CHANGED"));
+    renderPanel();
+    await openMove();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("KEY_NOT_CHANGED");
+    expect(screen.getByRole("button", { name: /Enviar R\$ 125,00/ })).toBeDisabled();
+  });
+
+  it("pedido sem resposta: só oferece conferir, sem reenviar", async () => {
+    vi.mocked(listFailedWithdrawals).mockResolvedValue([{ ...ITEMS[0], movingToNewKey: true }]);
+    vi.mocked(previewKeyMove).mockResolvedValue({ ...PREVIEW, awaitingCheck: true });
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: /Conferir a mudança de R\$ 125,00/ }));
+
+    expect(await screen.findByText(/não transfere de novo/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Reenviar saque/ })).not.toBeInTheDocument();
+  });
+
+  it("queda de rede no envio: não diz que nada foi enviado", async () => {
+    vi.mocked(listFailedWithdrawals).mockResolvedValue(ITEMS);
+    vi.mocked(previewKeyMove).mockResolvedValue(PREVIEW);
+    vi.mocked(moveToNewKey).mockRejectedValue(new AxiosError("Network Error"));
+    renderPanel();
+    await openMove();
+    fireEvent.change(await screen.findByLabelText(/Por que levar/), { target: { value: "Chave corrigida" } });
+    fireEvent.click(screen.getByRole("button", { name: /Enviar R\$ 125,00/ }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Não conseguimos confirmar");
+    expect(alert).not.toHaveTextContent("Nada foi enviado");
   });
 });

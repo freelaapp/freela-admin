@@ -7,6 +7,8 @@ import {
   listFailedWithdrawals,
   listHeldRepasses,
   markRepassePaidExternally,
+  moveToNewKey,
+  previewKeyMove,
   releaseHeldRepasse,
   retryRepasse,
   retryWithdrawal,
@@ -93,6 +95,34 @@ export function useRetryWithdrawal() {
   return useMutation({
     mutationFn: (input: { repasseId: string; reason: string }) =>
       retryWithdrawal(input.repasseId, { reason: input.reason }),
+    onSuccess: refresh,
+    onError: refresh,
+  });
+}
+
+/** Prévia do "Levar para a chave nova": sempre fresca, porque a chave pode ter acabado de mudar. */
+export function useKeyMovePreview(repasseId: string) {
+  return useQuery({
+    queryKey: ["admin", "key-move-preview", repasseId] as const,
+    queryFn: () => previewKeyMove(repasseId),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+}
+
+/** "Levar para a chave nova": depois (deu certo ou não), recarrega a fila e o Financeiro. */
+export function useMoveToNewKey() {
+  const qc = useQueryClient();
+  const refresh = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ["admin", "repasses"] }),
+      qc.invalidateQueries({ queryKey: ["admin", "finance"] }),
+    ]);
+  return useMutation({
+    mutationFn: (input: { repasseId: string; reason: string }) =>
+      moveToNewKey(input.repasseId, { reason: input.reason }),
     onSuccess: refresh,
     onError: refresh,
   });

@@ -362,6 +362,20 @@ export function retryWithdrawalErrorOf(err: unknown): { text: string; refresh: b
   };
 }
 
+/**
+ * Erro do "Levar para a chave nova". Os 409 e 422 da API já vêm com a frase pronta (o que
+ * houve e o que fazer); aqui ficam só os casos em que ela não respondeu.
+ */
+export function keyMoveErrorOf(err: unknown): string {
+  const { status, message } = apiErrorOf(err);
+  if (status === 403) return "Só quem tem acesso ao Financeiro pode levar o valor para a chave nova.";
+  if (status === 404) return "Esta ação ainda não está disponível neste ambiente. Nada foi enviado.";
+  if (status !== null && status >= 400 && status < 500) {
+    return message ?? "Não foi possível levar o valor. Nada foi enviado. Atualize a lista e confira.";
+  }
+  return 'Não conseguimos confirmar o que aconteceu. Atualize a lista: se aparecer "Conferir a mudança", espere 2 minutos e clique nele.';
+}
+
 /** Erro do "Tentar pagar de novo", com o que aconteceu com o dinheiro. */
 export function retryRepasseErrorOf(err: unknown): string {
   const { status, code } = apiErrorOf(err);
