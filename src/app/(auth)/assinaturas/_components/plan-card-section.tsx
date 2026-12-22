@@ -42,6 +42,7 @@ import type {
   AdminPlanCardView,
   PlanCode,
 } from "@/modules/admin/infrastructure/subscriptions-api";
+import type { StorePlanPricesRead } from "./plan-pix-section";
 
 /** "21/12 às 14:32", sempre em Brasília (não no fuso do navegador). */
 const at = (iso: string | null) => formatInstantBrt(iso).replace(" ", " às ");
@@ -96,6 +97,7 @@ export function PlanCardSection({
   currentPlan,
   courtesyUntil,
   currentPeriodEnd,
+  planPrices,
   className,
 }: {
   storeId: string;
@@ -105,6 +107,12 @@ export function PlanCardSection({
   courtesyUntil: string | null;
   /** Fim do ciclo pago: dia da primeira cobrança ao ligar no plano atual. */
   currentPeriodEnd: string | null;
+  /**
+   * Preço desta empresa por plano, como em "Cobrar por Pix": o link sai com ele. Sem a
+   * prop, ou com `data: null` (API sem a rota), vale a tabela. Enquanto não chega (ou
+   * com erro), não há botão de gerar.
+   */
+  planPrices?: StorePlanPricesRead;
   className?: string;
 }) {
   const card = usePlanCard(storeId);
@@ -126,11 +134,20 @@ export function PlanCardSection({
   const underCourtesy = !!courtesyUntil && new Date(courtesyUntil) > new Date();
   const busy = link.isPending || stop.isPending;
 
-  const options = cardLinkOptions(
-    prices.data,
-    currentPlan,
-    current?.status === "ACTIVE" ? current.planCode : null,
-  );
+  const storePricesMissing = !!planPrices && planPrices.data === undefined;
+  const storePricesFailed = storePricesMissing && planPrices?.isError === true;
+  const catalogFailed = prices.isError && !prices.data;
+  const pricesFailed = catalogFailed || storePricesFailed;
+  const pricesLoading = !pricesFailed && (prices.isLoading || storePricesMissing);
+
+  const options = storePricesMissing
+    ? []
+    : cardLinkOptions(
+        prices.data,
+        currentPlan,
+        current?.status === "ACTIVE" ? current.planCode : null,
+        planPrices?.data?.prices,
+      );
   const selected = options.find((option) => option.value === choice) ?? options[0] ?? null;
   const firstChargeDay = currentPeriodEnd ? formatInstantDate(currentPeriodEnd) : null;
   const canGenerate = !!data?.available && !pendingLink;
@@ -203,21 +220,24 @@ export function PlanCardSection({
             </p>
           )}
 
-          {canGenerate && !underCourtesy && prices.isLoading && (
+          {canGenerate && !underCourtesy && pricesLoading && (
             <p className="text-sm text-neutral-500">
               <Loader2 className="w-4 h-4 animate-spin inline mr-2" aria-hidden="true" />
               Carregando os planos…
             </p>
           )}
 
-          {canGenerate && !underCourtesy && prices.isError && !prices.data && (
+          {canGenerate && !underCourtesy && pricesFailed && (
             <div className="space-y-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
               <p>Não foi possível carregar o preço dos planos. Sem o preço, o link não é gerado.</p>
               <Button
                 variant="outline"
                 className={TOUCH}
-                disabled={prices.isFetching}
-                onClick={() => prices.refetch()}
+                disabled={prices.isFetching || !!planPrices?.isFetching}
+                onClick={() => {
+                  if (catalogFailed) prices.refetch();
+                  if (storePricesFailed) planPrices?.refetch();
+                }}
               >
                 Tentar de novo
               </Button>

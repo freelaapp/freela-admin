@@ -13,6 +13,7 @@ import type {
 } from "@/modules/admin/infrastructure/subscriptions-api";
 
 import { PlanCardSection } from "./plan-card-section";
+import type { StorePlanPricesRead } from "./plan-pix-section";
 
 const api = vi.hoisted(() => ({
   listActivePlanPrices: vi.fn(),
@@ -97,6 +98,7 @@ function renderSection(
   props: {
     currentPlan?: { code: PlanCode; monthlyPriceInCents: number };
     courtesyUntil?: string | null;
+    planPrices?: StorePlanPricesRead;
   } = {},
 ) {
   const client = new QueryClient({
@@ -110,6 +112,7 @@ function renderSection(
         currentPlan={props.currentPlan ?? { code: "VIP", monthlyPriceInCents: 6990 }}
         courtesyUntil={props.courtesyUntil ?? null}
         currentPeriodEnd="2027-01-21T17:32:00.000Z"
+        planPrices={props.planPrices}
       />
     </QueryClientProvider>,
   );
@@ -172,6 +175,53 @@ describe("PlanCardSection — API sem o recurso", () => {
     expect(
       screen.getByText("Indisponível por enquanto. O pagamento no cartão ainda não foi ligado."),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Gerar link/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("PlanCardSection — preço combinado da empresa", () => {
+  const read = (over: Partial<StorePlanPricesRead>): StorePlanPricesRead => ({
+    data: undefined,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+    ...over,
+  });
+  const premium = { code: "ENTERPRISE" as const, monthlyPriceInCents: 29900 };
+
+  it("o link do plano atual mostra o valor combinado, que é o que o cartão vai cobrar", async () => {
+    const PREMIUM_199 = {
+      planCode: "ENTERPRISE",
+      planName: "Premium",
+      isActive: true,
+      catalogPriceInCents: 29900,
+      storePriceInCents: 19900,
+      chargedPriceInCents: 19900,
+      source: "STORE",
+      updatedAt: null,
+      updatedByAdminEmail: null,
+    };
+    renderSection({
+      currentPlan: premium,
+      planPrices: read({ data: { storeId: "store-1", prices: [PREMIUM_199], openCharges: [] } }),
+    });
+
+    expect(await screen.findByRole("button", { name: "Gerar link do cartão" })).toBeEnabled();
+    expect(screen.getByRole("radio")).toHaveTextContent("Plano atual: Premium · R$ 199,00/mês");
+    expect(screen.getByText(/A primeira cobrança de R\$ 199,00 é no fim do ciclo/)).toBeInTheDocument();
+    expect(screen.queryByText(/299,00/)).not.toBeInTheDocument();
+  });
+
+  it("preço da empresa ainda não chegou ou falhou: sem botão de gerar", async () => {
+    renderSection({ currentPlan: premium, planPrices: read({}) });
+    expect(await screen.findByText("Carregando os planos…")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Gerar link/ })).not.toBeInTheDocument();
+    cleanup();
+
+    const failed = read({ isError: true });
+    renderSection({ currentPlan: premium, planPrices: failed });
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    expect(failed.refetch).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: /Gerar link/ })).not.toBeInTheDocument();
   });
 });

@@ -112,6 +112,21 @@ describe("cardLinkOptions — planos do link do cartão", () => {
     ]);
   });
 
+  it("preço combinado: muda só o valor; os planos e a ordem seguem a tabela", () => {
+    const options = cardLinkOptions(PRICES, { code: "VIP", monthlyPriceInCents: 6990 }, null, [
+      { planCode: "ENTERPRISE", chargedPriceInCents: 4990 },
+    ]);
+    expect(options).toEqual([
+      { value: "VIP", label: "Plano atual: Vip · R$ 69,90/mês", priceInCents: 6990, kind: "TURN_ON" },
+      {
+        value: "ENTERPRISE",
+        label: "Subir para Premium · R$ 49,90/mês",
+        priceInCents: 4990,
+        kind: "UPGRADE",
+      },
+    ]);
+  });
+
   it("sem a lista de preços (carregando ou erro): nenhum; sem preço, sem botão", () => {
     expect(cardLinkOptions(undefined, { code: "VIP", monthlyPriceInCents: 6990 }, null)).toEqual([]);
     expect(cardLinkOptions(null, { code: "VIP", monthlyPriceInCents: 6990 }, null)).toEqual([]);

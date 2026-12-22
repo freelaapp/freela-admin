@@ -14,6 +14,7 @@ import type {
   AdminPlanCardView,
   PlanCardStatus,
   PlanCode,
+  StorePlanPrice,
 } from "../infrastructure/subscriptions-api";
 import { PLAN_LABEL } from "./assignable-plans";
 
@@ -175,7 +176,7 @@ export function planCardEventLabel(kind: string): string {
 export interface CardLinkOption {
   value: PlanCode;
   label: string;
-  /** Mensalidade cheia do plano na tabela de planos. */
+  /** O que a API cobra desta empresa: o preço combinado, senão o da tabela. */
   priceInCents: number;
   /** `TURN_ON` = cartão no plano atual (cobra no fim do ciclo); `UPGRADE` = cobra na hora. */
   kind: "TURN_ON" | "UPGRADE";
@@ -187,13 +188,20 @@ export interface CardLinkOption {
  * preço zero nunca entra. O plano em que o cartão já está ligado sai (a API
  * responderia "já ligado").
  *
+ * Quais planos entram e a ordem seguem a tabela; o VALOR é o preço combinado da
+ * loja (`storePrices`), que é o que a API grava no link (08-preco-combinado.md, 9.1).
+ *
  * Sem a lista de preços (carregando ou erro): nenhum. Sem preço, sem botão.
  */
 export function cardLinkOptions(
   plans: readonly ActivePlanPrice[] | null | undefined,
   current: { code: PlanCode; monthlyPriceInCents: number },
   cardOnPlan: string | null,
+  storePrices?: readonly Pick<StorePlanPrice, "planCode" | "chargedPriceInCents">[] | null,
 ): CardLinkOption[] {
+  const charged = (plan: ActivePlanPrice) =>
+    storePrices?.find((price) => price.planCode === plan.code)?.chargedPriceInCents ??
+    plan.monthlyPriceInCents;
   const paid = (plans ?? []).filter((plan) => plan.monthlyPriceInCents > 0);
   const turnOn = paid.find((plan) => plan.code === current.code && plan.code !== cardOnPlan);
   const upgrades = paid
@@ -203,16 +211,16 @@ export function cardLinkOptions(
   if (turnOn) {
     options.push({
       value: turnOn.code,
-      label: `Plano atual: ${PLAN_LABEL[turnOn.code]} · ${formatCents(turnOn.monthlyPriceInCents)}/mês`,
-      priceInCents: turnOn.monthlyPriceInCents,
+      label: `Plano atual: ${PLAN_LABEL[turnOn.code]} · ${formatCents(charged(turnOn))}/mês`,
+      priceInCents: charged(turnOn),
       kind: "TURN_ON",
     });
   }
   for (const plan of upgrades) {
     options.push({
       value: plan.code,
-      label: `Subir para ${PLAN_LABEL[plan.code]} · ${formatCents(plan.monthlyPriceInCents)}/mês`,
-      priceInCents: plan.monthlyPriceInCents,
+      label: `Subir para ${PLAN_LABEL[plan.code]} · ${formatCents(charged(plan))}/mês`,
+      priceInCents: charged(plan),
       kind: "UPGRADE",
     });
   }

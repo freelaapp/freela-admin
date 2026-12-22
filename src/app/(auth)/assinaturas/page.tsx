@@ -686,6 +686,7 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                 currentPlan={detail.plan}
                 courtesyUntil={sub?.courtesyUntil ?? null}
                 currentPeriodEnd={sub?.currentPeriodEnd ?? null}
+                planPrices={planPrices}
               />
 
               <div className="space-y-2">

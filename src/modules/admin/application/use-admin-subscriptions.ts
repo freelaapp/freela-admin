@@ -745,7 +745,7 @@ export function usePlanCardMutations(storeId: string | null) {
   };
 
   const link = useMutation({
-    // Só o plano: o valor é o da tabela de planos, lido pela API na hora de gerar.
+    // Só o plano: o valor (preço combinado, senão a tabela) é lido pela API na hora de gerar.
     mutationFn: (vars: { storeId: string; planCode: PlanCode }) =>
       openPlanCardLink(vars.storeId, vars.planCode),
     onSuccess: (result, vars) => {
