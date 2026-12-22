@@ -51,6 +51,7 @@ import {
   type PaidExternallyTarget,
 } from "./mark-paid-externally-dialog";
 import { ReleasePayoutDialog } from "./release-payout-dialog";
+import { RetryRepasseDialog, type RetryRepasseTarget } from "./retry-repasse-dialog";
 
 /** O retido como alvo do "Marcar como pago por fora". */
 export function heldPaidExternallyTarget(row: HeldRepasseItem): PaidExternallyTarget {
@@ -582,6 +583,7 @@ function paidExternallyTitle(row: RepasseItem): string {
 function AllRepassesList() {
   const { data, isLoading, isFetching, isError, refetch } = useAdminRepasses();
   const [marking, setMarking] = useState<PaidExternallyTarget | null>(null);
+  const [retrying, setRetrying] = useState<RetryRepasseTarget | null>(null);
   const [opening, setOpening] = useState(0);
   const rows: RepasseRow[] = useMemo(
     () =>
@@ -666,23 +668,41 @@ function AllRepassesList() {
         // Só o Pix da Freela que falhou, com freelancer e valor (o retido fica em
         // "Aguardando fatura"). Sem o nome da API nova, nada de ação só com um id.
         row.status === "FAILED" && !row.paidExternally && row.freelancerName && row.amountInCents > 0 ? (
-          <MarkPaidExternallyButton
-            amountInCents={row.amountInCents}
-            name={row.freelancerName}
-            onClick={() => {
-              setOpening((n) => n + 1);
-              setMarking({
-                repasseId: row.id,
-                vacancyId: row.vacancyId,
-                amountInCents: row.amountInCents,
-                freelancerName: row.freelancerName ?? null,
-                service: row.vacancyTitle ?? "Serviço",
-                companyName: null,
-                kind: "failed",
-                failureReason: row.failureReason ?? null,
-              });
-            }}
-          />
+          <div className="flex flex-col gap-1 sm:items-end">
+            <Button
+              variant="outline"
+              className="min-h-11 w-full sm:w-auto"
+              aria-label={`Tentar pagar de novo ${formatBrl(row.amountInCents)} para ${row.freelancerName}`}
+              onClick={() =>
+                setRetrying({
+                  vacancyId: row.vacancyId,
+                  amountInCents: row.amountInCents,
+                  freelancerName: row.freelancerName ?? "o freelancer",
+                  service: row.vacancyTitle ?? "Serviço",
+                  failureReason: row.failureReason ?? null,
+                })
+              }
+            >
+              Tentar pagar de novo
+            </Button>
+            <MarkPaidExternallyButton
+              amountInCents={row.amountInCents}
+              name={row.freelancerName}
+              onClick={() => {
+                setOpening((n) => n + 1);
+                setMarking({
+                  repasseId: row.id,
+                  vacancyId: row.vacancyId,
+                  amountInCents: row.amountInCents,
+                  freelancerName: row.freelancerName ?? null,
+                  service: row.vacancyTitle ?? "Serviço",
+                  companyName: null,
+                  kind: "failed",
+                  failureReason: row.failureReason ?? null,
+                });
+              }}
+            />
+          </div>
         ) : null,
     },
   ];
@@ -704,6 +724,9 @@ function AllRepassesList() {
       />
       {marking && (
         <MarkPaidExternallyDialog key={`mark-${opening}`} target={marking} onClose={() => setMarking(null)} />
+      )}
+      {retrying && (
+        <RetryRepasseDialog key={retrying.vacancyId} target={retrying} onClose={() => setRetrying(null)} />
       )}
     </>
   );

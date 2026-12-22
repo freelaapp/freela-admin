@@ -7,6 +7,7 @@ import type {
   HeldTotals,
   MarkPaidExternallyResult,
   ReleaseRepasseResult,
+  RetryRepasseResult,
 } from "../infrastructure/held-repasses-api";
 import { repasseStatusBadge } from "./repasse-status-presentation";
 import { dayLabel, formatBrl, formatInstantBrt, instantWithWeekday } from "./invoice-presentation";
@@ -359,6 +360,63 @@ export function retryWithdrawalErrorOf(err: unknown): { text: string; refresh: b
     text: "Não conseguimos confirmar se o saque foi pedido. Recarregue a lista antes de tentar de novo, para não sacar duas vezes.",
     refresh: true,
   };
+}
+
+/** Erro do "Tentar pagar de novo", com o que aconteceu com o dinheiro. */
+export function retryRepasseErrorOf(err: unknown): string {
+  const { status, code } = apiErrorOf(err);
+  switch (code) {
+    case "REASON_REQUIRED":
+      return RELEASE_REASON_HINT;
+    case "REPASSE_IN_PROGRESS":
+      return "Este pagamento já está sendo enviado. Nada foi pedido de novo. Espere alguns minutos e atualize a lista.";
+    case "REPASSE_CREDIT_UNKNOWN":
+      return "Não sabemos se o pagamento anterior saiu. Nada foi enviado. Confira na Woovi antes de tentar de novo.";
+    case "REPASSE_AWAITING_INVOICE":
+      return 'Este pagamento espera a fatura da empresa. Nada foi enviado. Use "Pagar agora" em "Aguardando fatura".';
+    case "REPASSE_STATUS_CHANGED":
+    case "SERVICE_NOT_REALIZED":
+      return "A situação deste pagamento mudou. Nada foi enviado. Atualize a lista e confira.";
+  }
+  if (status === 403) return "Só quem tem acesso ao Financeiro pode tentar pagar de novo.";
+  if (status !== null && status >= 400 && status < 500) {
+    return "Não foi possível tentar de novo. Nada foi enviado. Atualize a lista e confira.";
+  }
+  // Rede, tempo esgotado ou 5xx: o pedido pode ter chegado.
+  return "Não conseguimos confirmar se o pagamento saiu. Atualize a lista antes de tentar de novo, para não pagar duas vezes.";
+}
+
+/** O aviso depois do 200 do "Tentar pagar de novo". */
+export function retryRepasseOutcomeOf(
+  result: RetryRepasseResult,
+  target: { name: string | null; amountInCents: number },
+): { kind: "success" | "warning"; text: string } {
+  const value = formatBrl(target.amountInCents);
+  const who = target.name ?? "o freelancer";
+  switch (result.status) {
+    case "COMPLETED":
+      return result.retried
+        ? { kind: "success", text: `Pagamento de ${value} para ${who} refeito. O Pix cai em alguns minutos; se o banco recusar, aparece em "Saques parados".` }
+        : { kind: "warning", text: `Este pagamento para ${who} já tinha sido concluído. Nada foi enviado de novo.` };
+    case "PENDING":
+    case "PROCESSING":
+      return { kind: "success", text: `O pagamento de ${value} para ${who} está sendo enviado.` };
+    case "FAILED":
+      return {
+        kind: "warning",
+        text: `O pagamento para ${who} falhou de novo: ${result.failureReason ?? "motivo não informado"}. Nada saiu da conta da Freela.`,
+      };
+    case "AWAITING_INVOICE":
+      return {
+        kind: "warning",
+        text: `Nada foi enviado: o pagamento para ${who} passou a esperar a fatura da empresa.`,
+      };
+    default:
+      return {
+        kind: "warning",
+        text: `Não sabemos se o pagamento de ${value} para ${who} saiu. Confira na Woovi antes de tentar de novo.`,
+      };
+  }
 }
 
 // ─── "Pago por fora" (23/11/2026): textos ────────────────────────────────────

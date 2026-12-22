@@ -355,6 +355,31 @@ export async function retryWithdrawal(
   };
 }
 
+// ─── "Tentar pagar de novo" (22/12/2026) ─────────────────────────────────────
+
+/**
+ * O crédito na subconta falhou (`FAILED`): nada saiu da conta da Freela.
+ * `POST /v1/admin/repasses/retry { vacancyId, reason }` refaz o pagamento inteiro.
+ */
+export interface RetryRepasseResult {
+  vacancyId: string;
+  status: string | null;
+  /** `false` = nada foi enviado agora (já pago ou passou a esperar a fatura). */
+  retried: boolean;
+  failureReason: string | null;
+}
+
+export async function retryRepasse(vacancyId: string, input: { reason: string }): Promise<RetryRepasseResult> {
+  const res = await adminApi.post("/repasses/retry", { vacancyId, reason: input.reason.trim() });
+  const raw = isObj(res.data?.data) ? res.data.data : {};
+  return {
+    vacancyId: textOr(raw.vacancyId, vacancyId),
+    status: text(raw.status),
+    retried: raw.retried === true,
+    failureReason: text(raw.failureReason),
+  };
+}
+
 // ─── "Pago por fora" (23/11/2026) ────────────────────────────────────────────
 
 /**
