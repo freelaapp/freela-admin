@@ -420,7 +420,7 @@ describe("cartão com o valor antigo (seção 9.2)", () => {
       "Esta empresa paga no cartão R$ 299,00 por mês. O cartão continua com o valor antigo. Para passar a R$ 199,00, desligue o cartão e gere um link novo.",
     );
     expect(oldPriceCardText({ status: "PENDING", amountInCents: 29900 }, 19900)).toBe(
-      "Há um link do cartão em aberto com R$ 299,00 por mês. Gere um link novo do cartão para passar a R$ 199,00.",
+      "Há um link do cartão em aberto com R$ 299,00 por mês. Para passar a R$ 199,00, cancele esse link e gere outro.",
     );
   });
 

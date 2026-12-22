@@ -176,6 +176,7 @@ describe("textos do cartão", () => {
   it("nome do evento; tipo novo ganha o texto de reserva, com o código", () => {
     expect(planCardEventLabel("PAYMENT_PAID")).toBe("Mensalidade paga");
     expect(planCardEventLabel("ORPHAN_PAYMENT")).toBe("Pagamento sem loja");
+    expect(planCardEventLabel("PIX_REPRICED")).toBe("Pix saiu com o preço de hoje");
     expect(planCardEventLabel("SOMETHING_NEW")).toBe("Outro evento do cartão (SOMETHING_NEW)");
     expect(planCardEventLabel("toString")).toBe("Outro evento do cartão (toString)");
   });
@@ -200,6 +201,7 @@ describe("textos do cartão", () => {
     "PIX_FALLBACK",
     "PIX_FALLBACK_FAILED",
     "PIX_FALLBACK_SKIPPED",
+    "PIX_REPRICED",
     "REFUND",
     "STOPPED_BY_ASAAS",
     "STOP_ALERT",

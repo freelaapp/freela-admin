@@ -377,18 +377,18 @@ describe("PlanPriceSection — loja com cartão (seção 9.2)", () => {
     await save199({ status: "PENDING", amountInCents: 29900 });
     expect(
       await screen.findByText(
-        "Há um link do cartão em aberto com R$ 299,00 por mês. Gere um link novo do cartão para passar a R$ 199,00.",
+        "Há um link do cartão em aberto com R$ 299,00 por mês. Para passar a R$ 199,00, cancele esse link e gere outro.",
       ),
     ).toBeInTheDocument();
   });
 
   it("sem cartão, ou cartão já com o valor novo: nenhum aviso", async () => {
     await save199(null);
-    expect(screen.queryByText(/gere um link novo/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Para passar a/)).not.toBeInTheDocument();
     cleanup();
     api.getPlanPrices.mockResolvedValue(data());
     await save199({ status: "ON", amountInCents: 19900 });
-    expect(screen.queryByText(/gere um link novo/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Para passar a/)).not.toBeInTheDocument();
   });
 
   it("tirar o preço também avisa, com o valor da tabela", async () => {

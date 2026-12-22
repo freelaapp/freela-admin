@@ -278,7 +278,7 @@ export function oldPriceCardText(
   // Com o cartão ligado a API recusa link novo (`CARD_ALREADY_ON`): primeiro desliga.
   return card.status === "ON"
     ? `Esta empresa paga no cartão ${old} por mês. O cartão continua com o valor antigo. Para passar a ${now}, desligue o cartão e gere um link novo.`
-    : `Há um link do cartão em aberto com ${old} por mês. Gere um link novo do cartão para passar a ${now}.`;
+    : `Há um link do cartão em aberto com ${old} por mês. Para passar a ${now}, cancele esse link e gere outro.`;
 }
 
 // ─── Bloco "Cobrar por Pix" (troca de plano) com o preço desta empresa ──────

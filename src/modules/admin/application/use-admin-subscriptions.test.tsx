@@ -803,6 +803,20 @@ describe("usePlanCardMutations", () => {
     );
   });
 
+  it("empresa que já pagou o próximo mês (422 CARD_NOT_ELIGIBLE): o texto da API", async () => {
+    const message =
+      "Esta empresa já pagou o próximo mês. Gere a troca de plano no Pix e, depois de paga, ligue o cartão para as próximas mensalidades.";
+    vi.mocked(openPlanCardLink).mockRejectedValue(
+      apiError(422, { error: { code: "CARD_NOT_ELIGIBLE", message, reason: "PAID_AHEAD" } }),
+    );
+    const { Wrapper } = clientWrapper();
+    const { result } = renderHook(() => usePlanCardMutations("store-1"), { wrapper: Wrapper });
+    await act(async () => {
+      result.current.link.mutate({ storeId: "store-1", planCode: "ENTERPRISE" });
+    });
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
+  });
+
   it("desligar sem cartão vivo (409 CARD_NOT_ON): avisa e lê o cartão de novo", async () => {
     vi.mocked(stopPlanCard).mockRejectedValue(
       apiError(409, { error: { code: "CARD_NOT_ON", message: "texto da API" } }),

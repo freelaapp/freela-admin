@@ -156,6 +156,7 @@ const EVENT_KIND: Record<string, string> = {
   SUBSCRIPTION_ENDED: "Assinatura encerrada no Asaas",
   // Volta ao Pix
   PIX_FALLBACK: "Mensalidade passou para o Pix",
+  PIX_REPRICED: "Pix saiu com o preço de hoje",
   PIX_FALLBACK_SKIPPED: "Mensalidade cancelada, sem Pix",
   PIX_FALLBACK_FAILED: "O Pix da mensalidade não foi gerado",
   // Resto dos avisos
@@ -245,7 +246,9 @@ const ERROR_TEXT: Record<string, string> = {
 };
 
 /**
- * Texto do erro para o admin. Os códigos da rota ganham texto próprio; o 404 da
+ * Texto do erro para o admin. Os códigos da rota ganham texto próprio; o
+ * `CARD_NOT_ELIGIBLE` tem um texto por motivo (`PAID_AHEAD`, fatura, saída do plano…),
+ * já escrito para a equipe, e sai como a API mandou, como o 404 da
  * própria rota ("Loja não encontrada.") sai como a API escreveu; o resto (Asaas
  * fora, rota que a API ainda não tem) sai com o texto simples de quem chamou.
  */
@@ -254,6 +257,7 @@ export function planCardErrorMessage(
   fallback: string,
 ): string {
   if (error.code && has(ERROR_TEXT, error.code)) return ERROR_TEXT[error.code];
+  if (error.code === "CARD_NOT_ELIGIBLE" && error.message) return error.message;
   if (error.status === 404 && error.message && !error.message.startsWith("Cannot ")) {
     return error.message;
   }
