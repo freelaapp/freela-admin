@@ -534,6 +534,80 @@ describe("RenewalPixBlock — erro ao gerar", () => {
   });
 });
 
+describe("RenewalPixBlock — empresa que paga no cartão (CARD_ACTIVE)", () => {
+  const ON =
+    "Esta empresa paga a mensalidade no cartão. Para trocar para Pix, desligue o cartão antes.";
+  const LEAVING =
+    "O cartão desta empresa foi desligado e a mensalidade está virando Pix. Tente de novo em alguns minutos.";
+  const blocked = { code: "CARD_ACTIVE", message: ON };
+
+  it("bloqueio na leitura: o texto da API e o botão desligado", async () => {
+    api.getRenewalCharge.mockResolvedValue(view({ blocked }));
+    renderBlock();
+
+    expect(await screen.findByText(ON)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Gerar Pix para renovar o plano atual" }),
+    ).toBeDisabled();
+  });
+
+  it("com um Pix em aberto, o texto da API também aparece", async () => {
+    api.getRenewalCharge.mockResolvedValue(view({ blocked, live: LIVE, recent: [LIVE] }));
+    renderBlock();
+
+    expect(await screen.findByText(ON)).toBeInTheDocument();
+    expect(screen.getByAltText("QR Code do Pix da renovação")).toBeInTheDocument();
+  });
+
+  it("Pix sem código: o texto da API aparece uma vez só", async () => {
+    const noCode = { ...LIVE, brCode: null, stale: true };
+    api.getRenewalCharge.mockResolvedValue(view({ blocked, live: noCode }));
+    renderBlock();
+
+    expect(await screen.findAllByText(ON)).toHaveLength(1);
+  });
+
+  it.each([
+    [422, ON],
+    [409, LEAVING],
+  ])("recusa ao gerar (%i): o texto da API", async (status, message) => {
+    api.openRenewalCharge.mockRejectedValue(
+      apiError(status, { error: { code: "CARD_ACTIVE", message } }),
+    );
+    renderBlock();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Gerar Pix para renovar o plano atual (R$ 199,00)",
+      }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  });
+
+  it("cobrança paga no cartão no histórico: diz \"Cartão\" e não a chama de Pix", async () => {
+    const card: AdminRenewalCharge = {
+      ...LIVE,
+      id: "r-card",
+      status: "PAID",
+      displayStatus: "PAID",
+      brCode: null,
+      qrCodeImage: null,
+      paymentLinkUrl: null,
+      method: "CARD",
+      cardBrand: "VISA",
+      cardLast4: "1234",
+    };
+    const waiting = { ...card, id: "r-card-2", cardBrand: null, cardLast4: null };
+    api.getRenewalCharge.mockResolvedValue(view({ blocked, recent: [card, waiting] }));
+    renderBlock();
+
+    expect(await screen.findByText("Ver as últimas cobranças da renovação")).toBeInTheDocument();
+    expect(screen.queryByText("Ver os últimos Pix da renovação")).not.toBeInTheDocument();
+    expect(screen.getByText("Cartão Visa final 1234")).toBeInTheDocument();
+    expect(screen.getByText("Cartão")).toBeInTheDocument();
+  });
+});
+
 describe("RenewalPixBlock — últimos Pix", () => {
   it("lista recolhida com valor, situação e período", async () => {
     const paid = {

@@ -625,12 +625,24 @@ const planPriceChangeSchema = z.object({
   changed: z.boolean(),
   /** Pix em aberto lidos na mesma transação da gravação. */
   openCharges: z.array(openChargeSchema).optional().default([]),
+  /**
+   * O cartão da loja neste plano, com o valor de quando foi cadastrado: ele não
+   * acompanha o preço novo (seção 9.2). `ON` = ligado; `PENDING` = link esperando o
+   * cadastro. API anterior não manda; formato estranho vira `null` (o preço já foi salvo).
+   */
+  card: z
+    .object({ status: z.enum(["ON", "PENDING"]), amountInCents: z.number() })
+    .nullable()
+    .optional()
+    .catch(null),
 });
 
 export type StorePlanPrice = z.infer<typeof planPriceItemSchema>;
 export type StoreOpenCharge = z.infer<typeof openChargeSchema>;
 export type StorePlanPrices = z.infer<typeof planPricesSchema>;
 export type PlanPriceChangeResult = z.infer<typeof planPriceChangeSchema>;
+/** Cartão que cobra (ou vai cobrar) um plano, como a troca de preço devolve. */
+export type PlanPriceCard = NonNullable<PlanPriceChangeResult["card"]>;
 
 /** A rota ainda não existe na API (ou a loja não existe): a tela esconde a seção. */
 function isNotFound(error: unknown): boolean {

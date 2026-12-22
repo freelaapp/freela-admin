@@ -17,6 +17,7 @@ import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import {
   useActivePlanPrices,
+  useLiveCardStatus,
   usePlanChargeMutations,
   usePlanPriceMutations,
   usePlanPrices,
@@ -32,8 +33,10 @@ import {
   isPlanPriceReasonOk,
   isRenewalCharge,
   oldAppsWarning,
+  oldPriceCardText,
   oldPriceChargeText,
   parsePlanPriceInput,
+  planPriceCardNow,
   planPriceDeltaText,
   planPriceInputError,
   planPriceName,
@@ -41,6 +44,8 @@ import {
 } from "@/modules/admin/domain/plan-price";
 import type {
   PlanCode,
+  PlanPriceCard,
+  PlanPriceChangeResult,
   StoreOpenCharge,
   StorePlanPrice,
 } from "@/modules/admin/infrastructure/subscriptions-api";
@@ -78,6 +83,8 @@ type Confirming = { charge: StoreOpenCharge; action: "regenerate" | "cancel" };
  * - Pix já gerado não muda sozinho: a seção mostra os Pix em aberto com o valor
  *   antigo e oferece "Gerar de novo" (com confirmação, porque o código antigo
  *   para de valer) ou "Deixar como está".
+ * - O cartão também não muda sozinho: se a API diz que a empresa tem cartão (ou link
+ *   do cartão) com outro valor, a seção avisa depois de salvar.
  * - API sem a rota (404): a seção some, sem erro.
  *
  * Desenho: docs_roadmap/2026-12-21-lote-dia/08-preco-combinado.md, 8.1.2.
@@ -108,6 +115,9 @@ export function PlanPriceSection({
   // Pix com valor antigo que o admin decidiu deixar como está (só nesta tela).
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
   const [confirming, setConfirming] = useState<Confirming | null>(null);
+  // Cartão que a API devolveu ao salvar ou tirar o preço, por plano (só nesta tela).
+  const [savedCards, setSavedCards] = useState<Record<string, PlanPriceCard | null>>({});
+  const { current: currentCard } = useLiveCardStatus(storeId);
   const ids = useId();
 
   // API anterior a esta entrega (404): nada aparece.
@@ -147,6 +157,15 @@ export function PlanPriceSection({
       upgrade.generate.mutate({ storeId, planCode: charge.planCode }, done);
     }
   };
+
+  const keepCard = ({ price, card }: PlanPriceChangeResult) =>
+    setSavedCards((old) => ({ ...old, [price.planCode]: card ?? null }));
+  const cardNotices = prices.flatMap((price) => {
+    const saved = savedCards[price.planCode];
+    const card = saved ? planPriceCardNow(saved, price.planCode, currentCard) : null;
+    const text = oldPriceCardText(card, price.chargedPriceInCents);
+    return text ? [{ planCode: price.planCode, text }] : [];
+  });
 
   const removeName = removing ? planPriceName(removing) : "";
 
@@ -244,7 +263,12 @@ export function PlanPriceSection({
                         onSubmit={(amountInCents, reason) =>
                           save.mutate(
                             { storeId, planCode: price.planCode, amountInCents, reason },
-                            { onSuccess: () => setEditing(null) },
+                            {
+                              onSuccess: (result) => {
+                                keepCard(result);
+                                setEditing(null);
+                              },
+                            },
                           )
                         }
                       />
@@ -254,6 +278,16 @@ export function PlanPriceSection({
               })}
             </ul>
           )}
+
+          {cardNotices.map(({ planCode, text }) => (
+            <p
+              key={planCode}
+              className="flex items-start gap-2 break-words rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{text}</span>
+            </p>
+          ))}
 
           {oldCharges.map((charge) => {
             const renewalCharge = isRenewalCharge(charge);
@@ -357,7 +391,12 @@ export function PlanPriceSection({
                 onClick={() =>
                   remove.mutate(
                     { storeId, planCode: removing.planCode, reason: removeReason.trim() },
-                    { onSuccess: () => setRemoving(null) },
+                    {
+                      onSuccess: (result) => {
+                        keepCard(result);
+                        setRemoving(null);
+                      },
+                    },
                   )
                 }
               >

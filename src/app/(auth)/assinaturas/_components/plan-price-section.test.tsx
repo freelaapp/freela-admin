@@ -22,6 +22,7 @@ const api = vi.hoisted(() => ({
   openPlanCharge: vi.fn(),
   cancelPlanCharge: vi.fn(),
   listActivePlanPrices: vi.fn(),
+  getPlanCard: vi.fn(),
 }));
 
 vi.mock("@/modules/admin/infrastructure/subscriptions-api", async (importOriginal) => ({
@@ -135,6 +136,8 @@ const rowOf = (el: HTMLElement) => el.closest("li") as HTMLElement;
 beforeEach(() => {
   vi.clearAllMocks();
   api.getPlanPrices.mockResolvedValue(data());
+  // API sem o recurso do cartão: a seção é a de antes.
+  api.getPlanCard.mockRejectedValue(apiError(404, { error: { message: "Cannot GET" } }));
   api.listActivePlanPrices.mockResolvedValue([
     { code: "FREE", monthlyPriceInCents: 0 },
     { code: "VIP", monthlyPriceInCents: 6990 },
@@ -334,6 +337,91 @@ describe("PlanPriceSection — combinar e trocar o preço", () => {
     fireEvent.click(screen.getByRole("button", { name: "Salvar preço" }));
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Este já era o preço combinado."));
+  });
+});
+
+describe("PlanPriceSection — loja com cartão (seção 9.2)", () => {
+  const ON_TEXT =
+    "Esta empresa paga no cartão R$ 299,00 por mês. O cartão continua com o valor antigo. Gere um link novo do cartão para passar a R$ 199,00.";
+  const cardNow = (status: string, amountInCents: number) => ({
+    available: true,
+    current: { id: "card-1", status, planCode: "ENTERPRISE", amountInCents },
+    nextChargeAt: null,
+    events: [],
+    history: [],
+  });
+
+  /** Combina R$ 199,00 no Premium, com a API devolvendo o cartão dado. */
+  const save199 = async (card: { status: "ON" | "PENDING"; amountInCents: number } | null) => {
+    const client = renderSection();
+    const row = rowOf(await screen.findByText("Premium · R$ 299,00/mês, preço da tabela"));
+    api.setPlanPrice.mockResolvedValue({ price: PREMIUM_199, changed: true, openCharges: [], card });
+    api.getPlanPrices.mockResolvedValue(data({ prices: [VIP, PREMIUM_199] }));
+    fireEvent.click(within(row).getByRole("button", { name: "Combinar preço" }));
+    fireEvent.change(screen.getByLabelText("Valor por mês (R$)"), { target: { value: "199,00" } });
+    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "Desconto" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar preço" }));
+    await screen.findByText("Premium · R$ 199,00/mês (catálogo R$ 299,00)");
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Salvar preço" })).not.toBeInTheDocument(),
+    );
+    return client;
+  };
+
+  it("cartão ligado com outro valor: avisa que o cartão continua no valor antigo", async () => {
+    await save199({ status: "ON", amountInCents: 29900 });
+    expect(await screen.findByText(ON_TEXT)).toBeInTheDocument();
+  });
+
+  it("link do cartão em aberto com outro valor: o texto do link", async () => {
+    await save199({ status: "PENDING", amountInCents: 29900 });
+    expect(
+      await screen.findByText(
+        "Há um link do cartão em aberto com R$ 299,00 por mês. Gere um link novo do cartão para passar a R$ 199,00.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("sem cartão, ou cartão já com o valor novo: nenhum aviso", async () => {
+    await save199(null);
+    expect(screen.queryByText(/Gere um link novo/)).not.toBeInTheDocument();
+    cleanup();
+    api.getPlanPrices.mockResolvedValue(data());
+    await save199({ status: "ON", amountInCents: 19900 });
+    expect(screen.queryByText(/Gere um link novo/)).not.toBeInTheDocument();
+  });
+
+  it("tirar o preço também avisa, com o valor da tabela", async () => {
+    api.getPlanPrices.mockResolvedValue(data({ prices: [VIP, PREMIUM_199] }));
+    api.removePlanPrice.mockResolvedValue({
+      price: PREMIUM_CATALOG,
+      changed: true,
+      openCharges: [],
+      card: { status: "ON", amountInCents: 19900 },
+    });
+    renderSection();
+    const row = rowOf(await screen.findByText("Premium · R$ 199,00/mês (catálogo R$ 299,00)"));
+    api.getPlanPrices.mockResolvedValue(data());
+    fireEvent.click(within(row).getByRole("button", { name: "Tirar" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Motivo"), { target: { value: "fim" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tirar o preço" }));
+
+    expect(
+      await screen.findByText(
+        "Esta empresa paga no cartão R$ 199,00 por mês. O cartão continua com o valor antigo. Gere um link novo do cartão para passar a R$ 299,00.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("o cartão é desligado com o aviso na tela: o aviso sai", async () => {
+    api.getPlanCard.mockResolvedValue(cardNow("ACTIVE", 29900));
+    const client = await save199({ status: "ON", amountInCents: 29900 });
+    expect(await screen.findByText(ON_TEXT)).toBeInTheDocument();
+
+    api.getPlanCard.mockResolvedValue(cardNow("STOPPED", 29900));
+    await client.invalidateQueries({ queryKey: ["admin", "subscriptions", "store-1", "card"] });
+    await waitFor(() => expect(screen.queryByText(ON_TEXT)).not.toBeInTheDocument());
   });
 });
 

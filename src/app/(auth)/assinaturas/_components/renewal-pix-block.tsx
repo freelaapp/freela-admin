@@ -26,7 +26,9 @@ import {
 import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import {
   httpsUrlOrNull,
+  isCardCharge,
   planChargeCancelledBy,
+  planChargeCardLabel,
   planChargePlanLabel,
   planChargeStatus,
 } from "@/modules/admin/domain/plan-charge";
@@ -73,7 +75,7 @@ function previewText(preview: RenewalPreview): string {
 }
 
 /**
- * Linha de baixo de cada Pix da lista "Ver os últimos Pix da renovação". O cancelado
+ * Linha de baixo de cada cobrança da lista das últimas renovações. A cancelada
  * diz quando e por quê ("porque o ciclo ou o plano da empresa mudou", R14).
  */
 function recentRenewalLine(charge: AdminRenewalCharge): string {
@@ -234,6 +236,14 @@ export function RenewalPixBlock({
                 Tentar de novo
               </Button>
             </div>
+          )}
+
+          {/* Pix em aberto numa empresa com cartão: o texto da API vem antes do Pix. (Sem
+              código, o quadro de baixo já mostra esse texto.) */}
+          {live && live.brCode && blocked?.code === "CARD_ACTIVE" && (
+            <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 break-words">
+              {blocked.message}
+            </p>
           )}
 
           {live?.stale && (
@@ -409,7 +419,9 @@ export function RenewalPixBlock({
           {recent.length > 0 && (
             <details className="text-sm">
               <summary className="flex min-h-11 cursor-pointer items-center font-medium sm:min-h-0 sm:py-1">
-                Ver os últimos Pix da renovação
+                {recent.some(isCardCharge)
+                  ? "Ver as últimas cobranças da renovação"
+                  : "Ver os últimos Pix da renovação"}
               </summary>
               <ul className="mt-1 space-y-2">
                 {recent.map((charge) => (
@@ -422,6 +434,9 @@ export function RenewalPixBlock({
                       <Badge variant={planChargeStatus(charge.displayStatus).variant}>
                         {planChargeStatus(charge.displayStatus).label}
                       </Badge>
+                      {isCardCharge(charge) && (
+                        <Badge variant="outline">{planChargeCardLabel(charge)}</Badge>
+                      )}
                     </div>
                     <p className="text-xs text-neutral-500 break-words">
                       {recentRenewalLine(charge)}

@@ -636,6 +636,31 @@ describe("trocar, cortesia e estender que desligaram o cartão", () => {
     );
   });
 
+  it("Pix da renovação cancelado E cartão desligado: as três telas avisam os dois", async () => {
+    const both = { cancelledRenewalCharges: 1, cardStopped: true };
+    vi.mocked(assignPlan).mockResolvedValueOnce({ cancelledPendingCharges: 1, ...both });
+    vi.mocked(grantCourtesy).mockResolvedValueOnce({
+      cancelledPendingCharges: 0,
+      courtesyStartsAt: null,
+      ...both,
+    });
+    vi.mocked(extendPeriod).mockResolvedValueOnce(both);
+    const { result } = renderHook(() => useSubscriptionMutations("store-1"), { wrapper });
+    await act(async () => {
+      result.current.changePlan.mutate({ storeId: "store-1", planCode: "ENTERPRISE" });
+      result.current.courtesy.mutate({ storeId: "store-1", months: 1 });
+      result.current.extend.mutate({ storeId: "store-1", days: 30 });
+    });
+    const tail =
+      " Pix da renovação cancelado: avise a empresa. O cartão foi desligado e a loja volta ao Pix.";
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(3));
+    expect(toast.success).toHaveBeenCalledWith(
+      `Plano alterado. O Pix em aberto foi cancelado.${tail}`,
+    );
+    expect(toast.success).toHaveBeenCalledWith(`Um mês de cortesia liberado.${tail}`);
+    expect(toast.success).toHaveBeenCalledWith(`Ciclo estendido em 30 dias.${tail}`);
+  });
+
   it("trocar recarrega também o cartão da loja", async () => {
     const { qc, Wrapper } = clientWrapper();
     qc.setQueryData(planCardKey("store-1"), { available: true, current: null, events: [], history: [] });
@@ -793,5 +818,16 @@ describe("usePlanCardMutations", () => {
     );
     expect(vi.mocked(stopPlanCard).mock.calls[0]).toEqual(["store-1"]);
     expect(isInvalidated(qc, planCardKey("store-1"))).toBe(true);
+  });
+
+  it("desligar o cartão lê de novo o Pix da renovação, que o cartão travava", async () => {
+    vi.mocked(stopPlanCard).mockResolvedValue({ ...CARD, status: "STOPPED" });
+    const { qc, Wrapper } = clientWrapper();
+    qc.setQueryData(renewalChargeKey("store-1"), { preview: null, blocked: null, live: null, recent: [] });
+    const { result } = renderHook(() => usePlanCardMutations("store-1"), { wrapper: Wrapper });
+    await act(async () => {
+      result.current.stop.mutate({ storeId: "store-1" });
+    });
+    await waitFor(() => expect(isInvalidated(qc, renewalChargeKey("store-1"))).toBe(true));
   });
 });

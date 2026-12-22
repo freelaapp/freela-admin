@@ -9,10 +9,13 @@
 import { formatCents } from "@/lib/money";
 import type { ApiError } from "../infrastructure/api-error";
 import type {
+  AdminPlanCardView,
   AdminPlanCharge,
+  PlanPriceCard,
   StoreOpenCharge,
   StorePlanPrice,
 } from "../infrastructure/subscriptions-api";
+import { liveCardStatus } from "./plan-card";
 import { planChargePlanLabel, type PixPlanOption } from "./plan-charge";
 
 const has = (map: object, key: string) => Object.prototype.hasOwnProperty.call(map, key);
@@ -240,6 +243,41 @@ export function oldPriceChargeText(charge: StoreOpenCharge): string {
 /** "Este Pix tem o valor antigo (R$ 299,00). O valor de agora é R$ 199,00." */
 export function oldPriceLine(amountInCents: number, currentPriceInCents: number): string {
   return `Este Pix tem o valor antigo (${formatCents(amountInCents)}). O valor de agora é ${formatCents(currentPriceInCents)}.`;
+}
+
+// ─── Cartão com o valor antigo (seção 9.2) ──────────────────────────────────
+
+/**
+ * O cartão do plano agora: o que a troca de preço devolveu, corrigido pela leitura
+ * do cartão da loja quando ela já chegou (o admin pode desligar o cartão ou gerar
+ * outro link com o aviso na tela).
+ */
+export function planPriceCardNow(
+  saved: PlanPriceCard,
+  planCode: string,
+  current: Pick<AdminPlanCardView, "status" | "planCode" | "amountInCents"> | null | undefined,
+): PlanPriceCard | null {
+  if (current === undefined) return saved;
+  const status = liveCardStatus(current);
+  if (!current || !status) return null;
+  if (current.planCode !== planCode) return saved;
+  return { status: status === "ACTIVE" ? "ON" : "PENDING", amountInCents: current.amountInCents };
+}
+
+/**
+ * Aviso depois de definir ou tirar o preço de uma loja com cartão: o Asaas cobra o
+ * valor de quando o cartão foi cadastrado. `null` = sem cartão, ou o valor é o mesmo.
+ */
+export function oldPriceCardText(
+  card: PlanPriceCard | null | undefined,
+  chargedPriceInCents: number,
+): string | null {
+  if (!card || card.amountInCents === chargedPriceInCents) return null;
+  const old = formatCents(card.amountInCents);
+  const next = `Gere um link novo do cartão para passar a ${formatCents(chargedPriceInCents)}.`;
+  return card.status === "ON"
+    ? `Esta empresa paga no cartão ${old} por mês. O cartão continua com o valor antigo. ${next}`
+    : `Há um link do cartão em aberto com ${old} por mês. ${next}`;
 }
 
 // ─── Bloco "Cobrar por Pix" (troca de plano) com o preço desta empresa ──────

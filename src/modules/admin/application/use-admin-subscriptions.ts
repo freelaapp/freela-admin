@@ -722,7 +722,12 @@ export function usePlanCard(storeId: string | null) {
  */
 export function useLiveCardStatus(storeId: string | null) {
   const query = useQuery({ ...planCardQueryOptions(storeId), refetchInterval: false });
-  return { status: liveCardStatus(query.data?.current), loading: query.isLoading };
+  return {
+    status: liveCardStatus(query.data?.current),
+    /** O cartão como a API mandou; `undefined` = ainda não lido, ou API sem o recurso. */
+    current: query.data?.current,
+    loading: query.isLoading,
+  };
 }
 
 /**
@@ -731,11 +736,12 @@ export function useLiveCardStatus(storeId: string | null) {
  */
 export function usePlanCardMutations(storeId: string | null) {
   const qc = useQueryClient();
-  // O link de troca paga e o desligar mexem também nas cobranças de troca da loja.
+  // O link de troca paga e o desligar mexem também nas cobranças de troca da loja, e o
+  // cartão trava ou libera o Pix da renovação (`CARD_ACTIVE`).
   const refresh = () => {
     if (!storeId) return;
     qc.invalidateQueries({ queryKey: planCardKey(storeId) });
-    qc.invalidateQueries({ queryKey: planChargesKey(storeId) });
+    refreshPixReads(qc, storeId);
   };
 
   const link = useMutation({

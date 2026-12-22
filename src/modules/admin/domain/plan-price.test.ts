@@ -22,6 +22,8 @@ import {
   renewalPeriodLabel,
   validUntilLabel,
   withStorePrices,
+  oldPriceCardText,
+  planPriceCardNow,
 } from "./plan-price";
 import { pixPlanOptions } from "./plan-charge";
 
@@ -409,5 +411,40 @@ describe("livePlanChargeValue — o Pix de troca em aberto", () => {
     expect(livePlanChargeValue({ planCode: "VIP", amountInCents: 6990 }, [PREMIUM_199]).text).toBe(
       "Valor: mensalidade cheia do plano Vip, da tabela de planos, lida na hora de gerar. Sem proporcional.",
     );
+  });
+});
+
+describe("cartão com o valor antigo (seção 9.2)", () => {
+  it("ligado e link em aberto: os dois textos, com os valores", () => {
+    expect(oldPriceCardText({ status: "ON", amountInCents: 29900 }, 19900)).toBe(
+      "Esta empresa paga no cartão R$ 299,00 por mês. O cartão continua com o valor antigo. Gere um link novo do cartão para passar a R$ 199,00.",
+    );
+    expect(oldPriceCardText({ status: "PENDING", amountInCents: 29900 }, 19900)).toBe(
+      "Há um link do cartão em aberto com R$ 299,00 por mês. Gere um link novo do cartão para passar a R$ 199,00.",
+    );
+  });
+
+  it("mesmo valor, sem cartão ou API sem o campo: nada", () => {
+    expect(oldPriceCardText({ status: "ON", amountInCents: 19900 }, 19900)).toBeNull();
+    expect(oldPriceCardText(null, 19900)).toBeNull();
+    expect(oldPriceCardText(undefined, 19900)).toBeNull();
+  });
+
+  it("a leitura do cartão da loja corrige o que veio ao salvar", () => {
+    const saved = { status: "ON", amountInCents: 29900 } as const;
+    const current = { status: "ACTIVE", planCode: "ENTERPRISE", amountInCents: 29900 };
+    expect(planPriceCardNow(saved, "ENTERPRISE", undefined)).toEqual(saved); // ainda não leu
+    expect(planPriceCardNow(saved, "ENTERPRISE", current)).toEqual(saved);
+    expect(planPriceCardNow(saved, "ENTERPRISE", null)).toBeNull();
+    expect(planPriceCardNow(saved, "ENTERPRISE", { ...current, status: "STOPPED" })).toBeNull();
+    expect(
+      planPriceCardNow(saved, "ENTERPRISE", {
+        ...current,
+        status: "PENDING_SETUP",
+        amountInCents: 19900,
+      }),
+    ).toEqual({ status: "PENDING", amountInCents: 19900 });
+    // O cartão mostrado é o de outro plano: vale o que a troca de preço disse.
+    expect(planPriceCardNow(saved, "ENTERPRISE", { ...current, planCode: "VIP" })).toEqual(saved);
   });
 });

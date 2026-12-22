@@ -220,6 +220,32 @@ describe("preço combinado: gravar e tirar", () => {
   });
 });
 
+describe("troca de preço de loja com cartão (seção 9.2)", () => {
+  const changeWith = async (extra: object) => {
+    http.put.mockResolvedValue({ data: { data: { price: PREMIUM, changed: true, ...extra } } });
+    return setPlanPrice("store-1", "ENTERPRISE", { amountInCents: 19900, reason: "Desconto" });
+  };
+
+  it("lê o cartão ligado e o link em aberto; sem o campo ou nulo, sem cartão", async () => {
+    expect((await changeWith({ card: { status: "ON", amountInCents: 29900 } })).card).toEqual({
+      status: "ON",
+      amountInCents: 29900,
+    });
+    expect((await changeWith({ card: { status: "PENDING", amountInCents: 29900 } })).card).toEqual({
+      status: "PENDING",
+      amountInCents: 29900,
+    });
+    expect((await changeWith({ card: null })).card).toBeNull();
+    expect((await changeWith({})).card ?? null).toBeNull();
+  });
+
+  it("cartão em formato estranho não derruba a leitura: o preço já foi salvo", async () => {
+    const out = await changeWith({ card: { status: "NOVO", amountInCents: 29900 } });
+    expect(out.changed).toBe(true);
+    expect(out.card).toBeNull();
+  });
+});
+
 describe("Pix da renovação", () => {
   const VIEW = {
     preview: {
@@ -332,5 +358,34 @@ describe("Pix da renovação", () => {
 
     expect(http.post).toHaveBeenCalledWith("/store-1/renewal-charge", { regenerate: true });
     expect(out.replacedChargeId).toBe("r-1");
+  });
+});
+
+describe("Pix da renovação de loja com cartão", () => {
+  it("lê o bloqueio CARD_ACTIVE e a cobrança paga no cartão; sem `method`, continua ausente", async () => {
+    const charge = {
+      id: "r-1",
+      planCode: "ENTERPRISE",
+      amountInCents: 29900,
+      status: "PAID",
+      displayStatus: "PAID",
+      expiresAt: "2027-01-23T02:59:59.999Z",
+      createdAt: "2026-12-21T15:20:00.000Z",
+    };
+    const blocked = {
+      code: "CARD_ACTIVE",
+      message:
+        "Esta empresa paga a mensalidade no cartão. Para trocar para Pix, desligue o cartão antes.",
+    };
+    http.get.mockResolvedValue({
+      data: {
+        data: { preview: null, blocked, live: null, recent: [{ ...charge, method: "CARD" }, charge] },
+      },
+    });
+
+    const out = await getRenewalCharge("store-1");
+
+    expect(out?.blocked).toEqual(blocked);
+    expect(out?.recent.map((item) => item.method)).toEqual(["CARD", undefined]);
   });
 });

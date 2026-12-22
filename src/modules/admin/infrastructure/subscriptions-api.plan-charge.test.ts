@@ -234,6 +234,16 @@ describe("trocar direto e cortesia: quantos Pix em aberto foram cancelados junto
     });
   });
 
+  it("API da junção: Pix da renovação cancelado e cartão desligado na mesma resposta", async () => {
+    const both = { cancelledRenewalCharges: 1, cardStopped: true };
+    http.patch.mockResolvedValue({ data: { data: { cancelledPendingCharges: 0, ...both } } });
+    expect(await assignPlan("store-1", "VIP")).toEqual({ cancelledPendingCharges: 0, ...both });
+
+    http.post.mockResolvedValue({ data: { data: { id: "sub-1", ...both } } });
+    expect(await grantCourtesy("store-1", { months: 1 })).toMatchObject(both);
+    expect(await extendPeriod("store-1", { days: 2 })).toEqual(both);
+  });
+
   it("um número estranho não zera o outro", async () => {
     http.patch.mockResolvedValue({
       data: { data: { cancelledPendingCharges: "x", cancelledRenewalCharges: 1 } },
