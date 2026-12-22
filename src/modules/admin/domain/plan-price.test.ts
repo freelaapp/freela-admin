@@ -417,7 +417,7 @@ describe("livePlanChargeValue — o Pix de troca em aberto", () => {
 describe("cartão com o valor antigo (seção 9.2)", () => {
   it("ligado e link em aberto: os dois textos, com os valores", () => {
     expect(oldPriceCardText({ status: "ON", amountInCents: 29900 }, 19900)).toBe(
-      "Esta empresa paga no cartão R$ 299,00 por mês. O cartão continua com o valor antigo. Gere um link novo do cartão para passar a R$ 199,00.",
+      "Esta empresa paga no cartão R$ 299,00 por mês. O cartão continua com o valor antigo. Para passar a R$ 199,00, desligue o cartão e gere um link novo.",
     );
     expect(oldPriceCardText({ status: "PENDING", amountInCents: 29900 }, 19900)).toBe(
       "Há um link do cartão em aberto com R$ 299,00 por mês. Gere um link novo do cartão para passar a R$ 199,00.",

@@ -342,7 +342,7 @@ describe("PlanPriceSection — combinar e trocar o preço", () => {
 
 describe("PlanPriceSection — loja com cartão (seção 9.2)", () => {
   const ON_TEXT =
-    "Esta empresa paga no cartão R$ 299,00 por mês. O cartão continua com o valor antigo. Gere um link novo do cartão para passar a R$ 199,00.";
+    "Esta empresa paga no cartão R$ 299,00 por mês. O cartão continua com o valor antigo. Para passar a R$ 199,00, desligue o cartão e gere um link novo.";
   const cardNow = (status: string, amountInCents: number) => ({
     available: true,
     current: { id: "card-1", status, planCode: "ENTERPRISE", amountInCents },
@@ -384,11 +384,11 @@ describe("PlanPriceSection — loja com cartão (seção 9.2)", () => {
 
   it("sem cartão, ou cartão já com o valor novo: nenhum aviso", async () => {
     await save199(null);
-    expect(screen.queryByText(/Gere um link novo/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/gere um link novo/i)).not.toBeInTheDocument();
     cleanup();
     api.getPlanPrices.mockResolvedValue(data());
     await save199({ status: "ON", amountInCents: 19900 });
-    expect(screen.queryByText(/Gere um link novo/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/gere um link novo/i)).not.toBeInTheDocument();
   });
 
   it("tirar o preço também avisa, com o valor da tabela", async () => {
@@ -409,7 +409,7 @@ describe("PlanPriceSection — loja com cartão (seção 9.2)", () => {
 
     expect(
       await screen.findByText(
-        "Esta empresa paga no cartão R$ 199,00 por mês. O cartão continua com o valor antigo. Gere um link novo do cartão para passar a R$ 299,00.",
+        "Esta empresa paga no cartão R$ 199,00 por mês. O cartão continua com o valor antigo. Para passar a R$ 299,00, desligue o cartão e gere um link novo.",
       ),
     ).toBeInTheDocument();
   });

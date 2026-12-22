@@ -274,10 +274,11 @@ export function oldPriceCardText(
 ): string | null {
   if (!card || card.amountInCents === chargedPriceInCents) return null;
   const old = formatCents(card.amountInCents);
-  const next = `Gere um link novo do cartão para passar a ${formatCents(chargedPriceInCents)}.`;
+  const now = formatCents(chargedPriceInCents);
+  // Com o cartão ligado a API recusa link novo (`CARD_ALREADY_ON`): primeiro desliga.
   return card.status === "ON"
-    ? `Esta empresa paga no cartão ${old} por mês. O cartão continua com o valor antigo. ${next}`
-    : `Há um link do cartão em aberto com ${old} por mês. ${next}`;
+    ? `Esta empresa paga no cartão ${old} por mês. O cartão continua com o valor antigo. Para passar a ${now}, desligue o cartão e gere um link novo.`
+    : `Há um link do cartão em aberto com ${old} por mês. Gere um link novo do cartão para passar a ${now}.`;
 }
 
 // ─── Bloco "Cobrar por Pix" (troca de plano) com o preço desta empresa ──────
