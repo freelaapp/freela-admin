@@ -341,6 +341,16 @@ export function retryWithdrawalErrorOf(err: unknown): { text: string; refresh: b
         text: "Este saque já foi enviado ou pago. Nada foi enviado de novo. A lista foi atualizada.",
         refresh: true,
       };
+    case "WITHDRAWAL_KEY_CHANGED":
+      return {
+        text: 'A chave Pix mudou depois deste pagamento. Nada foi enviado. Use "Levar para a chave nova".',
+        refresh: false,
+      };
+    case "WITHDRAWAL_UNKNOWN":
+      return {
+        text: "Não sabemos se o saque anterior saiu. Nada foi enviado agora. Feche, abra de novo e confirme que conferiu na Woovi.",
+        refresh: true,
+      };
     case "SUBACCOUNT_BALANCE_MISSING":
       return {
         text: "A subconta do freelancer não tem mais este valor (pode ter sido sacado por fora). Nada foi enviado. Confira na Woovi.",
@@ -373,7 +383,7 @@ export function keyMoveErrorOf(err: unknown): string {
   if (status !== null && status >= 400 && status < 500) {
     return message ?? "Não foi possível levar o valor. Nada foi enviado. Atualize a lista e confira.";
   }
-  return 'Não conseguimos confirmar o que aconteceu. Atualize a lista: se aparecer "Conferir a mudança", espere 2 minutos e clique nele.';
+  return 'Não conseguimos confirmar o que aconteceu. Atualize a lista: se aparecer "Conferir a mudança", espere 2 minutos e clique nele. Não peça de novo antes disso.';
 }
 
 /** Erro do "Tentar pagar de novo", com o que aconteceu com o dinheiro. */

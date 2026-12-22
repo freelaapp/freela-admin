@@ -33,6 +33,7 @@ const ITEMS: FailedWithdrawalItem[] = [
     failureReason: "OpenPix rejected withdraw: muitas chaves Pix que não existem",
     failedAt: "2026-10-17T22:05:00.000Z",
     movingToNewKey: false,
+    withdrawalUnknown: false,
   },
   {
     repasseId: "rep-2",
@@ -42,6 +43,7 @@ const ITEMS: FailedWithdrawalItem[] = [
     failureReason: null,
     failedAt: null,
     movingToNewKey: false,
+    withdrawalUnknown: false,
   },
 ];
 
@@ -156,7 +158,8 @@ describe("Levar para a chave nova", () => {
     toKeyMasked: "j***@gmail.com",
     holderName: "JAQUELINE RIBEIRO",
     bankName: "Banco X",
-    awaitingCheck: false,
+    toKeyRef: "ref-1",
+    check: null,
   };
   const openMove = async () =>
     fireEvent.click(await screen.findByRole("button", { name: /Levar para a chave nova de R\$ 125,00/ }));
@@ -164,7 +167,7 @@ describe("Levar para a chave nova", () => {
   it("mostra o titular antes, só envia com motivo e uma vez", async () => {
     vi.mocked(listFailedWithdrawals).mockResolvedValue(ITEMS);
     vi.mocked(previewKeyMove).mockResolvedValue(PREVIEW);
-    vi.mocked(moveToNewKey).mockResolvedValue({ repasseId: "rep-1", vacancyId: "v", withdrawalStatus: "PENDING", failureReason: null });
+    vi.mocked(moveToNewKey).mockResolvedValue({ repasseId: "rep-1", vacancyId: "v", withdrawalStatus: "PENDING", failureReason: null, moved: true });
     renderPanel();
     await openMove();
 
@@ -177,7 +180,7 @@ describe("Levar para a chave nova", () => {
 
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     expect(moveToNewKey).toHaveBeenCalledTimes(1);
-    expect(moveToNewKey).toHaveBeenCalledWith("rep-1", { reason: "Chave corrigida" });
+    expect(moveToNewKey).toHaveBeenCalledWith("rep-1", { reason: "Chave corrigida", expectedKeyRef: "ref-1" });
   });
 
   it("chave ainda não trocada: mostra a frase da API e não deixa enviar", async () => {
@@ -190,14 +193,48 @@ describe("Levar para a chave nova", () => {
     expect(screen.getByRole("button", { name: /Enviar R\$ 125,00/ })).toBeDisabled();
   });
 
-  it("pedido sem resposta: só oferece conferir, sem reenviar", async () => {
+  it("pedido sem resposta: mostra os saldos, exige a escolha e não oferece reenviar", async () => {
     vi.mocked(listFailedWithdrawals).mockResolvedValue([{ ...ITEMS[0], movingToNewKey: true }]);
-    vi.mocked(previewKeyMove).mockResolvedValue({ ...PREVIEW, awaitingCheck: true });
+    vi.mocked(previewKeyMove).mockResolvedValue({
+      ...PREVIEW,
+      holderName: null,
+      check: { fromBefore: 12500, fromNow: 0, toBefore: 0, toNow: 12500 },
+    });
+    vi.mocked(moveToNewKey).mockResolvedValue({
+      repasseId: "rep-1",
+      vacancyId: "v",
+      withdrawalStatus: "FAILED",
+      failureReason: "limite da Woovi",
+      moved: true,
+    });
     renderPanel();
     fireEvent.click(await screen.findByRole("button", { name: /Conferir a mudança de R\$ 125,00/ }));
 
     expect(await screen.findByText(/não transfere de novo/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Reenviar saque/ })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Motivo (obrigatório)"), { target: { value: "Vi no extrato" } });
+    expect(screen.getByRole("button", { name: "Confirmar" })).toBeDisabled();
+    fireEvent.click(screen.getByLabelText(/^Passou/));
+    fireEvent.click(screen.getByRole("button", { name: /Pedir o Pix de R\$ 125,00/ }));
+
+    await waitFor(() => expect(toast.warning).toHaveBeenCalled());
+    expect(moveToNewKey).toHaveBeenCalledWith("rep-1", {
+      reason: "Vi no extrato",
+      expectedKeyRef: "ref-1",
+      outcome: "MOVED",
+    });
+    expect(toast.warning.mock.calls[0][0]).toContain("já está na chave nova");
+  });
+
+  it("saque anterior sem resposta: reenviar só depois de marcar que conferiu", async () => {
+    vi.mocked(listFailedWithdrawals).mockResolvedValue([{ ...ITEMS[0], withdrawalUnknown: true }]);
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: /Reenviar saque de R\$ 125,00/ }));
+    fireEvent.change(screen.getByLabelText("Por que reenviar? (obrigatório)"), { target: { value: "Conferido" } });
+    const submit = screen.getByRole("button", { name: /Reenviar R\$ 125,00/ });
+    expect(submit).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(submit).toBeEnabled();
   });
 
   it("queda de rede no envio: não diz que nada foi enviado", async () => {

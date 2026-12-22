@@ -5,35 +5,59 @@ import { toast } from "sonner";
 import { keyMoveErrorOf } from "@/modules/admin/application/held-repasses-presentation";
 import { formatBrl } from "@/modules/admin/application/invoice-presentation";
 import { useKeyMovePreview, useMoveToNewKey } from "@/modules/admin/application/use-held-repasses";
-import type { FailedWithdrawalItem } from "@/modules/admin/infrastructure/held-repasses-api";
+import type { FailedWithdrawalItem, KeyMoveOutcome } from "@/modules/admin/infrastructure/held-repasses-api";
 import { ActionDialog, ReasonField, useReason } from "./invoice-action-dialogs";
+import { WithdrawalNotSentCheck } from "./withdrawal-not-sent-check";
+
+const brl = (cents: number | null) => (cents === null ? "a Woovi não informou" : formatBrl(cents));
+
+const OUTCOMES: Array<{ value: KeyMoveOutcome; label: string }> = [
+  { value: "MOVED", label: "Passou: o valor está na chave nova. Pedir o Pix." },
+  { value: "NOT_MOVED", label: "Não passou: o valor continua na chave antiga. Devolver para a lista." },
+];
 
 /**
  * "Levar para a chave nova" (22/12/2026): o valor ficou na subconta de uma chave Pix
  * errada e a chave do cadastro já foi corrigida. Mostra o titular da chave nova antes de
- * confirmar. Se o pedido anterior ficou sem resposta, o clique só confere os saldos.
+ * confirmar. Se o pedido anterior ficou sem resposta, mostra os
+ * saldos e pergunta se o valor passou; nada é transferido de novo.
  */
 export function KeyMoveDialog({ item, onClose }: { item: FailedWithdrawalItem; onClose: () => void }) {
   const preview = useKeyMovePreview(item.repasseId);
   const mutation = useMoveToNewKey();
   const { reason, setReason, valid } = useReason();
   const [error, setError] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<KeyMoveOutcome | null>(null);
+  const [notSent, setNotSent] = useState(false);
   const submitting = useRef(false);
   const value = formatBrl(item.amountInCents);
   const who = item.freelancerName ?? "o freelancer";
   const data = preview.data;
-  const checking = data?.awaitingCheck ?? item.movingToNewKey;
+  const check = data?.check ?? null;
+  const checking = data ? check !== null : item.movingToNewKey;
+  const answered = checking ? outcome !== null : !!data?.holderName && (!item.withdrawalUnknown || notSent);
+  const canSubmit = valid && !!data && answered;
 
   const submit = async () => {
-    if (!valid || !data || submitting.current) return;
+    if (!canSubmit || !data || submitting.current) return;
     submitting.current = true;
     setError(null);
     try {
-      const result = await mutation.mutateAsync({ repasseId: item.repasseId, reason: reason.trim() });
+      const result = await mutation.mutateAsync({
+        repasseId: item.repasseId,
+        reason: reason.trim(),
+        expectedKeyRef: data.toKeyRef,
+        ...(checking && outcome ? { outcome } : {}),
+        ...(notSent ? { withdrawalNotSentConfirmed: true } : {}),
+      });
       if (result.withdrawalStatus === "PENDING" || result.withdrawalStatus === "COMPLETED") {
         toast.success(`${value} na chave nova e saque pedido. O Pix de ${who} cai em alguns minutos.`);
+      } else if (result.moved) {
+        toast.warning(
+          `${value} já está na chave nova, mas o Pix de ${who} ainda não foi confirmado: ${result.failureReason ?? "motivo não informado"}. Continue pelo "Reenviar saque".`,
+        );
       } else {
-        toast.warning(`O Pix para ${who} não saiu: ${result.failureReason ?? "motivo não informado"}`);
+        toast.warning(`${value} continua na chave antiga de ${who}: ${result.failureReason ?? "motivo não informado"}`);
       }
       onClose();
     } catch (err) {
@@ -47,9 +71,9 @@ export function KeyMoveDialog({ item, onClose }: { item: FailedWithdrawalItem; o
     <ActionDialog
       title={checking ? `Conferir a mudança de ${value} de ${who}?` : `Levar ${value} para a chave nova de ${who}?`}
       description={<p>{`Vaga #${item.vacancyId.slice(0, 8)}`}</p>}
-      submitLabel={checking ? "Conferir" : `Enviar ${value}`}
-      pendingLabel={checking ? "Conferindo…" : "Enviando…"}
-      canSubmit={valid && !!data}
+      submitLabel={!checking ? `Enviar ${value}` : outcome === "MOVED" ? `Pedir o Pix de ${value}` : "Confirmar"}
+      pendingLabel="Enviando…"
+      canSubmit={canSubmit}
       pending={mutation.isPending}
       error={error ?? (preview.isError ? keyMoveErrorOf(preview.error) : null)}
       onSubmit={submit}
@@ -74,9 +98,35 @@ export function KeyMoveDialog({ item, onClose }: { item: FailedWithdrawalItem; o
           </dl>
           <p className="rounded-lg border border-[#fcd34d] bg-[#fffbeb] p-3 text-sm text-[#1d1d1b]">
             {checking
-              ? "O pedido anterior ficou sem resposta. Agora o sistema só confere os saldos na Woovi: se o valor passou, pede o Pix; se não passou, devolve para a lista. Ele não transfere de novo."
+              ? "O pedido anterior ficou sem resposta. O sistema não transfere de novo: olhe os saldos abaixo e o extrato na Woovi e diga se o valor passou. Outros pagamentos da mesma pessoa também mudam esses saldos."
               : `Confira se o titular é ${who}. Depois do Pix, não dá para desfazer.`}
           </p>
+          {check && (
+            <>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg bg-[#f7f7f7] p-3 text-sm text-[#1d1d1b]">
+                <dt className="text-[#525252]">Saldo da chave antiga</dt>
+                <dd>{`antes ${brl(check.fromBefore)} · agora ${brl(check.fromNow)}`}</dd>
+                <dt className="text-[#525252]">Saldo da chave nova</dt>
+                <dd>{`antes ${brl(check.toBefore)} · agora ${brl(check.toNow)}`}</dd>
+              </dl>
+              <fieldset className="space-y-1">
+                <legend className="text-sm font-medium text-[#1d1d1b]">{`Os ${value} passaram para a chave nova?`}</legend>
+                {OUTCOMES.map((option) => (
+                  <label key={option.value} className="flex min-h-11 items-center gap-2 text-sm text-[#1d1d1b]">
+                    <input
+                      type="radio"
+                      name="key-move-outcome"
+                      className="h-5 w-5 shrink-0"
+                      checked={outcome === option.value}
+                      onChange={() => setOutcome(option.value)}
+                    />
+                    {option.label}
+                  </label>
+                ))}
+              </fieldset>
+            </>
+          )}
+          {!checking && item.withdrawalUnknown && <WithdrawalNotSentCheck checked={notSent} onChange={setNotSent} />}
           <ReasonField
             value={reason}
             onChange={setReason}

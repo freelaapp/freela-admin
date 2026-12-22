@@ -14,6 +14,7 @@ import {
   retryWithdrawal,
   type HeldRepassesParams,
   type MarkPaidExternallyInput,
+  type MoveToNewKeyInput,
 } from "../infrastructure/held-repasses-api";
 import { paidExternallyErrorOf, releaseErrorOf } from "./held-repasses-presentation";
 import { billingKeys } from "./use-admin-billing";
@@ -93,8 +94,8 @@ export function useRetryWithdrawal() {
       qc.invalidateQueries({ queryKey: ["admin", "finance"] }),
     ]);
   return useMutation({
-    mutationFn: (input: { repasseId: string; reason: string }) =>
-      retryWithdrawal(input.repasseId, { reason: input.reason }),
+    mutationFn: ({ repasseId, ...input }: { repasseId: string; reason: string; withdrawalNotSentConfirmed?: boolean }) =>
+      retryWithdrawal(repasseId, input),
     onSuccess: refresh,
     onError: refresh,
   });
@@ -121,8 +122,7 @@ export function useMoveToNewKey() {
       qc.invalidateQueries({ queryKey: ["admin", "finance"] }),
     ]);
   return useMutation({
-    mutationFn: (input: { repasseId: string; reason: string }) =>
-      moveToNewKey(input.repasseId, { reason: input.reason }),
+    mutationFn: ({ repasseId, ...input }: MoveToNewKeyInput & { repasseId: string }) => moveToNewKey(repasseId, input),
     onSuccess: refresh,
     onError: refresh,
   });

@@ -10,6 +10,7 @@ import type { FailedWithdrawalItem } from "@/modules/admin/infrastructure/held-r
 import { Button } from "@/components/ui/button";
 import { ActionDialog, ReasonField, useReason } from "./invoice-action-dialogs";
 import { KeyMoveDialog } from "./key-move-dialog";
+import { WithdrawalNotSentCheck } from "./withdrawal-not-sent-check";
 
 const REASON_SHORTCUTS = ["Bloqueio da Woovi liberado", "Limite da Woovi liberado"];
 
@@ -24,16 +25,22 @@ function RetryWithdrawalDialog({ item, onClose }: { item: FailedWithdrawalItem; 
   const mutation = useRetryWithdrawal();
   const { reason, setReason, valid } = useReason();
   const [error, setError] = useState<string | null>(null);
+  const [notSent, setNotSent] = useState(false);
+  const canSubmit = valid && (!item.withdrawalUnknown || notSent);
   const submitting = useRef(false);
   const value = formatBrl(item.amountInCents);
   const who = item.freelancerName ?? "o freelancer";
 
   const submit = async () => {
-    if (!valid || submitting.current) return;
+    if (!canSubmit || submitting.current) return;
     submitting.current = true;
     setError(null);
     try {
-      const result = await mutation.mutateAsync({ repasseId: item.repasseId, reason: reason.trim() });
+      const result = await mutation.mutateAsync({
+        repasseId: item.repasseId,
+        reason: reason.trim(),
+        ...(notSent ? { withdrawalNotSentConfirmed: true } : {}),
+      });
       if (result.withdrawalStatus === "FAILED") {
         toast.warning(
           `A Woovi recusou de novo o saque de ${value} para ${who}. O dinheiro continua na subconta. Não insista: cada tentativa gasta o limite.`,
@@ -57,7 +64,7 @@ function RetryWithdrawalDialog({ item, onClose }: { item: FailedWithdrawalItem; 
       }
       submitLabel={`Reenviar ${value}`}
       pendingLabel="Enviando…"
-      canSubmit={valid}
+      canSubmit={canSubmit}
       pending={mutation.isPending}
       error={error}
       onSubmit={submit}
@@ -71,6 +78,7 @@ function RetryWithdrawalDialog({ item, onClose }: { item: FailedWithdrawalItem; 
           <li>Se a Woovi ainda estiver bloqueando, ela recusa e o dinheiro continua na subconta.</li>
         </ul>
       </div>
+      {item.withdrawalUnknown && <WithdrawalNotSentCheck checked={notSent} onChange={setNotSent} />}
       <div className="space-y-2">
         <div role="group" aria-label="Motivos comuns" className="flex flex-wrap gap-1.5">
           {REASON_SHORTCUTS.map((shortcut) => (
