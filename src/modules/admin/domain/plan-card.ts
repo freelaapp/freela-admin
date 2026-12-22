@@ -122,21 +122,52 @@ export function planCardByActor(actor: string | null | undefined): string | null
 
 // ─── Eventos ────────────────────────────────────────────────────────────────
 
+/**
+ * Os `kind` que a API grava em `shared.subscription_card_events` (lidos em 21/12/2026
+ * de `subscription-card.service.ts` e `subscription-card-payment.service.ts`). O banco
+ * não tem CHECK nessa coluna e o vocabulário cresce: por isso o texto de reserva.
+ */
 const EVENT_KIND: Record<string, string> = {
-  LINK_CREATED: "Link gerado",
+  // Link
+  CHECKOUT_OPENED: "Link gerado",
+  CHECKOUT_FAILED: "O Asaas não abriu o link",
+  CHECKOUT_DISCARDED: "Link descartado",
+  CHECKOUT_CLOSED: "Link encerrado no Asaas",
+  LINK_EXPIRED: "Link vencido ou cancelado",
+  // Cartão e pagamentos
   LINKED: "Cartão ligado",
+  PAYMENT_INFO: "Aviso de cobrança do Asaas",
   PAYMENT_PAID: "Mensalidade paga",
+  PAYMENT_HELD: "Pagamento guardado, sem mudar o plano",
+  PAYMENT_ALREADY_APPLIED: "Pagamento que já valia",
   PAYMENT_REFUSED: "Cartão recusado",
-  STOP_REQUESTED: "Pedido para desligar",
-  STOPPED: "Cartão desligado",
-  CHARGEBACK: "Contestação no banco",
-  REFUNDED: "Estorno",
+  PAYMENT_DELETED: "Cobrança apagada no Asaas",
   ORPHAN_PAYMENT: "Pagamento sem loja",
+  CARD_REFUSED: "Recusa final do cartão",
+  CHARGEBACK: "Contestação no banco",
+  REFUND: "Estorno",
+  // Desligar
+  STOP_REQUESTED: "Pedido para desligar",
+  STOP_PENDING: "Esperando o Asaas confirmar que parou",
+  STOP_CONFIRMED: "Desligamento confirmado pelo Asaas",
+  STOP_ALERT: "Alerta à equipe: o Asaas não confirmou que parou",
+  STOPPED_BY_ASAAS: "Cartão desligado pelo Asaas",
+  SUBSCRIPTION_ENDED: "Assinatura encerrada no Asaas",
+  // Volta ao Pix
+  PIX_FALLBACK: "Mensalidade passou para o Pix",
+  PIX_FALLBACK_SKIPPED: "Mensalidade cancelada, sem Pix",
+  PIX_FALLBACK_FAILED: "O Pix da mensalidade não foi gerado",
+  // Resto dos avisos
+  ASAAS_EVENT: "Aviso do Asaas",
+  // Nomes do desenho que a API não grava hoje.
+  LINK_CREATED: "Link gerado",
+  STOPPED: "Cartão desligado",
+  REFUNDED: "Estorno",
 };
 
-/** Nome do evento. Tipo que a tela não conhece sai como veio. */
+/** Nome do evento. Tipo que a tela não conhece: texto de reserva, com o código para a equipe. */
 export function planCardEventLabel(kind: string): string {
-  return has(EVENT_KIND, kind) ? EVENT_KIND[kind] : kind;
+  return has(EVENT_KIND, kind) ? EVENT_KIND[kind] : `Outro evento do cartão (${kind})`;
 }
 
 // ─── Plano do link ──────────────────────────────────────────────────────────

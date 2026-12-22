@@ -510,7 +510,7 @@ describe("PlanCardSection — desligando, desligado e eventos", () => {
     expect(screen.getByText("Mensalidade de dezembro paga.")).toBeInTheDocument();
     expect(screen.getByText("20/12 às 14:40 · Asaas · PAYMENT_CONFIRMED")).toBeInTheDocument();
     // Tipo que a tela não conhece sai como veio.
-    expect(screen.getByText("SOMETHING_NEW")).toBeInTheDocument();
+    expect(screen.getByText("Outro evento do cartão (SOMETHING_NEW)")).toBeInTheDocument();
     expect(screen.getByText("Cartões anteriores")).toBeInTheDocument();
     expect(screen.getByText("Desligado")).toBeInTheDocument();
   });

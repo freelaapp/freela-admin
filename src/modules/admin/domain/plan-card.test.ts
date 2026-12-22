@@ -158,10 +158,43 @@ describe("textos do cartão", () => {
     expect(planCardByActor(null)).toBeNull();
   });
 
-  it("nome do evento; tipo novo sai como veio", () => {
+  it("nome do evento; tipo novo ganha o texto de reserva, com o código", () => {
     expect(planCardEventLabel("PAYMENT_PAID")).toBe("Mensalidade paga");
     expect(planCardEventLabel("ORPHAN_PAYMENT")).toBe("Pagamento sem loja");
-    expect(planCardEventLabel("SOMETHING_NEW")).toBe("SOMETHING_NEW");
+    expect(planCardEventLabel("SOMETHING_NEW")).toBe("Outro evento do cartão (SOMETHING_NEW)");
+    expect(planCardEventLabel("toString")).toBe("Outro evento do cartão (toString)");
+  });
+
+  it.each([
+    "ASAAS_EVENT",
+    "CARD_REFUSED",
+    "CHARGEBACK",
+    "CHECKOUT_CLOSED",
+    "CHECKOUT_DISCARDED",
+    "CHECKOUT_FAILED",
+    "CHECKOUT_OPENED",
+    "LINKED",
+    "LINK_EXPIRED",
+    "ORPHAN_PAYMENT",
+    "PAYMENT_ALREADY_APPLIED",
+    "PAYMENT_DELETED",
+    "PAYMENT_HELD",
+    "PAYMENT_INFO",
+    "PAYMENT_PAID",
+    "PAYMENT_REFUSED",
+    "PIX_FALLBACK",
+    "PIX_FALLBACK_FAILED",
+    "PIX_FALLBACK_SKIPPED",
+    "REFUND",
+    "STOPPED_BY_ASAAS",
+    "STOP_ALERT",
+    "STOP_CONFIRMED",
+    "STOP_PENDING",
+    "STOP_REQUESTED",
+    "SUBSCRIPTION_ENDED",
+  ])("evento que a API grava tem nome próprio: %s", (kind) => {
+    expect(planCardEventLabel(kind)).not.toContain(kind);
+    expect(planCardEventLabel(kind)).not.toMatch(/^Outro evento/);
   });
 
   it("dia puro sem conta de fuso", () => {
