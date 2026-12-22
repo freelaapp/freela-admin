@@ -60,7 +60,7 @@ export function RetryRepasseDialog({ target, onClose }: { target: RetryRepasseTa
         <p className="font-medium">O que acontece:</p>
         <ul className="mt-1 list-disc space-y-1 pl-5 text-[#525252]">
           <li>{`O dinheiro sai da conta da Freela na Woovi e vai por Pix para a chave cadastrada de ${who}.`}</li>
-          <li>O sistema recalcula o valor na hora. Ele pode mudar se a vaga mudou.</li>
+          <li>O sistema recalcula o valor na hora. Ele pode mudar se a vaga mudou ou se houver bônus pendente.</li>
           {target.failureReason && <li className="break-words">{`A tentativa anterior falhou: ${target.failureReason}`}</li>}
         </ul>
       </div>

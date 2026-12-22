@@ -103,6 +103,7 @@ export function useRetryRepasse() {
   const qc = useQueryClient();
   const refresh = () =>
     Promise.all([
+      qc.invalidateQueries({ queryKey: billingKeys.all }),
       qc.invalidateQueries({ queryKey: ["admin", "repasses"] }),
       qc.invalidateQueries({ queryKey: ["admin", "finance"] }),
     ]);
