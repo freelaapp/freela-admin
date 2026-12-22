@@ -343,7 +343,7 @@ export function retryWithdrawalErrorOf(err: unknown): { text: string; refresh: b
       };
     case "WITHDRAWAL_KEY_CHANGED":
       return {
-        text: 'A chave Pix mudou depois deste pagamento. Nada foi enviado. Use "Levar para a chave nova".',
+        text: 'A chave Pix deste pagamento não é mais a do cadastro. Nada foi enviado. Confira o cadastro e use "Levar para a chave nova".',
         refresh: false,
       };
     case "WITHDRAWAL_UNKNOWN":
