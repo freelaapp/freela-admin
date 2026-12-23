@@ -33,6 +33,8 @@ import {
 import { VacancyFeedbacksSection } from "@/components/admin/vacancy/vacancy-feedbacks-section";
 import { VacancyPriceHistorySection } from "@/components/admin/vacancy/vacancy-price-history-section";
 import { DataTable } from "@/components/shared/data-table";
+import { ServiceDayBar } from "./_components/service-day-bar";
+import { diaDoFiltro } from "./_components/service-day-filter";
 import { VacancyBoard } from "./_components/vacancy-board";
 import { VacancyActionsBlock } from "./_components/vacancy-actions-block";
 import { whatsappLink } from "./_components/support-messages";
@@ -257,8 +259,9 @@ export default function JobsPage() {
   // Relatos de problema (F6) abertos — a fila do topo e o aviso dentro do modal.
   const { data: openReports } = useOpenIssueReports();
   const [statusFilter, setStatusFilter] = useState<"all" | VacancyBucket>("all");
-  /** Dia do serviço, "YYYY-MM-DD" vindo do `<input type="date">`. "" = todas. */
-  const [dataFiltro, setDataFiltro] = useState("");
+  /** Dia do serviço: "ontem", "hoje", "amanha" ou "AAAA-MM-DD". "" = sem filtro. */
+  const [filtroDia, setFiltroDia] = useState("");
+  const dataFiltro = diaDoFiltro(filtroDia);
 
   // Só o id: a linha do modal é relida da lista a cada render (ver `modalDetalhes`).
   const [modalDetalhesId, setModalDetalhesId] = useState<string | null>(null);
@@ -1260,11 +1263,20 @@ export default function JobsPage() {
         </div>
       ) : null}
 
+      {/* Data do SERVIÇO (não a de publicação): é por ela que se pergunta "o que tem amanhã". */}
+      <ServiceDayBar
+        filtro={filtroDia}
+        onChange={setFiltroDia}
+        rotuloSemFiltro={modoPainel ? "De hoje em diante" : "Todas"}
+        total={rowsNoDia.length}
+      />
+
       {modoPainel ? (
         <VacancyBoard
-          // `allRows` e não `rows`: o painel mostra o fluxo inteiro, ignorando o
+          // `rowsNoDia` e não `rows`: o painel mostra o fluxo inteiro, ignorando o
           // filtro de status da tabela — as colunas JÁ são o recorte por etapa.
-          vacancies={allRows.map((r) => ({
+          diaEscolhido={dataFiltro || null}
+          vacancies={rowsNoDia.map((r) => ({
             id: r.id,
             bucket: r.bucket,
             empresa: r.empresa,
@@ -1359,35 +1371,6 @@ export default function JobsPage() {
           }
           filters={
             <div className="flex flex-col gap-3">
-              {/* Data do SERVIÇO (não a de publicação): é por ela que se
-                  pergunta "o que tem amanhã". Fica só no modo tabela — o painel
-                  tem o próprio recorte, de hoje em diante. */}
-              <div className="flex flex-wrap items-center gap-2">
-                <label htmlFor="data-filter" className="text-xs font-medium text-[#737373]">
-                  Data do serviço:
-                </label>
-                <input
-                  id="data-filter"
-                  type="date"
-                  value={dataFiltro}
-                  onChange={(e) => setDataFiltro(e.target.value)}
-                  className="rounded-lg border border-[#e5e5e5] bg-white px-3 py-1.5 text-xs font-medium text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-[#eca826]/30"
-                />
-                {dataFiltro && (
-                  <button
-                    type="button"
-                    onClick={() => setDataFiltro("")}
-                    className="cursor-pointer rounded-lg border border-[#e5e5e5] bg-white px-2.5 py-1.5 text-xs font-medium text-[#737373] hover:bg-[#f5f5f5]"
-                  >
-                    Limpar
-                  </button>
-                )}
-                {dataFiltro && (
-                  <span className="text-xs text-[#737373]">
-                    {rowsNoDia.length} vaga(s) em {formatVacancyDate(dataFiltro)}
-                  </span>
-                )}
-              </div>
               {isSuperAdmin && filtroConsultor("consultor-filter")}
               <div className="flex gap-2 flex-wrap">
               {(

@@ -732,6 +732,7 @@ export function VacancyBoard({
   onReenviarGrupo,
   module = "bars-restaurants",
   financeiro = false,
+  diaEscolhido = null,
 }: {
   vacancies: BoardVacancy[];
   isFetching: boolean;
@@ -761,6 +762,12 @@ export function VacancyBoard({
   module?: VacancyModule;
   /** Quem tem Financeiro vê a ação "Pagamento falhou" (ações revistas, B33). */
   financeiro?: boolean;
+  /**
+   * Dia do serviço escolhido no filtro ("AAAA-MM-DD"); a página já manda só as vagas dele. O painel
+   * mostra todas nas colunas, inclusive as de dia passado, sem o recorte "de hoje em diante" nem o
+   * bloco de dias anteriores. `null` = o painel de sempre.
+   */
+  diaEscolhido?: string | null;
 }) {
   const queryClient = useQueryClient();
   const [busca, setBusca] = useState("");
@@ -849,7 +856,7 @@ export function VacancyBoard({
    */
   const trazidas = useMemo(() => {
     const ids = new Set<string>();
-    if (!areaDeTrabalho) return ids;
+    if (!areaDeTrabalho || diaEscolhido) return ids;
     for (const v of vacancies) {
       if (servicoAberto(v.bucket) || !vagaRevistaDe(v.raw)) continue;
       const dia = diaDoServico(v.raw);
@@ -858,7 +865,7 @@ export function VacancyBoard({
       if ("revista" in p && temAcaoComNivel(p)) ids.add(v.id);
     }
     return ids;
-  }, [areaDeTrabalho, vacancies, agora, pendenciasDe]);
+  }, [areaDeTrabalho, diaEscolhido, vacancies, agora, pendenciasDe]);
 
   /** Alguma vaga do painel veio com o bloco operacional (a chave da API está ligada). */
   const comBlocoOperacional = useMemo(() => vacancies.some((v) => !!v.raw.ops), [vacancies]);
@@ -869,11 +876,17 @@ export function VacancyBoard({
    */
   const chaveLigada = useMemo(() => vacancies.some((v) => v.raw.ops !== undefined), [vacancies]);
   /** Sem as de mais de 30 dias (`ops: null`, decisão do dono de 02/12): somem do painel. */
-  const doPainel = useMemo(() => tirarForaDaJanela(vacancies, chaveLigada), [vacancies, chaveLigada]);
+  const doPainel = useMemo(
+    () => (diaEscolhido ? vacancies : tirarForaDaJanela(vacancies, chaveLigada)),
+    [diaEscolhido, vacancies, chaveLigada],
+  );
 
   const ativas = useMemo(
-    () => [...filtrarAtivas(doPainel, agora), ...doPainel.filter((v) => trazidas.has(v.id))],
-    [doPainel, agora, trazidas],
+    () =>
+      diaEscolhido
+        ? doPainel
+        : [...filtrarAtivas(doPainel, agora), ...doPainel.filter((v) => trazidas.has(v.id))],
+    [diaEscolhido, doPainel, agora, trazidas],
   );
 
   /**
@@ -881,8 +894,8 @@ export function VacancyBoard({
    * ANTES da busca, para o aviso das "trazidas" no rodapé não depender do que está digitado.
    */
   const antigas = useMemo(
-    () => separarPendentesAntigas(ativas, agora, comBlocoOperacional).antigas,
-    [ativas, agora, comBlocoOperacional],
+    () => (diaEscolhido ? [] : separarPendentesAntigas(ativas, agora, comBlocoOperacional).antigas),
+    [diaEscolhido, ativas, agora, comBlocoOperacional],
   );
   const idsAntigas = useMemo(() => new Set(antigas.map((v) => v.id)), [antigas]);
 
@@ -993,6 +1006,8 @@ export function VacancyBoard({
    * bloco de dias anteriores não entram no banner. Sem a chave não há bloco, e fica como antes.
    */
   const alertas = useMemo<AlertaDeVaga[]>(() => {
+    // Dia que já passou não entra no banner: a mesma decisão de 02/12, "deixa só as de hoje".
+    if (diaEscolhido && diaEscolhido < diaEmBrasilia(new Date(agora))) return [];
     const itens = nasColunas
       .filter((v) => v.bucket !== "cancelled" && v.bucket !== "lost")
       .map((v) => ({ vaga: v, ctx: contexto.get(v.id) }))
@@ -1014,17 +1029,19 @@ export function VacancyBoard({
       horasReferencia: tempoDeReferencia(vaga.bucket, ctx.janela),
       criticas: ctx.pendencias.criticasPendentes.map((a) => a.label),
     }));
-  }, [nasColunas, contexto]);
+  }, [diaEscolhido, agora, nasColunas, contexto]);
 
   const vagaEmFoco = acoesDe ? (vacancies.find((v) => v.id === acoesDe) ?? null) : null;
 
   const canceladas = porBucket.get("cancelled")?.length ?? 0;
   // Só as das colunas: as de dias anteriores têm a contagem delas no bloco.
-  const emAcompanhamento = nasColunas.length - canceladas;
+  // Perdida (passou do dia sem ninguém) não tem coluna: com um dia escolhido, vai para o rodapé.
+  const perdidas = diaEscolhido ? (porBucket.get("lost")?.length ?? 0) : 0;
+  const emAcompanhamento = nasColunas.length - canceladas - perdidas;
   // Encerradas fora do painel, como antes. Só não contam as de mais de 30 dias que estariam no painel
   // (serviço aberto esquecido) e sumiram por `tirarForaDaJanela`: essas não são "encerradas". As
   // concluídas e canceladas de mais de 30 dias continuam contando, com a chave ligada ou não.
-  const sumidasAbertas = chaveLigada
+  const sumidasAbertas = chaveLigada && !diaEscolhido
     ? filtrarAtivas(vacancies, agora).filter((v) => v.raw.ops === null).length
     : 0;
   const ocultadas = vacancies.length - ativas.length - sumidasAbertas;
@@ -1088,9 +1105,9 @@ export function VacancyBoard({
             Vagas em andamento
           </h2>
           <p className="mt-1 text-[13px] text-[#64748B]">
-            {emAcompanhamento} vaga(s) ativa(s) ·{" "}
+            {emAcompanhamento} {diaEscolhido ? "vaga(s) no dia" : "vaga(s) ativa(s)"} ·{" "}
             <span className="capitalize">
-              {new Date(agora).toLocaleDateString("pt-BR", {
+              {new Date(diaEscolhido ? `${diaEscolhido}T12:00:00-03:00` : agora).toLocaleDateString("pt-BR", {
                 weekday: "long",
                 day: "numeric",
                 month: "long",
@@ -1394,6 +1411,13 @@ export function VacancyBoard({
         <div className="mt-3 rounded-xl bg-[#F1F5F9] px-4 py-2.5 text-[12px] text-[#64748B]">
           <strong className="font-bold text-[#334155]">{canceladas}</strong> cancelada(s) no
           período
+        </div>
+      ) : null}
+
+      {perdidas > 0 ? (
+        <div className="mt-3 rounded-xl bg-[#F1F5F9] px-4 py-2.5 text-[12px] text-[#64748B]">
+          <strong className="font-bold text-[#334155]">{perdidas}</strong> perdida(s) no dia — use a
+          tabela para ver
         </div>
       ) : null}
 
