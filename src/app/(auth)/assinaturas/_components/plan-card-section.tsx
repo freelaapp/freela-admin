@@ -147,6 +147,7 @@ export function PlanCardSection({
         currentPlan,
         current?.status === "ACTIVE" ? current.planCode : null,
         planPrices?.data?.prices,
+        data?.fee,
       );
   const selected = options.find((option) => option.value === choice) ?? options[0] ?? null;
   const firstChargeDay = currentPeriodEnd ? formatInstantDate(currentPeriodEnd) : null;
@@ -258,6 +259,11 @@ export function PlanCardSection({
                 />
               </div>
               <p className="text-sm text-neutral-600">{optionExplanation(selected, firstChargeDay)}</p>
+              {data.fee && (
+                <p className="text-sm text-neutral-600">
+                  O valor já inclui a taxa do cartão, paga pela empresa. No Pix não há essa taxa.
+                </p>
+              )}
               <Button
                 className={TOUCH}
                 disabled={busy}

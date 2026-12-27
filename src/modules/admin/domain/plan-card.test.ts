@@ -81,6 +81,18 @@ describe("cardLinkOptions — planos do link do cartão", () => {
     ]);
   });
 
+  it("com a taxa do cartão: o valor do link é o preço da loja mais a taxa", () => {
+    const options = cardLinkOptions(
+      PRICES,
+      { code: "FREE", monthlyPriceInCents: 0 },
+      null,
+      [{ planCode: "ENTERPRISE", chargedPriceInCents: 19900 }],
+      { percent: 2.99, fixedCents: 49 },
+    );
+    expect(options.map((option) => option.priceInCents)).toEqual([7248, 20544]);
+    expect(options[1].label).toBe("Subir para Premium · R$ 205,44/mês");
+  });
+
   it("loja no Vip: primeiro ligar no plano atual, depois subir para o Premium", () => {
     expect(cardLinkOptions(PRICES, { code: "VIP", monthlyPriceInCents: 6990 }, null)).toEqual([
       { value: "VIP", label: "Plano atual: Vip · R$ 69,90/mês", priceInCents: 6990, kind: "TURN_ON" },

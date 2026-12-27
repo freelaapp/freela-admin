@@ -15,7 +15,7 @@ import type {
   StoreOpenCharge,
   StorePlanPrice,
 } from "../infrastructure/subscriptions-api";
-import { liveCardStatus } from "./plan-card";
+import { liveCardStatus, planCardAmountInCents } from "./plan-card";
 import { planChargePlanLabel, type PixPlanOption } from "./plan-charge";
 
 const has = (map: object, key: string) => Object.prototype.hasOwnProperty.call(map, key);
@@ -261,7 +261,11 @@ export function planPriceCardNow(
   const status = liveCardStatus(current);
   if (!current || !status) return null;
   if (current.planCode !== planCode) return saved;
-  return { status: status === "ACTIVE" ? "ON" : "PENDING", amountInCents: current.amountInCents };
+  return {
+    status: status === "ACTIVE" ? "ON" : "PENDING",
+    amountInCents: current.amountInCents,
+    fee: saved.fee,
+  };
 }
 
 /**
@@ -272,9 +276,12 @@ export function oldPriceCardText(
   card: PlanPriceCard | null | undefined,
   chargedPriceInCents: number,
 ): string | null {
-  if (!card || card.amountInCents === chargedPriceInCents) return null;
+  if (!card) return null;
+  // O cartão cobra o preço mais a taxa: compara com o preço novo já com ela.
+  const amountNow = planCardAmountInCents(chargedPriceInCents, card.fee);
+  if (card.amountInCents === amountNow) return null;
   const old = formatCents(card.amountInCents);
-  const now = formatCents(chargedPriceInCents);
+  const now = formatCents(amountNow) + (card.fee ? " (com a taxa do cartão)" : "");
   // Com o cartão ligado a API recusa link novo (`CARD_ALREADY_ON`): primeiro desliga.
   return card.status === "ON"
     ? `Esta empresa paga no cartão ${old} por mês. O cartão continua com o valor antigo. Para passar a ${now}, desligue o cartão e gere um link novo.`

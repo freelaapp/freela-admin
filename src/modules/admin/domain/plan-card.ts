@@ -12,6 +12,7 @@ import type { ApiError } from "../infrastructure/api-error";
 import type {
   ActivePlanPrice,
   AdminPlanCardView,
+  PlanCardFee,
   PlanCardStatus,
   PlanCode,
   StorePlanPrice,
@@ -183,6 +184,20 @@ export interface CardLinkOption {
   kind: "TURN_ON" | "UPGRADE";
 }
 
+/** A taxa do cartão em centavos: a mesma conta da API (percentual arredondado + fixo). */
+export function planCardFeeInCents(priceInCents: number, fee: PlanCardFee | null | undefined): number {
+  if (!fee || priceInCents <= 0) return 0;
+  return Math.round((priceInCents * fee.percent) / 100) + fee.fixedCents;
+}
+
+/** O que o cartão cobra por mês: preço do plano + taxa do cartão. */
+export function planCardAmountInCents(
+  priceInCents: number,
+  fee: PlanCardFee | null | undefined,
+): number {
+  return priceInCents + planCardFeeInCents(priceInCents, fee);
+}
+
 /**
  * Planos para o link do cartão (seção 4.5.1): o plano atual, se é pago e ativo,
  * para LIGAR o cartão; e os mais caros, para SUBIR pagando no cartão. Plano de
@@ -199,10 +214,15 @@ export function cardLinkOptions(
   current: { code: PlanCode; monthlyPriceInCents: number },
   cardOnPlan: string | null,
   storePrices?: readonly Pick<StorePlanPrice, "planCode" | "chargedPriceInCents">[] | null,
+  fee?: PlanCardFee | null,
 ): CardLinkOption[] {
+  // O que o cartão cobra: o preço da loja mais a taxa do cartão, que é da empresa.
   const charged = (plan: ActivePlanPrice) =>
-    storePrices?.find((price) => price.planCode === plan.code)?.chargedPriceInCents ??
-    plan.monthlyPriceInCents;
+    planCardAmountInCents(
+      storePrices?.find((price) => price.planCode === plan.code)?.chargedPriceInCents ??
+        plan.monthlyPriceInCents,
+      fee,
+    );
   const paid = (plans ?? []).filter((plan) => plan.monthlyPriceInCents > 0);
   const turnOn = paid.find((plan) => plan.code === current.code && plan.code !== cardOnPlan);
   const upgrades = paid

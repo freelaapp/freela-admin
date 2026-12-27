@@ -424,6 +424,14 @@ describe("cartão com o valor antigo (seção 9.2)", () => {
     );
   });
 
+  it("com a taxa do cartão: compara com o preço novo já somado à taxa", () => {
+    const fee = { percent: 2.99, fixedCents: 49 };
+    expect(oldPriceCardText({ status: "ON", amountInCents: 20544, fee }, 19900)).toBeNull();
+    expect(oldPriceCardText({ status: "ON", amountInCents: 30843, fee }, 19900)).toBe(
+      "Esta empresa paga no cartão R$ 308,43 por mês. O cartão continua com o valor antigo. Para passar a R$ 205,44 (com a taxa do cartão), desligue o cartão e gere um link novo.",
+    );
+  });
+
   it("mesmo valor, sem cartão ou API sem o campo: nada", () => {
     expect(oldPriceCardText({ status: "ON", amountInCents: 19900 }, 19900)).toBeNull();
     expect(oldPriceCardText(null, 19900)).toBeNull();

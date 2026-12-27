@@ -466,6 +466,15 @@ function lenientList<T extends z.ZodTypeAny>(item: T) {
     );
 }
 
+/** Taxa que a empresa paga por cima do preço no cartão. Ausente = a tela não fala em taxa. */
+const planCardFeeSchema = z
+  .object({ percent: z.number().min(0), fixedCents: z.number().min(0) })
+  .nullable()
+  .optional()
+  .catch(null);
+
+export type PlanCardFee = NonNullable<z.infer<typeof planCardFeeSchema>>;
+
 const planCardSchema = z.object({
   /** A API aceita gerar link agora. Ausente = não. */
   available: z.boolean().optional().default(false),
@@ -475,6 +484,7 @@ const planCardSchema = z.object({
     .transform((v) => v ?? null),
   /** Fim do ciclo, quando o cartão está ligado. */
   nextChargeAt: nullableText,
+  fee: planCardFeeSchema,
   /** Os 20 últimos eventos, do mais novo para o mais velho. */
   events: lenientList(planCardEventSchema),
   /** Cartões anteriores (os 5 últimos). */
@@ -631,7 +641,11 @@ const planPriceChangeSchema = z.object({
    * cadastro. API anterior não manda; formato estranho vira `null` (o preço já foi salvo).
    */
   card: z
-    .object({ status: z.enum(["ON", "PENDING"]), amountInCents: z.number() })
+    .object({
+      status: z.enum(["ON", "PENDING"]),
+      amountInCents: z.number(),
+      fee: planCardFeeSchema,
+    })
     .nullable()
     .optional()
     .catch(null),
