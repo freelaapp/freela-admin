@@ -58,12 +58,17 @@ describe("cards de vagas: porcentagem sobre as válidas", () => {
     expect(c.details.calc).toContain("não tem porcentagem sobre elas");
   });
 
-  it("Ainda vão acontecer: sem porcentagem; a que já passou da hora de início é dita", () => {
+  it("Ainda vão acontecer: a % é só da que já passou da hora de início, que está nas válidas", () => {
     const c = card("SD-UPCOMING");
     expect(c.value).toBe("3");
-    expect(c.caption).toBe("Fora das válidas até começar · 1 já passou da hora e conta");
-    expect(c.caption).not.toContain("%");
+    expect(c.caption).toBe("Fora das válidas até começar · 1 já passou da hora: 10,0% das válidas");
     expect(c.details.calc).toContain("paga sem check-in, aguardando pagamento ou aberta");
+    expect(c.details.calc).toContain("1 ÷ 10 vagas válidas = 10,0%");
+  });
+
+  it("as porcentagens sobre as válidas que aparecem nos cards somam 100%", () => {
+    const shares = vagas().flatMap((c) => c.caption?.match(/([\d,]+)% das válidas/)?.[1] ?? []);
+    expect(shares.reduce((sum, share) => sum + Number(share.replace(",", ".")), 0)).toBeCloseTo(100);
   });
 
   it("o total traz as válidas, e as parcelas do ? somam as válidas", () => {
@@ -114,11 +119,11 @@ describe("destino das vagas: a mesma base", () => {
     expect(row.help).toContain("Em outubro/2026 (mês inteiro): 2 ÷ 8 válidas = 25,0%");
   });
 
-  it("canceladas sobre as oficiais, com a base escrita; as que vão acontecer, sem %", () => {
+  it("canceladas sobre as oficiais, com a base escrita; nas que vão acontecer, só a que já passou da hora", () => {
     expect(group("CANCELLED").base).toBe("% sobre as 15 vagas oficiais · fora das válidas");
     expect(group("CANCELLED").rows[0].share).toBe("13,3%");
     expect(group("UPCOMING").base).toBe(
-      "Fora das válidas até começar · 1 já passou da hora e conta",
+      "Fora das válidas até começar · 1 já passou da hora: 10,0% das válidas",
     );
     expect(group("UPCOMING").rows[0].share).toBeUndefined();
   });

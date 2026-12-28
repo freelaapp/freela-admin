@@ -430,7 +430,7 @@ function validAccountOf(svc: DashboardVacanciesByServiceDate) {
 }
 
 /** "11 oficiais cujo serviço já começou − 1 cancelada = 10". */
-const validSum = (v: { official: number; cancelled: number; valid: number }) =>
+export const validSum = (v: { official: number; cancelled: number; valid: number }) =>
   `${formatInteger(v.official)} oficiais cujo serviço já começou − ${formatInteger(v.cancelled)} ${pluralize(v.cancelled, "cancelada", "canceladas")} = ${formatInteger(v.valid)}`;
 
 /** "1 de 2 entra na conta"; `undefined` quando o grupo inteiro já começou. */
@@ -439,10 +439,13 @@ const partInAccount = (inValid: number, all: number) =>
     ? undefined
     : `${formatInteger(inValid)} de ${formatInteger(all)} ${pluralize(inValid, "entra", "entram")} na conta`;
 
-/** Grupo sem porcentagem sobre as válidas até a hora do serviço ("Ainda vão acontecer"). */
-const untilStartText = (alreadyStarted: number) =>
+/**
+ * "Ainda vão acontecer": fora das válidas até a hora do serviço. As que já passaram da hora estão
+ * nelas, e a fatia aparece para as porcentagens dos cards somarem 100%.
+ */
+const untilStartText = (alreadyStarted: number, valid: number) =>
   alreadyStarted > 0
-    ? `Fora das válidas até começar · ${formatInteger(alreadyStarted)} já ${pluralize(alreadyStarted, "passou da hora e conta", "passaram da hora e contam")}`
+    ? `Fora das válidas até começar · ${formatInteger(alreadyStarted)} já ${pluralize(alreadyStarted, "passou", "passaram")} da hora: ${formatPercent(alreadyStarted / valid)} das válidas`
     : "Fora das válidas até começar";
 
 const NOT_STARTED_YET = "paga sem check-in, aguardando pagamento ou aberta";
@@ -539,8 +542,8 @@ function buildServiceDateCards(
     const n = g.inValid.current;
     if (!g.shareOfValid) {
       return {
-        caption: untilStartText(n),
-        calc: `${formatInteger(g.current)} ${pluralize(g.current, "vaga", "vagas")} com serviço em ${label} ainda por acontecer. Sem porcentagem: a vaga só entra nas válidas quando chega a hora do serviço.${n > 0 ? ` ${formatInteger(n)} já ${pluralize(n, "passou", "passaram")} da hora de início (${NOT_STARTED_YET}) e ${pluralize(n, "está", "estão")} entre as ${formatInteger(cur.valid)} válidas.` : ""}`,
+        caption: untilStartText(n, cur.valid),
+        calc: `${formatInteger(g.current)} ${pluralize(g.current, "vaga", "vagas")} com serviço em ${label} ainda por acontecer. A vaga só entra nas válidas quando chega a hora do serviço.${n > 0 ? ` ${formatInteger(n)} já ${pluralize(n, "passou", "passaram")} da hora de início (${NOT_STARTED_YET}) e ${pluralize(n, "conta", "contam")}: ${formatInteger(n)} ÷ ${formatInteger(cur.valid)} vagas válidas = ${formatPercent(n / cur.valid)}.` : ""}`,
         previous: `Em ${prevLabel}: ${formatInteger(g.previous)}.`,
       };
     }
@@ -1207,7 +1210,7 @@ function buildServiceDateOutcomeView(
   const baseOf = (group: DashboardServiceDateGroup): string | undefined => {
     if (!account || !group.inValid) return undefined;
     if (group.key === "CANCELLED") return `% sobre as ${formatInteger(official)} vagas oficiais · fora das válidas`;
-    if (!group.shareOfValid) return untilStartText(group.inValid.current);
+    if (!group.shareOfValid) return untilStartText(group.inValid.current, validCur);
     return [`% sobre as ${formatInteger(validCur)} vagas válidas`, partInAccount(group.inValid.current, group.current)]
       .filter(Boolean)
       .join(" · ");

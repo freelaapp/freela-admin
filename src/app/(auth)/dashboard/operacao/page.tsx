@@ -54,6 +54,11 @@ import { KpiCard } from "@/components/shared/kpi-card";
 import { OrientationQueueCard } from "../_components/orientation-queue-card";
 import { PeriodBar, isoDayBrasilia } from "../_components/period-bar";
 import { Button } from "@/components/ui/button";
+import {
+  formatInteger,
+  formatPercent,
+  validSum,
+} from "@/modules/admin/application/dashboard-presentation";
 import { useAdminMetrics } from "@/modules/admin/application/use-admin-metrics";
 import type {
   AdminMetrics,
@@ -246,7 +251,7 @@ function DashboardGuideDialog({ open, onClose }: { open: boolean; onClose: () =>
     },
     {
       title: "Canceladas sem Freelancer — o que o sistema consegue medir hoje",
-      text: "O app ainda não pede o MOTIVO do cancelamento, então o card conta as vagas canceladas que nunca tiveram candidatura aceita. Quando o motivo virar seleção obrigatória no app, o card passa a usar o motivo real.",
+      text: "O app ainda não pede o MOTIVO do cancelamento, então o card conta as vagas canceladas que ficaram sem freelancer; a regra exata está no ⓘ do card. Quando o motivo virar seleção obrigatória no app, o card passa a usar o motivo real.",
     },
     {
       title: "Não Compareceu (no-show)",
@@ -331,6 +336,10 @@ export default function OperacaoPage() {
       </div>
     );
   }
+
+  // A conta das válidas do dashboard, em 30 dias. Sem ela (API antiga), a taxa de preenchimento abaixo,
+  // que deixa a cancelada de fora e por isso dá sempre perto de 100%.
+  const validas30d = m.validVacancies30d;
 
   // Taxa de preenchimento POR PERÍODO, calculada na API: das vagas criadas nos
   // últimos 30 dias que já tiveram desfecho (fecharam todos os slots ou
@@ -493,19 +502,30 @@ export default function OperacaoPage() {
   ];
 
   const row3 = [
-    {
-      title: "Taxa de Preenchimento (30d)",
-      help: "Das vagas de Empresa (Bares & Restaurantes) criadas nos últimos 30 dias que já tiveram desfecho (preencheram todos os postos ou expiraram sem preencher), a porcentagem que preencheu. Vagas canceladas e vagas ainda abertas ficam fora da conta. Janela fixa de 30 dias — não segue a barra de período.",
-      value: fillRate === null ? "N/A" : `${fillRate}%`,
-      icon: TrendingUp,
-      iconColor: "text-green-500",
-      meta:
-        fillRate === null
-          ? "Empresa · sem vagas encerradas nos últimos 30 dias"
-          : `Empresa · meta 80% · ${filled30d}/${decided30d} vagas encerradas`,
-      metaColor: fillRate !== null && fillRate >= 80 ? "text-green-500" : "text-red-500",
-      ...(fillRate !== null ? { progress: fillRate } : {}),
-    },
+    validas30d
+      ? {
+          title: "Concluídas sobre vagas válidas (30d)",
+          help: `Das vagas válidas com serviço nos últimos 30 dias, quantas foram concluídas: ${formatInteger(validas30d.completed)} ÷ ${formatInteger(validas30d.valid)} = ${formatPercent(validas30d.completedOfValid.value)}. Válidas: ${validSum(validas30d)}. É a conta do card "Concluídas sobre vagas válidas" do Dashboard, com Empresa e Casa juntas. Janela fixa de 30 dias: não segue a barra de período, mas segue os filtros de cidade e cargo.`,
+          value: validas30d.valid > 0 ? formatPercent(validas30d.completedOfValid.value) : "N/A",
+          icon: TrendingUp,
+          meta:
+            validas30d.valid > 0
+              ? `Empresa + Casa · ${formatInteger(validas30d.completed)} de ${formatInteger(validas30d.valid)} vagas válidas nos últimos 30 dias`
+              : "Empresa + Casa · sem vaga válida nos últimos 30 dias",
+        }
+      : {
+          title: "Taxa de Preenchimento (30d)",
+          help: "Das vagas de Empresa (Bares & Restaurantes) criadas nos últimos 30 dias que já tiveram desfecho (preencheram todos os postos ou expiraram sem preencher), a porcentagem que preencheu. Vagas canceladas e vagas ainda abertas ficam fora da conta. Janela fixa de 30 dias — não segue a barra de período.",
+          value: fillRate === null ? "N/A" : `${fillRate}%`,
+          icon: TrendingUp,
+          iconColor: "text-green-500",
+          meta:
+            fillRate === null
+              ? "Empresa · sem vagas encerradas nos últimos 30 dias"
+              : `Empresa · meta 80% · ${filled30d}/${decided30d} vagas encerradas`,
+          metaColor: fillRate !== null && fillRate >= 80 ? "text-green-500" : "text-red-500",
+          ...(fillRate !== null ? { progress: fillRate } : {}),
+        },
     {
       title: "Jobs Agendados",
       icon: Timer,
@@ -585,6 +605,9 @@ export default function OperacaoPage() {
   // Porcentagens com parte e todo do mesmo conjunto, contadas na API. Sem elas (API antiga), os cards
   // dividem o número do período pela base de antes.
   const canceladas = s?.shares?.cancelledOfPublished;
+  // Regra única do card: nunca teve freelancer escolhido. A API antiga só tem "sem aceito hoje".
+  const nuncaEscolhido = s?.vacanciesCancelledNeverChosen;
+  const semFreelancer = nuncaEscolhido ?? s?.vacanciesCancelledWithoutProvider ?? { current: 0, previous: 0 };
   const faltas = s?.shares?.noShowOfStarted;
   const contaDaFatia = (r: DashboardRatio) =>
     `${r.numerator} ÷ ${r.denominator} = ${shareLabel(r.numerator, r.denominator) ?? "sem base"}`;
@@ -653,14 +676,17 @@ export default function OperacaoPage() {
         },
         {
           title: "Vagas Canceladas sem Freelancer",
-          value: String(s.vacanciesCancelledWithoutProvider.current),
+          value: String(semFreelancer.current),
           icon: Ban,
-          iconColor:
-            s.vacanciesCancelledWithoutProvider.current > 0 ? "text-red-500" : "text-[#eca826]",
-          breakdown: moduleBreakdown(sBm?.vacanciesCancelledWithoutProvider),
+          iconColor: semFreelancer.current > 0 ? "text-red-500" : "text-[#eca826]",
+          breakdown: moduleBreakdown(
+            nuncaEscolhido
+              ? sBm?.vacanciesCancelledNeverChosen
+              : sBm?.vacanciesCancelledWithoutProvider,
+          ),
           ...mom(
-            s.vacanciesCancelledWithoutProvider.current,
-            s.vacanciesCancelledWithoutProvider.previous,
+            semFreelancer.current,
+            semFreelancer.previous,
             false,
             canceladas
               ? canceladas.current.denominator > 0 &&
@@ -668,7 +694,11 @@ export default function OperacaoPage() {
               : shareLabel(s.vacanciesCancelledWithoutProvider.current, s.vacanciesCreated.current) &&
                   `${shareLabel(s.vacanciesCancelledWithoutProvider.current, s.vacanciesCreated.current)} das vagas publicadas`,
           ),
-          help: `Vagas canceladas na janela que hoje não têm freelancer aceito. Cancelar a vaga desfaz o aceite, então o número inclui vagas que chegaram a ter alguém. Sem as apagadas e as de teste. ${canceladas ? `A porcentagem é mais exata: das vagas PUBLICADAS na janela, quantas já foram canceladas sem NUNCA ter tido freelancer escolhido, ${contaDaFatia(canceladas.current)} (em ${janelaAnterior}: ${contaDaFatia(canceladas.previous)}). Por isso ela não é o número do card dividido pelas publicadas.` : "A porcentagem compara com as vagas publicadas na mesma janela."} O app ainda não pede o motivo do cancelamento, então este é o recorte que o sistema consegue gerar sozinho; quando o motivo virar campo obrigatório, o card passa a usá-lo.`,
+          help: `${
+            nuncaEscolhido && canceladas
+              ? `Vagas canceladas na janela, pelo dia do cancelamento, que nunca tiveram freelancer escolhido. Sem as apagadas e as de teste. A porcentagem usa a mesma regra com outra data: das vagas PUBLICADAS na janela, quantas já foram canceladas sem nunca ter tido freelancer escolhido, ${contaDaFatia(canceladas.current)} (em ${janelaAnterior}: ${contaDaFatia(canceladas.previous)}). O grupo "Sem freelancer" do Dashboard é outra conta: pelo dia do serviço e sem as vagas falsas nem as canceladas pelo suporte ou pelo sistema.`
+              : "Vagas canceladas na janela que hoje não têm freelancer aceito. Cancelar a vaga desfaz o aceite, então o número inclui vagas que chegaram a ter alguém. Sem as apagadas e as de teste. A porcentagem compara com as vagas publicadas na mesma janela."
+          } O app ainda não pede o motivo do cancelamento, então este é o recorte que o sistema consegue gerar sozinho; quando o motivo virar campo obrigatório, o card passa a usá-lo.`,
         },
         {
           title: "Freelancer Não Compareceu",

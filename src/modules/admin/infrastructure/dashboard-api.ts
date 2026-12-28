@@ -312,6 +312,7 @@ export type DashboardVacancyOutcomes = z.infer<typeof vacancyOutcomesSchema>;
 export type DashboardNoShowSummary = z.infer<typeof noShowSummarySchema>;
 export type DashboardNoShows = z.infer<typeof noShowsSchema>;
 export type DashboardServiceDateGroup = z.infer<typeof serviceDateGroupSchema>;
+export type DashboardValidVacancies = z.infer<typeof validVacanciesSchema>;
 export type DashboardVacanciesByServiceDate = z.infer<typeof vacanciesByServiceDateSchema>;
 export type AdminDashboard = z.infer<typeof dashboardSchema>;
 export type DashboardIndicators = AdminDashboard["indicators"];
