@@ -170,3 +170,147 @@ describe("Operação: Jobs em Andamento × Turno acabou", () => {
   });
 });
 
+
+// Pedido do Denner (28/12/2026): parte e todo da porcentagem têm de ser do mesmo conjunto. A conta vem
+// da API (`simplified.shares`); sem ela, os cards ficam como antes.
+describe("Operação: porcentagem de canceladas e de faltas", () => {
+  const s = metrics.simplified as Record<string, unknown>;
+  const ratio = (numerator: number, denominator: number) => ({
+    value: denominator ? numerator / denominator : null,
+    numerator,
+    denominator,
+  });
+  const cardDe = (titulo: string) => screen.getByText(titulo).closest("div.p-4") as HTMLElement;
+
+  afterEach(() => {
+    delete s.shares;
+    delete s.vacanciesCancelledNeverChosen;
+    delete s.byModule;
+  });
+
+  it("com a conta da API: usa as canceladas entre as publicadas e as faltas entre os que já começaram", () => {
+    s.shares = {
+      cancelledOfPublished: { current: ratio(2, 40), previous: ratio(4, 32) },
+      noShowOfStarted: { current: ratio(1, 25), previous: ratio(3, 30) },
+    };
+    render(<OperacaoPage />);
+    const cancelled = cardDe("Vagas Canceladas sem Freelancer");
+    expect(cancelled).toHaveTextContent("5,0% das 40 vagas publicadas (2 que nunca tiveram freelancer)");
+    const missed = cardDe("Freelancer Não Compareceu");
+    expect(missed).toHaveTextContent("4,0% dos 25 serviços que já começaram (1 com falta)");
+    expect(missed).not.toHaveTextContent("jobs da janela");
+  });
+
+  it("sem serviço começado na janela: nenhuma porcentagem", () => {
+    s.shares = {
+      cancelledOfPublished: { current: ratio(0, 40), previous: ratio(4, 32) },
+      noShowOfStarted: { current: ratio(0, 0), previous: ratio(3, 30) },
+    };
+    render(<OperacaoPage />);
+    expect(cardDe("Freelancer Não Compareceu")).not.toHaveTextContent("que já começaram");
+  });
+
+  it("canceladas: número, quebra, comparação e porcentagem pela mesma regra, a de nunca ter tido freelancer", () => {
+    s.shares = {
+      cancelledOfPublished: { current: ratio(2, 40), previous: ratio(4, 32) },
+      noShowOfStarted: { current: ratio(1, 25), previous: ratio(3, 30) },
+    };
+    s.vacanciesCancelledNeverChosen = { current: 3, previous: 6 };
+    const zero = { barsRestaurants: 0, homeServices: 0, total: 0 };
+    s.byModule = {
+      vacanciesCreated: zero,
+      openVacanciesWithoutProvider: zero,
+      completedJobs: zero,
+      vacanciesCancelledWithoutProvider: { barsRestaurants: 4, homeServices: 0, total: 4 },
+      vacanciesCancelledNeverChosen: { barsRestaurants: 2, homeServices: 1, total: 3 },
+      noShows: zero,
+      platformRevenue: zero,
+    };
+    render(<OperacaoPage />);
+    const card = cardDe("Vagas Canceladas sem Freelancer");
+    expect(within(card).getByText("3")).toBeInTheDocument();
+    expect(card).toHaveTextContent("2Empresa1Casa");
+    expect(card).toHaveTextContent(/6 em .*-50%/);
+    expect(card).toHaveTextContent("5,0% das 40 vagas publicadas (2 que nunca tiveram freelancer)");
+    const help = within(card).getByLabelText(/^Sobre:/).getAttribute("title")!;
+    expect(help).toContain("nunca tiveram freelancer escolhido");
+    expect(help).toContain("2 ÷ 40 = 5,0%");
+    expect(help).not.toContain("inclui vagas que chegaram a ter alguém");
+  });
+
+  it("o guia da página não contradiz o ⓘ do card", () => {
+    render(<OperacaoPage />);
+    fireEvent.click(screen.getByRole("button", { name: /Como ler estes números/ }));
+    expect(screen.getByText(/a regra exata está no ⓘ do card/)).toBeInTheDocument();
+    expect(screen.queryByText(/nunca tiveram candidatura aceita/)).toBeNull();
+  });
+
+  it("API antiga: os textos de sempre", () => {
+    render(<OperacaoPage />);
+    expect(cardDe("Vagas Canceladas sem Freelancer")).toHaveTextContent("10,0% das vagas publicadas");
+    expect(cardDe("Freelancer Não Compareceu")).toHaveTextContent("7,5% dos 40 jobs da janela");
+  });
+});
+
+// A taxa de preenchimento deixava de fora a vaga cancelada, que é o destino da que não preenche: dava
+// sempre 100%. Com a API nova, o card usa a conta das válidas do dashboard.
+describe("Operação: concluídas sobre vagas válidas em 30 dias", () => {
+  const m = metrics as Record<string, unknown>;
+  const cardDe = (titulo: string) => screen.getByText(titulo).closest("div.p-4") as HTMLElement;
+  const abre = () => {
+    render(<OperacaoPage />);
+    fireEvent.click(screen.getByRole("button", { name: /Indicadores detalhados/ }));
+  };
+  const conta = {
+    official: 14,
+    cancelled: 2,
+    valid: 12,
+    completed: 9,
+    notYetDone: 1,
+    completedOfValid: { value: 0.75, numerator: 9, denominator: 12 },
+  };
+
+  afterEach(() => {
+    delete m.validVacancies30d;
+    delete m.vacanciesFilled30d;
+    delete m.vacanciesExpiredUnfilled30d;
+  });
+
+  it("com a conta da API: a base é a das válidas, com as parcelas, sem meta nem verde", () => {
+    m.vacanciesFilled30d = 444;
+    m.vacanciesExpiredUnfilled30d = 0;
+    m.validVacancies30d = conta;
+    abre();
+    expect(screen.queryByText("Taxa de Preenchimento (30d)")).toBeNull();
+    const card = cardDe("Concluídas sobre vagas válidas (30d)");
+    expect(within(card).getByText("75,0%")).toBeInTheDocument();
+    const meta = within(card).getByText("Empresa + Casa · 9 de 12 vagas válidas nos últimos 30 dias");
+    expect(meta).not.toHaveClass("text-green-500");
+    expect(meta).not.toHaveClass("text-red-500");
+    expect(card).not.toHaveTextContent("meta 80%");
+    const help = within(card).getByLabelText(/^Sobre:/).getAttribute("title")!;
+    expect(help).toContain("9 ÷ 12 = 75,0%");
+    expect(help).toContain("14 oficiais cujo serviço já começou − 2 canceladas = 12");
+  });
+
+  it("nenhuma vaga válida: sem porcentagem inventada", () => {
+    m.validVacancies30d = {
+      ...conta, official: 0, cancelled: 0, valid: 0, completed: 0,
+      completedOfValid: { value: null, numerator: 0, denominator: 0 },
+    };
+    abre();
+    const card = cardDe("Concluídas sobre vagas válidas (30d)");
+    expect(within(card).getByText("N/A")).toBeInTheDocument();
+    expect(card).toHaveTextContent("sem vaga válida nos últimos 30 dias");
+  });
+
+  it("API antiga: a taxa de preenchimento de sempre", () => {
+    m.vacanciesFilled30d = 8;
+    m.vacanciesExpiredUnfilled30d = 2;
+    abre();
+    const card = cardDe("Taxa de Preenchimento (30d)");
+    expect(card).toHaveTextContent("80%");
+    expect(card).toHaveTextContent("Empresa · meta 80% · 8/10 vagas encerradas");
+    expect(screen.queryByText("Concluídas sobre vagas válidas (30d)")).toBeNull();
+  });
+});

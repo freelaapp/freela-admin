@@ -41,6 +41,8 @@ export function VacancyOutcomesSection({ data }: { data: AdminDashboard }) {
           {byService
             ? "Cada vaga com serviço no período (pela data do serviço) entra em uma categoria só, pela situação de agora. Aqui está o detalhe de cada grupo da seção Vagas, com os mesmos números. Toque no nome de uma linha para ver o que ela é e a conta."
             : "Cada vaga criada no período entra em um grupo só, pela situação de agora. Toque no nome de uma linha para ver o que ela é e a conta."}
+          {view.officialGroups.some((group) => group.base) &&
+            " As porcentagens são sobre as vagas válidas (as que já começaram, menos as canceladas); onde a base é outra, está escrito no quadro."}
         </p>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {view.summary.map((card) => (
@@ -68,6 +70,9 @@ export function VacancyOutcomesSection({ data }: { data: AdminDashboard }) {
                   {group.total}
                 </span>
               </div>
+              {group.base && (
+                <p className="mb-1 text-xs text-[#737373]">{group.base}</p>
+              )}
               <ul className="divide-y divide-[#f0f0f0]">
                 {group.rows.map((row) => (
                   <li key={row.id}>

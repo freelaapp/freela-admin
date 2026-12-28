@@ -15,7 +15,10 @@ import {
   hasShiftEndedStage,
   visibleStageKeys,
 } from "./dashboard-api";
-import { serviceDateBlock } from "../application/__tests__/dashboard-service-date.fixture";
+import {
+  serviceDateBlock,
+  serviceDateBlockWithValid,
+} from "../application/__tests__/dashboard-service-date.fixture";
 
 const ratio = (numerator: number, denominator: number) => ({
   value: denominator ? numerator / denominator : null,
@@ -193,6 +196,34 @@ describe("getAdminDashboard", () => {
     expect(out.vacanciesByServiceDate?.test.change).toBeNull();
     expect(out.vacanciesByServiceDate?.coveredNoShows?.change).toBeNull();
     expect(out.vacanciesByServiceDate?.total.current).toBe(10);
+  });
+
+  it("conta das válidas (28/12): lê os campos, guarda o null dos grupos sem porcentagem", async () => {
+    get.mockResolvedValue({
+      data: { data: { ...fullPayload, vacanciesByServiceDate: serviceDateBlockWithValid() } },
+    });
+    const block = (await getAdminDashboard({})).vacanciesByServiceDate!;
+    expect(block.valid?.current).toMatchObject({ official: 11, cancelled: 1, valid: 10, futureExcluded: 4 });
+    expect(block.valid?.previous.valid).toBe(8);
+    expect(block.startedByOutcome?.current.NO_FREELANCER).toBe(1);
+    const group = (key: string) => block.groups.find((g) => g.key === key)!;
+    expect(group("NO_FREELANCER").inValid).toEqual({ current: 1, previous: 2 });
+    expect(group("NO_FREELANCER").shareOfValid?.current).toEqual({ value: 0.1, numerator: 1, denominator: 10 });
+    expect(group("CANCELLED").shareOfValid).toBeNull();
+    expect(group("UPCOMING").shareOfValid).toBeNull();
+  });
+
+  it("conta das válidas ausente (API antiga) ou malformada: undefined, e o bloco segue", async () => {
+    get.mockResolvedValue({ data: { data: { ...fullPayload, vacanciesByServiceDate: serviceDateBlock() } } });
+    const old = (await getAdminDashboard({})).vacanciesByServiceDate!;
+    expect(old.valid).toBeUndefined();
+    expect(old.groups[0].shareOfValid).toBeUndefined();
+
+    const broken = { ...serviceDateBlockWithValid(), valid: { current: "dez" } };
+    get.mockResolvedValue({ data: { data: { ...fullPayload, vacanciesByServiceDate: broken } } });
+    const out = (await getAdminDashboard({})).vacanciesByServiceDate!;
+    expect(out.valid).toBeUndefined();
+    expect(out.total.current).toBe(15);
   });
 
   it("indicador malformado vira undefined; o resto continua", async () => {

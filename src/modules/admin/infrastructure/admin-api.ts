@@ -1,5 +1,6 @@
 import type { AdminArrivalSignal } from "./arrival-signal.types";
 import type { ContractorSaveLocation } from "./address-review-api";
+import type { DashboardRatio, DashboardValidVacancies } from "./dashboard-api";
 import type { TermsAcceptanceAdminView } from "./contractor-terms-api";
 import { isAxiosError } from "axios";
 
@@ -33,6 +34,8 @@ export interface AdminMetrics {
   vacanciesFilled30d?: number;
   /** Vagas criadas nos últimos 30 dias que expiraram sem preencher. */
   vacanciesExpiredUnfilled30d?: number;
+  /** Concluídas sobre vagas válidas em 30 dias, a conta do dashboard (API de 28/12/2026). */
+  validVacancies30d?: DashboardValidVacancies;
   /** Vagas criadas desde o início real da operação (go-live). */
   vacanciesCreatedSinceLaunch?: number;
   /** Dessas, as que tiveram desfecho sem serviço concluído. */
@@ -193,9 +196,22 @@ export interface SimplifiedDashboard {
   /** Foto do momento: não responde à barra de período. */
   openVacanciesWithoutProvider: number;
   completedJobs: MonthOverMonth & { total: number };
+  /** Regra antiga: sem candidatura aceita hoje; inclui a que teve alguém (cancelar desfaz o aceite). */
   vacanciesCancelledWithoutProvider: MonthOverMonth;
+  /** Canceladas que nunca tiveram freelancer escolhido (API de 28/12/2026). */
+  vacanciesCancelledNeverChosen?: MonthOverMonth;
   noShows: MonthOverMonth & { jobsScheduledCurrent: number; jobsScheduledPrevious: number };
   platformRevenue: MonthOverMonth & { total: number; gmvCurrent: number };
+  /**
+   * Porcentagens com parte e todo do mesmo conjunto (API de 28/12/2026). Sem elas, a tela divide o
+   * número do card pela base antiga.
+   */
+  shares?: {
+    /** Das vagas publicadas na janela, quantas já foram canceladas sem nunca ter tido freelancer. */
+    cancelledOfPublished: { current: DashboardRatio; previous: DashboardRatio };
+    /** Dos serviços da janela que já começaram, quantos tiveram falta. */
+    noShowOfStarted: { current: DashboardRatio; previous: DashboardRatio };
+  };
   /** Quebra Empresa × Casa do valor do período corrente de cada card de vaga.
    * Cards de pessoas ficam de fora: cadastro é da plataforma, não do módulo. */
   byModule?: {
@@ -203,6 +219,7 @@ export interface SimplifiedDashboard {
     openVacanciesWithoutProvider: ModuleSplit;
     completedJobs: ModuleSplit;
     vacanciesCancelledWithoutProvider: ModuleSplit;
+    vacanciesCancelledNeverChosen?: ModuleSplit;
     noShows: ModuleSplit;
     platformRevenue: ModuleSplit;
   };
