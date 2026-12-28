@@ -720,8 +720,10 @@ export function situacaoDaVaga(v: BoardVacancy, agora: number): string | null {
   return `${frase.icon} ${frase.text}`;
 }
 
+const NENHUMA_VAGA: BoardVacancy[] = [];
+
 export function VacancyBoard({
-  vacancies,
+  vacancies: recebidas,
   isFetching,
   onSelect,
   avisados,
@@ -733,6 +735,8 @@ export function VacancyBoard({
   module = "bars-restaurants",
   financeiro = false,
   diaEscolhido = null,
+  foraDaLista,
+  carregando = false,
 }: {
   vacancies: BoardVacancy[];
   isFetching: boolean;
@@ -768,7 +772,18 @@ export function VacancyBoard({
    * bloco de dias anteriores. `null` = o painel de sempre.
    */
   diaEscolhido?: string | null;
+  /**
+   * Vagas antigas que a página nem baixou (a conta vem da API). Entram no rodapé das que ficaram fora
+   * do painel, para o número continuar o do histórico inteiro. Ausente = a página baixa tudo (Casa).
+   */
+  foraDaLista?: number;
+  /**
+   * As vagas recebidas ainda são as do recorte anterior (outro dia, ou a tabela): o quadro não mostra
+   * nenhuma nem afirma número. Não é a atualização de cada minuto, que segue com as vagas na tela.
+   */
+  carregando?: boolean;
 }) {
+  const vacancies = carregando ? NENHUMA_VAGA : recebidas;
   const queryClient = useQueryClient();
   const [busca, setBusca] = useState("");
   /** Vaga com a área de trabalho aberta. */
@@ -1044,7 +1059,9 @@ export function VacancyBoard({
   const sumidasAbertas = chaveLigada && !diaEscolhido
     ? filtrarAtivas(vacancies, agora).filter((v) => v.raw.ops === null).length
     : 0;
-  const ocultadas = vacancies.length - ativas.length - sumidasAbertas;
+  const ocultadas = carregando
+    ? 0
+    : vacancies.length - ativas.length - sumidasAbertas + (foraDaLista ?? 0);
   // As trazidas (regra 4) que foram para o bloco já aparecem lá: o aviso do rodapé conta só as que
   // ficaram nas colunas — com o bloco operacional, as de turno que começou num dia anterior e acaba
   // hoje ou depois (o das 22h às 4h); sem ele, todas.
@@ -1105,7 +1122,7 @@ export function VacancyBoard({
             Vagas em andamento
           </h2>
           <p className="mt-1 text-[13px] text-[#64748B]">
-            {emAcompanhamento} {diaEscolhido ? "vaga(s) no dia" : "vaga(s) ativa(s)"} ·{" "}
+            {carregando ? "…" : emAcompanhamento} {diaEscolhido ? "vaga(s) no dia" : "vaga(s) ativa(s)"} ·{" "}
             <span className="capitalize">
               {new Date(diaEscolhido ? `${diaEscolhido}T12:00:00-03:00` : agora).toLocaleDateString("pt-BR", {
                 weekday: "long",
@@ -1125,7 +1142,7 @@ export function VacancyBoard({
               Potencial do dia
             </div>
             <div className="text-[20px] font-bold leading-tight tabular-nums text-[#0F172A]">
-              {somaFormatada(potencialTotal)}
+              {carregando ? "…" : somaFormatada(potencialTotal)}
             </div>
           </div>
           {/* Resíduo à parte, e não somado ao potencial: o potencial é o dinheiro
@@ -1136,7 +1153,7 @@ export function VacancyBoard({
               Resíduo do dia (nossa margem)
             </div>
             <div className="text-[20px] font-bold leading-tight tabular-nums text-[#166534]">
-              {somaFormatada(residuoTotal)}
+              {carregando ? "…" : somaFormatada(residuoTotal)}
             </div>
           </div>
           <span className="flex items-center gap-1.5 text-[12px] text-[#64748B]">
@@ -1162,6 +1179,18 @@ export function VacancyBoard({
       {/* Banner vermelho acima de tudo: a vaga que vai ser cancelada por falta
           de pagamento não pode depender de alguém rolar até a coluna certa. */}
       <SupportAlertBanner alertas={alertas} onAbrir={setAcoesDe} textoRevisto={comBlocoOperacional} />
+
+      {carregando ? (
+        <p role="status" className="rounded-xl bg-[#F1F5F9] px-4 py-10 text-center text-[13px] text-[#64748B]">
+          Carregando as vagas…
+        </p>
+      ) : null}
+
+      {foraDaLista !== undefined && !carregando && buscando && visiveis.length === 0 ? (
+        <p role="status" className="mb-3 rounded-xl bg-[#F1F5F9] px-4 py-2.5 text-[12.5px] text-[#334155]">
+          Nenhuma vaga do painel com esse texto. A busca da tabela procura em todo o histórico.
+        </p>
+      ) : null}
 
       {/* Pendências de dias anteriores (02/12): bloco próprio, FECHADO por padrão, acima das
           colunas e em largura cheia — não entra na rolagem horizontal delas. */}
@@ -1271,7 +1300,9 @@ export function VacancyBoard({
 
       {/* Colunas: rolagem horizontal só quando a tela for estreita demais. */}
       <div className="flex items-start gap-3 overflow-x-auto pb-2">
-        {COLUNAS.filter((c) => !c.soComBlocoOperacional || comBlocoOperacional).map((colunaDeHoje) => {
+        {COLUNAS.filter(
+          (c) => !carregando && (!c.soComBlocoOperacional || comBlocoOperacional),
+        ).map((colunaDeHoje) => {
           // Com o bloco operacional (lote de 30/11, P5): "Em andamento" é serviço iniciado, não
           // "freelancer no local agora".
           const coluna =
@@ -1433,8 +1464,10 @@ export function VacancyBoard({
 
       {ocultadas > 0 ? (
         <p className="mt-2 text-[11.5px] text-[#94A3B8]">
-          {ocultadas} vaga(s) já encerrada(s) fora do painel — use a tabela para ver o
-          histórico completo.
+          {ocultadas} vaga(s) já encerrada(s) fora do painel —{" "}
+          {foraDaLista === undefined
+            ? "use a tabela para ver o histórico completo."
+            : 'para ver, use a tabela com o período "Todo o histórico".'}
         </p>
       ) : null}
 

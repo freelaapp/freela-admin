@@ -799,18 +799,83 @@ export interface ProviderPixKey {
   isDefault: boolean;
 }
 
-export async function getAdminOpenVacancies(consultantId?: string): Promise<VacancyItem[]> {
-  const res = await adminApi.get("/open-vacancies", {
-    params: consultantId ? { consultantId } : undefined,
-  });
-  return res.data.data;
+/** Recorte das listas de vaga. Datas = dia do serviço ("AAAA-MM-DD"), inclusive. */
+export interface VacancyWindowParams {
+  from?: string;
+  to?: string;
+  /** Quais vagas de antes de `from`, ainda sem desfecho, vêm junto. */
+  pending?: "all" | "in_progress" | "none";
+  /** Empresa, título ou começo do código. */
+  q?: string;
 }
 
-export async function getAdminClosedVacancies(consultantId?: string): Promise<VacancyItem[]> {
-  const res = await adminApi.get("/closed-vacancies", {
-    params: consultantId ? { consultantId } : undefined,
-  });
-  return res.data.data;
+export interface VacancyWindowResult {
+  items: VacancyItem[];
+  /** Vagas que existem com o mesmo filtro, mas fora das datas pedidas. */
+  outside: number;
+}
+
+/** O máximo da API por página. */
+const VACANCY_PAGE_SIZE = 500;
+
+function matchesVacancySearch(v: VacancyItem, q: string): boolean {
+  const needle = q.toLowerCase();
+  return (
+    [v.contractorCompanyName, v.contractorName, v.title].some((t) => t?.toLowerCase().includes(needle)) ||
+    v.id.toLowerCase().startsWith(needle)
+  );
+}
+
+/**
+ * Uma das listas, com todas as páginas do recorte: as contagens da tela precisam dele inteiro. Com o
+ * `signal` abortado, o axios recusa a página seguinte antes de pedi-la.
+ */
+async function getVacancyList(
+  path: string,
+  window: VacancyWindowParams,
+  consultantId?: string,
+  signal?: AbortSignal,
+): Promise<VacancyWindowResult> {
+  const items: VacancyItem[] = [];
+  let outside = 0;
+  let cursor: string | null = null;
+  do {
+    const res: {
+      data: {
+        data: VacancyItem[];
+        meta?: { total: number | null; historyTotal: number | null; nextCursor: string | null };
+      };
+    } = await adminApi.get(path, {
+      params: {
+        ...(consultantId ? { consultantId } : {}),
+        ...window,
+        limit: VACANCY_PAGE_SIZE,
+        ...(cursor ? { cursor } : {}),
+      },
+      signal,
+    });
+    const { data, meta } = res.data;
+    // API anterior a 28/12/2026: ignora o recorte, manda a lista inteira e nenhum `meta`.
+    if (!meta) {
+      const { q } = window;
+      return { items: q ? data.filter((v) => matchesVacancySearch(v, q)) : data, outside: 0 };
+    }
+    items.push(...data);
+    if (meta.total !== null && meta.historyTotal !== null) {
+      outside = Math.max(0, meta.historyTotal - meta.total);
+    }
+    cursor = meta.nextCursor;
+  } while (cursor);
+  return { items, outside };
+}
+
+/**
+ * As abertas de ontem em diante, para o som de vaga nova. Ontem, e não hoje: em Manaus o dia vira
+ * uma hora depois.
+ */
+export async function getAdminUpcomingOpenVacancies(now: Date = new Date()): Promise<VacancyItem[]> {
+  const from = new Date(now.getTime() - 27 * 3_600_000).toISOString().slice(0, 10);
+  return (await getVacancyList("/open-vacancies", { from, pending: "none" })).items;
 }
 
 /** Quem aprovou o freelancer (autoria do aceite). Ausente em aceites antigos. */
@@ -1587,28 +1652,44 @@ export async function adminRemoveCandidacy(
   return res.data.data;
 }
 
-export async function getAdminCancelledVacancies(consultantId?: string): Promise<VacancyItem[]> {
-  const res = await adminApi.get("/cancelled-vacancies", {
-    params: consultantId ? { consultantId } : undefined,
-  });
-  return res.data.data;
-}
-
-export async function getAdminAllVacancies(consultantId?: string): Promise<VacancyItem[]> {
+/** As vagas do recorte, das três listas (abertas, fechadas e canceladas). */
+export async function getAdminVacancyWindow(
+  window: VacancyWindowParams,
+  consultantId?: string,
+  signal?: AbortSignal,
+): Promise<VacancyWindowResult> {
   // Canceladas eram invisiveis: so open+closed eram buscadas, o filtro
   // "Canceladas" ficava eternamente (0) e vaga cancelada sumia da tela.
   // A API antiga (sem /cancelled-vacancies) devolve 404 -> degrada para [].
   // Só o 404: 500, timeout ou 403 sobem para a tela mostrar o erro — engolir
   // tudo fazia as canceladas sumirem em silêncio, com o chip em (0).
-  const [open, closed, cancelled] = await Promise.all([
-    getAdminOpenVacancies(consultantId),
-    getAdminClosedVacancies(consultantId),
-    getAdminCancelledVacancies(consultantId).catch((err: unknown) => {
-      if (isAxiosError(err) && err.response?.status === 404) return [];
+  const lists = await Promise.all([
+    getVacancyList("/open-vacancies", window, consultantId, signal),
+    getVacancyList("/closed-vacancies", window, consultantId, signal),
+    getVacancyList("/cancelled-vacancies", window, consultantId, signal).catch((err: unknown) => {
+      if (isAxiosError(err) && err.response?.status === 404) return { items: [], outside: 0 };
       throw err;
     }),
   ]);
-  return [...open, ...closed, ...cancelled];
+  // A vaga pode mudar de lista entre um pedido e outro: fica uma só, a da situação mais nova.
+  const byId = new Map(lists.flatMap((l) => l.items).map((v) => [v.id, v]));
+  return { items: [...byId.values()], outside: lists.reduce((sum, l) => sum + l.outside, 0) };
+}
+
+/** O id da vaga ou o começo dele, com as 8 letras do cartão ou mais. */
+export function isVacancyCode(text: string): boolean {
+  return /^[0-9a-f]{8}[0-9a-f-]*$/i.test(text);
+}
+
+/** Uma vaga de qualquer data, pelo id inteiro ou pelo código do cartão (as 8 primeiras letras). */
+export async function findAdminVacancy(idOrCode: string): Promise<VacancyItem | null> {
+  const { items } = await getAdminVacancyWindow({ q: idOrCode });
+  const wanted = idOrCode.toLowerCase();
+  return (
+    items.find((v) => v.id.toLowerCase() === wanted) ??
+    (wanted.length >= 8 ? items.find((v) => v.id.toLowerCase().startsWith(wanted)) : undefined) ??
+    null
+  );
 }
 
 // ─── Users ──────────────────────────────────────────────────────────────────

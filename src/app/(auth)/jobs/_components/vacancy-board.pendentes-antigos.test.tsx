@@ -515,6 +515,36 @@ describe("bloco 'Pendentes de dias anteriores' no painel", () => {
     expect(screen.getByText(/1 vaga\(s\) já encerrada\(s\) fora do painel/)).toBeInTheDocument();
   });
 
+  // 28/12: a página deixou de baixar o histórico. O rodapé soma as que a API contou fora do recorte,
+  // para o número continuar o mesmo de quando tudo vinha na lista.
+  it("soma no rodapé as antigas que a página nem baixou", () => {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <VacancyBoard vacancies={[deHoje()]} isFetching={false} onSelect={() => {}} foraDaLista={40} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText(/40 vaga\(s\) já encerrada\(s\) fora do painel/)).toHaveTextContent(
+      'use a tabela com o período "Todo o histórico"',
+    );
+  });
+
+  // Vagas Casa usa o mesmo quadro e baixa tudo: lá não existe a escolha de período.
+  it("sem recorte na página, o rodapé não fala em período", () => {
+    renderBoard([vaga("vaga-antiga-1", { bucket: "completedReviewed", startTime: "2026-10-20T21:00:00.000Z" })]);
+    expect(screen.getByText(/1 vaga\(s\) já encerrada\(s\) fora do painel/)).not.toHaveTextContent("período");
+  });
+
+  it("busca do painel sem resultado diz que só procurou no painel", () => {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <VacancyBoard vacancies={[deHoje()]} isFetching={false} onSelect={() => {}} foraDaLista={0} />
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByText(/procura em todo o histórico/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "empresa que não está aqui" } });
+    expect(screen.getByText(/Nenhuma vaga do painel com esse texto/)).toBeInTheDocument();
+  });
+
   // Com outra vaga antiga de verdade no bloco: o N e a faixa de dias contam só ela.
   it("a de mais de 30 dias some também do N do bloco e da faixa de dias", () => {
     const velha = vaga("vaga-outubro-0010", {
