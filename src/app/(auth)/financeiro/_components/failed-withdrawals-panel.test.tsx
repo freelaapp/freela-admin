@@ -197,7 +197,7 @@ describe("Levar para a chave nova", () => {
     fireEvent.change(screen.getByLabelText(/Por que levar/), { target: { value: "Chave corrigida" } });
     const submit = screen.getByRole("button", { name: /Enviar R\$ 125,00/ });
     expect(submit).toBeDisabled();
-    fireEvent.click(screen.getByLabelText(/^Confirmei com/));
+    fireEvent.click(screen.getByLabelText(/^Li a chave inteira/));
     fireEvent.click(submit);
 
     await waitFor(() => expect(toast.success).toHaveBeenCalled());

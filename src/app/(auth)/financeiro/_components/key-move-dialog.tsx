@@ -104,7 +104,7 @@ export function KeyMoveDialog({ item, onClose }: { item: FailedWithdrawalItem; o
             {checking
               ? "O pedido anterior ficou sem resposta. O sistema não transfere de novo: olhe os saldos abaixo e o extrato na Woovi e diga se o valor passou. Outros pagamentos da mesma pessoa também mudam esses saldos."
               : askHolder
-                ? `A Woovi não deixou conferir o titular. Pergunte a ${who} se a chave nova está cadastrada como Pix no banco, no próprio nome. Depois do Pix, não dá para desfazer.`
+                ? `A Woovi não deixou conferir o titular. Abra o cadastro, leia a chave inteira para ${who} e pergunte se ela está registrada como Pix no banco, no próprio nome. Um número ou letra errada manda o dinheiro para outra pessoa. Depois do Pix, não dá para desfazer.`
                 : `Confira se o titular é ${who}. Depois do Pix, não dá para desfazer.`}
           </p>
           {check && (
@@ -140,7 +140,7 @@ export function KeyMoveDialog({ item, onClose }: { item: FailedWithdrawalItem; o
                 checked={holderConfirmed}
                 onChange={(event) => setHolderConfirmed(event.target.checked)}
               />
-              <span>{`Confirmei com ${who} a chave nova e o nome do titular.`}</span>
+              <span>{`Li a chave inteira para ${who}, que confirmou a chave e o nome do titular.`}</span>
             </label>
           )}
           {!checking && item.withdrawalUnknown && <WithdrawalNotSentCheck checked={notSent} onChange={setNotSent} />}
