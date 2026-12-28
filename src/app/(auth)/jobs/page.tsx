@@ -606,6 +606,9 @@ export default function JobsPage() {
   // Enquanto o recorte novo carrega, a tela ainda tem as vagas do anterior: número nenhum é afirmado.
   const atualizando = trocandoRecorte || (!modoPainel && busca.trim() !== buscaPedida.trim());
   const n = (total: number) => (atualizando ? "…" : total);
+  const recorte = textoDoRecorte(escopo, (escopo.modo === "dia" ? rowsNoDia : allRows).length, foraDoPeriodo);
+  const textoDaTabela =
+    busca.trim().length === 1 ? `Digite ao menos 2 letras para buscar. ${recorte ?? ""}`.trim() : recorte;
   const temMaisAntigas = escopo.modo === "periodo" && escopo.dias !== null && foraDoPeriodo > 0;
   const contractorMap = new Map(contractors?.map((c) => [c.id, c]));
 
@@ -1338,11 +1341,7 @@ export default function JobsPage() {
         onDias={setDiasDaTabela}
         mostrarPeriodo={escopo.modo === "periodo"}
         // No painel, quem diz o que ficou de fora é o rodapé do quadro.
-        texto={
-          modoPainel
-            ? null
-            : textoDoRecorte(escopo, (escopo.modo === "dia" ? rowsNoDia : allRows).length, foraDoPeriodo)
-        }
+        texto={modoPainel ? null : textoDaTabela}
         carregando={atualizando}
       />
 

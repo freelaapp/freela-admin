@@ -733,7 +733,7 @@ export function VacancyBoard({
   module = "bars-restaurants",
   financeiro = false,
   diaEscolhido = null,
-  foraDaLista = 0,
+  foraDaLista,
 }: {
   vacancies: BoardVacancy[];
   isFetching: boolean;
@@ -771,7 +771,7 @@ export function VacancyBoard({
   diaEscolhido?: string | null;
   /**
    * Vagas antigas que a página nem baixou (a conta vem da API). Entram no rodapé das que ficaram fora
-   * do painel, para o número continuar o do histórico inteiro.
+   * do painel, para o número continuar o do histórico inteiro. Ausente = a página baixa tudo (Casa).
    */
   foraDaLista?: number;
 }) {
@@ -1050,7 +1050,7 @@ export function VacancyBoard({
   const sumidasAbertas = chaveLigada && !diaEscolhido
     ? filtrarAtivas(vacancies, agora).filter((v) => v.raw.ops === null).length
     : 0;
-  const ocultadas = vacancies.length - ativas.length - sumidasAbertas + foraDaLista;
+  const ocultadas = vacancies.length - ativas.length - sumidasAbertas + (foraDaLista ?? 0);
   // As trazidas (regra 4) que foram para o bloco já aparecem lá: o aviso do rodapé conta só as que
   // ficaram nas colunas — com o bloco operacional, as de turno que começou num dia anterior e acaba
   // hoje ou depois (o das 22h às 4h); sem ele, todas.
@@ -1169,7 +1169,7 @@ export function VacancyBoard({
           de pagamento não pode depender de alguém rolar até a coluna certa. */}
       <SupportAlertBanner alertas={alertas} onAbrir={setAcoesDe} textoRevisto={comBlocoOperacional} />
 
-      {buscando && visiveis.length === 0 ? (
+      {foraDaLista !== undefined && buscando && visiveis.length === 0 ? (
         <p role="status" className="mb-3 rounded-xl bg-[#F1F5F9] px-4 py-2.5 text-[12.5px] text-[#334155]">
           Nenhuma vaga do painel com esse texto. A busca da tabela procura em todo o histórico.
         </p>
@@ -1445,8 +1445,10 @@ export function VacancyBoard({
 
       {ocultadas > 0 ? (
         <p className="mt-2 text-[11.5px] text-[#94A3B8]">
-          {ocultadas} vaga(s) já encerrada(s) fora do painel — para ver, use a
-          tabela com o período &quot;Todo o histórico&quot;.
+          {ocultadas} vaga(s) já encerrada(s) fora do painel —{" "}
+          {foraDaLista === undefined
+            ? "use a tabela para ver o histórico completo."
+            : 'para ver, use a tabela com o período "Todo o histórico".'}
         </p>
       ) : null}
 

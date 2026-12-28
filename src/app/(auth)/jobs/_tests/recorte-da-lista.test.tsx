@@ -246,6 +246,16 @@ describe("Vagas Empresa: o que é pedido em cada modo", () => {
   });
 });
 
+describe("Vagas Empresa: busca curta demais", () => {
+  it("com uma letra, avisa em vez de mostrar a lista inteira calada, e não pede nada à API", async () => {
+    await abrirNaTabela();
+    const antes = pedidos().length;
+    fireEvent.change(screen.getByPlaceholderText("Buscar por empresa, título ou código..."), { target: { value: "c" } });
+    expect(await screen.findByText(/Digite ao menos 2 letras para buscar/)).toBeInTheDocument();
+    expect(pedidos()).toHaveLength(antes);
+  });
+});
+
 describe("Vagas Empresa: abrir uma vaga que não está na lista", () => {
   it("o link /jobs?vaga=<id> abre a vaga antiga", async () => {
     window.history.replaceState(null, "", "/jobs?vaga=0b1c2d3e-marco");
