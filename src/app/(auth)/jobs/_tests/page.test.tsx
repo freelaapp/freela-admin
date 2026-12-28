@@ -7,6 +7,8 @@ import type { VacancyItem } from "@/modules/admin/infrastructure/admin-api";
 import { formatCents } from "@/lib/money";
 
 const state = vi.hoisted(() => ({
+  /** O que a busca avulsa acha (a vaga que não está na lista carregada). */
+  avulsa: null as VacancyItem | null,
   vacancies: undefined as VacancyItem[] | undefined,
   isSuperAdmin: false,
 }));
@@ -22,6 +24,10 @@ vi.mock("@/modules/auth/application/use-area-guard", () => ({
 }));
 vi.mock("@/modules/admin/application/use-admin-vacancies", () => ({
   useAdminVacancies: () => ({ data: state.vacancies, isLoading: false, isError: false, isFetching: false }),
+}));
+vi.mock("@/modules/admin/application/use-admin-vacancy-by-id", () => ({
+  useAdminVacancyById: (id: string | null) => ({ data: id ? state.avulsa : undefined, isFetched: !!id, isError: false }),
+  useFindAdminVacancy: () => async () => state.avulsa,
 }));
 vi.mock("@/modules/admin/application/use-admin-contractors", () => ({ useAdminContractors: () => ({ data: [] }) }));
 vi.mock("@/modules/admin/application/use-admin-consultants", () => ({ useAdminConsultants: () => ({ data: [] }) }));
@@ -127,6 +133,7 @@ function ui() {
 beforeEach(() => {
   client = new QueryClient();
   state.vacancies = [vaga()];
+  state.avulsa = null;
   state.isSuperAdmin = false;
 });
 
@@ -166,7 +173,19 @@ describe("Vagas Empresa — modal 'Detalhes da vaga'", () => {
     expect(screen.queryByRole("button", { name: /Reiniciar/ })).not.toBeInTheDocument();
   });
 
-  it("fecha quando a vaga some da lista, e não reabre sozinho quando ela volta", () => {
+  it("a vaga saiu do período da lista, mas existe: o modal segue aberto, com a situação de agora", () => {
+    const { rerender } = render(ui());
+    abrirTabela();
+    fireEvent.click(screen.getAllByTitle("Ver")[0]);
+
+    state.vacancies = [vaga({ id: "outra", contractorCompanyName: "Outro Bar" })];
+    state.avulsa = vaga({ providerId: "p-bruno", providerName: "Bruno Lima" });
+    rerender(ui());
+    expect(screen.getByText("Detalhes da Vaga")).toBeInTheDocument();
+    expect(within(screen.getByTestId("resumo-vaga")).getByText("Bruno Lima")).toBeInTheDocument();
+  });
+
+  it("fecha quando a vaga não existe mais, e não reabre sozinho quando ela volta", () => {
     const { rerender } = render(ui());
     abrirTabela();
     fireEvent.click(screen.getAllByTitle("Ver")[0]);

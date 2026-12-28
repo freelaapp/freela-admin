@@ -733,6 +733,7 @@ export function VacancyBoard({
   module = "bars-restaurants",
   financeiro = false,
   diaEscolhido = null,
+  foraDaLista = 0,
 }: {
   vacancies: BoardVacancy[];
   isFetching: boolean;
@@ -768,6 +769,11 @@ export function VacancyBoard({
    * bloco de dias anteriores. `null` = o painel de sempre.
    */
   diaEscolhido?: string | null;
+  /**
+   * Vagas antigas que a página nem baixou (a conta vem da API). Entram no rodapé das que ficaram fora
+   * do painel, para o número continuar o do histórico inteiro.
+   */
+  foraDaLista?: number;
 }) {
   const queryClient = useQueryClient();
   const [busca, setBusca] = useState("");
@@ -1044,7 +1050,7 @@ export function VacancyBoard({
   const sumidasAbertas = chaveLigada && !diaEscolhido
     ? filtrarAtivas(vacancies, agora).filter((v) => v.raw.ops === null).length
     : 0;
-  const ocultadas = vacancies.length - ativas.length - sumidasAbertas;
+  const ocultadas = vacancies.length - ativas.length - sumidasAbertas + foraDaLista;
   // As trazidas (regra 4) que foram para o bloco já aparecem lá: o aviso do rodapé conta só as que
   // ficaram nas colunas — com o bloco operacional, as de turno que começou num dia anterior e acaba
   // hoje ou depois (o das 22h às 4h); sem ele, todas.
@@ -1162,6 +1168,12 @@ export function VacancyBoard({
       {/* Banner vermelho acima de tudo: a vaga que vai ser cancelada por falta
           de pagamento não pode depender de alguém rolar até a coluna certa. */}
       <SupportAlertBanner alertas={alertas} onAbrir={setAcoesDe} textoRevisto={comBlocoOperacional} />
+
+      {buscando && visiveis.length === 0 ? (
+        <p role="status" className="mb-3 rounded-xl bg-[#F1F5F9] px-4 py-2.5 text-[12.5px] text-[#334155]">
+          Nenhuma vaga do painel com esse texto. A busca da tabela procura em todo o histórico.
+        </p>
+      ) : null}
 
       {/* Pendências de dias anteriores (02/12): bloco próprio, FECHADO por padrão, acima das
           colunas e em largura cheia — não entra na rolagem horizontal delas. */}
@@ -1433,8 +1445,8 @@ export function VacancyBoard({
 
       {ocultadas > 0 ? (
         <p className="mt-2 text-[11.5px] text-[#94A3B8]">
-          {ocultadas} vaga(s) já encerrada(s) fora do painel — use a tabela para ver o
-          histórico completo.
+          {ocultadas} vaga(s) já encerrada(s) fora do painel — para ver, use a
+          tabela com o período &quot;Todo o histórico&quot;.
         </p>
       ) : null}
 

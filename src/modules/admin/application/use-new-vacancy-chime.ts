@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { getAdminOpenVacancies } from "@/modules/admin/infrastructure/admin-api";
+import { getAdminUpcomingOpenVacancies } from "@/modules/admin/infrastructure/admin-api";
 
 /**
  * Alerta sonoro quando entra vaga nova.
@@ -17,7 +17,8 @@ import { getAdminOpenVacancies } from "@/modules/admin/infrastructure/admin-api"
  *
  * **Consulta as vagas ABERTAS, não todas.** É a lista mais leve e é exatamente
  * o recorte do evento ("abriu uma vaga"). Puxar a listagem completa a cada
- * minuto, em toda tela do painel, seria caro para nada.
+ * minuto, em toda tela do painel, seria caro para nada. Só as de serviço de
+ * ontem em diante: vaga nova nunca nasce com data passada.
  *
  * **A primeira carga NUNCA toca.** Ela só semeia o conjunto conhecido. Sem
  * isso, abrir o painel dispararia um som por vaga aberta que existe — dezenas
@@ -130,7 +131,7 @@ export function useNewVacancyChime(): NewVacancyChime {
 
   const { data } = useQuery({
     queryKey: ["admin", "open-vacancies", "chime"],
-    queryFn: () => getAdminOpenVacancies(),
+    queryFn: () => getAdminUpcomingOpenVacancies(),
     refetchInterval: POLL_MS,
     // O painel pode ficar numa TV, sem foco de janela; sem isto o navegador
     // pausaria o refetch e o alerta simplesmente nunca tocaria.

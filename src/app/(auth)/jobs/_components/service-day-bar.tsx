@@ -16,10 +16,10 @@ export function ServiceDayBar({
 }: {
   filtro: string;
   onChange: (filtro: string) => void;
-  /** Sem filtro, o painel mostra de hoje em diante e a tabela mostra tudo. */
+  /** Sem filtro, o painel mostra de hoje em diante e a tabela mostra o período escolhido nela. */
   rotuloSemFiltro: string;
-  /** Vagas no dia escolhido (todas as etapas). */
-  total: number;
+  /** Vagas no dia escolhido (todas as etapas). `null` = ainda carregando. */
+  total: number | null;
 }) {
   const dia = diaDoFiltro(filtro);
   return (
@@ -61,7 +61,9 @@ export function ServiceDayBar({
       />
       {dia ? (
         <span className="text-xs text-[#737373]">
-          {total} {total === 1 ? "vaga" : "vagas"} em {formatVacancyDate(dia)}
+          {total === null
+            ? "Carregando as vagas do dia…"
+            : `${total} ${total === 1 ? "vaga" : "vagas"} em ${formatVacancyDate(dia)}`}
         </span>
       ) : null}
     </div>

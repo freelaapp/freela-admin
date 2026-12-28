@@ -172,7 +172,7 @@ describe("Vagas Empresa: filtro pela data do serviço", () => {
     expect(quadro()).toBe("v22 | 2026-12-22");
     fireEvent.click(screen.getByRole("button", { name: /Ver tabela/ }));
     expect(screen.getByRole("button", { name: "Todas (1)" })).toBeInTheDocument();
-    clicar("Todas");
+    clicar("Todo o período");
     expect(screen.getByRole("button", { name: "Todas (3)" })).toBeInTheDocument();
   });
 });

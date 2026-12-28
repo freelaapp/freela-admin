@@ -24,6 +24,10 @@ vi.mock("@/modules/auth/application/use-area-guard", () => ({
 vi.mock("@/modules/admin/application/use-admin-vacancies", () => ({
   useAdminVacancies: () => ({ data: state.vacancies, isLoading: false, isError: false, isFetching: false }),
 }));
+vi.mock("@/modules/admin/application/use-admin-vacancy-by-id", () => ({
+  useAdminVacancyById: () => ({ data: undefined, isFetched: false, isError: false }),
+  useFindAdminVacancy: () => async () => null,
+}));
 vi.mock("@/modules/admin/application/use-admin-contractors", () => ({ useAdminContractors: () => ({ data: [] }) }));
 vi.mock("@/modules/admin/application/use-admin-consultants", () => ({ useAdminConsultants: () => ({ data: [] }) }));
 vi.mock("@/modules/admin/application/use-issue-reports", () => ({ useOpenIssueReports: () => ({ data: [] }) }));
@@ -201,10 +205,10 @@ describe("Vagas Empresa — link /jobs?vaga=<id> (Abrir a vaga da fila do suport
     expect(window.location.search).toBe("");
   });
 
-  it("vaga fora da lista carregada: abre a busca por ID já preenchida", () => {
+  it("vaga que não existe: abre a busca por ID já preenchida", async () => {
     window.history.replaceState(null, "", "/jobs?vaga=vac-outra");
     render(ui());
-    expect(screen.getByText("Buscar vaga por ID")).toBeInTheDocument();
+    expect(await screen.findByText("Buscar vaga por ID")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Cole aqui o ID da vaga")).toHaveValue("vac-outra");
   });
 });

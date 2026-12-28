@@ -35,6 +35,7 @@ import { VacancyPriceHistorySection } from "@/components/admin/vacancy/vacancy-p
 import { DataTable } from "@/components/shared/data-table";
 import { ServiceDayBar } from "./_components/service-day-bar";
 import { diaDoFiltro } from "./_components/service-day-filter";
+import { ListRangeBar } from "./_components/list-range-bar";
 import { VacancyBoard } from "./_components/vacancy-board";
 import { VacancyActionsBlock } from "./_components/vacancy-actions-block";
 import { whatsappLink } from "./_components/support-messages";
@@ -79,6 +80,8 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import { useAdminVacancies } from "@/modules/admin/application/use-admin-vacancies";
+import { useAdminVacancyById, useFindAdminVacancy } from "@/modules/admin/application/use-admin-vacancy-by-id";
+import { escopoDaLista, textoDoRecorte } from "@/modules/admin/application/vacancy-list-scope";
 import { useAdminContractors } from "@/modules/admin/application/use-admin-contractors";
 import { useAdminConsultants } from "@/modules/admin/application/use-admin-consultants";
 import { useAuth } from "@/modules/auth/application/use-auth";
@@ -196,6 +199,17 @@ function mapVacancyToRow(v: VacancyItem) {
 
 type Row = ReturnType<typeof mapVacancyToRow>;
 
+/** O período em que a tabela abre, e o quanto o "Carregar mais" recua. */
+const DIAS_POR_VEZ = 30;
+
+function useDebounced<T>(value: T, ms: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setDebounced(value), ms);
+    return () => clearTimeout(id);
+  }, [value, ms]);
+  return debounced;
+}
 
 import { VacancyRoadmap, formatStepAt } from "./_components/vacancy-roadmap";
 import { VacancyPayoutBlock } from "./_components/vacancy-payout-block";
@@ -248,10 +262,27 @@ export default function JobsPage() {
       /* silencioso de propósito */
     }
   };
-  const { data: vacancies, isLoading, isError, isFetching } = useAdminVacancies(
+  /** Dia do serviço: "ontem", "hoje", "amanha" ou "AAAA-MM-DD". "" = sem filtro. */
+  const [filtroDia, setFiltroDia] = useState("");
+  const dataFiltro = diaDoFiltro(filtroDia);
+  /** Período da tabela, em dias para trás; `null` = todo o histórico. */
+  const [diasDaTabela, setDiasDaTabela] = useState<number | null>(DIAS_POR_VEZ);
+  const [busca, setBusca] = useState("");
+  const buscaPedida = useDebounced(busca, 400);
+  const escopo = escopoDaLista({ modoPainel, dia: dataFiltro, busca: buscaPedida, dias: diasDaTabela });
+  const {
+    data: vacancies,
+    foraDoPeriodo = 0,
+    trocandoRecorte = false,
+    isLoading,
+    isError,
+    isFetching,
+    refetch: recarregarVagas,
+  } = useAdminVacancies(
     selectedConsultantId || undefined,
     // Só o painel repolla: ele fica aberto na TV sem ninguém para atualizar.
     modoPainel ? 60_000 : undefined,
+    escopo,
   );
   const { data: contractors } = useAdminContractors();
   // Dropdown de consultor é exclusivo do super-admin (mesma regra da tela de consultores).
@@ -259,9 +290,6 @@ export default function JobsPage() {
   // Relatos de problema (F6) abertos — a fila do topo e o aviso dentro do modal.
   const { data: openReports } = useOpenIssueReports();
   const [statusFilter, setStatusFilter] = useState<"all" | VacancyBucket>("all");
-  /** Dia do serviço: "ontem", "hoje", "amanha" ou "AAAA-MM-DD". "" = sem filtro. */
-  const [filtroDia, setFiltroDia] = useState("");
-  const dataFiltro = diaDoFiltro(filtroDia);
 
   // Só o id: a linha do modal é relida da lista a cada render (ver `modalDetalhes`).
   const [modalDetalhesId, setModalDetalhesId] = useState<string | null>(null);
@@ -278,6 +306,8 @@ export default function JobsPage() {
   const setFormChamarAberto = (aberto: boolean) => setFormChamarVaga(aberto ? modalDetalhesId : null);
   const [modalBuscarId, setModalBuscarId] = useState(false);
   const [buscaIdInput, setBuscaIdInput] = useState("");
+  const [abrindoVaga, setAbrindoVaga] = useState(false);
+  const procurarVaga = useFindAdminVacancy();
 
   const {
     data: candidacies,
@@ -481,12 +511,15 @@ export default function JobsPage() {
   // quando abriu: depois de desvincular A e colocar B, a lista recarrega e o
   // modal passa a mostrar B (e a chave Pix de B). Guardar a linha inteira no
   // estado deixava o modal mostrando A até fechar e abrir de novo.
-  const modalDetalhes = modalDetalhesId
-    ? (allRows.find((r) => r.id === modalDetalhesId) ?? null)
-    : null;
-  // A vaga saiu da lista (ex.: trocou o filtro de consultor): fecha o modal em
-  // vez de deixá-lo reabrir sozinho quando ela voltar.
-  const vagaDoModalSumiu = !!modalDetalhesId && !!vacancies && !modalDetalhes;
+  const linhaDoModal = modalDetalhesId ? allRows.find((r) => r.id === modalDetalhesId) : undefined;
+  // A lista tem só o período da tela: a vaga de fora dele (link de outra tela, busca por ID, ou a
+  // que saiu do recorte com o modal aberto) é lida sozinha.
+  const vagaAvulsa = useAdminVacancyById(modalDetalhesId && vacancies && !linhaDoModal ? modalDetalhesId : null);
+  const modalDetalhes = linhaDoModal ?? (vagaAvulsa.data ? mapVacancyToRow(vagaAvulsa.data) : null);
+  // A vaga não existe mais (nem na lista, nem sozinha): fecha o modal em vez de deixá-lo reabrir
+  // sozinho quando ela voltar.
+  const vagaDoModalSumiu =
+    !!modalDetalhesId && !!vacancies && !modalDetalhes && (vagaAvulsa.isFetched || vagaAvulsa.isError);
   useEffect(() => {
     if (vagaDoModalSumiu) setModalDetalhesId(null);
   }, [vagaDoModalSumiu]);
@@ -567,27 +600,50 @@ export default function JobsPage() {
   const contar = (bucket: VacancyBucket) => contagemPorBucket[bucket] ?? 0;
   // Alguma vaga veio com o bloco operacional (chave `ADMIN_VACANCY_OPS_ENABLED` da API): só aí
   // existe a etapa "Turno acabou · falta confirmar" (lote de 01/12, item 1).
-  const comBlocoOperacional = allRows.some((r) => !!r.raw.ops);
+  // O chip escolhido não some quando o recorte novo não traz nenhuma.
+  const comBlocoOperacional =
+    allRows.some((r) => !!r.raw.ops) || statusFilter === "awaitingAttendance";
+  // Enquanto o recorte novo carrega, a tela ainda tem as vagas do anterior: número nenhum é afirmado.
+  const atualizando = trocandoRecorte || (!modoPainel && busca.trim() !== buscaPedida.trim());
+  const n = (total: number) => (atualizando ? "…" : total);
+  const temMaisAntigas = escopo.modo === "periodo" && escopo.dias !== null && foraDoPeriodo > 0;
   const contractorMap = new Map(contractors?.map((c) => [c.id, c]));
 
   const openReportForVacancy = (vacancyId: string) =>
     openReports?.find((r) => r.vacancyId === vacancyId && r.status === "OPEN") ?? null;
 
-  /** Abre o modal de detalhes de uma vaga a partir da fila de relatos. */
-  const openVacancyById = (vacancyId: string) => {
-    const row = allRows.find((r) => r.raw.id === vacancyId);
-    if (row) {
-      setModalDetalhesId(row.id);
-      return;
+  /** Abre os detalhes pela lista carregada ou, fora dela, procurando a vaga na API. */
+  const abrirVaga = async (idOuCodigo: string): Promise<boolean> => {
+    if (vacancies?.some((v) => v.id === idOuCodigo)) {
+      setModalDetalhesId(idOuCodigo);
+      return true;
     }
-    // Vaga fora da lista carregada (outro consultor/período): cai na busca por ID.
+    setAbrindoVaga(true);
+    try {
+      const vaga = await procurarVaga(idOuCodigo);
+      if (vaga) {
+        setModalDetalhesId(vaga.id);
+        return true;
+      }
+      toast.error("Vaga não encontrada com este ID.");
+    } catch {
+      toast.error("Não foi possível buscar a vaga. Tente de novo.");
+    } finally {
+      setAbrindoVaga(false);
+    }
+    return false;
+  };
+
+  /** De outra tela ou da fila de relatos. Sem achar, sobra a busca por ID já preenchida. */
+  const openVacancyById = async (vacancyId: string) => {
+    if (await abrirVaga(vacancyId)) return;
     setBuscaIdInput(vacancyId);
     setModalBuscarId(true);
   };
 
   // "Abrir a vaga" da fila do suporte: `/jobs?vaga=<id>` abre o modal da vaga quando a lista
-  // carrega (fora da lista, cai na busca por ID, como acima). Lido de `window.location`, e não
-  // de `useSearchParams`, que pediria um <Suspense> em volta da página.
+  // carrega. Lido de `window.location`, e não de `useSearchParams`, que pediria um <Suspense> em
+  // volta da página.
   const [vagaDoLink, setVagaDoLink] = useState<string | null>(null);
   useEffect(() => {
     setVagaDoLink(vacancyIdFromSearch(window.location.search));
@@ -596,12 +652,8 @@ export default function JobsPage() {
     if (!vagaDoLink || !vacancies) return;
     setVagaDoLink(null);
     window.history.replaceState(null, "", window.location.pathname);
-    if (vacancies.some((v) => v.id === vagaDoLink)) {
-      setModalDetalhesId(vagaDoLink);
-      return;
-    }
-    setBuscaIdInput(vagaDoLink);
-    setModalBuscarId(true);
+    void openVacancyById(vagaDoLink);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- uma vez por link, quando a lista chega
   }, [vagaDoLink, vacancies]);
 
   const handleConfirmCancel = async () => {
@@ -711,18 +763,13 @@ export default function JobsPage() {
     }
   };
 
-  const handleBuscarPorId = () => {
+  const handleBuscarPorId = async () => {
     const id = buscaIdInput.trim();
     if (!id) {
       toast.error("Informe o ID da vaga.");
       return;
     }
-    const found = allRows.find((r) => r.id === id);
-    if (!found) {
-      toast.error("Vaga não encontrada com este ID.");
-      return;
-    }
-    setModalDetalhesId(found.id);
+    if (!(await abrirVaga(id))) return;
     setModalBuscarId(false);
     setBuscaIdInput("");
   };
@@ -746,7 +793,12 @@ export default function JobsPage() {
   if (isError) {
     return (
       <div className="flex items-center justify-center h-[60vh]">
-        <p className="text-red-500">Erro ao carregar vagas.</p>
+        <div className="flex flex-col items-center gap-3">
+          <p className="text-red-500">Erro ao carregar vagas.</p>
+          <Button variant="outline" onClick={() => void recarregarVagas()}>
+            Tentar de novo
+          </Button>
+        </div>
       </div>
     );
   }
@@ -1182,7 +1234,7 @@ export default function JobsPage() {
               className="border-[#e5e5e5] text-[#1d1d1b] hover:bg-[#f7f7f7] font-medium"
               title={
                 modoPainel
-                  ? "Todas as vagas em tabela, com filtro por data do serviço e por etapa e o histórico completo"
+                  ? "Vagas em tabela, com escolha de período, filtro por etapa e busca em todo o histórico"
                   : "Vagas em colunas por etapa, de hoje em diante, para acompanhar na TV"
               }
             >
@@ -1224,8 +1276,18 @@ export default function JobsPage() {
 
       <IssueReportQueue
         reports={openReports?.filter((r) => r.module !== "FREELA_EM_CASA")}
-        onOpen={openVacancyById}
+        onOpen={(vacancyId) => void openVacancyById(vacancyId)}
       />
+
+      {abrindoVaga && !modalBuscarId ? (
+        <p
+          role="status"
+          className="mb-3 flex items-center gap-2 rounded-lg border border-[#e5e5e5] bg-white px-3 py-2 text-sm text-[#737373]"
+        >
+          <Loader2 className="h-4 w-4 animate-spin text-[#eca826]" />
+          Abrindo a vaga…
+        </p>
+      ) : null}
 
       {modoPainel && isSuperAdmin ? (
         // O filtro de consultor também vale no painel (a lista já vem filtrada): sem esta
@@ -1267,8 +1329,21 @@ export default function JobsPage() {
       <ServiceDayBar
         filtro={filtroDia}
         onChange={setFiltroDia}
-        rotuloSemFiltro={modoPainel ? "De hoje em diante" : "Todas"}
-        total={rowsNoDia.length}
+        rotuloSemFiltro={modoPainel ? "De hoje em diante" : "Todo o período"}
+        total={trocandoRecorte ? null : rowsNoDia.length}
+      />
+
+      <ListRangeBar
+        dias={diasDaTabela}
+        onDias={setDiasDaTabela}
+        mostrarPeriodo={escopo.modo === "periodo"}
+        // No painel, quem diz o que ficou de fora é o rodapé do quadro.
+        texto={
+          modoPainel
+            ? null
+            : textoDoRecorte(escopo, (escopo.modo === "dia" ? rowsNoDia : allRows).length, foraDoPeriodo)
+        }
+        carregando={atualizando}
       />
 
       {modoPainel ? (
@@ -1276,6 +1351,7 @@ export default function JobsPage() {
           // `rowsNoDia` e não `rows`: o painel mostra o fluxo inteiro, ignorando o
           // filtro de status da tabela — as colunas JÁ são o recorte por etapa.
           diaEscolhido={dataFiltro || null}
+          foraDaLista={escopo.modo === "painel" && !trocandoRecorte ? foraDoPeriodo : 0}
           vacancies={rowsNoDia.map((r) => ({
             id: r.id,
             bucket: r.bucket,
@@ -1364,8 +1440,27 @@ export default function JobsPage() {
           // Clicar em qualquer ponto da linha abre os detalhes (os botões da
           // linha, como "Reenviar" e as pastilhas de documento, seguem iguais).
           onRowClick={(row) => setModalDetalhesId(row.id)}
-          searchPlaceholder="Buscar por empresa..."
-          searchKey="empresa"
+          searchPlaceholder="Buscar por empresa, título ou código..."
+          // A busca vai à API: a lista carregada tem só o período escolhido.
+          controlledSearch={{ value: busca, onChange: setBusca }}
+          isFetching={atualizando}
+          footer={
+            temMaisAntigas ? (
+              <div className="flex flex-col items-start gap-2 border-t border-[#e5e5e5] p-4 sm:flex-row sm:items-center sm:justify-between">
+                <span className="text-xs text-[#737373]">
+                  {n(foraDoPeriodo)} {foraDoPeriodo === 1 ? "vaga mais antiga" : "vagas mais antigas"} fora do período.
+                </span>
+                <Button
+                  variant="outline"
+                  disabled={atualizando}
+                  onClick={() => setDiasDaTabela((dias) => (dias === null ? null : dias + DIAS_POR_VEZ))}
+                  className="w-full border-[#e5e5e5] text-[#1d1d1b] hover:bg-[#f7f7f7] sm:w-auto"
+                >
+                  Carregar mais {DIAS_POR_VEZ} dias
+                </Button>
+              </div>
+            ) : undefined
+          }
           defaultSort={
             dataDoServicoIndex >= 0 ? { index: dataDoServicoIndex, direction: "desc" as const } : undefined
           }
@@ -1377,30 +1472,30 @@ export default function JobsPage() {
                 [
                   {
                     key: "all",
-                    label: `Todas (${rowsNoDia.length})`,
+                    label: `${temMaisAntigas ? "Todas do período" : "Todas"} (${n(rowsNoDia.length)})`,
                   },
                   // Mesma ordem do funil do Modo Painel: os chips e as colunas
                   // são a mesma classificação, e trocar a ordem entre os dois
                   // faria a tabela e o quadro parecerem coisas diferentes.
                   {
                     key: "open",
-                    label: `Abertas s/ candidato (${contar("open")})`,
+                    label: `Abertas s/ candidato (${n(contar("open"))})`,
                   },
                   {
                     key: "awaitingSelection",
-                    label: `Aguardando seleção (${contar("awaitingSelection")})`,
+                    label: `Aguardando seleção (${n(contar("awaitingSelection"))})`,
                   },
                   {
                     key: "awaitingPayment",
-                    label: `Aguardando pagamento (${contar("awaitingPayment")})`,
+                    label: `Aguardando pagamento (${n(contar("awaitingPayment"))})`,
                   },
                   {
                     key: "confirmed",
-                    label: `Freela confirmado (${contar("confirmed")})`,
+                    label: `Freela confirmado (${n(contar("confirmed"))})`,
                   },
                   {
                     key: "inProgress",
-                    label: `Em andamento (${contar("inProgress")})`,
+                    label: `Em andamento (${n(contar("inProgress"))})`,
                   },
                   // Lote de 01/12, item 1: serviço iniciado com o turno já acabado, esperando a
                   // empresa (ou o suporte) confirmar a presença. Sem o bloco, o chip não existe.
@@ -1408,27 +1503,27 @@ export default function JobsPage() {
                     ? ([
                         {
                           key: "awaitingAttendance",
-                          label: `Turno acabou · falta confirmar (${contar("awaitingAttendance")})`,
+                          label: `Turno acabou · falta confirmar (${n(contar("awaitingAttendance"))})`,
                         },
                       ] as const)
                     : []),
                   {
                     key: "completedAwaitingReview",
-                    label: `Concluídas · falta avaliação (${contar("completedAwaitingReview")})`,
+                    label: `Concluídas · falta avaliação (${n(contar("completedAwaitingReview"))})`,
                   },
                   {
                     // Concluída não depende da avaliação (pedido do Diego, 14/12/2026): o chip
                     // "Concluídas" soma as duas etapas e o "falta avaliação" é o recorte delas.
                     key: "completedReviewed",
-                    label: `Concluídas (${contar("completedReviewed") + contar("completedAwaitingReview")})`,
+                    label: `Concluídas (${n(contar("completedReviewed") + contar("completedAwaitingReview"))})`,
                   },
                   {
                     key: "lost",
-                    label: `Perdidas (${contar("lost")})`,
+                    label: `Perdidas (${n(contar("lost"))})`,
                   },
                   {
                     key: "cancelled",
-                    label: `Canceladas (${contar("cancelled")})`,
+                    label: `Canceladas (${n(contar("cancelled"))})`,
                   },
                 ] as const
               ).map((f) => (
@@ -2288,7 +2383,7 @@ export default function JobsPage() {
           <DialogHeader>
             <DialogTitle>Buscar vaga por ID</DialogTitle>
             <DialogDescription>
-              Informe o ID da vaga para abrir os detalhes completos.
+              Informe o ID da vaga, ou o código de 8 letras do cartão, para abrir os detalhes completos.
             </DialogDescription>
           </DialogHeader>
           <div>
@@ -2300,7 +2395,7 @@ export default function JobsPage() {
               value={buscaIdInput}
               onChange={(e) => setBuscaIdInput(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") handleBuscarPorId();
+                if (e.key === "Enter") void handleBuscarPorId();
               }}
               autoFocus
               placeholder="Cole aqui o ID da vaga"
@@ -2319,11 +2414,12 @@ export default function JobsPage() {
               Cancelar
             </Button>
             <Button
-              onClick={handleBuscarPorId}
+              onClick={() => void handleBuscarPorId()}
+              disabled={abrindoVaga}
               className="bg-[#eca826] text-white hover:bg-[#d4951e]"
             >
               <Search className="w-4 h-4 mr-2" />
-              Buscar
+              {abrindoVaga ? "Buscando…" : "Buscar"}
             </Button>
           </DialogFooter>
         </DialogContent>
