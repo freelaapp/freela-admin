@@ -84,6 +84,7 @@ export function cardLabel(
 
 const STOP_REASON: Record<string, string> = {
   PLAN_CHANGED: "o plano foi trocado",
+  ON_INVOICE: "a mensalidade passou a ir na fatura",
   DOWNGRADE_SCHEDULED: "a loja pediu para descer de plano",
   PLAN_CANCELLED: "a loja cancelou o plano",
   COURTESY: "a loja ganhou cortesia",
