@@ -1228,7 +1228,7 @@ function buildServiceDateOutcomeView(
         const waiting = n - started;
         const conta = group.shareOfValid
           ? `Conta: ${formatInteger(started)} ÷ ${formatInteger(validCur)} vagas válidas (${validSum(account.valid.current)}) = ${share(started, validCur)}.${waiting > 0 ? ` ${formatInteger(waiting)} ${pluralize(waiting, "ainda não começou e fica", "ainda não começaram e ficam")} fora da porcentagem.` : ""} Em ${prevText}: ${formatInteger(startedPrev)} ÷ ${formatInteger(validPrev)} válidas = ${share(startedPrev, validPrev)}.`
-          : `Sem porcentagem: só entra nas vagas válidas quando chega a hora do serviço.${started > 0 ? ` ${formatInteger(started)} já ${pluralize(started, "passou da hora e conta", "passaram da hora e contam")} nas válidas.` : ""} Em ${prevText}: ${formatInteger(p)}.`;
+          : `Só entra nas vagas válidas quando chega a hora do serviço.${started > 0 ? ` ${formatInteger(started)} já ${pluralize(started, "passou da hora e conta", "passaram da hora e contam")}: ${formatInteger(started)} ÷ ${formatInteger(validCur)} vagas válidas = ${share(started, validCur)}.` : ""} Em ${prevText}: ${formatInteger(p)}.`;
         return {
           id: key,
           title: VACANCY_OUTCOME_DEFINITIONS[key].title,

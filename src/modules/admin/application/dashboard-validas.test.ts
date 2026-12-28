@@ -126,6 +126,8 @@ describe("destino das vagas: a mesma base", () => {
       "Fora das válidas até começar · 1 já passou da hora: 10,0% das válidas",
     );
     expect(group("UPCOMING").rows[0].share).toBeUndefined();
+    expect(group("UPCOMING").rows[0].help).toContain("1 ÷ 10 vagas válidas = 10,0%");
+    expect(group("UPCOMING").rows[0].help).not.toContain("Sem porcentagem");
   });
 
   it("falsas: a base escrita, com falsas e de teste", () => {
