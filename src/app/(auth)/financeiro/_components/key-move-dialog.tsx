@@ -29,13 +29,16 @@ export function KeyMoveDialog({ item, onClose }: { item: FailedWithdrawalItem; o
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<KeyMoveOutcome | null>(null);
   const [notSent, setNotSent] = useState(false);
+  const [holderConfirmed, setHolderConfirmed] = useState(false);
   const submitting = useRef(false);
   const value = formatBrl(item.amountInCents);
   const who = item.freelancerName ?? "o freelancer";
   const data = preview.data;
   const check = data?.check ?? null;
   const checking = data ? check !== null : item.movingToNewKey;
-  const answered = checking ? outcome !== null : !!data?.holderName && (!item.withdrawalUnknown || notSent);
+  const askHolder = !checking && !!data?.holderUnavailable;
+  const holderOk = askHolder ? holderConfirmed : !!data?.holderName;
+  const answered = checking ? outcome !== null : holderOk && (!item.withdrawalUnknown || notSent);
   const canSubmit = valid && !!data && answered;
 
   const submit = async () => {
@@ -49,6 +52,7 @@ export function KeyMoveDialog({ item, onClose }: { item: FailedWithdrawalItem; o
         expectedKeyRef: data.toKeyRef,
         ...(checking && outcome ? { outcome } : {}),
         ...(notSent ? { withdrawalNotSentConfirmed: true } : {}),
+        ...(askHolder && holderConfirmed ? { holderConfirmedManually: true } : {}),
       });
       if (result.withdrawalStatus === "PENDING" || result.withdrawalStatus === "COMPLETED") {
         toast.success(`${value} na chave nova e saque pedido. O Pix de ${who} cai em alguns minutos.`);
@@ -99,7 +103,9 @@ export function KeyMoveDialog({ item, onClose }: { item: FailedWithdrawalItem; o
           <p className="rounded-lg border border-[#fcd34d] bg-[#fffbeb] p-3 text-sm text-[#1d1d1b]">
             {checking
               ? "O pedido anterior ficou sem resposta. O sistema não transfere de novo: olhe os saldos abaixo e o extrato na Woovi e diga se o valor passou. Outros pagamentos da mesma pessoa também mudam esses saldos."
-              : `Confira se o titular é ${who}. Depois do Pix, não dá para desfazer.`}
+              : askHolder
+                ? `A Woovi não deixou conferir o titular. Pergunte a ${who} se a chave nova está cadastrada como Pix no banco, no próprio nome. Depois do Pix, não dá para desfazer.`
+                : `Confira se o titular é ${who}. Depois do Pix, não dá para desfazer.`}
           </p>
           {check && (
             <>
@@ -125,6 +131,17 @@ export function KeyMoveDialog({ item, onClose }: { item: FailedWithdrawalItem; o
                 ))}
               </fieldset>
             </>
+          )}
+          {askHolder && (
+            <label className="flex min-h-11 items-start gap-2 rounded-lg border border-[#fecaca] bg-[#fef2f2] p-3 text-sm text-[#1d1d1b]">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-5 w-5 shrink-0"
+                checked={holderConfirmed}
+                onChange={(event) => setHolderConfirmed(event.target.checked)}
+              />
+              <span>{`Confirmei com ${who} a chave nova e o nome do titular.`}</span>
+            </label>
           )}
           {!checking && item.withdrawalUnknown && <WithdrawalNotSentCheck checked={notSent} onChange={setNotSent} />}
           <ReasonField

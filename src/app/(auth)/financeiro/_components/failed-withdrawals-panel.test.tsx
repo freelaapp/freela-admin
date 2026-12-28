@@ -159,6 +159,7 @@ describe("Levar para a chave nova", () => {
     fromKeyMasked: "j***@gmal.com",
     toKeyMasked: "j***@gmail.com",
     holderName: "JAQUELINE RIBEIRO",
+    holderUnavailable: false,
     bankName: "Banco X",
     toKeyRef: "ref-1",
     check: null,
@@ -183,6 +184,28 @@ describe("Levar para a chave nova", () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     expect(moveToNewKey).toHaveBeenCalledTimes(1);
     expect(moveToNewKey).toHaveBeenCalledWith("rep-1", { reason: "Chave corrigida", expectedKeyRef: "ref-1" });
+  });
+
+  it("Woovi não deixa conferir o titular: só envia depois de confirmar com a pessoa", async () => {
+    vi.mocked(listFailedWithdrawals).mockResolvedValue(ITEMS);
+    vi.mocked(previewKeyMove).mockResolvedValue({ ...PREVIEW, holderName: null, bankName: null, holderUnavailable: true });
+    vi.mocked(moveToNewKey).mockResolvedValue({ repasseId: "rep-1", vacancyId: "v", withdrawalStatus: "PENDING", failureReason: null, moved: true });
+    renderPanel();
+    await openMove();
+
+    expect(await screen.findByText(/não deixou conferir o titular/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Por que levar/), { target: { value: "Chave corrigida" } });
+    const submit = screen.getByRole("button", { name: /Enviar R\$ 125,00/ });
+    expect(submit).toBeDisabled();
+    fireEvent.click(screen.getByLabelText(/^Confirmei com/));
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(moveToNewKey).toHaveBeenCalledWith("rep-1", {
+      reason: "Chave corrigida",
+      expectedKeyRef: "ref-1",
+      holderConfirmedManually: true,
+    });
   });
 
   it("chave ainda não trocada: mostra a frase da API e não deixa enviar", async () => {

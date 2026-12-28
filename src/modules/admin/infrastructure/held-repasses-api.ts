@@ -386,6 +386,8 @@ export interface KeyMovePreview {
   toKeyMasked: string | null;
   /** Titular da chave nova na Woovi: quem clica confere o nome. */
   holderName: string | null;
+  /** A Woovi não deixou consultar o titular: quem clica confirma com a pessoa. */
+  holderUnavailable: boolean;
   bankName: string | null;
   /** Volta no envio: a API recusa se a chave mudou depois desta prévia. */
   toKeyRef: string;
@@ -405,6 +407,8 @@ export interface MoveToNewKeyInput {
   expectedKeyRef: string;
   outcome?: KeyMoveOutcome;
   withdrawalNotSentConfirmed?: boolean;
+  /** Só vai quando a prévia veio com `holderUnavailable`. */
+  holderConfirmedManually?: boolean;
 }
 
 export interface MoveToNewKeyResult extends RetryWithdrawalResult {
@@ -424,6 +428,7 @@ export async function previewKeyMove(repasseId: string): Promise<KeyMovePreview>
     fromKeyMasked: text(raw.fromKeyMasked),
     toKeyMasked: text(raw.toKeyMasked),
     holderName: text(raw.holderName),
+    holderUnavailable: raw.holderUnavailable === true,
     bankName: text(raw.bankName),
     toKeyRef: textOr(raw.toKeyRef, ""),
     check: isObj(raw.check)
