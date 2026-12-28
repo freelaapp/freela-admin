@@ -6,7 +6,10 @@ import {
   type AdminDashboard,
   type VacancyOutcomeKey,
 } from "@/modules/admin/infrastructure/dashboard-api";
-import { serviceDateBlock } from "@/modules/admin/application/__tests__/dashboard-service-date.fixture";
+import {
+  serviceDateBlock,
+  serviceDateBlockWithValid,
+} from "@/modules/admin/application/__tests__/dashboard-service-date.fixture";
 import { VacancyOutcomesSection } from "./vacancy-outcomes-section";
 
 const counts = (over: Partial<Record<VacancyOutcomeKey, number>>) =>
@@ -142,5 +145,31 @@ describe("VacancyOutcomesSection", () => {
     expect(
       screen.getByRole("heading", { name: "Vagas falsas (fora dos números oficiais)" }),
     ).toBeInTheDocument();
+  });
+
+  it("com a conta das válidas: diz a base das porcentagens em cada grupo", () => {
+    render(
+      <VacancyOutcomesSection
+        data={{ ...base, vacanciesByServiceDate: serviceDateBlockWithValid() }}
+      />,
+    );
+    expect(
+      screen.getByText(/As porcentagens são sobre as vagas válidas/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("% sobre as 10 vagas válidas · 1 de 2 entra na conta"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("% sobre as 15 vagas oficiais · fora das válidas"),
+    ).toBeInTheDocument();
+  });
+
+  it("API antiga: não fala em vagas válidas", () => {
+    render(
+      <VacancyOutcomesSection
+        data={{ ...base, vacanciesByServiceDate: serviceDateBlock() }}
+      />,
+    );
+    expect(screen.queryByText(/válidas/)).toBeNull();
   });
 });

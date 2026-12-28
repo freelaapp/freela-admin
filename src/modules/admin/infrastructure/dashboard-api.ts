@@ -167,6 +167,41 @@ const noShowsSchema = z.object({
   change: changeSchema,
 });
 
+const validVacanciesSchema = z.object({
+  official: count,
+  cancelled: count,
+  valid: count,
+  completed: count,
+  /** API antiga: ainda vão acontecer ou em andamento. API nova (com `cutoff`): só as em andamento. */
+  notYetDone: count,
+  completedOfValid: ratioSchema,
+  /**
+   * Vagas oficiais do período que ainda não começaram e ficaram fora da conta (API de 02/12/2026).
+   * API antiga não manda; valor malformado vira `undefined`.
+   */
+  futureExcluded: count.optional().catch(undefined),
+  /**
+   * Das concluídas, quantas a empresa ainda não avaliou (API de 14/12/2026). Só informação: a
+   * avaliação vem depois da conclusão e não muda a conta. API antiga não manda.
+   */
+  completedAwaitingEvaluation: count.optional().catch(undefined),
+  /**
+   * As válidas que não estão concluídas, por motivo; a soma é `valid − completed` (API de
+   * 14/12/2026). API antiga não manda; valor malformado vira `undefined`.
+   */
+  notCompleted: z
+    .object({
+      awaitingAttendance: count,
+      inProgress: count,
+      notStarted: count,
+      noShow: count,
+      noFreelancer: count,
+      outOfPattern: count,
+    })
+    .optional()
+    .catch(undefined),
+});
+
 /**
  * Vagas pela DATA DO SERVIÇO (API de 23/11/2026, `vacanciesByServiceDate`): vagas oficiais por dia
  * do turno, em 7 grupos que somam o total (atual e anterior), mais falsas e teste à parte.
@@ -181,6 +216,10 @@ const serviceDateGroupSchema = z.object({
   previous: count,
   change: changeSchema.catch(null),
   shareOfTotal: z.object({ current: ratioSchema, previous: ratioSchema }).optional().catch(undefined),
+  /** Quantas do grupo entram nas válidas (já começaram). API de antes de 28/12/2026 não manda. */
+  inValid: optional(z.object({ current: count, previous: count })),
+  /** `null` = o grupo não tem porcentagem sobre as válidas (Canceladas, Ainda vão acontecer). */
+  shareOfValid: optional(z.object({ current: ratioSchema, previous: ratioSchema }).nullable()),
 });
 
 /** Contagem do bloco novo: `change` ausente ou malformado vira `null` e o bloco segue. */
@@ -202,6 +241,15 @@ const vacanciesByServiceDateSchema = z.object({
     ratioIndicatorSchema.extend({ change: changeSchema.catch(null) }),
   ),
   byOutcome: z.object({ current: outcomeCountsSchema, previous: outcomeCountsSchema }),
+  /**
+   * A base das porcentagens (28/12/2026): oficiais que já começaram, menos as canceladas, a mesma conta
+   * do card "Concluídas sobre vagas válidas". API antiga não manda, e a tela segue sobre as oficiais.
+   */
+  valid: optional(z.object({ current: validVacanciesSchema, previous: validVacanciesSchema })),
+  /** Por categoria, quantas já começaram. */
+  startedByOutcome: optional(
+    z.object({ current: outcomeCountsSchema, previous: outcomeCountsSchema }),
+  ),
 });
 
 const dashboardSchema = z.object({
@@ -406,41 +454,6 @@ const hiringSchema = z.object({
   revenuePerContractorCents: nullableNumber,
   revenuePerContractorCheckCents: nullableNumber,
   appRevenuePerContractorCents: nullableNumber,
-});
-
-const validVacanciesSchema = z.object({
-  official: count,
-  cancelled: count,
-  valid: count,
-  completed: count,
-  /** API antiga: ainda vão acontecer ou em andamento. API nova (com `cutoff`): só as em andamento. */
-  notYetDone: count,
-  completedOfValid: ratioSchema,
-  /**
-   * Vagas oficiais do período que ainda não começaram e ficaram fora da conta (API de 02/12/2026).
-   * API antiga não manda; valor malformado vira `undefined`.
-   */
-  futureExcluded: count.optional().catch(undefined),
-  /**
-   * Das concluídas, quantas a empresa ainda não avaliou (API de 14/12/2026). Só informação: a
-   * avaliação vem depois da conclusão e não muda a conta. API antiga não manda.
-   */
-  completedAwaitingEvaluation: count.optional().catch(undefined),
-  /**
-   * As válidas que não estão concluídas, por motivo; a soma é `valid − completed` (API de
-   * 14/12/2026). API antiga não manda; valor malformado vira `undefined`.
-   */
-  notCompleted: z
-    .object({
-      awaitingAttendance: count,
-      inProgress: count,
-      notStarted: count,
-      noShow: count,
-      noFreelancer: count,
-      outOfPattern: count,
-    })
-    .optional()
-    .catch(undefined),
 });
 
 const pair = <T extends z.ZodTypeAny>(schema: T) => z.object({ current: schema, previous: schema });

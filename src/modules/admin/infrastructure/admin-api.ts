@@ -1,5 +1,6 @@
 import type { AdminArrivalSignal } from "./arrival-signal.types";
 import type { ContractorSaveLocation } from "./address-review-api";
+import type { DashboardRatio } from "./dashboard-api";
 import type { TermsAcceptanceAdminView } from "./contractor-terms-api";
 import { isAxiosError } from "axios";
 
@@ -196,6 +197,16 @@ export interface SimplifiedDashboard {
   vacanciesCancelledWithoutProvider: MonthOverMonth;
   noShows: MonthOverMonth & { jobsScheduledCurrent: number; jobsScheduledPrevious: number };
   platformRevenue: MonthOverMonth & { total: number; gmvCurrent: number };
+  /**
+   * Porcentagens com parte e todo do mesmo conjunto (API de 28/12/2026). Sem elas, a tela divide o
+   * número do card pela base antiga.
+   */
+  shares?: {
+    /** Das vagas publicadas na janela, quantas já foram canceladas sem freelancer. */
+    cancelledOfPublished: { current: DashboardRatio; previous: DashboardRatio };
+    /** Dos serviços da janela que já começaram, quantos tiveram falta. */
+    noShowOfStarted: { current: DashboardRatio; previous: DashboardRatio };
+  };
   /** Quebra Empresa × Casa do valor do período corrente de cada card de vaga.
    * Cards de pessoas ficam de fora: cadastro é da plataforma, não do módulo. */
   byModule?: {

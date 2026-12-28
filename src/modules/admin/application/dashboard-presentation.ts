@@ -421,8 +421,37 @@ const GROUP_GOOD_DIRECTION: Record<string, boolean | undefined> = {
 const outcomeTitle = (key: string) =>
   VACANCY_OUTCOME_DEFINITIONS[key as VacancyOutcomeKey]?.title ?? key;
 
+/** A conta das válidas só vale inteira: se a API não mandou tudo, a tela fica como antes. */
+function validAccountOf(svc: DashboardVacanciesByServiceDate) {
+  const { valid, startedByOutcome } = svc;
+  if (!valid || !startedByOutcome) return null;
+  if (!svc.groups.every((g) => g.inValid && g.shareOfValid !== undefined)) return null;
+  return { valid, startedByOutcome };
+}
+
+/** "11 oficiais cujo serviço já começou − 1 cancelada = 10". */
+const validSum = (v: { official: number; cancelled: number; valid: number }) =>
+  `${formatInteger(v.official)} oficiais cujo serviço já começou − ${formatInteger(v.cancelled)} ${pluralize(v.cancelled, "cancelada", "canceladas")} = ${formatInteger(v.valid)}`;
+
+/** "1 de 2 entra na conta"; `undefined` quando o grupo inteiro já começou. */
+const partInAccount = (inValid: number, all: number) =>
+  inValid === all
+    ? undefined
+    : `${formatInteger(inValid)} de ${formatInteger(all)} ${pluralize(inValid, "entra", "entram")} na conta`;
+
+/** Grupo sem porcentagem sobre as válidas até a hora do serviço ("Ainda vão acontecer"). */
+const untilStartText = (alreadyStarted: number) =>
+  alreadyStarted > 0
+    ? `Fora das válidas até começar · ${formatInteger(alreadyStarted)} já ${pluralize(alreadyStarted, "passou da hora e conta", "passaram da hora e contam")}`
+    : "Fora das válidas até começar";
+
+const NOT_STARTED_YET = "paga sem check-in, aguardando pagamento ou aberta";
+
 function serviceDateNote(svc: DashboardVacanciesByServiceDate): string {
-  return `Vagas pela data do serviço (o dia em que o turno começa, horário de Brasília): ${svc.period.label}, comparado com ${svc.period.previousLabel}. Cada vaga conta uma vez, na situação de agora, e os grupos abaixo somam o total. Vagas falsas e de teste ficam de fora (estão em "Destino das vagas do período").`;
+  const base = validAccountOf(svc)
+    ? " As porcentagens são sobre as vagas válidas: as que já começaram, menos as canceladas."
+    : "";
+  return `Vagas pela data do serviço (o dia em que o turno começa, horário de Brasília): ${svc.period.label}, comparado com ${svc.period.previousLabel}. Cada vaga conta uma vez, na situação de agora, e os grupos abaixo somam o total. Vagas falsas e de teste ficam de fora (estão em "Destino das vagas do período").${base}`;
 }
 
 /** Total do período pela data do serviço, um card por grupo (somam o total) e a média de candidatos. */
@@ -466,17 +495,65 @@ function buildServiceDateCards(
   const fake = svc.fake.current;
   const test = svc.test.current;
 
+  const account = validAccountOf(svc);
+  const v = account?.valid.current;
+  const validParts = svc.groups
+    .filter((g) => (g.inValid?.current ?? 0) > 0)
+    .map((g) => {
+      const n = g.inValid?.current ?? 0;
+      if (g.key === "UPCOMING")
+        return `${formatInteger(n)} que já ${pluralize(n, "passou da hora de início e ainda não começou", "passaram da hora de início e ainda não começaram")}`;
+      const [one, many] = GROUP_SUM_NAMES[g.key] ?? [g.label.toLowerCase(), g.label.toLowerCase()];
+      return `${formatInteger(n)} ${n === 1 ? one : many}`;
+    });
+  const validText = v
+    ? ` Vagas válidas, a base das porcentagens: ${validSum(v)} (a mesma conta do card “Concluídas sobre vagas válidas”).${validParts.length > 0 ? ` ${formatInteger(v.valid)} = ${validParts.join(" + ")}.` : ""}${v.futureExcluded ? ` ${formatInteger(v.futureExcluded)} oficiais ainda não começaram e ficam fora da base até a hora do serviço.` : ""}`
+    : "";
+
   const totalCard: DashboardCardModel = {
     id: "SD-TOTAL",
     listGroup: "ALL",
     title: isSingleDayPeriod(svc.period) ? "Vagas do dia" : "Vagas do período",
     value: formatInteger(total.current),
-    caption: `Pela data do serviço, sem ${formatInteger(fake)} ${pluralize(fake, "falsa", "falsas")} e ${formatInteger(test)} de teste`,
+    caption: `Pela data do serviço, sem ${formatInteger(fake)} ${pluralize(fake, "falsa", "falsas")} e ${formatInteger(test)} de teste${v ? ` · ${formatInteger(v.valid)} ${pluralize(v.valid, "válida", "válidas")}` : ""}`,
     ...metaFor(total.change ?? undefined, true, formatInteger(total.previous)),
     details: {
-      calc: `${formatInteger(total.current)} vagas oficiais com serviço em ${label}. A soma dos grupos: ${sumParts.join(" + ")} = ${formatInteger(total.current)}.${sumMismatch ? ` Atenção: a soma dos grupos (${formatInteger(svc.groupsSum.current)}) não fecha com o total; avise o time técnico.` : ""} Em ${prevLabel}: ${formatInteger(total.previous)}. Fora desta conta: ${formatInteger(fake)} ${pluralize(fake, "falsa", "falsas")} e ${formatInteger(test)} de teste (com elas, ${formatInteger(svc.grossTotal.current)}).${inProgressNote}`,
+      calc: `${formatInteger(total.current)} vagas oficiais com serviço em ${label}. A soma dos grupos: ${sumParts.join(" + ")} = ${formatInteger(total.current)}.${sumMismatch ? ` Atenção: a soma dos grupos (${formatInteger(svc.groupsSum.current)}) não fecha com o total; avise o time técnico.` : ""} Em ${prevLabel}: ${formatInteger(total.previous)}. Fora desta conta: ${formatInteger(fake)} ${pluralize(fake, "falsa", "falsas")} e ${formatInteger(test)} de teste (com elas, ${formatInteger(svc.grossTotal.current)}).${validText}${inProgressNote}`,
       source: SERVICE_SOURCE,
     },
+  };
+
+  /** Legenda e conta do grupo: sobre as válidas, sobre as oficiais (Canceladas) ou sem porcentagem. */
+  const validTexts = (g: DashboardServiceDateGroup) => {
+    if (!account || !g.inValid) return null;
+    const cur = account.valid.current;
+    const prev = account.valid.previous;
+    if (g.key === "CANCELLED") {
+      const share = shareText(g.current, total.current);
+      return {
+        caption: `${share} das oficiais · fora das válidas`,
+        calc: `${formatInteger(g.current)} ÷ ${formatInteger(total.current)} vagas oficiais do período = ${share}. A cancelada sai das vagas válidas, por isso não tem porcentagem sobre elas; aqui a base são todas as oficiais com serviço em ${label}, as que já começaram e as que não.`,
+        previous: `Em ${prevLabel}: ${formatInteger(g.previous)} ÷ ${formatInteger(total.previous)} oficiais = ${shareText(g.previous, total.previous)}.`,
+      };
+    }
+    const n = g.inValid.current;
+    if (!g.shareOfValid) {
+      return {
+        caption: untilStartText(n),
+        calc: `${formatInteger(g.current)} ${pluralize(g.current, "vaga", "vagas")} com serviço em ${label} ainda por acontecer. Sem porcentagem: a vaga só entra nas válidas quando chega a hora do serviço.${n > 0 ? ` ${formatInteger(n)} já ${pluralize(n, "passou", "passaram")} da hora de início (${NOT_STARTED_YET}) e ${pluralize(n, "está", "estão")} entre as ${formatInteger(cur.valid)} válidas.` : ""}`,
+        previous: `Em ${prevLabel}: ${formatInteger(g.previous)}.`,
+      };
+    }
+    const share = formatPercent(g.shareOfValid.current.value);
+    const waiting = g.current - n;
+    return {
+      caption:
+        cur.valid > 0
+          ? [`${share} das válidas`, partInAccount(n, g.current)].filter(Boolean).join(" · ")
+          : "Sem vaga válida no período",
+      calc: `${formatInteger(n)} ÷ ${formatInteger(cur.valid)} vagas válidas em ${label} = ${share}. Válidas: ${validSum(cur)}.${waiting > 0 ? ` ${formatInteger(waiting)} ${pluralize(waiting, "vaga deste card ainda não começou e fica", "vagas deste card ainda não começaram e ficam")} fora da porcentagem até a hora do serviço.` : ""}`,
+      previous: `Em ${prevLabel}: ${formatInteger(g.inValid.previous)} ÷ ${formatInteger(prev.valid)} válidas = ${formatPercent(g.shareOfValid.previous.value)}.`,
+    };
   };
 
   const covered = svc.coveredNoShows;
@@ -490,15 +567,20 @@ function buildServiceDateCards(
       isNoShow && covered
         ? `${formatInteger(covered.current)} ${pluralize(covered.current, "falta coberta", "faltas cobertas")} por suplente`
         : undefined;
+    const texts = validTexts(g) ?? {
+      caption: `${curShare} do total`,
+      calc: `${formatInteger(g.current)} de ${formatInteger(total.current)} vagas oficiais com serviço em ${label} = ${curShare}.`,
+      previous: `Em ${prevLabel}: ${formatInteger(g.previous)} de ${formatInteger(total.previous)} (${prevShare}).`,
+    };
     return {
       id: `SD-${g.key}`,
       listGroup: g.key,
       title: g.label,
       value: formatInteger(g.current),
-      caption: [`${curShare} do total`, coveredText].filter(Boolean).join(" · "),
+      caption: [texts.caption, coveredText].filter(Boolean).join(" · "),
       ...metaFor(g.change ?? undefined, GROUP_GOOD_DIRECTION[g.key], formatInteger(g.previous)),
       details: {
-        calc: `${formatInteger(g.current)} de ${formatInteger(total.current)} vagas oficiais com serviço em ${label} = ${curShare}. Entram: ${g.outcomes.map(outcomeTitle).join("; ")}. Em ${prevLabel}: ${formatInteger(g.previous)} de ${formatInteger(total.previous)} (${prevShare}).${
+        calc: `${texts.calc} Entram: ${g.outcomes.map(outcomeTitle).join("; ")}. ${texts.previous}${
           isNoShow && covered
             ? ` Faltas cobertas por suplente: ${formatInteger(covered.current)} em ${label} (${formatInteger(covered.previous)} em ${prevLabel}). Nelas o titular faltou e um suplente fez o serviço: a vaga foi concluída, então já contadas em Concluídas e não somam neste card.`
             : ""
@@ -925,7 +1007,7 @@ export interface OutcomeRow {
   id: VacancyOutcomeKey;
   title: string;
   value: string;
-  /** Fatia das vagas oficiais ("12,5%"); só nas linhas oficiais. */
+  /** Fatia ("12,5%") sobre a base do grupo (`base`); sem ela, sobre as oficiais. */
   share?: string;
   /** O "?" da linha: o que é, a conta com os números e a fonte. */
   help: string;
@@ -941,6 +1023,8 @@ export interface VacancyOutcomeView {
     id: string;
     title: string;
     total: string;
+    /** Sobre o que é a porcentagem das linhas. Ausente na API antiga (sobre as oficiais). */
+    base?: string;
     rows: OutcomeRow[];
   }>;
   /** Um card por tipo de vaga falsa (pedido do Diego: "cards separados"). */
@@ -1117,11 +1201,39 @@ function buildServiceDateOutcomeView(
     },
   ];
 
+  const account = validAccountOf(svc);
+  const validCur = account?.valid.current.valid ?? 0;
+  const validPrev = account?.valid.previous.valid ?? 0;
+  const baseOf = (group: DashboardServiceDateGroup): string | undefined => {
+    if (!account || !group.inValid) return undefined;
+    if (group.key === "CANCELLED") return `% sobre as ${formatInteger(official)} vagas oficiais · fora das válidas`;
+    if (!group.shareOfValid) return untilStartText(group.inValid.current);
+    return [`% sobre as ${formatInteger(validCur)} vagas válidas`, partInAccount(group.inValid.current, group.current)]
+      .filter(Boolean)
+      .join(" · ");
+  };
+
   const officialGroups = svc.groups.map((group) => {
+    const base = baseOf(group);
     const keys = group.outcomes.filter((k): k is VacancyOutcomeKey => k in VACANCY_OUTCOME_DEFINITIONS);
     const rows: OutcomeRow[] = keys.map((key) => {
       const n = cur[key] ?? 0;
       const p = prev[key] ?? 0;
+      if (account && group.key !== "CANCELLED") {
+        const started = account.startedByOutcome.current[key] ?? 0;
+        const startedPrev = account.startedByOutcome.previous[key] ?? 0;
+        const waiting = n - started;
+        const conta = group.shareOfValid
+          ? `Conta: ${formatInteger(started)} ÷ ${formatInteger(validCur)} vagas válidas (${validSum(account.valid.current)}) = ${share(started, validCur)}.${waiting > 0 ? ` ${formatInteger(waiting)} ${pluralize(waiting, "ainda não começou e fica", "ainda não começaram e ficam")} fora da porcentagem.` : ""} Em ${prevText}: ${formatInteger(startedPrev)} ÷ ${formatInteger(validPrev)} válidas = ${share(startedPrev, validPrev)}.`
+          : `Sem porcentagem: só entra nas vagas válidas quando chega a hora do serviço.${started > 0 ? ` ${formatInteger(started)} já ${pluralize(started, "passou da hora e conta", "passaram da hora e contam")} nas válidas.` : ""} Em ${prevText}: ${formatInteger(p)}.`;
+        return {
+          id: key,
+          title: VACANCY_OUTCOME_DEFINITIONS[key].title,
+          value: formatInteger(n),
+          share: group.shareOfValid ? share(started, validCur) : undefined,
+          help: `${outcomeWhat(key, x)} ${conta} Fonte: ${SOURCE_OUTCOMES_SERVICE}`,
+        };
+      }
       return {
         id: key,
         title: VACANCY_OUTCOME_DEFINITIONS[key].title,
@@ -1130,7 +1242,7 @@ function buildServiceDateOutcomeView(
         help: `${outcomeWhat(key, x)} Conta: ${formatInteger(n)} de ${formatInteger(official)} vagas oficiais com serviço em ${label} = ${share(n, official)}. Em ${prevText}: ${formatInteger(p)}. Fonte: ${SOURCE_OUTCOMES_SERVICE}`,
       };
     });
-    return { id: group.key, title: group.label, total: formatInteger(group.current), rows };
+    return { id: group.key, title: group.label, total: formatInteger(group.current), base, rows };
   });
 
   const fakeCards: DashboardCardModel[] = FAKE_KEYS.map((key) => {
@@ -1139,11 +1251,15 @@ function buildServiceDateOutcomeView(
       id: key,
       title: VACANCY_OUTCOME_DEFINITIONS[key].title,
       value: formatInteger(n),
-      caption: `${share(n, gross)} das vagas do período`,
+      caption: account
+        ? `${share(n, gross)} das ${formatInteger(gross)} vagas do período, com falsas e de teste`
+        : `${share(n, gross)} das vagas do período`,
       meta: prevCount(prev[key] ?? 0),
       metaColor: neutral,
       details: {
-        calc: `${outcomeWhat(key, x)} ${formatInteger(n)} de ${formatInteger(gross)} vagas (com falsas e de teste) com serviço em ${label}.`,
+        calc: account
+          ? `${outcomeWhat(key, x)} ${formatInteger(n)} ÷ ${formatInteger(gross)} vagas com serviço em ${label} (${formatInteger(official)} oficiais + ${formatInteger(svc.fake.current)} falsas + ${formatInteger(svc.test.current)} de teste) = ${share(n, gross)}. Vaga falsa não é oficial, então não entra nas válidas.`
+          : `${outcomeWhat(key, x)} ${formatInteger(n)} de ${formatInteger(gross)} vagas (com falsas e de teste) com serviço em ${label}.`,
         source: `${SOURCE_OUTCOMES_SERVICE} Fica fora dos números oficiais.`,
       },
     };

@@ -60,6 +60,7 @@ import type {
   AdminMetricsPeriodPreset,
   ModuleSplit,
 } from "@/modules/admin/infrastructure/admin-api";
+import type { DashboardRatio } from "@/modules/admin/infrastructure/dashboard-api";
 
 const COLORS = ["#eca826", "#f0b040", "#f4c060", "#16a34a", "#737373", "#dc2626"];
 
@@ -569,7 +570,7 @@ export default function OperacaoPage() {
     cur: number,
     prev: number,
     higherIsBetter: boolean,
-    extra?: string | null,
+    extra?: string | null | false,
     format: (n: number) => string = String,
   ) => ({
     meta: [
@@ -580,6 +581,13 @@ export default function OperacaoPage() {
       .join(" · "),
     metaColor: deltaColor(cur, prev, higherIsBetter),
   });
+
+  // Porcentagens com parte e todo do mesmo conjunto, contadas na API. Sem elas (API antiga), os cards
+  // dividem o número do período pela base de antes.
+  const canceladas = s?.shares?.cancelledOfPublished;
+  const faltas = s?.shares?.noShowOfStarted;
+  const contaDaFatia = (r: DashboardRatio) =>
+    `${r.numerator} ÷ ${r.denominator} = ${shareLabel(r.numerator, r.denominator) ?? "sem base"}`;
 
   const cardsSimplificados = s
     ? [
@@ -654,11 +662,13 @@ export default function OperacaoPage() {
             s.vacanciesCancelledWithoutProvider.current,
             s.vacanciesCancelledWithoutProvider.previous,
             false,
-            shareLabel(s.vacanciesCancelledWithoutProvider.current, s.vacanciesCreated.current)
-              ? `${shareLabel(s.vacanciesCancelledWithoutProvider.current, s.vacanciesCreated.current)} das vagas publicadas`
-              : null,
+            canceladas
+              ? canceladas.current.denominator > 0 &&
+                  `${shareLabel(canceladas.current.numerator, canceladas.current.denominator)} das ${canceladas.current.denominator} vagas publicadas (${canceladas.current.numerator} ${canceladas.current.numerator === 1 ? "cancelada" : "canceladas"})`
+              : shareLabel(s.vacanciesCancelledWithoutProvider.current, s.vacanciesCreated.current) &&
+                  `${shareLabel(s.vacanciesCancelledWithoutProvider.current, s.vacanciesCreated.current)} das vagas publicadas`,
           ),
-          help: "Vagas canceladas na janela que NUNCA tiveram um freelancer aceito — a plataforma não entregou. Sem as apagadas e as de teste. A porcentagem compara com as vagas publicadas na mesma janela. O app ainda não pede o motivo do cancelamento, então este é o recorte que o sistema consegue gerar sozinho; quando o motivo virar campo obrigatório, o card passa a usá-lo.",
+          help: `Vagas canceladas na janela que NUNCA tiveram um freelancer aceito — a plataforma não entregou. Sem as apagadas e as de teste. ${canceladas ? `A porcentagem usa outra conta: das vagas PUBLICADAS na janela, quantas já foram canceladas sem freelancer, ${contaDaFatia(canceladas.current)} (em ${janelaAnterior}: ${contaDaFatia(canceladas.previous)}). O número do card pode ser maior, porque conta também a vaga publicada antes da janela e cancelada nela.` : "A porcentagem compara com as vagas publicadas na mesma janela."} O app ainda não pede o motivo do cancelamento, então este é o recorte que o sistema consegue gerar sozinho; quando o motivo virar campo obrigatório, o card passa a usá-lo.`,
         },
         {
           title: "Freelancer Não Compareceu",
@@ -670,11 +680,13 @@ export default function OperacaoPage() {
             s.noShows.current,
             s.noShows.previous,
             false,
-            shareLabel(s.noShows.current, s.noShows.jobsScheduledCurrent)
-              ? `${shareLabel(s.noShows.current, s.noShows.jobsScheduledCurrent)} dos ${s.noShows.jobsScheduledCurrent} jobs da janela`
-              : null,
+            faltas
+              ? faltas.current.denominator > 0 &&
+                  `${shareLabel(faltas.current.numerator, faltas.current.denominator)} dos ${faltas.current.denominator} serviços que já começaram (${faltas.current.numerator} com falta)`
+              : shareLabel(s.noShows.current, s.noShows.jobsScheduledCurrent) &&
+                  `${shareLabel(s.noShows.current, s.noShows.jobsScheduledCurrent)} dos ${s.noShows.jobsScheduledCurrent} jobs da janela`,
           ),
-          help: "Faltas registradas pela régua de reputação na janela escolhida: serviço sem check-in depois da tolerância, e cancelamento do freelancer em cima da hora (menos de 6h), que a régua trata como falta. A quebra abaixo diz em qual produto a falta aconteceu. Infrações anuladas pelo admin não contam.",
+          help: `Faltas registradas pela régua de reputação na janela escolhida: serviço sem check-in depois da tolerância, e cancelamento do freelancer em cima da hora (menos de 6h), que a régua trata como falta. A quebra abaixo diz em qual produto a falta aconteceu. Infrações anuladas pelo admin não contam.${faltas ? ` A porcentagem usa outra conta: dos serviços com data na janela que já começaram (o cancelado só entra se foi por falta; os de teste ficam fora), quantos tiveram falta, ${contaDaFatia(faltas.current)} (em ${janelaAnterior}: ${contaDaFatia(faltas.previous)}).` : ""}`,
         },
         {
           title: "Receita do app",

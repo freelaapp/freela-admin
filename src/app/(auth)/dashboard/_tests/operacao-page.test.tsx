@@ -170,3 +170,47 @@ describe("Operação: Jobs em Andamento × Turno acabou", () => {
   });
 });
 
+
+// Pedido do Denner (28/12/2026): parte e todo da porcentagem têm de ser do mesmo conjunto. A conta vem
+// da API (`simplified.shares`); sem ela, os cards ficam como antes.
+describe("Operação: porcentagem de canceladas e de faltas", () => {
+  const s = metrics.simplified as Record<string, unknown>;
+  const ratio = (numerator: number, denominator: number) => ({
+    value: denominator ? numerator / denominator : null,
+    numerator,
+    denominator,
+  });
+  const cardDe = (titulo: string) => screen.getByText(titulo).closest("div.p-4") as HTMLElement;
+
+  afterEach(() => {
+    delete s.shares;
+  });
+
+  it("com a conta da API: usa as canceladas entre as publicadas e as faltas entre os que já começaram", () => {
+    s.shares = {
+      cancelledOfPublished: { current: ratio(2, 40), previous: ratio(4, 32) },
+      noShowOfStarted: { current: ratio(1, 25), previous: ratio(3, 30) },
+    };
+    render(<OperacaoPage />);
+    const cancelled = cardDe("Vagas Canceladas sem Freelancer");
+    expect(cancelled).toHaveTextContent("5,0% das 40 vagas publicadas (2 canceladas)");
+    const missed = cardDe("Freelancer Não Compareceu");
+    expect(missed).toHaveTextContent("4,0% dos 25 serviços que já começaram (1 com falta)");
+    expect(missed).not.toHaveTextContent("jobs da janela");
+  });
+
+  it("sem serviço começado na janela: nenhuma porcentagem", () => {
+    s.shares = {
+      cancelledOfPublished: { current: ratio(0, 40), previous: ratio(4, 32) },
+      noShowOfStarted: { current: ratio(0, 0), previous: ratio(3, 30) },
+    };
+    render(<OperacaoPage />);
+    expect(cardDe("Freelancer Não Compareceu")).not.toHaveTextContent("que já começaram");
+  });
+
+  it("API antiga: os textos de sempre", () => {
+    render(<OperacaoPage />);
+    expect(cardDe("Vagas Canceladas sem Freelancer")).toHaveTextContent("10,0% das vagas publicadas");
+    expect(cardDe("Freelancer Não Compareceu")).toHaveTextContent("7,5% dos 40 jobs da janela");
+  });
+});
