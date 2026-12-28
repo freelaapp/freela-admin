@@ -193,7 +193,7 @@ describe("Operação: porcentagem de canceladas e de faltas", () => {
     };
     render(<OperacaoPage />);
     const cancelled = cardDe("Vagas Canceladas sem Freelancer");
-    expect(cancelled).toHaveTextContent("5,0% das 40 vagas publicadas (2 canceladas)");
+    expect(cancelled).toHaveTextContent("5,0% das 40 vagas publicadas (2 que nunca tiveram freelancer)");
     const missed = cardDe("Freelancer Não Compareceu");
     expect(missed).toHaveTextContent("4,0% dos 25 serviços que já começaram (1 com falta)");
     expect(missed).not.toHaveTextContent("jobs da janela");

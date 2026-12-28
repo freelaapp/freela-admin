@@ -664,11 +664,11 @@ export default function OperacaoPage() {
             false,
             canceladas
               ? canceladas.current.denominator > 0 &&
-                  `${shareLabel(canceladas.current.numerator, canceladas.current.denominator)} das ${canceladas.current.denominator} vagas publicadas (${canceladas.current.numerator} ${canceladas.current.numerator === 1 ? "cancelada" : "canceladas"})`
+                  `${shareLabel(canceladas.current.numerator, canceladas.current.denominator)} das ${canceladas.current.denominator} vagas publicadas (${canceladas.current.numerator} que nunca ${canceladas.current.numerator === 1 ? "teve" : "tiveram"} freelancer)`
               : shareLabel(s.vacanciesCancelledWithoutProvider.current, s.vacanciesCreated.current) &&
                   `${shareLabel(s.vacanciesCancelledWithoutProvider.current, s.vacanciesCreated.current)} das vagas publicadas`,
           ),
-          help: `Vagas canceladas na janela que NUNCA tiveram um freelancer aceito — a plataforma não entregou. Sem as apagadas e as de teste. ${canceladas ? `A porcentagem usa outra conta: das vagas PUBLICADAS na janela, quantas já foram canceladas sem freelancer, ${contaDaFatia(canceladas.current)} (em ${janelaAnterior}: ${contaDaFatia(canceladas.previous)}). O número do card pode ser maior, porque conta também a vaga publicada antes da janela e cancelada nela.` : "A porcentagem compara com as vagas publicadas na mesma janela."} O app ainda não pede o motivo do cancelamento, então este é o recorte que o sistema consegue gerar sozinho; quando o motivo virar campo obrigatório, o card passa a usá-lo.`,
+          help: `Vagas canceladas na janela que hoje não têm freelancer aceito. Cancelar a vaga desfaz o aceite, então o número inclui vagas que chegaram a ter alguém. Sem as apagadas e as de teste. ${canceladas ? `A porcentagem é mais exata: das vagas PUBLICADAS na janela, quantas já foram canceladas sem NUNCA ter tido freelancer escolhido, ${contaDaFatia(canceladas.current)} (em ${janelaAnterior}: ${contaDaFatia(canceladas.previous)}). Por isso ela não é o número do card dividido pelas publicadas.` : "A porcentagem compara com as vagas publicadas na mesma janela."} O app ainda não pede o motivo do cancelamento, então este é o recorte que o sistema consegue gerar sozinho; quando o motivo virar campo obrigatório, o card passa a usá-lo.`,
         },
         {
           title: "Freelancer Não Compareceu",

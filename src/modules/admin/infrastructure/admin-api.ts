@@ -202,7 +202,7 @@ export interface SimplifiedDashboard {
    * número do card pela base antiga.
    */
   shares?: {
-    /** Das vagas publicadas na janela, quantas já foram canceladas sem freelancer. */
+    /** Das vagas publicadas na janela, quantas já foram canceladas sem nunca ter tido freelancer. */
     cancelledOfPublished: { current: DashboardRatio; previous: DashboardRatio };
     /** Dos serviços da janela que já começaram, quantos tiveram falta. */
     noShowOfStarted: { current: DashboardRatio; previous: DashboardRatio };
