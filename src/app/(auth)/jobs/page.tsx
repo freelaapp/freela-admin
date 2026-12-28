@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Eye, LayoutGrid, Table2, Clock, Check, CheckCircle2, Loader2, Phone, Mail, XCircle, Link2, Copy, KeyRound, Search, Users, Bot, ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { AccelerateVacancyBar } from "@/components/admin/vacancy/accelerate-vacancy-bar";
@@ -81,7 +81,11 @@ import {
 } from "@/components/ui/dialog";
 import { useAdminVacancies } from "@/modules/admin/application/use-admin-vacancies";
 import { useAdminVacancyById, useFindAdminVacancy } from "@/modules/admin/application/use-admin-vacancy-by-id";
-import { escopoDaLista, textoDoRecorte } from "@/modules/admin/application/vacancy-list-scope";
+import {
+  escopoDaLista,
+  MIN_LETRAS_DA_BUSCA,
+  textoDoRecorte,
+} from "@/modules/admin/application/vacancy-list-scope";
 import { useAdminContractors } from "@/modules/admin/application/use-admin-contractors";
 import { useAdminConsultants } from "@/modules/admin/application/use-admin-consultants";
 import { useAuth } from "@/modules/auth/application/use-auth";
@@ -106,7 +110,7 @@ import {
   cancelResultMessage,
   RefundTypeSelector,
 } from "@/components/shared/refund-type-selector";
-import type { VacancyItem, RefundType } from "@/modules/admin/infrastructure/admin-api";
+import { isVacancyCode, type VacancyItem, type RefundType } from "@/modules/admin/infrastructure/admin-api";
 import { computeVacancyMoney } from "@/modules/admin/domain/vacancy-money";
 import { isInvoicedVacancy } from "@/modules/admin/application/vacancy-documents-open";
 import { formatCents } from "@/lib/money";
@@ -512,9 +516,18 @@ export default function JobsPage() {
   // modal passa a mostrar B (e a chave Pix de B). Guardar a linha inteira no
   // estado deixava o modal mostrando A até fechar e abrir de novo.
   const linhaDoModal = modalDetalhesId ? allRows.find((r) => r.id === modalDetalhesId) : undefined;
+  // Quando ela sai da lista com o modal aberto, a última linha segura o modal até a avulsa chegar:
+  // desmontá-lo apagaria o que está sendo digitado nele.
+  const ultimaDoModal = useRef<VacancyItem | undefined>(undefined);
+  useEffect(() => {
+    if (linhaDoModal) ultimaDoModal.current = linhaDoModal.raw;
+  });
   // A lista tem só o período da tela: a vaga de fora dele (link de outra tela, busca por ID, ou a
   // que saiu do recorte com o modal aberto) é lida sozinha.
-  const vagaAvulsa = useAdminVacancyById(modalDetalhesId && vacancies && !linhaDoModal ? modalDetalhesId : null);
+  const vagaAvulsa = useAdminVacancyById(
+    modalDetalhesId && vacancies && !linhaDoModal ? modalDetalhesId : null,
+    ultimaDoModal.current,
+  );
   const modalDetalhes = linhaDoModal ?? (vagaAvulsa.data ? mapVacancyToRow(vagaAvulsa.data) : null);
   // A vaga não existe mais (nem na lista, nem sozinha): fecha o modal em vez de deixá-lo reabrir
   // sozinho quando ela voltar.
@@ -607,8 +620,10 @@ export default function JobsPage() {
   const atualizando = trocandoRecorte || (!modoPainel && busca.trim() !== buscaPedida.trim());
   const n = (total: number) => (atualizando ? "…" : total);
   const recorte = textoDoRecorte(escopo, (escopo.modo === "dia" ? rowsNoDia : allRows).length, foraDoPeriodo);
-  const textoDaTabela =
-    busca.trim().length === 1 ? `Digite ao menos 2 letras para buscar. ${recorte ?? ""}`.trim() : recorte;
+  const buscaCurta = busca.trim() !== "" && busca.trim().length < MIN_LETRAS_DA_BUSCA;
+  const textoDaTabela = buscaCurta
+    ? `Digite ao menos ${MIN_LETRAS_DA_BUSCA} letras para buscar. ${recorte ?? ""}`.trim()
+    : recorte;
   const temMaisAntigas = escopo.modo === "periodo" && escopo.dias !== null && foraDoPeriodo > 0;
   const contractorMap = new Map(contractors?.map((c) => [c.id, c]));
 
@@ -770,6 +785,10 @@ export default function JobsPage() {
     const id = buscaIdInput.trim();
     if (!id) {
       toast.error("Informe o ID da vaga.");
+      return;
+    }
+    if (!isVacancyCode(id)) {
+      toast.error("Isto não é o código de uma vaga. Para procurar por empresa ou título, use a busca da tabela.");
       return;
     }
     if (!(await abrirVaga(id))) return;
@@ -1340,9 +1359,9 @@ export default function JobsPage() {
         dias={diasDaTabela}
         onDias={setDiasDaTabela}
         mostrarPeriodo={escopo.modo === "periodo"}
-        // No painel, quem diz o que ficou de fora é o rodapé do quadro.
+        // No painel, é o quadro que diz o que ficou de fora e que está carregando.
         texto={modoPainel ? null : textoDaTabela}
-        carregando={atualizando}
+        carregando={!modoPainel && atualizando}
       />
 
       {modoPainel ? (
@@ -1350,7 +1369,8 @@ export default function JobsPage() {
           // `rowsNoDia` e não `rows`: o painel mostra o fluxo inteiro, ignorando o
           // filtro de status da tabela — as colunas JÁ são o recorte por etapa.
           diaEscolhido={dataFiltro || null}
-          foraDaLista={escopo.modo === "painel" && !trocandoRecorte ? foraDoPeriodo : 0}
+          foraDaLista={dataFiltro ? 0 : foraDoPeriodo}
+          carregando={trocandoRecorte}
           vacancies={rowsNoDia.map((r) => ({
             id: r.id,
             bucket: r.bucket,

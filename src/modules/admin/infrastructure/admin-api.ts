@@ -809,11 +809,15 @@ function matchesVacancySearch(v: VacancyItem, q: string): boolean {
   );
 }
 
-/** Uma das listas, com todas as páginas do recorte: as contagens da tela precisam dele inteiro. */
+/**
+ * Uma das listas, com todas as páginas do recorte: as contagens da tela precisam dele inteiro. Com o
+ * `signal` abortado, o axios recusa a página seguinte antes de pedi-la.
+ */
 async function getVacancyList(
   path: string,
   window: VacancyWindowParams,
   consultantId?: string,
+  signal?: AbortSignal,
 ): Promise<VacancyWindowResult> {
   const items: VacancyItem[] = [];
   let outside = 0;
@@ -831,6 +835,7 @@ async function getVacancyList(
         limit: VACANCY_PAGE_SIZE,
         ...(cursor ? { cursor } : {}),
       },
+      signal,
     });
     const { data, meta } = res.data;
     // API anterior a 28/12/2026: ignora o recorte, manda a lista inteira e nenhum `meta`.
@@ -1634,6 +1639,7 @@ export async function adminRemoveCandidacy(
 export async function getAdminVacancyWindow(
   window: VacancyWindowParams,
   consultantId?: string,
+  signal?: AbortSignal,
 ): Promise<VacancyWindowResult> {
   // Canceladas eram invisiveis: so open+closed eram buscadas, o filtro
   // "Canceladas" ficava eternamente (0) e vaga cancelada sumia da tela.
@@ -1641,9 +1647,9 @@ export async function getAdminVacancyWindow(
   // Só o 404: 500, timeout ou 403 sobem para a tela mostrar o erro — engolir
   // tudo fazia as canceladas sumirem em silêncio, com o chip em (0).
   const lists = await Promise.all([
-    getVacancyList("/open-vacancies", window, consultantId),
-    getVacancyList("/closed-vacancies", window, consultantId),
-    getVacancyList("/cancelled-vacancies", window, consultantId).catch((err: unknown) => {
+    getVacancyList("/open-vacancies", window, consultantId, signal),
+    getVacancyList("/closed-vacancies", window, consultantId, signal),
+    getVacancyList("/cancelled-vacancies", window, consultantId, signal).catch((err: unknown) => {
       if (isAxiosError(err) && err.response?.status === 404) return { items: [], outside: 0 };
       throw err;
     }),
@@ -1651,6 +1657,11 @@ export async function getAdminVacancyWindow(
   // A vaga pode mudar de lista entre um pedido e outro: fica uma só, a da situação mais nova.
   const byId = new Map(lists.flatMap((l) => l.items).map((v) => [v.id, v]));
   return { items: [...byId.values()], outside: lists.reduce((sum, l) => sum + l.outside, 0) };
+}
+
+/** O id da vaga ou o começo dele, com as 8 letras do cartão ou mais. */
+export function isVacancyCode(text: string): boolean {
+  return /^[0-9a-f]{8}[0-9a-f-]*$/i.test(text);
 }
 
 /** Uma vaga de qualquer data, pelo id inteiro ou pelo código do cartão (as 8 primeiras letras). */

@@ -20,7 +20,8 @@ export function useAdminVacancies(
   const query = useQuery({
     queryKey: ["admin", "vacancies", consultor, escopo],
     // A janela é calculada a cada pedido: a TV vira a meia-noite sem redesenhar a página.
-    queryFn: () => getAdminVacancyWindow(janelaDoEscopo(escopo), consultantId),
+    // O sinal cancela o pedido do recorte que ninguém mais olha (a busca que continuou a ser digitada).
+    queryFn: ({ signal }) => getAdminVacancyWindow(janelaDoEscopo(escopo), consultantId, signal),
     staleTime: 30000,
     refetchInterval: pollMs ?? false,
     // A TV não tem foco de janela; sem isto o refetch pararia quando o

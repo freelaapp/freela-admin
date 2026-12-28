@@ -94,6 +94,20 @@ describe("getAdminVacancyWindow — recorte", () => {
     ]);
   });
 
+  it("busca abandonada no meio: não pede a página seguinte", async () => {
+    const abandono = new AbortController();
+    get.mockImplementation((path: string, config: { params: { cursor?: string }; signal?: AbortSignal }) => {
+      // Como o axios: com o sinal abortado, recusa antes de mandar o pedido.
+      if (config.signal?.aborted) return Promise.reject(new Error("canceled"));
+      if (path === "/closed-vacancies") abandono.abort();
+      return Promise.resolve({
+        data: { data: [vaga(path)], meta: { total: 1000, historyTotal: 1000, limit: 500, nextCursor: "1" } },
+      });
+    });
+    await expect(getAdminVacancyWindow({ q: "coco" }, undefined, abandono.signal)).rejects.toThrow("canceled");
+    expect(get.mock.calls.filter(([, config]) => config.params.cursor && !config.signal?.aborted)).toEqual([]);
+  });
+
   it("vaga que muda de lista entre um pedido e outro aparece uma vez só, na situação mais nova", async () => {
     get.mockImplementation((path: string) => {
       const status = path === "/open-vacancies" ? "OPEN" : path === "/closed-vacancies" ? "CLOSED" : null;

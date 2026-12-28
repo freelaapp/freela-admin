@@ -5,7 +5,7 @@ import { escopoDaLista, janelaDoEscopo, textoDoRecorte } from "./vacancy-list-sc
 // 28/12/2026 às 23h30 em Brasília (já é dia 29 em UTC): a janela é pelo dia de Brasília.
 const AGORA = new Date("2026-12-29T02:30:00.000Z");
 const base = { modoPainel: false, dia: "", busca: "", dias: 30 as number | null };
-const pedido = (over: Partial<typeof base>) => janelaDoEscopo(escopoDaLista({ ...base, ...over }), AGORA);
+const pedido = (over: Partial<typeof base>) => janelaDoEscopo(escopoDaLista({ ...base, ...over }, AGORA), AGORA);
 
 describe("Vagas Empresa: o que cada modo pede à API", () => {
   it("painel: de 8 dias atrás em diante, mais o serviço ainda em andamento", () => {
@@ -34,6 +34,15 @@ describe("Vagas Empresa: o que cada modo pede à API", () => {
     expect(pedido({ modoPainel: true, dia: "2026-10-05" })).toEqual(dia);
   });
 
+  it("no painel, dia de 8 dias atrás em diante já está na lista dele: o pedido é o mesmo", () => {
+    const painel = { from: "2026-12-20", pending: "in_progress" };
+    expect(pedido({ modoPainel: true, dia: "2026-12-20" })).toEqual(painel);
+    expect(pedido({ modoPainel: true, dia: "2027-01-10" })).toEqual(painel);
+    expect(pedido({ modoPainel: true, dia: "2026-12-19" })).toMatchObject({ from: "2026-12-19", to: "2026-12-19" });
+    // A tabela não tem garantia de ter a lista do painel: pede o dia.
+    expect(pedido({ dia: "2026-12-28" })).toMatchObject({ from: "2026-12-28", to: "2026-12-28" });
+  });
+
   it("ano ainda sendo digitado no campo de data não vira pedido", () => {
     expect(pedido({ dia: "0202-10-05" })).toEqual({ from: "2026-11-28", pending: "all" });
     expect(pedido({ dia: "12026-10-05" })).toEqual({ from: "2026-11-28", pending: "all" });
@@ -49,8 +58,10 @@ describe("Vagas Empresa: o que cada modo pede à API", () => {
     });
   });
 
-  it("uma letra só ainda não busca", () => {
+  it("com menos de 3 letras ainda não busca", () => {
     expect(pedido({ busca: "c" })).toEqual({ from: "2026-11-28", pending: "all" });
+    expect(pedido({ busca: "co " })).toEqual({ from: "2026-11-28", pending: "all" });
+    expect(pedido({ busca: "coc" })).toEqual({ q: "coc" });
   });
 });
 
@@ -74,6 +85,15 @@ describe("textoDoRecorte: a tela diz o que está mostrando", () => {
     expect(texto({ busca: "cantina" }, 1, 0)).toBe('1 vaga com "cantina" em todo o histórico.');
     expect(texto({ busca: "cantina", dia: "2026-10-05" }, 0, 4)).toBe(
       '0 vagas com "cantina" em 05/10/2026. Outras 4 em outros dias.',
+    );
+  });
+
+  it("busca sem resultado: lembra que a busca diferencia acento", () => {
+    expect(texto({ busca: "cafe" }, 0, 0)).toBe(
+      '0 vagas com "cafe" em todo o histórico. Confira os acentos: "cafe" não acha "café".',
+    );
+    expect(texto({ busca: "cafe", dia: "2026-10-05" }, 0, 0)).toBe(
+      '0 vagas com "cafe" em 05/10/2026. Confira os acentos: "cafe" não acha "café".',
     );
   });
 

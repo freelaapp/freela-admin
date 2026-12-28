@@ -19,22 +19,28 @@ export type VacancyScope =
  * (`DIAS_NO_PAINEL_DEPOIS_DO_TURNO`), e o turno pode acabar no dia seguinte ao do serviço.
  */
 const DIAS_DO_PAINEL = 8;
-const MIN_LETRAS_DA_BUSCA = 2;
+/** Com 2 letras a busca casava com mais vagas que a abertura da tabela ("co": 1.120 de 1.783 em 28/12). */
+export const MIN_LETRAS_DA_BUSCA = 3;
 const DIA_MS = 86_400_000;
 
 /** O dia "AAAA-MM-DD" de Brasília, `desloca` dias depois de `agora`. */
 const diaDeBrasilia = (agora: Date, desloca: number) =>
   new Date(agora.getTime() + desloca * DIA_MS - 3 * 3_600_000).toISOString().slice(0, 10);
 
-export function escopoDaLista(tela: {
-  modoPainel: boolean;
-  /** Dia escolhido na barra, ou "". */
-  dia: string;
-  /** Texto da busca da tabela. */
-  busca: string;
-  dias: number | null;
-}): VacancyScope {
+export function escopoDaLista(
+  tela: {
+    modoPainel: boolean;
+    /** Dia escolhido na barra, ou "". */
+    dia: string;
+    /** Texto da busca da tabela. */
+    busca: string;
+    dias: number | null;
+  },
+  agora: Date = new Date(),
+): VacancyScope {
   const busca = !tela.modoPainel && tela.busca.trim().length >= MIN_LETRAS_DA_BUSCA ? tela.busca.trim() : "";
+  // Ontem, Hoje e Amanhã já estão na lista do painel: sem pedido novo nem espera.
+  if (tela.modoPainel && tela.dia >= diaDeBrasilia(agora, -DIAS_DO_PAINEL)) return { modo: "painel" };
   // O campo de data emite "0002-10-05" enquanto o ano é digitado: só um ano de verdade vira pedido.
   if (/^20\d{2}-\d{2}-\d{2}$/.test(tela.dia)) return { modo: "dia", dia: tela.dia, busca };
   if (tela.modoPainel) return { modo: "painel" };
@@ -70,11 +76,12 @@ export function textoDoRecorte(
   agora: Date = new Date(),
 ): string | null {
   const vagas = `${total} ${total === 1 ? "vaga" : "vagas"}`;
-  if (escopo.modo === "busca") return `${vagas} com "${escopo.busca}" em todo o histórico.`;
+  const acentos = total + fora === 0 ? ' Confira os acentos: "cafe" não acha "café".' : "";
+  if (escopo.modo === "busca") return `${vagas} com "${escopo.busca}" em todo o histórico.${acentos}`;
   if (escopo.modo === "dia") {
     if (!escopo.busca) return null;
     const outras = fora > 0 ? ` Outras ${fora} em outros dias.` : "";
-    return `${vagas} com "${escopo.busca}" em ${formatVacancyDate(escopo.dia)}.${outras}`;
+    return `${vagas} com "${escopo.busca}" em ${formatVacancyDate(escopo.dia)}.${outras}${acentos}`;
   }
   const desde = janelaDoEscopo(escopo, agora).from;
   if (!desde || fora === 0) return `Todas as ${total} vagas do histórico.`;
