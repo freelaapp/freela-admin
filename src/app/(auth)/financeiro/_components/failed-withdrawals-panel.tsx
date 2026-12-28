@@ -9,8 +9,11 @@ import { useFailedWithdrawals, useRetryWithdrawal } from "@/modules/admin/applic
 import type { FailedWithdrawalItem } from "@/modules/admin/infrastructure/held-repasses-api";
 import { Button } from "@/components/ui/button";
 import { ActionDialog, ReasonField, useReason } from "./invoice-action-dialogs";
+import { ConfirmWithdrawalDialog } from "./confirm-withdrawal-dialog";
+import { KeyMoveDialog } from "./key-move-dialog";
+import { WithdrawalNotSentCheck } from "./withdrawal-not-sent-check";
 
-const REASON_SHORTCUTS = ["Bloqueio da Woovi liberado", "Chave Pix corrigida"];
+const REASON_SHORTCUTS = ["Bloqueio da Woovi liberado", "Limite da Woovi liberado"];
 
 /**
  * "Reenviar saque": o crédito na subconta do freelancer saiu, mas o saque para o
@@ -23,16 +26,22 @@ function RetryWithdrawalDialog({ item, onClose }: { item: FailedWithdrawalItem; 
   const mutation = useRetryWithdrawal();
   const { reason, setReason, valid } = useReason();
   const [error, setError] = useState<string | null>(null);
+  const [notSent, setNotSent] = useState(false);
+  const canSubmit = valid && (!item.withdrawalUnknown || notSent);
   const submitting = useRef(false);
   const value = formatBrl(item.amountInCents);
   const who = item.freelancerName ?? "o freelancer";
 
   const submit = async () => {
-    if (!valid || submitting.current) return;
+    if (!canSubmit || submitting.current) return;
     submitting.current = true;
     setError(null);
     try {
-      const result = await mutation.mutateAsync({ repasseId: item.repasseId, reason: reason.trim() });
+      const result = await mutation.mutateAsync({
+        repasseId: item.repasseId,
+        reason: reason.trim(),
+        ...(notSent ? { withdrawalNotSentConfirmed: true } : {}),
+      });
       if (result.withdrawalStatus === "FAILED") {
         toast.warning(
           `A Woovi recusou de novo o saque de ${value} para ${who}. O dinheiro continua na subconta. Não insista: cada tentativa gasta o limite.`,
@@ -56,7 +65,7 @@ function RetryWithdrawalDialog({ item, onClose }: { item: FailedWithdrawalItem; 
       }
       submitLabel={`Reenviar ${value}`}
       pendingLabel="Enviando…"
-      canSubmit={valid}
+      canSubmit={canSubmit}
       pending={mutation.isPending}
       error={error}
       onSubmit={submit}
@@ -70,6 +79,7 @@ function RetryWithdrawalDialog({ item, onClose }: { item: FailedWithdrawalItem; 
           <li>Se a Woovi ainda estiver bloqueando, ela recusa e o dinheiro continua na subconta.</li>
         </ul>
       </div>
+      {item.withdrawalUnknown && <WithdrawalNotSentCheck checked={notSent} onChange={setNotSent} />}
       <div className="space-y-2">
         <div role="group" aria-label="Motivos comuns" className="flex flex-wrap gap-1.5">
           {REASON_SHORTCUTS.map((shortcut) => (
@@ -99,6 +109,8 @@ function RetryWithdrawalDialog({ item, onClose }: { item: FailedWithdrawalItem; 
 export function FailedWithdrawalsPanel() {
   const query = useFailedWithdrawals();
   const [retrying, setRetrying] = useState<FailedWithdrawalItem | null>(null);
+  const [moving, setMoving] = useState<FailedWithdrawalItem | null>(null);
+  const [confirming, setConfirming] = useState<FailedWithdrawalItem | null>(null);
   const items = query.data ?? [];
   if (items.length === 0) return null;
   const total = items.reduce((sum, item) => sum + item.amountInCents, 0);
@@ -116,7 +128,8 @@ export function FailedWithdrawalsPanel() {
           </h2>
           <p className="text-sm text-[#525252]">
             O dinheiro já está na subconta do freelancer, mas o Pix para o banco foi recusado pela Woovi. Reenvie quando o
-            motivo for resolvido.
+            motivo for resolvido. Se a chave Pix estava errada e já foi trocada, use &ldquo;Levar para a chave nova&rdquo;.
+            Se o Pix caiu mesmo assim, use &ldquo;O saque saiu&rdquo;.
           </p>
         </div>
       </div>
@@ -132,18 +145,44 @@ export function FailedWithdrawalsPanel() {
                 {item.failureReason ? ` · ${item.failureReason}` : ""}
               </p>
             </div>
-            <Button
-              variant="outline"
-              className="min-h-11 w-full sm:w-auto"
-              aria-label={`Reenviar saque de ${formatBrl(item.amountInCents)} para ${item.freelancerName ?? "o freelancer"}`}
-              onClick={() => setRetrying(item)}
-            >
-              Reenviar saque
-            </Button>
+            <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+              <Button
+                variant="outline"
+                className="min-h-11 w-full sm:w-auto"
+                aria-label={`${item.movingToNewKey ? "Conferir a mudança" : "Levar para a chave nova"} de ${formatBrl(item.amountInCents)} de ${item.freelancerName ?? "freelancer"}`}
+                onClick={() => setMoving(item)}
+              >
+                {item.movingToNewKey ? "Conferir a mudança" : "Levar para a chave nova"}
+              </Button>
+              {!item.movingToNewKey && (
+                <Button
+                  variant="outline"
+                  className="min-h-11 w-full sm:w-auto"
+                  aria-label={`O saque de ${formatBrl(item.amountInCents)} de ${item.freelancerName ?? "freelancer"} saiu`}
+                  onClick={() => setConfirming(item)}
+                >
+                  O saque saiu
+                </Button>
+              )}
+              {!item.movingToNewKey && (
+                <Button
+                  variant="outline"
+                  className="min-h-11 w-full sm:w-auto"
+                  aria-label={`Reenviar saque de ${formatBrl(item.amountInCents)} para ${item.freelancerName ?? "o freelancer"}`}
+                  onClick={() => setRetrying(item)}
+                >
+                  Reenviar saque
+                </Button>
+              )}
+            </div>
           </li>
         ))}
       </ul>
       {retrying && <RetryWithdrawalDialog key={retrying.repasseId} item={retrying} onClose={() => setRetrying(null)} />}
+      {confirming && (
+        <ConfirmWithdrawalDialog key={confirming.repasseId} item={confirming} onClose={() => setConfirming(null)} />
+      )}
+      {moving && <KeyMoveDialog key={moving.repasseId} item={moving} onClose={() => setMoving(null)} />}
     </section>
   );
 }

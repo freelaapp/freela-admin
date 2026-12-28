@@ -7,11 +7,15 @@ import {
   listFailedWithdrawals,
   listHeldRepasses,
   markRepassePaidExternally,
+  moveToNewKey,
+  previewKeyMove,
   releaseHeldRepasse,
   retryRepasse,
+  confirmWithdrawal,
   retryWithdrawal,
   type HeldRepassesParams,
   type MarkPaidExternallyInput,
+  type MoveToNewKeyInput,
 } from "../infrastructure/held-repasses-api";
 import { paidExternallyErrorOf, releaseErrorOf } from "./held-repasses-presentation";
 import { billingKeys } from "./use-admin-billing";
@@ -91,8 +95,35 @@ export function useRetryWithdrawal() {
       qc.invalidateQueries({ queryKey: ["admin", "finance"] }),
     ]);
   return useMutation({
-    mutationFn: (input: { repasseId: string; reason: string }) =>
-      retryWithdrawal(input.repasseId, { reason: input.reason }),
+    mutationFn: ({ repasseId, ...input }: { repasseId: string; reason: string; withdrawalNotSentConfirmed?: boolean }) =>
+      retryWithdrawal(repasseId, input),
+    onSuccess: refresh,
+    onError: refresh,
+  });
+}
+
+/** Prévia do "Levar para a chave nova": sempre fresca, porque a chave pode ter acabado de mudar. */
+export function useKeyMovePreview(repasseId: string) {
+  return useQuery({
+    queryKey: ["admin", "key-move-preview", repasseId] as const,
+    queryFn: () => previewKeyMove(repasseId),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+}
+
+/** "Levar para a chave nova": depois (deu certo ou não), recarrega a fila e o Financeiro. */
+export function useMoveToNewKey() {
+  const qc = useQueryClient();
+  const refresh = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ["admin", "repasses"] }),
+      qc.invalidateQueries({ queryKey: ["admin", "finance"] }),
+    ]);
+  return useMutation({
+    mutationFn: ({ repasseId, ...input }: MoveToNewKeyInput & { repasseId: string }) => moveToNewKey(repasseId, input),
     onSuccess: refresh,
     onError: refresh,
   });
@@ -148,5 +179,20 @@ export function useMarkRepassePaidExternally() {
     onError: (error) => {
       if (paidExternallyErrorOf(error, { name: null, amountInCents: 0 }).refresh) return refresh();
     },
+  });
+}
+
+export function useConfirmWithdrawal() {
+  const qc = useQueryClient();
+  const refresh = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ["admin", "repasses"] }),
+      qc.invalidateQueries({ queryKey: ["admin", "finance"] }),
+    ]);
+  return useMutation({
+    mutationFn: ({ repasseId, ...input }: { repasseId: string; endToEndId: string; reason: string }) =>
+      confirmWithdrawal(repasseId, input),
+    onSuccess: refresh,
+    onError: refresh,
   });
 }

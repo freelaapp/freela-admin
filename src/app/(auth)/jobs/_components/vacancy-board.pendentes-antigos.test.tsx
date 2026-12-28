@@ -250,7 +250,12 @@ describe("agrupamento e rótulos do bloco", () => {
   });
 });
 
-function renderBoard(vagas: BoardVacancy[], areaDeTrabalho = false, financeiro = false) {
+function renderBoard(
+  vagas: BoardVacancy[],
+  areaDeTrabalho = false,
+  financeiro = false,
+  diaEscolhido: string | null = null,
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
@@ -261,6 +266,7 @@ function renderBoard(vagas: BoardVacancy[], areaDeTrabalho = false, financeiro =
         areaDeTrabalho={areaDeTrabalho}
         quemTicou="Rebeca"
         financeiro={financeiro}
+        diaEscolhido={diaEscolhido}
       />
     </QueryClientProvider>,
   );
@@ -707,5 +713,34 @@ describe("bloco 'Pendentes de dias anteriores' no painel", () => {
       expect(banner).toHaveTextContent("ação(ões) crítica(s) pendente(s) em 1 vaga(s)");
       expect(banner).toHaveTextContent("Barman antigo");
     });
+  });
+});
+
+describe("dia escolhido no filtro (23/12/2026)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(AGORA);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const ontem = { startTime: "2026-12-01T21:00:00.000Z" };
+
+  it("ontem: concluída e pendente vão para as colunas, sem bloco de dias anteriores nem banner", () => {
+    renderBoard(
+      [
+        vaga("a", { ...ontem, ops: turnoAcabou("2026-12-02T02:00:00.000Z") }),
+        vaga("b", { ...ontem, bucket: "completedReviewed" }),
+        vaga("c", { ...ontem, bucket: "lost" }),
+      ],
+      true,
+      false,
+      "2026-12-01",
+    );
+    expect(screen.getByRole("region", { name: "Turno acabou · falta confirmar: 1" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Concluída: 1" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /Pendentes de dias anteriores/ })).toBeNull();
+    expect(screen.getByText(/2 vaga\(s\) no dia/)).toHaveTextContent(/terça-feira, 1 de dezembro/);
+    expect(screen.getByText(/perdida\(s\) no dia/)).toHaveTextContent("1 perdida(s)");
+    expect(screen.queryByText(/fora do painel/)).toBeNull();
   });
 });

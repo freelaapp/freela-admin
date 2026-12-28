@@ -308,6 +308,10 @@ export interface FailedWithdrawalItem {
   freelancerName: string | null;
   failureReason: string | null;
   failedAt: string | null;
+  /** A mudança para a chave nova ficou sem resposta: só "Conferir" serve, não "Reenviar". */
+  movingToNewKey: boolean;
+  /** A Woovi não respondeu se o último saque saiu: reenviar exige conferir lá antes. */
+  withdrawalUnknown: boolean;
 }
 
 export function failedWithdrawalOf(raw: unknown): FailedWithdrawalItem | null {
@@ -322,6 +326,8 @@ export function failedWithdrawalOf(raw: unknown): FailedWithdrawalItem | null {
     freelancerName: text(raw.freelancerName),
     failureReason: text(raw.failureReason),
     failedAt: instant(raw.failedAt),
+    movingToNewKey: raw.movingToNewKey === true,
+    withdrawalUnknown: raw.withdrawalUnknown === true,
   };
 }
 
@@ -341,10 +347,11 @@ export interface RetryWithdrawalResult {
 
 export async function retryWithdrawal(
   repasseId: string,
-  input: { reason: string },
+  input: { reason: string; withdrawalNotSentConfirmed?: boolean },
 ): Promise<RetryWithdrawalResult> {
   const res = await adminApi.post(`/repasses/${encodeURIComponent(repasseId)}/retry-withdrawal`, {
     reason: input.reason.trim(),
+    ...(input.withdrawalNotSentConfirmed ? { withdrawalNotSentConfirmed: true } : {}),
   });
   const raw = isObj(res.data?.data) ? res.data.data : {};
   return {
@@ -352,6 +359,98 @@ export async function retryWithdrawal(
     vacancyId: textOr(raw.vacancyId, ""),
     withdrawalStatus: text(raw.withdrawalStatus),
     failureReason: text(raw.failureReason),
+  };
+}
+
+/** "O saque saiu": a API confere o código E2E na Woovi e fecha o pagamento. Não movimenta dinheiro. */
+export async function confirmWithdrawal(
+  repasseId: string,
+  input: { endToEndId: string; reason: string },
+): Promise<void> {
+  await adminApi.post(`/repasses/${encodeURIComponent(repasseId)}/confirm-withdrawal`, {
+    endToEndId: input.endToEndId.trim(),
+    reason: input.reason.trim(),
+  });
+}
+
+// ─── "Levar para a chave nova" (22/12/2026) ─────────────────────────────────
+
+/**
+ * O valor está na subconta de uma chave errada e a pessoa já corrigiu a chave.
+ * - `GET /v1/admin/repasses/:repasseId/move-to-new-key`: prévia, só leitura;
+ * - `POST` na mesma rota `{ reason }`: leva o valor para a chave nova e saca de lá.
+ */
+export interface KeyMovePreview {
+  amountInCents: number;
+  fromKeyMasked: string | null;
+  toKeyMasked: string | null;
+  /** Titular da chave nova na Woovi: quem clica confere o nome. */
+  holderName: string | null;
+  /** A Woovi não deixou consultar o titular: quem clica confirma com a pessoa. */
+  holderUnavailable: boolean;
+  bankName: string | null;
+  /** Volta no envio: a API recusa se a chave mudou depois desta prévia. */
+  toKeyRef: string;
+  /** O pedido anterior ficou sem resposta: saldos de antes e de agora, para quem clica decidir. */
+  check: {
+    fromBefore: number | null;
+    fromNow: number | null;
+    toBefore: number | null;
+    toNow: number | null;
+  } | null;
+}
+
+export type KeyMoveOutcome = "MOVED" | "NOT_MOVED";
+
+export interface MoveToNewKeyInput {
+  reason: string;
+  expectedKeyRef: string;
+  outcome?: KeyMoveOutcome;
+  withdrawalNotSentConfirmed?: boolean;
+  /** Só vai quando a prévia veio com `holderUnavailable`. */
+  holderConfirmedManually?: boolean;
+}
+
+export interface MoveToNewKeyResult extends RetryWithdrawalResult {
+  /** O valor já está na chave nova, mesmo que o Pix de lá tenha falhado. */
+  moved: boolean;
+}
+
+const keyMovePath = (repasseId: string) => `/repasses/${encodeURIComponent(repasseId)}/move-to-new-key`;
+
+export async function previewKeyMove(repasseId: string): Promise<KeyMovePreview> {
+  const res = await adminApi.get(keyMovePath(repasseId));
+  const raw = isObj(res.data?.data) ? res.data.data : {};
+  const amountInCents = cents(raw.amountInCents);
+  if (amountInCents === null) throw new Error("Prévia sem o valor");
+  return {
+    amountInCents,
+    fromKeyMasked: text(raw.fromKeyMasked),
+    toKeyMasked: text(raw.toKeyMasked),
+    holderName: text(raw.holderName),
+    holderUnavailable: raw.holderUnavailable === true,
+    bankName: text(raw.bankName),
+    toKeyRef: textOr(raw.toKeyRef, ""),
+    check: isObj(raw.check)
+      ? {
+          fromBefore: cents(raw.check.fromBefore),
+          fromNow: cents(raw.check.fromNow),
+          toBefore: cents(raw.check.toBefore),
+          toNow: cents(raw.check.toNow),
+        }
+      : null,
+  };
+}
+
+export async function moveToNewKey(repasseId: string, input: MoveToNewKeyInput): Promise<MoveToNewKeyResult> {
+  const res = await adminApi.post(keyMovePath(repasseId), { ...input, reason: input.reason.trim() });
+  const raw = isObj(res.data?.data) ? res.data.data : {};
+  return {
+    repasseId: textOr(raw.repasseId, repasseId),
+    vacancyId: textOr(raw.vacancyId, ""),
+    withdrawalStatus: text(raw.withdrawalStatus),
+    failureReason: text(raw.failureReason),
+    moved: raw.moved === true,
   };
 }
 

@@ -11,10 +11,16 @@ vi.mock("@/modules/admin/infrastructure/held-repasses-api", async (importOrigina
   ...(await importOriginal<typeof import("@/modules/admin/infrastructure/held-repasses-api")>()),
   listFailedWithdrawals: vi.fn(),
   retryWithdrawal: vi.fn(),
+  confirmWithdrawal: vi.fn(),
+  previewKeyMove: vi.fn(),
+  moveToNewKey: vi.fn(),
 }));
 
 import {
+  confirmWithdrawal,
   listFailedWithdrawals,
+  moveToNewKey,
+  previewKeyMove,
   retryWithdrawal,
   type FailedWithdrawalItem,
 } from "@/modules/admin/infrastructure/held-repasses-api";
@@ -28,6 +34,8 @@ const ITEMS: FailedWithdrawalItem[] = [
     freelancerName: "Jaqueline Ribeiro",
     failureReason: "OpenPix rejected withdraw: muitas chaves Pix que não existem",
     failedAt: "2026-10-17T22:05:00.000Z",
+    movingToNewKey: false,
+    withdrawalUnknown: false,
   },
   {
     repasseId: "rep-2",
@@ -36,6 +44,8 @@ const ITEMS: FailedWithdrawalItem[] = [
     freelancerName: "Bianca Melo",
     failureReason: null,
     failedAt: null,
+    movingToNewKey: false,
+    withdrawalUnknown: false,
   },
 ];
 
@@ -140,5 +150,153 @@ describe("FailedWithdrawalsPanel", () => {
 
     expect(await screen.findByText(/não tem mais este valor/)).toBeInTheDocument();
     expect(screen.getByText(/Nada foi enviado/)).toBeInTheDocument();
+  });
+});
+
+describe("Levar para a chave nova", () => {
+  const PREVIEW = {
+    amountInCents: 12500,
+    fromKeyMasked: "j***@gmal.com",
+    toKeyMasked: "j***@gmail.com",
+    holderName: "JAQUELINE RIBEIRO",
+    holderUnavailable: false,
+    bankName: "Banco X",
+    toKeyRef: "ref-1",
+    check: null,
+  };
+  const openMove = async () =>
+    fireEvent.click(await screen.findByRole("button", { name: /Levar para a chave nova de R\$ 125,00/ }));
+
+  it("mostra o titular antes, só envia com motivo e uma vez", async () => {
+    vi.mocked(listFailedWithdrawals).mockResolvedValue(ITEMS);
+    vi.mocked(previewKeyMove).mockResolvedValue(PREVIEW);
+    vi.mocked(moveToNewKey).mockResolvedValue({ repasseId: "rep-1", vacancyId: "v", withdrawalStatus: "PENDING", failureReason: null, moved: true });
+    renderPanel();
+    await openMove();
+
+    expect(await screen.findByText("JAQUELINE RIBEIRO")).toBeInTheDocument();
+    const submit = screen.getByRole("button", { name: /Enviar R\$ 125,00/ });
+    expect(submit).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Por que levar/), { target: { value: "Chave corrigida" } });
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(moveToNewKey).toHaveBeenCalledTimes(1);
+    expect(moveToNewKey).toHaveBeenCalledWith("rep-1", { reason: "Chave corrigida", expectedKeyRef: "ref-1" });
+  });
+
+  it("Woovi não deixa conferir o titular: só envia depois de confirmar com a pessoa", async () => {
+    vi.mocked(listFailedWithdrawals).mockResolvedValue(ITEMS);
+    vi.mocked(previewKeyMove).mockResolvedValue({ ...PREVIEW, holderName: null, bankName: null, holderUnavailable: true });
+    vi.mocked(moveToNewKey).mockResolvedValue({ repasseId: "rep-1", vacancyId: "v", withdrawalStatus: "PENDING", failureReason: null, moved: true });
+    renderPanel();
+    await openMove();
+
+    expect(await screen.findByText(/não deixou conferir o titular/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Por que levar/), { target: { value: "Chave corrigida" } });
+    const submit = screen.getByRole("button", { name: /Enviar R\$ 125,00/ });
+    expect(submit).toBeDisabled();
+    fireEvent.click(screen.getByLabelText(/^Li a chave inteira/));
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(moveToNewKey).toHaveBeenCalledWith("rep-1", {
+      reason: "Chave corrigida",
+      expectedKeyRef: "ref-1",
+      holderConfirmedManually: true,
+    });
+  });
+
+  it("chave ainda não trocada: mostra a frase da API e não deixa enviar", async () => {
+    vi.mocked(listFailedWithdrawals).mockResolvedValue(ITEMS);
+    vi.mocked(previewKeyMove).mockRejectedValue(apiError(409, "KEY_NOT_CHANGED"));
+    renderPanel();
+    await openMove();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("KEY_NOT_CHANGED");
+    expect(screen.getByRole("button", { name: /Enviar R\$ 125,00/ })).toBeDisabled();
+  });
+
+  it("pedido sem resposta: mostra os saldos, exige a escolha e não oferece reenviar", async () => {
+    vi.mocked(listFailedWithdrawals).mockResolvedValue([{ ...ITEMS[0], movingToNewKey: true }]);
+    vi.mocked(previewKeyMove).mockResolvedValue({
+      ...PREVIEW,
+      holderName: null,
+      check: { fromBefore: 12500, fromNow: 0, toBefore: 0, toNow: 12500 },
+    });
+    vi.mocked(moveToNewKey).mockResolvedValue({
+      repasseId: "rep-1",
+      vacancyId: "v",
+      withdrawalStatus: "FAILED",
+      failureReason: "limite da Woovi",
+      moved: true,
+    });
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: /Conferir a mudança de R\$ 125,00/ }));
+
+    expect(await screen.findByText(/não transfere de novo/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Reenviar saque/ })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Motivo (obrigatório)"), { target: { value: "Vi no extrato" } });
+    expect(screen.getByRole("button", { name: "Confirmar" })).toBeDisabled();
+    fireEvent.click(screen.getByLabelText(/^Passou/));
+    fireEvent.click(screen.getByRole("button", { name: /Pedir o Pix de R\$ 125,00/ }));
+
+    await waitFor(() => expect(toast.warning).toHaveBeenCalled());
+    expect(moveToNewKey).toHaveBeenCalledWith("rep-1", {
+      reason: "Vi no extrato",
+      expectedKeyRef: "ref-1",
+      outcome: "MOVED",
+    });
+    expect(toast.warning.mock.calls[0][0]).toContain("já está na chave nova");
+  });
+
+  it("saque anterior sem resposta: reenviar só depois de marcar que conferiu", async () => {
+    vi.mocked(listFailedWithdrawals).mockResolvedValue([{ ...ITEMS[0], withdrawalUnknown: true }]);
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: /Reenviar saque de R\$ 125,00/ }));
+    fireEvent.change(screen.getByLabelText("Por que reenviar? (obrigatório)"), { target: { value: "Conferido" } });
+    const submit = screen.getByRole("button", { name: /Reenviar R\$ 125,00/ });
+    expect(submit).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(submit).toBeEnabled();
+  });
+
+  it("o saque saiu: exige o código E2E e o motivo, e mostra a recusa da API", async () => {
+    vi.mocked(listFailedWithdrawals).mockResolvedValue(ITEMS);
+    vi.mocked(confirmWithdrawal)
+      .mockRejectedValueOnce(apiError(409, "WITHDRAWAL_MISMATCH"))
+      .mockResolvedValueOnce(undefined);
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "O saque de R$ 125,00 de Jaqueline Ribeiro saiu" }));
+
+    const submit = screen.getByRole("button", { name: "Conferir e fechar" });
+    const code = screen.getByLabelText("Código E2E do Pix (obrigatório)");
+    const e2e = `E${"1".repeat(31)}`;
+    fireEvent.change(screen.getByLabelText("Motivo (obrigatório)"), { target: { value: "Vi no extrato" } });
+    fireEvent.change(code, { target: { value: "E123" } });
+    expect(submit).toBeDisabled();
+    fireEvent.change(code, { target: { value: ` ${e2e} ` } });
+    fireEvent.click(submit);
+    expect(await screen.findByText("WITHDRAWAL_MISMATCH")).toBeInTheDocument();
+    expect(toast.success).not.toHaveBeenCalled();
+
+    fireEvent.click(submit);
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(confirmWithdrawal).toHaveBeenLastCalledWith("rep-1", { endToEndId: e2e, reason: "Vi no extrato" });
+  });
+
+  it("queda de rede no envio: não diz que nada foi enviado", async () => {
+    vi.mocked(listFailedWithdrawals).mockResolvedValue(ITEMS);
+    vi.mocked(previewKeyMove).mockResolvedValue(PREVIEW);
+    vi.mocked(moveToNewKey).mockRejectedValue(new AxiosError("Network Error"));
+    renderPanel();
+    await openMove();
+    fireEvent.change(await screen.findByLabelText(/Por que levar/), { target: { value: "Chave corrigida" } });
+    fireEvent.click(screen.getByRole("button", { name: /Enviar R\$ 125,00/ }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Não conseguimos confirmar");
+    expect(alert).not.toHaveTextContent("Nada foi enviado");
   });
 });

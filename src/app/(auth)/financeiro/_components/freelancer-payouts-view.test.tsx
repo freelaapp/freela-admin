@@ -320,6 +320,41 @@ describe("Pagamentos aos freelancers — aguardando fatura", () => {
     expect(screen.getByRole("heading", { name: /Pagar R\$\s95,00 para Guilherme Hiago\?/ })).toBeInTheDocument();
   });
 
+  it("falhou por falta de chave Pix (R$ 0,00): dá para pagar de novo; outro R$ 0,00 continua sem botão", async () => {
+    vi.mocked(listHeldRepasses).mockResolvedValue(list([ANA]));
+    const failed = (id: string, freelancerName: string, failureReason: string) => ({
+      id,
+      vacancyId: `${id}-0000-0000-0000-000000000000`,
+      jobId: `job-${id}`,
+      providerGlobalId: `prov-${id}`,
+      pixKey: "",
+      pixKeyType: "UNKNOWN",
+      amountInCents: 0,
+      status: "FAILED",
+      confirmedAt: null,
+      createdAt: "2026-12-27T06:12:00.000Z",
+      freelancerName,
+      vacancyTitle: "Atendente",
+      failureReason,
+      paidExternally: null,
+    });
+    repasses.data = [
+      failed("fb3238c9", "Kim Sem Chave", "Freelancer não possui chave Pix padrão cadastrada."),
+      failed("aa11bb22", "Outro Motivo", "Pagamento não encontrado"),
+    ];
+    renderView();
+    fireEvent.click(await screen.findByRole("button", { name: "Todos os repasses" }));
+    const table = await screen.findByTestId("data-table-desktop");
+    const retry = within(table).getAllByRole("button", { name: /^Tentar pagar de novo/ });
+    expect(retry).toHaveLength(1);
+    expect(retry[0]).toHaveAccessibleName("Tentar pagar de novo o valor da vaga para Kim Sem Chave");
+    // Sem valor conhecido não há o que marcar como pago por fora.
+    expect(within(table).queryByRole("button", { name: /^Marcar como pago por fora/ })).not.toBeInTheDocument();
+    fireEvent.click(retry[0]);
+    expect(screen.getByRole("heading", { name: "Pagar o valor da vaga para Kim Sem Chave?" })).toBeInTheDocument();
+    expect(screen.getByText(/O sistema calcula na hora o que Kim Sem Chave tem a receber/)).toBeInTheDocument();
+  });
+
   it("nenhum retido: texto verdadeiro com a regra ligada ou desligada", async () => {
     vi.mocked(listHeldRepasses).mockResolvedValue(
       list([], { ...TOTALS, all: { count: 0, totalInCents: 0 }, awaitingClose: { count: 0, totalInCents: 0 }, invoiceOverdue: { count: 0, totalInCents: 0 } }),

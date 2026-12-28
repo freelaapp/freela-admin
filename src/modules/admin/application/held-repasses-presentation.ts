@@ -341,6 +341,16 @@ export function retryWithdrawalErrorOf(err: unknown): { text: string; refresh: b
         text: "Este saque já foi enviado ou pago. Nada foi enviado de novo. A lista foi atualizada.",
         refresh: true,
       };
+    case "WITHDRAWAL_KEY_CHANGED":
+      return {
+        text: 'A chave Pix deste pagamento não é mais a do cadastro. Nada foi enviado. Confira o cadastro e use "Levar para a chave nova".',
+        refresh: false,
+      };
+    case "WITHDRAWAL_UNKNOWN":
+      return {
+        text: "Não sabemos se o saque anterior saiu. Nada foi enviado agora. Feche, abra de novo e confirme que conferiu na Woovi.",
+        refresh: true,
+      };
     case "SUBACCOUNT_BALANCE_MISSING":
       return {
         text: "A subconta do freelancer não tem mais este valor (pode ter sido sacado por fora). Nada foi enviado. Confira na Woovi.",
@@ -360,6 +370,46 @@ export function retryWithdrawalErrorOf(err: unknown): { text: string; refresh: b
     text: "Não conseguimos confirmar se o saque foi pedido. Recarregue a lista antes de tentar de novo, para não sacar duas vezes.",
     refresh: true,
   };
+}
+
+/**
+ * Erro do "Levar para a chave nova". Os 409 e 422 da API já vêm com a frase pronta (o que
+ * houve e o que fazer); aqui ficam só os casos em que ela não respondeu.
+ */
+export function keyMoveErrorOf(err: unknown): string {
+  const { status, message } = apiErrorOf(err);
+  if (status === 403) return "Só quem tem acesso ao Financeiro pode levar o valor para a chave nova.";
+  if (status === 404) return "Esta ação ainda não está disponível neste ambiente. Nada foi enviado.";
+  if (status !== null && status >= 400 && status < 500) {
+    return message ?? "Não foi possível levar o valor. Nada foi enviado. Atualize a lista e confira.";
+  }
+  return 'Não conseguimos confirmar o que aconteceu. Atualize a lista: se aparecer "Conferir a mudança", espere 2 minutos e clique nele. Não peça de novo antes disso.';
+}
+
+/** Erro do "O saque saiu". Este botão nunca envia dinheiro. */
+export function confirmWithdrawalErrorOf(err: unknown): string {
+  const { status, message } = apiErrorOf(err);
+  if (status === 403) return "Só quem tem acesso ao Financeiro pode confirmar um saque.";
+  if (status === 404) return "Esta ação ainda não está disponível neste ambiente. Nada mudou.";
+  if (status !== null && status >= 400 && status < 500) return message ?? "Não foi possível confirmar. Nada mudou.";
+  return "Não conseguimos confirmar agora. Atualize a lista e tente de novo. Nenhum dinheiro foi movido.";
+}
+
+/**
+ * O repasse que falhou antes da conta porque a pessoa não tinha chave Pix: a linha fica com
+ * R$ 0,00, mas o valor é devido e a API o calcula no reenvio. Só este motivo: os outros
+ * "Falhou" de R$ 0,00 (vaga antiga, cancelada) não são dívida.
+ */
+export function failedWithoutPixKey(row: {
+  status: string;
+  amountInCents: number;
+  failureReason?: string | null;
+}): boolean {
+  return (
+    row.status === "FAILED" &&
+    row.amountInCents === 0 &&
+    /não possui chave Pix padrão/i.test(row.failureReason ?? "")
+  );
 }
 
 /** Erro do "Tentar pagar de novo", com o que aconteceu com o dinheiro. */
@@ -391,16 +441,17 @@ export function retryRepasseOutcomeOf(
   result: RetryRepasseResult,
   target: { name: string | null; amountInCents: number },
 ): { kind: "success" | "warning"; text: string } {
-  const value = formatBrl(target.amountInCents);
+  // R$ 0,00 = falhou antes da conta (sem chave Pix): quem sabe o valor é a API.
+  const ofValue = target.amountInCents > 0 ? `de ${formatBrl(target.amountInCents)}` : "do valor da vaga";
   const who = target.name ?? "o freelancer";
   switch (result.status) {
     case "COMPLETED":
       return result.retried
-        ? { kind: "success", text: `Pagamento de ${value} para ${who} refeito. O Pix cai em alguns minutos; se o banco recusar, aparece em "Saques parados".` }
+        ? { kind: "success", text: `Pagamento ${ofValue} para ${who} refeito. O Pix cai em alguns minutos; se o banco recusar, aparece em "Saques parados".` }
         : { kind: "warning", text: `Este pagamento para ${who} já tinha sido concluído. Nada foi enviado de novo.` };
     case "PENDING":
     case "PROCESSING":
-      return { kind: "success", text: `O pagamento de ${value} para ${who} está sendo enviado.` };
+      return { kind: "success", text: `O pagamento ${ofValue} para ${who} está sendo enviado.` };
     case "FAILED":
       return {
         kind: "warning",
@@ -414,7 +465,7 @@ export function retryRepasseOutcomeOf(
     default:
       return {
         kind: "warning",
-        text: `Não sabemos se o pagamento de ${value} para ${who} saiu. Confira na Woovi antes de tentar de novo.`,
+        text: `Não sabemos se o pagamento ${ofValue} para ${who} saiu. Confira na Woovi antes de tentar de novo.`,
       };
   }
 }
