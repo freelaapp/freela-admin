@@ -444,7 +444,7 @@ describe("Vagas Empresa: abrir uma vaga que não está na lista", () => {
     expect(rascunho).toHaveValue("ligar amanhã");
   });
 
-  it("a vaga aberta no modal foi apagada: aí sim o modal fecha", async () => {
+  it("a vaga aberta no modal foi apagada: aí sim o modal fecha, e não reabre sozinho se ela voltar", async () => {
     await abrirNaTabela();
     fireEvent.change(screen.getByLabelText("Período:"), { target: { value: "tudo" } });
     await screen.findByRole("button", { name: "Todas (4)" });
@@ -457,6 +457,10 @@ describe("Vagas Empresa: abrir uma vaga que não está na lista", () => {
     );
     fireEvent.change(screen.getByLabelText("Período:"), { target: { value: "30" } });
     await waitFor(() => expect(screen.queryByText("Detalhes da Vaga")).not.toBeInTheDocument());
+    get.mockImplementation(api);
+    fireEvent.change(screen.getByLabelText("Período:"), { target: { value: "tudo" } });
+    await screen.findByRole("button", { name: "Todas (4)" });
+    expect(screen.queryByText("Detalhes da Vaga")).not.toBeInTheDocument();
   });
 
   it("falha da API não vira \"não encontrada\"", async () => {

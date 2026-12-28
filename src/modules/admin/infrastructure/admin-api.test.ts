@@ -100,8 +100,9 @@ describe("getAdminVacancyWindow — recorte", () => {
       // Como o axios: com o sinal abortado, recusa antes de mandar o pedido.
       if (config.signal?.aborted) return Promise.reject(new Error("canceled"));
       if (path === "/closed-vacancies") abandono.abort();
+      const nextCursor = config.params.cursor ? null : "1";
       return Promise.resolve({
-        data: { data: [vaga(path)], meta: { total: 1000, historyTotal: 1000, limit: 500, nextCursor: "1" } },
+        data: { data: [vaga(path)], meta: { total: 1000, historyTotal: 1000, limit: 500, nextCursor } },
       });
     });
     await expect(getAdminVacancyWindow({ q: "coco" }, undefined, abandono.signal)).rejects.toThrow("canceled");
