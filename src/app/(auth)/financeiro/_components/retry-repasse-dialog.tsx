@@ -25,7 +25,9 @@ export function RetryRepasseDialog({ target, onClose }: { target: RetryRepasseTa
   const { reason, setReason, valid } = useReason();
   const [error, setError] = useState<string | null>(null);
   const submitting = useRef(false);
-  const value = formatBrl(target.amountInCents);
+  // R$ 0,00 = falhou antes da conta (sem chave Pix): o valor só sai no reenvio.
+  const known = target.amountInCents > 0;
+  const value = known ? formatBrl(target.amountInCents) : "o valor da vaga";
   const who = target.freelancerName;
 
   const submit = async () => {
@@ -60,7 +62,11 @@ export function RetryRepasseDialog({ target, onClose }: { target: RetryRepasseTa
         <p className="font-medium">O que acontece:</p>
         <ul className="mt-1 list-disc space-y-1 pl-5 text-[#525252]">
           <li>{`O dinheiro sai da conta da Freela na Woovi e vai por Pix para a chave cadastrada de ${who}.`}</li>
-          <li>O sistema recalcula o valor na hora. Ele pode mudar se a vaga mudou ou se houver bônus pendente.</li>
+          <li>
+            {known
+              ? "O sistema recalcula o valor na hora. Ele pode mudar se a vaga mudou ou se houver bônus pendente."
+              : `A tentativa parou antes da conta, por isso a lista mostra R$ 0,00. O sistema calcula na hora o que ${who} tem a receber por esta vaga.`}
+          </li>
           {target.failureReason && <li className="break-words">{`A tentativa anterior falhou: ${target.failureReason}`}</li>}
         </ul>
       </div>

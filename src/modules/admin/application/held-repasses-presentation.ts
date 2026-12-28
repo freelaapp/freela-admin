@@ -395,6 +395,23 @@ export function confirmWithdrawalErrorOf(err: unknown): string {
   return "Não conseguimos confirmar agora. Atualize a lista e tente de novo. Nenhum dinheiro foi movido.";
 }
 
+/**
+ * O repasse que falhou antes da conta porque a pessoa não tinha chave Pix: a linha fica com
+ * R$ 0,00, mas o valor é devido e a API o calcula no reenvio. Só este motivo: os outros
+ * "Falhou" de R$ 0,00 (vaga antiga, cancelada) não são dívida.
+ */
+export function failedWithoutPixKey(row: {
+  status: string;
+  amountInCents: number;
+  failureReason?: string | null;
+}): boolean {
+  return (
+    row.status === "FAILED" &&
+    row.amountInCents === 0 &&
+    /não possui chave Pix padrão/i.test(row.failureReason ?? "")
+  );
+}
+
 /** Erro do "Tentar pagar de novo", com o que aconteceu com o dinheiro. */
 export function retryRepasseErrorOf(err: unknown): string {
   const { status, code } = apiErrorOf(err);
@@ -424,16 +441,17 @@ export function retryRepasseOutcomeOf(
   result: RetryRepasseResult,
   target: { name: string | null; amountInCents: number },
 ): { kind: "success" | "warning"; text: string } {
-  const value = formatBrl(target.amountInCents);
+  // R$ 0,00 = falhou antes da conta (sem chave Pix): quem sabe o valor é a API.
+  const ofValue = target.amountInCents > 0 ? `de ${formatBrl(target.amountInCents)}` : "do valor da vaga";
   const who = target.name ?? "o freelancer";
   switch (result.status) {
     case "COMPLETED":
       return result.retried
-        ? { kind: "success", text: `Pagamento de ${value} para ${who} refeito. O Pix cai em alguns minutos; se o banco recusar, aparece em "Saques parados".` }
+        ? { kind: "success", text: `Pagamento ${ofValue} para ${who} refeito. O Pix cai em alguns minutos; se o banco recusar, aparece em "Saques parados".` }
         : { kind: "warning", text: `Este pagamento para ${who} já tinha sido concluído. Nada foi enviado de novo.` };
     case "PENDING":
     case "PROCESSING":
-      return { kind: "success", text: `O pagamento de ${value} para ${who} está sendo enviado.` };
+      return { kind: "success", text: `O pagamento ${ofValue} para ${who} está sendo enviado.` };
     case "FAILED":
       return {
         kind: "warning",
@@ -447,7 +465,7 @@ export function retryRepasseOutcomeOf(
     default:
       return {
         kind: "warning",
-        text: `Não sabemos se o pagamento de ${value} para ${who} saiu. Confira na Woovi antes de tentar de novo.`,
+        text: `Não sabemos se o pagamento ${ofValue} para ${who} saiu. Confira na Woovi antes de tentar de novo.`,
       };
   }
 }

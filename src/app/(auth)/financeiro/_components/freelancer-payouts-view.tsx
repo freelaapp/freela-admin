@@ -23,6 +23,7 @@ import {
   chipCountLine,
   chipCountSource,
   deadlineDistance,
+  failedWithoutPixKey,
   heldCardsOf,
   heldSituationText,
   HELD_SITUATION_CHIPS,
@@ -667,12 +668,18 @@ function AllRepassesList() {
       accessor: (row) =>
         // Só o Pix da Freela que falhou, com freelancer e valor (o retido fica em
         // "Aguardando fatura"). Sem o nome da API nova, nada de ação só com um id.
-        row.status === "FAILED" && !row.paidExternally && row.freelancerName && row.amountInCents > 0 ? (
+        // R$ 0,00 só entra quando faltava a chave Pix: o valor é devido e sai da conta da API.
+        row.status === "FAILED" &&
+        !row.paidExternally &&
+        row.freelancerName &&
+        (row.amountInCents > 0 || failedWithoutPixKey(row)) ? (
           <div className="flex flex-col gap-1 sm:items-end">
             <Button
               variant="outline"
               className="min-h-11 w-full sm:w-auto"
-              aria-label={`Tentar pagar de novo ${formatBrl(row.amountInCents)} para ${row.freelancerName}`}
+              aria-label={`Tentar pagar de novo ${
+                row.amountInCents > 0 ? formatBrl(row.amountInCents) : "o valor da vaga"
+              } para ${row.freelancerName}`}
               onClick={() =>
                 setRetrying({
                   vacancyId: row.vacancyId,
@@ -685,23 +692,25 @@ function AllRepassesList() {
             >
               Tentar pagar de novo
             </Button>
-            <MarkPaidExternallyButton
-              amountInCents={row.amountInCents}
-              name={row.freelancerName}
-              onClick={() => {
-                setOpening((n) => n + 1);
-                setMarking({
-                  repasseId: row.id,
-                  vacancyId: row.vacancyId,
-                  amountInCents: row.amountInCents,
-                  freelancerName: row.freelancerName ?? null,
-                  service: row.vacancyTitle ?? "Serviço",
-                  companyName: null,
-                  kind: "failed",
-                  failureReason: row.failureReason ?? null,
-                });
-              }}
-            />
+            {row.amountInCents > 0 && (
+              <MarkPaidExternallyButton
+                amountInCents={row.amountInCents}
+                name={row.freelancerName}
+                onClick={() => {
+                  setOpening((n) => n + 1);
+                  setMarking({
+                    repasseId: row.id,
+                    vacancyId: row.vacancyId,
+                    amountInCents: row.amountInCents,
+                    freelancerName: row.freelancerName ?? null,
+                    service: row.vacancyTitle ?? "Serviço",
+                    companyName: null,
+                    kind: "failed",
+                    failureReason: row.failureReason ?? null,
+                  });
+                }}
+              />
+            )}
           </div>
         ) : null,
     },
