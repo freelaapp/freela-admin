@@ -26,7 +26,6 @@ import {
 import type { ProviderStatusFilter } from "@/modules/admin/infrastructure/admin-api";
 import type { Column } from "@/components/shared/data-table";
 import { describeActiveFilters, ServerDataTable, type ServerFilter } from "@/components/shared/server-data-table";
-import { StatusBadge } from "@/components/shared/status-badge";
 import { SignupOriginBadges } from "@/components/admin/signup-origin-badges";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -520,7 +519,7 @@ function FreelancersContent() {
             </span>
           )}
           <span className="text-xs text-[#525252]">
-            Orientação: <span className="font-medium text-[#1d1d1b]">{orientationStatusLabel(row.raw.orientationStatus)}</span>
+            Orientação: <span className="font-medium text-[#1d1d1b]">{orientationStatusLabel(row.raw.orientationStatus ?? null)}</span>
           </span>
           {row.lowPriority && (
             <span
