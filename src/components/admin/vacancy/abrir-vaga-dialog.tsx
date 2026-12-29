@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { CalendarPlus, Info, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -48,6 +48,8 @@ interface AbrirVagaDialogProps {
   contractorCity: string | null;
   /** Cidades já conhecidas do painel (mesma fonte da tela "Cidades"). */
   cityOptions: string[];
+  /** Aviso sobre a lista de cidades (carregando, falhou), embaixo do campo. */
+  citiesNotice?: ReactNode;
   onClose: () => void;
 }
 
@@ -76,6 +78,7 @@ export function AbrirVagaDialog({
   companyName,
   contractorCity,
   cityOptions,
+  citiesNotice,
   onClose,
 }: AbrirVagaDialogProps) {
   const { data: categories, isLoading, isError } = useCatalogCategories();
@@ -437,6 +440,7 @@ export function AbrirVagaDialog({
                 </option>
               ))}
             </NativeSelect>
+            {citiesNotice}
           </div>
 
           <div className="space-y-1.5">

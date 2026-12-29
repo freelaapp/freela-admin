@@ -23,8 +23,19 @@ vi.mock("@/lib/download-blob", async (importOriginal) => ({
 }));
 vi.mock("@/modules/admin/infrastructure/cities-catalog-api", () => ({ getCitiesCatalog: vi.fn() }));
 vi.mock("@/components/admin/vacancy/abrir-vaga-dialog", () => ({
-  AbrirVagaDialog: ({ contractorCity, cityOptions }: { contractorCity: string | null; cityOptions: string[] }) => (
-    <div data-testid="vaga-probe">{`${contractorCity} | ${cityOptions.join(",")}`}</div>
+  AbrirVagaDialog: ({
+    contractorCity,
+    cityOptions,
+    citiesNotice,
+  }: {
+    contractorCity: string | null;
+    cityOptions: string[];
+    citiesNotice?: React.ReactNode;
+  }) => (
+    <div>
+      <div data-testid="vaga-probe">{`${contractorCity} | ${cityOptions.join(",")}`}</div>
+      <div data-testid="vaga-aviso">{citiesNotice}</div>
+    </div>
   ),
 }));
 // Sonda: exclui "de verdade" (a mesma invalidação do hook) sem o formulário.
@@ -275,12 +286,12 @@ describe("/empresas: detalhe lido ao abrir", () => {
 });
 
 describe("/empresas: abrir vaga, excluir e planilha", () => {
-  it("as cidades vêm do catálogo, do estado da empresa, e não das linhas da página", async () => {
+  it("as cidades vêm do catálogo inteiro, de todos os estados, e não das linhas da página", async () => {
     renderPage();
     await loaded();
     click("Abrir vaga em nome da empresa");
     await waitFor(() =>
-      expect(screen.getByTestId("vaga-probe").textContent).toBe("Jundiaí | Campinas,Jundiaí,Ubatuba"),
+      expect(screen.getByTestId("vaga-probe").textContent).toBe("Jundiaí | Campinas,Jundiaí,Ubatuba,Niterói"),
     );
   });
 
@@ -290,7 +301,16 @@ describe("/empresas: abrir vaga, excluir e planilha", () => {
     await loaded();
     click("Abrir vaga em nome da empresa");
     expect(await screen.findByText(/Não conseguimos carregar a lista de cidades/)).toBeInTheDocument();
+    expect(screen.getByTestId("vaga-aviso")).toHaveTextContent("Não conseguimos carregar a lista de cidades");
     expect(screen.getByTestId("vaga-probe")).toHaveTextContent("Jundiaí |");
+  });
+
+  it("enquanto o catálogo carrega, o diálogo diz que está carregando", async () => {
+    vi.mocked(getCitiesCatalog).mockReturnValue(new Promise(() => {}));
+    renderPage();
+    await loaded();
+    click("Abrir vaga em nome da empresa");
+    expect(screen.getByTestId("vaga-aviso")).toHaveTextContent("Carregando a lista de cidades…");
   });
 
   it("excluir uma empresa relê a lista e os contadores", async () => {

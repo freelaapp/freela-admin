@@ -526,7 +526,6 @@ export default function EmpresasPage() {
             contractorUserId={vacancyOwnerUserId}
             companyName={nameOf(selectedItem)}
             city={selectedItem.city || null}
-            uf={selectedItem.uf}
             onClose={closeModal}
           />
         );
