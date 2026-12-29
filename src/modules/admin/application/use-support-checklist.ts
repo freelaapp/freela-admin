@@ -17,8 +17,10 @@ import { vacancyIdGroups } from "./vacancy-id-groups";
  * O checklist do suporte, agora compartilhado por TODO o time (era `localStorage`
  * por navegador). Um `useQuery` só para o painel inteiro — o banner, o card e a
  * gaveta leem o mesmo cache — com escrita otimista para o tique responder na hora
- * como respondia offline. O Modo Painel já refetch a cada 60s, então o tique de
- * uma máquina aparece na outra sozinho.
+ * como respondia offline. O Modo Painel recarrega as VAGAS a cada 60 s, mas o
+ * checklist não tem recarga por tempo: o tique dado em outra máquina aparece
+ * quando a janela volta ao foco, quando a tela é montada de novo ou quando muda o
+ * conjunto de vagas (a leitura vale 30 s).
  */
 
 export interface ChecklistTick {
