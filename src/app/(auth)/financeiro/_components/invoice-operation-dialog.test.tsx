@@ -259,9 +259,14 @@ describe("Juntar fatura", () => {
     await open("Juntar com outra fatura");
 
     await within(dialog()).findByText("A nota fiscal ainda está saindo na prefeitura.");
+    expect(within(dialog()).getByRole("alert")).toHaveTextContent("Não dá para fazer agora");
     typeReason();
     expect(confirm("Juntar faturas")).toBeDisabled();
     expect(dialog()).not.toHaveTextContent("A loja não é avisada agora");
+
+    vi.mocked(previewInvoiceOperation).mockResolvedValue(MERGE_PREVIEW);
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Atualizar prévia" }));
+    await within(dialog()).findByText(MERGE_PREVIEW.effects[0]);
   });
 
   it("prévia com erro: a mensagem e o 'Tentar de novo'", async () => {
@@ -272,6 +277,7 @@ describe("Juntar fatura", () => {
     await open("Juntar com outra fatura");
 
     await within(dialog()).findByText("Fatura não encontrada.");
+    expect(within(dialog()).getByRole("alert")).toHaveTextContent("Fatura não encontrada.");
     typeReason();
     expect(confirm("Juntar faturas")).toBeDisabled();
     fireEvent.click(within(dialog()).getByRole("button", { name: "Tentar de novo" }));
@@ -303,7 +309,45 @@ describe("Juntar fatura", () => {
     await waitFor(() => expect(mergeInvoice).toHaveBeenCalledTimes(2));
     const [first, second] = vi.mocked(mergeInvoice).mock.calls;
     expect(second[1]).toEqual(first[1]);
-    expect(previewInvoiceOperation).toHaveBeenCalledTimes(1);
+    // A da abertura e a releitura da primeira confirmação; a repetição não relê.
+    expect(previewInvoiceOperation).toHaveBeenCalledTimes(2);
+  });
+
+  it("a prévia mudou desde a abertura (mesmos números, outros efeitos): não envia e mostra a nova", async () => {
+    const newEffects = ["A nota fiscal nº 55 será cancelada na prefeitura."];
+    renderPage();
+    await readyToMerge();
+    vi.mocked(previewInvoiceOperation).mockResolvedValue({ ...MERGE_PREVIEW, effects: newEffects });
+    fireEvent.click(confirm("Juntar faturas"));
+
+    await within(dialog()).findByText(newEffects[0]);
+    expect(within(dialog()).getByRole("alert")).toHaveTextContent(
+      "A prévia mudou desde que você abriu. Confira o que vai acontecer agora e confirme de novo.",
+    );
+    expect(mergeInvoice).not.toHaveBeenCalled();
+    await waitFor(() => expect(confirm("Juntar faturas")).toBeEnabled());
+    fireEvent.click(confirm("Juntar faturas"));
+    await waitFor(() => expect(mergeInvoice).toHaveBeenCalledTimes(1));
+  });
+
+  it("a releitura da confirmação falha: nada é enviado", async () => {
+    renderPage();
+    await readyToMerge();
+    vi.mocked(previewInvoiceOperation).mockRejectedValueOnce(
+      apiError(500, "X", "Não deu para calcular."),
+    );
+    fireEvent.click(confirm("Juntar faturas"));
+
+    expect(await within(dialog()).findByRole("alert")).toHaveTextContent("Não deu para calcular.");
+    expect(mergeInvoice).not.toHaveBeenCalled();
+  });
+
+  it("diz de quando é a prévia", async () => {
+    renderPage();
+    await readyToMerge();
+
+    expect(dialog()).toHaveTextContent(/Fonte: prévia do servidor de \d{2}\/\d{2}.*\d{2}[:h]\d{2}/);
+    expect(dialog()).not.toHaveTextContent("itens de agora");
   });
 
   it("sem resposta, fechar e reabrir: o mesmo corpo repete o requestId", async () => {
@@ -342,10 +386,13 @@ describe("Juntar fatura", () => {
       expected: { ...MERGE_PREVIEW.expected, sourceTotalInCents: 50000 },
     };
     const message = "A fatura mudou desde que você abriu esta tela. Confira os números e confirme de novo.";
-    vi.mocked(mergeInvoice).mockRejectedValueOnce(apiError(409, "INVOICE_CHANGED", message));
+    // A fatura muda entre a releitura e o pedido.
+    vi.mocked(mergeInvoice).mockImplementationOnce(async () => {
+      vi.mocked(previewInvoiceOperation).mockResolvedValue(changed);
+      throw apiError(409, "INVOICE_CHANGED", message);
+    });
     renderPage();
     await readyToMerge();
-    vi.mocked(previewInvoiceOperation).mockResolvedValue(changed);
     fireEvent.click(confirm("Juntar faturas"));
 
     await within(dialog()).findByText(changed.effects[0]);
@@ -433,6 +480,26 @@ describe("Cancelar fatura", () => {
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
         "Fatura FAT-2026-000123 cancelada. Os serviços voltam para a próxima fatura.",
+      ),
+    );
+  });
+
+  it("fatura sem serviço (só mensalidade): fala em itens", async () => {
+    vi.mocked(previewInvoiceOperation).mockResolvedValue({
+      ...CANCEL_PREVIEW,
+      source: { before: side({ serviceCount: 0 }), after: EMPTIED },
+    });
+    renderPage();
+    await open("Cancelar fatura");
+    await within(dialog()).findByText(CANCEL_PREVIEW.effects[0]);
+    expect(dialog()).toHaveTextContent("Os itens voltam para a próxima fatura.");
+    expect(dialog()).not.toHaveTextContent("Os serviços voltam");
+    typeReason();
+    fireEvent.click(confirm("Cancelar fatura"));
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Fatura FAT-2026-000123 cancelada. Os itens voltam para a próxima fatura.",
       ),
     );
   });

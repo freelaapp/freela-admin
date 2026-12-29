@@ -5,7 +5,12 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { dayLabel, formatBrl, periodLabel } from "@/modules/admin/application/invoice-presentation";
+import {
+  dayLabel,
+  formatBrl,
+  formatInstantBrt,
+  periodLabel,
+} from "@/modules/admin/application/invoice-presentation";
 import {
   useInvoiceOperationPreview,
   useRefreshBilling,
@@ -35,6 +40,13 @@ const FIXED_NOTICE: Record<InvoiceOperationKind, string> = {
 
 const UNANSWERED_TEXT =
   "Não veio resposta do servidor. O pedido pode ter chegado: antes de repetir, confira o andamento na fatura.";
+
+const PREVIEW_CHANGED =
+  "A prévia mudou desde que você abriu. Confira o que vai acontecer agora e confirme de novo.";
+
+/** O que volta a ser cobrado: fatura só com mensalidade não tem serviço. */
+const comingBack = (serviceCount: number | undefined) =>
+  serviceCount === 0 ? "Os itens voltam" : "Os serviços voltam";
 
 /** O pedido que ficou sem resposta: o mesmo corpo repete o mesmo id. */
 type UnansweredRequest = { body: string; id: string } | null;
@@ -102,6 +114,7 @@ function announce(
   kind: InvoiceOperationKind,
   { status, steps, sourceInvoice, targetInvoice }: InvoiceOperationResult,
   openInvoice: (id: string) => void,
+  serviceCount: number,
 ) {
   const detail = steps.find((s) => s.detail)?.detail ?? null;
   const sticky = (description: string | null) => ({
@@ -113,7 +126,7 @@ function announce(
   if (status === "DONE") {
     if (kind === "CANCEL") {
       const name = sourceInvoice ? `Fatura ${sourceInvoice.number}` : "Fatura";
-      toast.success(`${name} cancelada. Os serviços voltam para a próxima fatura.`);
+      toast.success(`${name} cancelada. ${comingBack(serviceCount)} para a próxima fatura.`);
     } else {
       toastMerged(targetInvoice, openInvoice);
     }
@@ -164,6 +177,8 @@ function OperationDialog({
   // Mexe em cobrança e nota: o clique duplo não manda dois pedidos.
   const submitting = useRef(false);
   const unanswered = useRef(false);
+  // Relendo a prévia antes de enviar.
+  const [checking, setChecking] = useState(false);
 
   const data = chosen && !preview.isError ? preview.data : undefined;
   const ready = !!data?.allowed && !preview.isFetching;
@@ -184,13 +199,30 @@ function OperationDialog({
       expected: data.expected,
     };
     const key = JSON.stringify([invoiceId, kind, body]);
-    if (request.current?.body !== key) request.current = { body: key, id: newRequestId() };
+    const replay = request.current?.body === key;
     try {
+      // A API só compara totais e itens: notas, Pix e repasses podem ter mudado
+      // sem isso. A repetição de um pedido sem resposta vai como foi, sem reler.
+      if (!replay) {
+        setChecking(true);
+        const fresh = await preview.refetch();
+        setChecking(false);
+        // Com erro, o próprio quadro da prévia mostra; nada é enviado.
+        if (fresh.isError || !fresh.data) return;
+        if (JSON.stringify(fresh.data) !== JSON.stringify(data)) {
+          setError(PREVIEW_CHANGED);
+          return;
+        }
+      }
+      if (request.current?.body !== key) request.current = { body: key, id: newRequestId() };
       const result = await mutation.mutateAsync({ ...body, requestId: request.current.id });
       // Respondido: confirmar de novo é outro pedido, e não a repetição deste.
       request.current = null;
-      announce(kind, result, (target) =>
-        router.push(`/financeiro/faturas/${encodeURIComponent(target)}`),
+      announce(
+        kind,
+        result,
+        (target) => router.push(`/financeiro/faturas/${encodeURIComponent(target)}`),
+        data.source.before.serviceCount,
       );
       onClose();
     } catch (err) {
@@ -222,14 +254,14 @@ function OperationDialog({
       description={
         merge
           ? `A fatura ${number} entra na fatura escolhida e deixa de existir.`
-          : "Os serviços voltam para a próxima fatura."
+          : `${comingBack(data?.source.before.serviceCount)} para a próxima fatura.`
       }
       submitLabel={merge ? "Juntar faturas" : CANCEL_LABEL}
       pendingLabel="Enviando..."
       submitTone="neutral"
       closeLabel="Voltar"
       canSubmit={valid && ready}
-      pending={mutation.isPending}
+      pending={checking || mutation.isPending}
       error={error}
       onSubmit={submit}
       onClose={close}
@@ -238,7 +270,7 @@ function OperationDialog({
         <CandidateSelect
           candidates={candidates}
           value={targetId}
-          disabled={mutation.isPending}
+          disabled={checking || mutation.isPending}
           onChange={(value) => {
             setTargetId(value);
             setError(null);
@@ -249,7 +281,7 @@ function OperationDialog({
         <p className="text-sm text-[#737373]">Escolha a fatura para ver a prévia.</p>
       ) : preview.isError ? (
         <div className="space-y-2 text-sm">
-          <p className="text-[#b91c1c]">
+          <p role="alert" className="text-[#b91c1c]">
             {apiErrorOf(preview.error).message ?? "Não foi possível calcular a prévia."}
           </p>
           <Button variant="outline" size="sm" onClick={() => preview.refetch()}>
@@ -261,7 +293,7 @@ function OperationDialog({
           Calculando a prévia...
         </p>
       ) : (
-        <Preview preview={data} />
+        <Preview preview={data} readAt={preview.dataUpdatedAt} onRefresh={() => preview.refetch()} />
       )}
       <ReasonField value={reason} onChange={setReason} />
     </ActionDialog>
@@ -305,16 +337,30 @@ function CandidateSelect({
 }
 
 /** A prévia como veio: a tela não soma, não recalcula e não inventa efeito. */
-function Preview({ preview }: { preview: InvoiceOperationPreview }) {
+function Preview({
+  preview,
+  readAt,
+  onRefresh,
+}: {
+  preview: InvoiceOperationPreview;
+  /** Quando o painel leu a prévia. */
+  readAt: number;
+  onRefresh: () => void;
+}) {
   if (!preview.allowed) {
     return (
-      <div className="rounded-lg border border-[#fde68a] bg-[#fffbeb] p-2.5 text-sm text-[#b45309]">
-        <p className="font-medium">Não dá para fazer agora:</p>
-        <ul className="mt-1 space-y-1">
-          {preview.blockers.map((blocker) => (
-            <li key={`${blocker.code}-${blocker.message}`}>{blocker.message}</li>
-          ))}
-        </ul>
+      <div className="space-y-2 rounded-lg border border-[#fde68a] bg-[#fffbeb] p-2.5 text-sm text-[#b45309]">
+        <div role="alert">
+          <p className="font-medium">Não dá para fazer agora:</p>
+          <ul className="mt-1 space-y-1">
+            {preview.blockers.map((blocker) => (
+              <li key={`${blocker.code}-${blocker.message}`}>{blocker.message}</li>
+            ))}
+          </ul>
+        </div>
+        <Button variant="outline" size="sm" onClick={onRefresh}>
+          Atualizar prévia
+        </Button>
       </div>
     );
   }
@@ -325,7 +371,7 @@ function Preview({ preview }: { preview: InvoiceOperationPreview }) {
         {preview.target && <Side {...preview.target} />}
         <p className="text-[#525252] [overflow-wrap:anywhere]">{`Conta: ${preview.totalCalc}`}</p>
         <p className="text-xs text-[#737373]">
-          Fonte: prévia do servidor, com os itens de agora. Nada é gravado antes de você confirmar.
+          {`Fonte: prévia do servidor de ${formatInstantBrt(new Date(readAt).toISOString())}. Nada é gravado antes de você confirmar.`}
         </p>
       </div>
       <div>
