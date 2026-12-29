@@ -3,6 +3,8 @@
 import { useId, useMemo, useState } from "react";
 import { Search, ChevronUp, ChevronDown, ChevronsUpDown, Loader2 } from "lucide-react";
 
+import { LIST_TEXTS } from "@/modules/shared/domain/server-list-texts";
+
 /**
  * Papel da coluna no cartão do celular (abaixo de `md`, spec 2026-09-24 §D).
  * Sem isto: a 1ª coluna é o título; header "Ações" ou vazio vai para o rodapé;
@@ -134,18 +136,22 @@ function CardFields<T>({ columns, indexes, row }: { columns: Column<T>[]; indexe
   );
 }
 
-function CardMore<T>(props: { columns: Column<T>[]; indexes: number[]; row: T }) {
+function CardMore<T>({ titleId, ...props }: { columns: Column<T>[]; indexes: number[]; row: T; titleId?: string }) {
   const [open, setOpen] = useState(false);
+  const buttonId = useId();
   return (
     <div className="mt-2">
       {open && <CardFields {...props} />}
       <button
         type="button"
+        id={buttonId}
+        // "Ver mais" + o título do cartão: numa lista, os botões não podem ter todos o mesmo nome.
+        aria-labelledby={titleId && `${buttonId} ${titleId}`}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
         className="mt-1 flex min-h-11 w-full items-center justify-center gap-1 rounded-lg text-xs font-medium text-[#525252] hover:bg-[#f7f7f7]"
       >
-        {open ? "Ver menos" : "Ver mais"}
+        {open ? LIST_TEXTS.seeLess : LIST_TEXTS.seeMore}
         {open ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
       </button>
     </div>
@@ -217,6 +223,7 @@ export function DataTable<T extends { id?: string | number }>({
   };
 
   const sortSelectId = useId();
+  const cardId = useId();
   const card = planMobileCard(columns);
   // Modos novos: cabeçalho que o teclado alcança, linha que recebe foco e alvos de 44 px.
   // Em "both" sem `serverSort`, o HTML é o de sempre.
@@ -415,12 +422,17 @@ export function DataTable<T extends { id?: string | number }>({
               {sortedData.map((row, rowIdx) => (
                 <li key={rowKey(row, rowIdx)} {...rowFocusProps(row, rowIdx)} className="rounded-lg border border-[#e5e5e5] bg-white p-3 text-sm">
                   {card.title !== null && (
-                    <div className="break-words font-semibold text-[#1d1d1b]">
+                    <div id={`${cardId}-${rowIdx}`} className="break-words font-semibold text-[#1d1d1b]">
                       {renderCell(columns[card.title], row)}
                     </div>
                   )}
                   {card.fields.length > 0 && <CardFields columns={columns} indexes={card.fields} row={row} />}
-                  {card.more.length > 0 && <CardMore columns={columns} indexes={card.more} row={row} />}
+                  {card.more.length > 0 && <CardMore
+                      columns={columns}
+                      indexes={card.more}
+                      row={row}
+                      titleId={card.title === null ? undefined : `${cardId}-${rowIdx}`}
+                    />}
                   {card.actions.length > 0 && (
                     <div
                       data-testid="data-table-card-actions"

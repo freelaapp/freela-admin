@@ -100,13 +100,19 @@ describe("DataTable — ordem do servidor", () => {
 describe("DataTable — 'Ver mais' no cartão", () => {
   it("coluna 'more' fica fechada até tocar", () => {
     render(<DataTable columns={COLUMNS} data={[ROWS[0]]} layout="cards" />);
-    const button = cards().getByRole("button", { name: "Ver mais" });
+    const button = cards().getByRole("button", { name: "Ver mais Bruno" });
     expect(button).toHaveAttribute("aria-expanded", "false");
     expect(cards().queryByText("c-1")).not.toBeInTheDocument();
 
     fireEvent.click(button);
     expect(cards().getByText("c-1")).toBeInTheDocument();
-    expect(cards().getByRole("button", { name: "Ver menos" })).toHaveAttribute("aria-expanded", "true");
+    expect(cards().getByRole("button", { name: "Ver menos Bruno" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("cada botão diz de quem é", () => {
+    render(<DataTable columns={COLUMNS} data={ROWS} layout="cards" />);
+    expect(cards().getByRole("button", { name: "Ver mais Bruno" })).toBeInTheDocument();
+    expect(cards().getByRole("button", { name: "Ver mais Ana" })).toBeInTheDocument();
   });
 
   it("planMobileCard separa 'more' sem mexer no resto", () => {
