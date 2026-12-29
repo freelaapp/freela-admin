@@ -159,7 +159,7 @@ export default function ParceriasPage() {
       className: "hidden lg:table-cell",
     },
     {
-      header: "Status",
+      header: "Situação",
       accessor: (row: PartnershipItem) => (
         <span
           className={

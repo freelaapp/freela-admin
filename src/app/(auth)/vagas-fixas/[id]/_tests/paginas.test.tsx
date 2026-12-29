@@ -10,7 +10,7 @@ vi.mock("@/modules/auth/application/use-area-guard", () => ({
 }));
 vi.mock("@/modules/admin/infrastructure/fixed-jobs-api", async (orig) => ({
   ...(await orig<object>()),
-  getAdminFixedJobs: async () => [],
+  getFixedJobReach: async () => ({ city: null, uf: null, semCoordenada: false, alcance: 0, doCargo: 0 }),
   getFixedJobKanban: h.board,
   getFixedJobKanbanCards: h.cards,
   getFixedJobApplicationsPage: h.page,
@@ -58,6 +58,8 @@ describe("Candidatos da vaga fixa, em páginas", () => {
     fireEvent.click(within(column).getByRole("button", { name: "Carregar mais" }));
     expect(await within(column).findByText("Bia")).toBeInTheDocument();
     expect(within(column).getByText("Ana")).toBeInTheDocument();
+    // Cabeçalho vem do quadro: total = ativas + recusadas.
+    expect(screen.getByText("90 candidatura(s)")).toBeInTheDocument();
     expect(h.cards).toHaveBeenCalledWith("v1", "INTERVIEW", "c1");
   });
 

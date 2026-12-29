@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -36,7 +36,6 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import {
-  useAdminFixedJobs,
   useFixedJobApplication,
   useFixedJobApplications,
   useFixedJobKanban,
@@ -504,15 +503,16 @@ export default function VagaFixaCandidatosPage() {
   // área liberada.
   const { isChecking, allowed } = useAreaGuard("FIXED_JOBS");
 
-  // O cabeçalho (título/empresa/local) reaproveita a listagem admin já existente.
-  const { data: posts } = useAdminFixedJobs();
-  const post = useMemo(() => posts?.find((p) => p.id === postId) ?? null, [posts, postId]);
-
   const statusMutation = useSetFixedJobApplicationStatus(postId);
 
   // Kanban de seleção (visão default): board por etapa + score de compatibilidade determinístico.
   const [modo, setModo] = useState<"kanban" | "lista">("kanban");
   const kanbanQuery = useFixedJobKanban(postId);
+  // O cabeçalho vem junto do quadro: a tela não precisa ler a lista de todas as vagas.
+  const board = kanbanQuery.data;
+  const post = board?.post
+    ? { ...board.post, applicationCount: board.totalApplications + board.rejectedCount }
+    : null;
   const moveMutation = useMoveFixedJobApplication(postId);
   const matchScoreMutation = useRunFixedJobMatchScore(postId);
 

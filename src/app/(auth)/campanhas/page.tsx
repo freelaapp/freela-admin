@@ -58,7 +58,7 @@ const FILTERS: readonly ServerFilter[] = [
     options: STATUSES.map((value) => ({ value, label: CAMPAIGN_STATUS_LABEL[value] })),
   },
 ];
-/** Campanha disparando muda sozinha: relê o que está aberto de tempos em tempos. */
+/** Campanha agendada ou disparando muda sozinha: relê o que está aberto de tempos em tempos. */
 const RUNNING_REFRESH_MS = 60_000;
 
 function Spinner() {
@@ -106,7 +106,7 @@ function CampanhasScreen() {
     // O aviso do agendador vem na resposta: sem lembrar as linhas, abrir a tela sempre pergunta.
     remember: false,
   });
-  const hasRunning = table.rows.some((row) => row.status === "RUNNING");
+  const hasRunning = table.rows.some((row) => row.status === "RUNNING" || row.status === "SCHEDULED");
   const refreshRef = useRef(table.refresh);
   refreshRef.current = table.refresh;
   useEffect(() => {

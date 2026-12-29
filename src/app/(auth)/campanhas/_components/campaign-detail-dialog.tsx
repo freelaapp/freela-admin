@@ -353,7 +353,7 @@ export function CampaignDetailDialog({ campaignId, onClose }: Props) {
       header: "Canal",
       accessor: (row: CampaignRecipient) => (row.channel === "WHATSAPP" ? "WhatsApp" : "E-mail"),
     },
-    { header: "Status", accessor: (row: CampaignRecipient) => <StatusCell row={row} /> },
+    { header: "Situação", accessor: (row: CampaignRecipient) => <StatusCell row={row} /> },
     { header: "Resposta", accessor: (row: CampaignRecipient) => <ReplyCell row={row} /> },
     { header: "Saiu", accessor: (row: CampaignRecipient) => <OptOutCell row={row} /> },
     {

@@ -159,8 +159,8 @@ export function useVipKanban(cycleId: string) {
  * Funil inteiro, para quem precisa de TODOS os cartões (reenvio em lote). A chave começa pela do
  * funil: mover ou reenviar relê os dois.
  */
-export function useVipFullKanban(cycleId: string, enabled = true) {
-  return useQuery({ queryKey: [...VIP_KEYS.kanban(cycleId), "full"], queryFn: () => getVipKanban(cycleId), enabled: enabled && !!cycleId, refetchInterval: 60_000 });
+export function useVipFullKanban(cycleId: string, { enabled = true, refetchInterval }: { enabled?: boolean; refetchInterval?: number } = {}) {
+  return useQuery({ queryKey: [...VIP_KEYS.kanban(cycleId), "full"], queryFn: () => getVipKanban(cycleId), enabled: enabled && !!cycleId, refetchInterval });
 }
 /** Move otimista; 409 (transição inválida) devolve o card e mostra a mensagem do servidor. */
 export function useMoveVipStage(cycleId: string) {

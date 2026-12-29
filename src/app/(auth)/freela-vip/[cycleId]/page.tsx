@@ -37,10 +37,10 @@ function CycleScreen() {
   const { data: cycle, isLoading, isError, refetch } = useVipCycle(cycleId);
   const names = useContractorNames(cycle ? cycleStoreIds(cycle) : []);
   const { data: paged } = useVipKanban(cycleId);
-  // "Convites sem resposta" olha cartão por cartão (só quem veio da base): com coluna cortada, lê o
-  // funil inteiro para o número continuar exato.
-  const cut = !!paged?.columns.some((c) => (c.stage === "INVITED" || c.stage === "FORM_STARTED") && c.cards.length < c.count);
-  const { data: full } = useVipFullKanban(cycleId, cut);
+  // "Convites sem resposta" olha cartão por cartão em "Começou o formulário" (só quem veio da base):
+  // com essa coluna cortada, lê o funil inteiro uma vez (sem recarga de minuto em minuto).
+  const cut = !!paged?.columns.some((c) => c.stage === "FORM_STARTED" && c.cards.length < c.count);
+  const { data: full } = useVipFullKanban(cycleId, { enabled: cut });
   const board = cut ? full : paged;
   const [tab, setTab] = useState<CycleTab>(role.canAdmin ? "convidar" : "funil");
 

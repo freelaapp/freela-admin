@@ -39,7 +39,7 @@ function when(iso: string | null | undefined): string {
 /** Convidados que ainda não enviaram o formulário: situação, datas e reenvio. */
 export function InvitesTab({ cycleId, canAdmin, cycleActive = true }: { cycleId: string; canAdmin: boolean; cycleActive?: boolean }) {
   const router = useRouter();
-  const { data: board, isLoading, isError, refetch } = useVipFullKanban(cycleId);
+  const { data: board, isLoading, isError, refetch } = useVipFullKanban(cycleId, { refetchInterval: 60_000 });
   const resend = useResendVipInvites(cycleId);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [result, setResult] = useState<VipResendResult | null>(null);

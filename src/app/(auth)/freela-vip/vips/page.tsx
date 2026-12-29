@@ -68,7 +68,7 @@ function VipsScreen() {
                   <th scope="col" className="px-3 py-2">Cidade · função</th>
                   <th scope="col" className="px-3 py-2">Ciclo</th>
                   <th scope="col" className="px-3 py-2">Promovido em</th>
-                  <th scope="col" className="px-3 py-2">Status</th>
+                  <th scope="col" className="px-3 py-2">Situação</th>
                   <th scope="col" className="px-3 py-2"><span className="sr-only">Ações</span></th>
                 </tr>
               </thead>

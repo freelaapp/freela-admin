@@ -166,8 +166,9 @@ export function vipTodoCounts(board: VipKanbanBoard, ctx: { cycleHasBackground: 
   const fromBase = (stage: VipStatus) => cardsOf(stage).filter((c) => c.source === "BASE").length;
   const refsOk = n("REFERENCES_OK");
   return {
-    // Só convite da base conta como "sem resposta" — inscrito pelo link não foi convidado.
-    invitesWaiting: fromBase("INVITED") + fromBase("FORM_STARTED"),
+    // Só convite da base conta como "sem resposta" — inscrito pelo link não foi convidado. Quem
+    // está em "Convidado" sempre veio da base (o link público entra em "Entrou pelo link").
+    invitesWaiting: n("INVITED") + fromBase("FORM_STARTED"),
     waitlist: n("WAITLIST"),
     interview: n("INTERVIEW_SCHEDULED"),
     requestBackground: ctx.cycleHasBackground ? refsOk : 0,
