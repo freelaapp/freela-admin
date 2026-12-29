@@ -8,11 +8,13 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useVipContractors, useVipCycle, useVipKanban, useVipRole } from "@/modules/admin/application/use-freela-vip";
+import { useVipCycle, useVipFullKanban, useVipKanban, useVipRole } from "@/modules/admin/application/use-freela-vip";
+import { vipFormStartedCut } from "@/modules/admin/application/freela-vip-flow";
 import { cycleInviteBudget, formatDate } from "@/modules/admin/application/freela-vip-presentation";
 import { buildVipCycleLink } from "@/modules/admin/infrastructure/referral-link";
 import { VipGuard } from "../_components/vip-guard";
-import { redesLabel } from "../_components/rede-select";
+import { cycleStoreIds, redesLabel } from "../_components/rede-select";
+import { useContractorNames } from "@/modules/admin/application/use-contractor-options";
 import { PreselectedTab } from "../_components/preselected-tab";
 import { FunnelBoard } from "../_components/funnel-board";
 import { IndicatorsTab } from "../_components/indicators-tab";
@@ -34,8 +36,12 @@ function CycleScreen() {
   const router = useRouter();
   const role = useVipRole();
   const { data: cycle, isLoading, isError, refetch } = useVipCycle(cycleId);
-  const { data: contractors } = useVipContractors();
+  const names = useContractorNames(cycle ? cycleStoreIds(cycle) : []);
   const { data: board } = useVipKanban(cycleId);
+  // "Convites sem resposta" olha cartão por cartão em "Começou o formulário" (só quem veio da base):
+  // com essa coluna cortada, lê também o funil inteiro. Os totais seguem do quadro em páginas.
+  const cut = !!board && vipFormStartedCut(board);
+  const full = useVipFullKanban(cycleId, { enabled: cut, refetchInterval: cut ? 60_000 : undefined });
   const [tab, setTab] = useState<CycleTab>(role.canAdmin ? "convidar" : "funil");
 
   if (isLoading) return <div className="flex justify-center py-12 text-[#94A3B8]"><Loader2 className="h-5 w-5 animate-spin" aria-hidden /></div>;
@@ -69,7 +75,7 @@ function CycleScreen() {
     <div className="flex flex-col gap-4 px-4 pb-8 sm:px-6">
       <PageHeader
         title={cycle.name}
-        description={`${redesLabel(contractors, cycle)} · ${cycle.cities.join(", ")} · ${cycle.roles.join(", ")} · ${cycle.targetVacancies} vagas · ${cycleInviteBudget(cycle)} convites · ${formatDate(cycle.startsAt)} – ${formatDate(cycle.endsAt)}`}
+        description={`${redesLabel(names.labelOf, cycle)} · ${cycle.cities.join(", ")} · ${cycle.roles.join(", ")} · ${cycle.targetVacancies} vagas · ${cycleInviteBudget(cycle)} convites · ${formatDate(cycle.startsAt)} – ${formatDate(cycle.endsAt)}`}
         action={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => router.push("/freela-vip/avancado")}><ArrowLeft className="mr-1 h-4 w-4" aria-hidden />Ciclos</Button>
@@ -90,7 +96,7 @@ function CycleScreen() {
 
       <div className="grid gap-3 lg:grid-cols-2">
         {board ? (
-          <TodoStrip board={board} cycleHasBackground={hasBackground} onGo={setTab} />
+          <TodoStrip board={board} full={full.data} fullFailed={full.isError} cycleHasBackground={hasBackground} onGo={setTab} />
         ) : (
           <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 text-[12.5px] text-[#94A3B8]">Carregando o que há para fazer…</div>
         )}

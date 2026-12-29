@@ -1,6 +1,8 @@
 "use client";
 
 import { Briefcase, Building2, Mail, MapPin, Phone } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -81,10 +83,12 @@ interface AuthorProfileDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   author: AuthorProfile | null;
+  /** Quando o contato vem num segundo pedido. Sem isto, o que houver já está em `author`. */
+  contact?: { state: "loading" | "error" | "missing"; onRetry?: () => void };
 }
 
 /** Modal com o perfil de quem escreveu uma avaliação (aba Avaliações e histórico do freelancer). */
-export function AuthorProfileDialog({ open, onOpenChange, author }: AuthorProfileDialogProps) {
+export function AuthorProfileDialog({ open, onOpenChange, author, contact }: AuthorProfileDialogProps) {
   if (!author) return null;
 
   const location = [author.city, author.uf].filter(Boolean).join(" – ");
@@ -128,7 +132,24 @@ export function AuthorProfileDialog({ open, onOpenChange, author }: AuthorProfil
           {author.phone && <InfoRow icon={Phone}>{formatPhoneBr(author.phone)}</InfoRow>}
           {location && <InfoRow icon={MapPin}>{location}</InfoRow>}
           {author.jobTitle && <InfoRow icon={Briefcase}>{author.jobTitle}</InfoRow>}
-          {!hasDetails && (
+          {contact?.state === "loading" && (
+            <div role="status" aria-label="Carregando o contato" className="space-y-3">
+              <Skeleton className="h-5 w-2/3 motion-reduce:animate-none" />
+              <Skeleton className="h-5 w-1/2 motion-reduce:animate-none" />
+            </div>
+          )}
+          {contact?.state === "error" && (
+            <div className="space-y-2">
+              <p role="alert" className="text-sm text-red-700">Não conseguimos carregar o contato.</p>
+              <Button type="button" variant="outline" onClick={contact.onRetry} className="h-11 md:h-9">
+                Tentar de novo
+              </Button>
+            </div>
+          )}
+          {contact?.state === "missing" && (
+            <p role="alert" className="text-sm text-red-700">Esta avaliação não existe mais.</p>
+          )}
+          {!hasDetails && !contact && (
             <p className="text-sm text-[#737373]">Sem informações adicionais de contato.</p>
           )}
         </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { DataTable } from "@/components/shared/data-table";
 import { Star, Loader2 } from "lucide-react";
@@ -14,7 +14,6 @@ import {
   DialogFooter,
   DialogClose,
 } from "@/components/ui/dialog";
-import { useAdminFeedbacks } from "@/modules/admin/application/use-admin-feedbacks";
 import { useCasaAdminFeedbacks } from "@/modules/admin/application/use-casa-admin-feedbacks";
 import type { FeedbackItem } from "@/modules/admin/infrastructure/admin-api";
 import {
@@ -23,6 +22,7 @@ import {
   type AuthorProfile,
 } from "@/components/shared/author-profile-dialog";
 import { formatInstantDate } from "@/lib/date.utils";
+import { BrFeedbacks } from "./_components/br-feedbacks";
 import { RatingAverages } from "./_components/rating-averages";
 
 const formatDate = formatInstantDate;
@@ -92,10 +92,8 @@ type FeedbackModuleId = (typeof FEEDBACK_MODULES)[number]["id"];
 
 export default function AvaliacoesPage() {
   const [feedbackModule, setFeedbackModule] = useState<FeedbackModuleId>("br");
-  const brFeedbacks = useAdminFeedbacks();
-  const casaFeedbacks = useCasaAdminFeedbacks(feedbackModule === "casa");
-  const { data: feedbacks, isLoading, isError } =
-    feedbackModule === "br" ? brFeedbacks : casaFeedbacks;
+  // Bares e Restaurantes lê em páginas (`BrFeedbacks`); o que segue aqui é o Freela em Casa.
+  const { data: feedbacks, isLoading, isError } = useCasaAdminFeedbacks(feedbackModule === "casa");
   const [selectedAuthor, setSelectedAuthor] = useState<AuthorProfile | null>(null);
   /** Nota exata (1–5), ou `null` para todas. */
   const [notaFiltro, setNotaFiltro] = useState<number | null>(null);
@@ -213,7 +211,11 @@ export default function AvaliacoesPage() {
         ))}
       </div>
 
-      {isLoading ? (
+      {feedbackModule === "br" ? (
+        <Suspense>
+          <BrFeedbacks />
+        </Suspense>
+      ) : isLoading ? (
         <div className="flex items-center justify-center py-24">
           <Loader2 className="h-10 w-10 animate-spin text-[#eca826]" />
         </div>

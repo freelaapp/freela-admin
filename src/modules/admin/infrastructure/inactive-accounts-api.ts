@@ -1,4 +1,5 @@
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
+import type { QueuePageEnvelope } from "@/modules/shared/domain/server-list";
 
 /**
  * B6, D3: a lista das contas paradas (quem seria anonimizado, por quê, última atividade).
@@ -34,14 +35,19 @@ export interface InactiveAccountsList {
   mode: InactiveAccountsMode;
   /** O modo aplicar foi pedido, mas está recusado (falta a guarda dos registros): a rotina só lista. */
   applyRefused?: "HIRING_RECORDS_OFF" | null;
-  /** Total real de contas por situação (a lista traz no máximo 500). */
+  /** Total real de contas por situação. */
   totals?: Record<string, number>;
   items: InactiveAccountItem[];
 }
 
+/** Uma página (50 contas). Sem `page` na resposta, a API é a antiga e mandou até 500 de uma vez. */
 export async function listInactiveAccounts(
   status: InactiveAccountsFilter,
-): Promise<InactiveAccountsList> {
-  const res = await adminApi.get("/inactive-accounts", { params: { status } });
-  return res.data.data;
+  cursor?: string,
+): Promise<InactiveAccountsList & QueuePageEnvelope> {
+  const res = await adminApi.get("/inactive-accounts", {
+    params: { status, ...(cursor ? { cursor } : { paged: true }) },
+  });
+  const { data, page, total } = res.data;
+  return { ...data, ...(page ? { page, total } : {}) };
 }

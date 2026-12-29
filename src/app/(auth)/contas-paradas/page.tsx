@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
+import { ServerListFooter } from "@/components/shared/server-data-table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAnyAreaGuard } from "@/modules/auth/application/use-area-guard";
 import { useInactiveAccounts } from "@/modules/admin/application/use-inactive-accounts";
@@ -20,6 +21,9 @@ import {
   inactiveWhyText,
 } from "@/modules/admin/application/decisoes-presentation";
 import type { InactiveAccountsFilter } from "@/modules/admin/infrastructure/inactive-accounts-api";
+import type { ListNoun } from "@/modules/shared/domain/server-list-texts";
+
+const NOUN: ListNoun = { one: "conta", many: "contas", gender: "f", the: "as contas" };
 
 /**
  * Contas paradas há 12 meses (B6, D3): quem seria anonimizado, por quê e a última atividade.
@@ -39,9 +43,9 @@ export default function ContasParadasPage() {
     );
   }
 
-  const mode = list.data?.mode;
-  const items = list.data?.items ?? [];
-  const total = inactiveTotalFor(filter, list.data?.totals);
+  const mode = list.first?.mode;
+  const items = list.rows;
+  const total = inactiveTotalFor(filter, list.first?.totals);
   const tabLabel = INACTIVE_TABS.find(([v]) => v === filter)?.[1] ?? "";
 
   return (
@@ -53,7 +57,7 @@ export default function ContasParadasPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => list.refetch()}
+            onClick={list.refetch}
             disabled={list.isFetching}
           >
             <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${list.isFetching ? "animate-spin" : ""}`} />
@@ -72,7 +76,7 @@ export default function ContasParadasPage() {
         </p>
       )}
 
-      {list.data?.applyRefused && (
+      {list.first?.applyRefused && (
         <p
           role="alert"
           className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
@@ -104,7 +108,7 @@ export default function ContasParadasPage() {
           Não foi possível carregar a lista. Tente atualizar.
         </p>
       )}
-      {list.data && mode !== "OFF" && items.length === 0 && (
+      {list.first && mode !== "OFF" && items.length === 0 && (
         <p className="rounded-lg bg-[#f7f7f7] p-4 text-sm text-[#737373]">
           {INACTIVE_EMPTY[filter]}
         </p>
@@ -113,19 +117,23 @@ export default function ContasParadasPage() {
       {items.length > 0 && (
         <>
           <p className="mb-2 text-xs text-[#737373]" data-testid="inactive-count">
-            {inactiveCountText(items.length, tabLabel)}
+            {inactiveCountText(list.total?.value ?? items.length, tabLabel)}
           </p>
-          {items.length >= INACTIVE_LIST_LIMIT && (
+          {/* Só a API antiga corta sem dizer: com página, o rodapé mostra o que falta. */}
+          {!list.paged && items.length >= INACTIVE_LIST_LIMIT && (
             <p className="mb-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
               {total !== null && total > items.length
                 ? `A lista mostra ${items.length} de ${total} contas (as de uso mais antigo primeiro).`
                 : `A lista veio cortada em ${INACTIVE_LIST_LIMIT} contas (as de uso mais antigo primeiro): podem existir mais contas paradas do que as mostradas.`}
             </p>
           )}
+          <div ref={list.listRef}>
           <ul className="space-y-2">
             {items.map((item) => (
               <li
                 key={item.userId}
+                data-row-id={item.userId}
+                tabIndex={-1}
                 className="rounded-lg border border-[#e5e5e5] bg-white p-3"
               >
                 <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
@@ -147,6 +155,22 @@ export default function ContasParadasPage() {
               </li>
             ))}
           </ul>
+          </div>
+          {list.paged && (
+            <div className="mt-3 rounded-lg border border-[#e5e5e5] bg-white [&>div]:border-t-0">
+              <ServerListFooter
+                shown={items.length}
+                total={list.total?.value ?? null}
+                approx={list.total?.approx}
+                countedAt={list.countedAt}
+                noun={NOUN}
+                hasMore={list.hasMore}
+                isLoadingMore={list.isLoadingMore}
+                moreFailed={list.moreFailed}
+                onLoadMore={list.loadMore}
+              />
+            </div>
+          )}
         </>
       )}
     </div>

@@ -1,22 +1,20 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CycleDialog } from "./cycle-dialog";
 import type { VipCycle } from "@/modules/admin/infrastructure/freela-vip-api";
 
 const h = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn(), suggest: vi.fn() }));
 
+const STORES = [
+  { id: "c-l1", userId: "l1", name: "Coco Bambu Jundiaí", contactName: null, city: "Jundiaí", uf: "SP" },
+  { id: "c-l2", userId: "l2", name: "Coco Bambu Campinas", contactName: null, city: "Campinas", uf: "SP" },
+];
+vi.mock("@/modules/admin/infrastructure/admin-lists-api", () => ({
+  getContractorOptions: async () => ({ data: STORES, hasMore: false }),
+}));
 vi.mock("@/modules/admin/application/use-freela-vip", () => ({
-  useVipContractors: () => ({
-    data: [
-      { userId: "l1", companyName: "Coco Bambu Jundiaí", contactName: null, city: "Jundiaí", uf: "SP" },
-      { userId: "l2", companyName: "Coco Bambu Campinas", contactName: null, city: "Campinas", uf: "SP" },
-    ],
-    isLoading: false,
-    isError: false,
-    refetch: vi.fn(),
-  }),
   useVipCycleMutations: () => ({
     create: { mutate: h.create, isPending: false },
     update: { mutate: h.update, isPending: false },
@@ -67,20 +65,31 @@ function open() {
   return { onClose };
 }
 
+/** Marca uma loja pelo seletor. */
+async function pick(name: RegExp) {
+  const field = screen.getByRole("combobox", { name: "Lojas do ciclo (Premium)" });
+  fireEvent.focus(field);
+  fireEvent.click(field);
+  fireEvent.click(await screen.findByRole("option", { name }));
+  fireEvent.keyDown(field, { key: "Escape" });
+}
+
 describe("CycleDialog (1+ lojas)", () => {
+  afterEach(cleanup);
   beforeEach(() => {
     h.create.mockReset();
     h.update.mockReset();
     h.suggest.mockReset();
   });
 
-  it("achado 2: na edição a loja principal fica travada e não dá para desmarcar", () => {
+  it("achado 2: na edição a loja principal fica travada e não dá para desmarcar", async () => {
     openEdit();
-    const principal = screen.getByRole("checkbox", { name: /Coco Bambu Jundiaí/ });
-    expect(principal).toBeChecked();
-    expect(principal).toBeDisabled();
-    expect(screen.getByText(/principal, não muda/)).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: /Coco Bambu Campinas/ })).toBeEnabled();
+    const chosen = screen.getByRole("list", { name: "Lojas escolhidas" });
+    expect(await within(chosen).findByRole("button", { name: /Tirar Coco Bambu Campinas/ })).toBeEnabled();
+    expect(within(chosen).queryByRole("button", { name: /Tirar Coco Bambu Jundiaí/ })).not.toBeInTheDocument();
+    expect(within(chosen).getByText("principal, não muda")).toBeInTheDocument();
+    await pick(/Coco Bambu Jundiaí/);
+    expect(within(chosen).getAllByRole("listitem")).toHaveLength(2);
   });
 
   it("achado 2: ao salvar a edição a principal segue na frente, mesmo com a ordem da API trocada", async () => {
@@ -100,7 +109,7 @@ describe("CycleDialog (1+ lojas)", () => {
 
   it("achado 9: na criação, folga vazia continua omitida", async () => {
     open();
-    fireEvent.click(screen.getByRole("checkbox", { name: /Coco Bambu Jundiaí/ }));
+    await pick(/Coco Bambu Jundiaí/);
     fireEvent.change(screen.getByLabelText("Nome do ciclo"), { target: { value: "X" } });
     fireEvent.change(screen.getByLabelText("Cidades (separe por vírgula)"), { target: { value: "Campinas" } });
     fireEvent.change(screen.getByLabelText("Funções (slugs, separe por vírgula)"), { target: { value: "garcom" } });
@@ -109,15 +118,15 @@ describe("CycleDialog (1+ lojas)", () => {
     expect(h.create.mock.calls[0][0].slackPercent).toBeUndefined();
   });
 
-  it("sem loja marcada pede para escolher", () => {
+  it("sem loja marcada pede para escolher", async () => {
     open();
     expect(screen.getByText("Selecione pelo menos uma loja.")).toBeInTheDocument();
   });
 
   it("cria o ciclo com todas as lojas marcadas, a primeira como principal", async () => {
     open();
-    fireEvent.click(screen.getByRole("checkbox", { name: /Coco Bambu Campinas/ }));
-    fireEvent.click(screen.getByRole("checkbox", { name: /Coco Bambu Jundiaí/ }));
+    await pick(/Coco Bambu Campinas/);
+    await pick(/Coco Bambu Jundiaí/);
     fireEvent.change(screen.getByLabelText("Nome do ciclo"), { target: { value: "Rodada rede" } });
     fireEvent.change(screen.getByLabelText("Cidades (separe por vírgula)"), { target: { value: "Campinas" } });
     fireEvent.change(screen.getByLabelText("Funções (slugs, separe por vírgula)"), { target: { value: "garcom" } });
@@ -130,16 +139,16 @@ describe("CycleDialog (1+ lojas)", () => {
   });
 
   describe("rede: funções livres, sugestão e nota de corte", () => {
-    function fillBasics() {
-      fireEvent.click(screen.getByRole("checkbox", { name: /Coco Bambu Jundiaí/ }));
-      fireEvent.click(screen.getByRole("checkbox", { name: /Coco Bambu Campinas/ }));
+    async function fillBasics() {
+      await pick(/Coco Bambu Jundiaí/);
+      await pick(/Coco Bambu Campinas/);
       fireEvent.change(screen.getByLabelText("Nome do ciclo"), { target: { value: "VIP rede" } });
       fireEvent.change(screen.getByLabelText("Cidades (separe por vírgula)"), { target: { value: "Campinas" } });
     }
 
     it("Livre: sem função digitada salva com roles vazio", async () => {
       open();
-      fillBasics();
+      await fillBasics();
       expect(screen.getByText(/Informe ao menos uma função ou marque/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole("switch", { name: "Livre (qualquer função)" }));
       expect(screen.getByLabelText("Funções (slugs, separe por vírgula)")).toBeDisabled();
@@ -163,7 +172,7 @@ describe("CycleDialog (1+ lojas)", () => {
         }),
       );
       open();
-      fillBasics();
+      await fillBasics();
       fireEvent.click(screen.getByRole("button", { name: "Sugerir pelas vagas das lojas" }));
       expect(h.suggest.mock.calls[0][0]).toEqual(["l1", "l2"]);
       expect(screen.getByLabelText("Funções (slugs, separe por vírgula)")).toHaveValue("garcom, cumim");
@@ -173,14 +182,14 @@ describe("CycleDialog (1+ lojas)", () => {
       expect(h.create.mock.calls[0][0].roles).toEqual(["garcom", "cumim"]);
     });
 
-    it("Sugerir fica desligado sem loja marcada", () => {
+    it("Sugerir fica desligado sem loja marcada", async () => {
       open();
       expect(screen.getByRole("button", { name: "Sugerir pelas vagas das lojas" })).toBeDisabled();
     });
 
     it("nota de corte do ciclo aceita vírgula na criação; vazia é omitida", async () => {
       open();
-      fillBasics();
+      await fillBasics();
       fireEvent.change(screen.getByLabelText("Funções (slugs, separe por vírgula)"), { target: { value: "garcom" } });
       fireEvent.change(screen.getByLabelText("Nota de corte do ciclo (opcional)"), { target: { value: "4,5" } });
       fireEvent.click(screen.getByRole("button", { name: /Criar|Salvar/ }));
@@ -188,9 +197,9 @@ describe("CycleDialog (1+ lojas)", () => {
       expect(h.create.mock.calls[0][0].minAverageRating).toBe(4.5);
     });
 
-    it("nota de corte inválida bloqueia o salvar com a mensagem", () => {
+    it("nota de corte inválida bloqueia o salvar com a mensagem", async () => {
       open();
-      fillBasics();
+      await fillBasics();
       fireEvent.change(screen.getByLabelText("Nota de corte do ciclo (opcional)"), { target: { value: "4,55" } });
       expect(screen.getByText(/nota de corte deve ser de 0 a 5/)).toBeInTheDocument();
     });

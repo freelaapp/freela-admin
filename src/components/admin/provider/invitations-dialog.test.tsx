@@ -9,9 +9,12 @@ const api = vi.hoisted(() => ({ getInvitations: vi.fn(), exportInvitations: vi.f
 vi.mock("@/modules/admin/application/use-records-access", () => ({
   useRecordsAccess: () => access.records,
 }));
-// As opções do filtro "Empresa" vêm da lista de Empresas; sem o mock, o teste ia à rede (localhost:3001).
-vi.mock("@/modules/admin/application/use-contractor-options", () => ({
-  useContractorOptions: () => ({ data: [{ id: "ctr-1", name: "Bar do Zé" }] }),
+// O seletor de empresa procura na API; sem o mock, o teste ia à rede (localhost:3001).
+vi.mock("@/modules/admin/infrastructure/admin-lists-api", () => ({
+  getContractorOptions: async () => ({
+    data: [{ id: "ctr-1", userId: "u-1", name: "Bar do Zé", contactName: null, city: null, uf: null }],
+    hasMore: false,
+  }),
 }));
 vi.mock("@/modules/admin/infrastructure/invitations-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/modules/admin/infrastructure/invitations-api")>()),

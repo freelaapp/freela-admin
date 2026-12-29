@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AdminPrestartCheckItem } from "@/modules/admin/infrastructure/admin-api";
 
@@ -52,9 +52,10 @@ function renderPage() {
 
 describe("/confirmacao-do-dia: sinal de chegada", () => {
   beforeEach(() => vi.clearAllMocks());
+  afterEach(cleanup);
 
   it("com arrivalSignal: o texto aparece discreto no cartão do freelancer", async () => {
-    getChecks.mockResolvedValue([check({ arrivalSignal: { text: "Sem leitura às 17h32: permissão de localização negada (site)" } })]);
+    getChecks.mockResolvedValue({ items: [check({ arrivalSignal: { text: "Sem leitura às 17h32: permissão de localização negada (site)" } })] });
     renderPage();
     expect(await screen.findByText("Ana Souza")).toBeInTheDocument();
     expect(screen.getByTestId("arrival-signal")).toHaveTextContent(
@@ -63,9 +64,85 @@ describe("/confirmacao-do-dia: sinal de chegada", () => {
   });
 
   it("sem o campo (API antiga) ou com null: nada aparece", async () => {
-    getChecks.mockResolvedValue([check(), check({ id: "pc-2", candidacyId: "cand-2", arrivalSignal: null })]);
+    getChecks.mockResolvedValue({ items: [check(), check({ id: "pc-2", candidacyId: "cand-2", arrivalSignal: null })] });
     renderPage();
     expect((await screen.findAllByText("Ana Souza")).length).toBe(2);
     expect(screen.queryByTestId("arrival-signal")).not.toBeInTheDocument();
+  });
+});
+
+describe("/confirmacao-do-dia: em páginas (L07)", () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(cleanup);
+
+  const pageOf = (ids: string[], nextCursor: string | null, total: number | null) => ({
+    items: ids.map((id) => check({ id, candidacyId: `cand-${id}`, providerName: `Pessoa ${id}` })),
+    page: { limit: 50, nextCursor },
+    total: total === null ? null : { value: total, approx: false },
+  });
+
+  it("o número é o total do banco, com Mostrando X de Y e Carregar mais", async () => {
+    getChecks.mockResolvedValueOnce(pageOf(["a", "b"], "c2", 3)).mockResolvedValueOnce(pageOf(["c"], null, null));
+    renderPage();
+    expect(await screen.findByText("Mostrando 2 de 3 freelancers")).toBeInTheDocument();
+    expect(screen.getByTestId("prestart-count")).toHaveTextContent("3 freelancers");
+
+    fireEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
+    expect(await screen.findByText("Mostrando todos os 3 freelancers")).toBeInTheDocument();
+    expect(screen.getByText("Pessoa c")).toBeInTheDocument();
+    expect(getChecks.mock.lastCall?.[0]).toMatchObject({ filter: "pending", cursor: "c2" });
+    expect(screen.getByTestId("prestart-count")).toHaveTextContent("3 freelancers");
+  });
+
+  it("API antiga (sem page e total): conta o que veio, sem Carregar mais", async () => {
+    getChecks.mockResolvedValue({ items: [check()] });
+    renderPage();
+    expect(await screen.findByText("Ana Souza")).toBeInTheDocument();
+    expect(screen.getByTestId("prestart-count")).toHaveTextContent("1 freelancer");
+    expect(screen.queryByRole("button", { name: "Carregar mais" })).not.toBeInTheDocument();
+  });
+
+  it("a releitura sozinha não passa de um pedido por minuto, em média, com 3 páginas abertas", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      getChecks.mockImplementation(async ({ cursor }: { cursor?: string }) =>
+        cursor === "c3" ? pageOf(["c"], null, null) : cursor === "c2" ? pageOf(["b"], "c3", null) : pageOf(["a"], "c2", 3),
+      );
+      renderPage();
+      fireEvent.click(await screen.findByRole("button", { name: "Carregar mais" }));
+      await screen.findByText("Pessoa b");
+      fireEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
+      await screen.findByText("Pessoa c");
+      getChecks.mockClear();
+
+      await act(() => vi.advanceTimersByTimeAsync(65_000));
+      expect(getChecks).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(120_000));
+      expect(getChecks).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("com uma página só, a releitura continua de minuto em minuto", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      getChecks.mockResolvedValue(pageOf(["a"], null, 1));
+      renderPage();
+      await screen.findByText("Pessoa a");
+      getChecks.mockClear();
+      await act(() => vi.advanceTimersByTimeAsync(65_000));
+      expect(getChecks).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("trocar o filtro volta à primeira página", async () => {
+    getChecks.mockResolvedValue(pageOf(["a"], null, 1));
+    renderPage();
+    await screen.findByText("Pessoa a");
+    fireEvent.click(screen.getByRole("button", { name: "Todas" }));
+    await waitFor(() => expect(getChecks.mock.lastCall?.[0]).toMatchObject({ filter: "all", cursor: undefined }));
   });
 });

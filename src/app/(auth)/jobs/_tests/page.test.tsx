@@ -12,6 +12,14 @@ const state = vi.hoisted(() => ({
   avulsa: null as VacancyItem | null,
   vacancies: undefined as VacancyItem[] | undefined,
   isSuperAdmin: false,
+  contactIds: [] as (string | undefined)[],
+  contact: undefined as { contactPhone: string; contactEmail: string | null; contactName: string | null } | undefined,
+  contactError: false,
+  contactLoading: false,
+  retryContacts: vi.fn(),
+  outreachFalhou: false,
+  retryOutreach: vi.fn(),
+  boardRows: [] as { contratanteTelefone?: string | null; contratanteTelefoneEstado?: string | null }[],
 }));
 const { mutation } = vi.hoisted(() => ({
   mutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -30,7 +38,17 @@ vi.mock("@/modules/admin/application/use-admin-vacancy-by-id", () => ({
   useAdminVacancyById: (id: string | null) => ({ data: id ? state.avulsa : undefined, isFetched: !!id, isError: false }),
   useFindAdminVacancy: () => async () => state.avulsa,
 }));
-vi.mock("@/modules/admin/application/use-admin-contractors", () => ({ useAdminContractors: () => ({ data: [] }) }));
+vi.mock("@/modules/admin/application/use-contractor-contacts", () => ({
+  useContractorContacts: (ids: (string | undefined)[]) => {
+    state.contactIds = ids;
+    return {
+      contactOf: (id: string) => (id === "c1" ? state.contact : undefined),
+      isError: state.contactError,
+      isLoading: state.contactLoading,
+      retry: state.retryContacts,
+    };
+  },
+}));
 vi.mock("@/modules/admin/application/use-admin-consultants", () => ({ useAdminConsultants: () => ({ data: [] }) }));
 vi.mock("@/modules/admin/application/use-issue-reports", () => ({ useOpenIssueReports: () => ({ data: [] }) }));
 vi.mock("@/modules/admin/application/use-vacancy-candidacies", () => ({
@@ -57,7 +75,12 @@ vi.mock("@/modules/admin/application/use-admin-cancel-vacancy", () => ({
 }));
 vi.mock("@/modules/admin/application/use-admin-remove-candidacy", () => ({ useAdminRemoveCandidacy: mutation }));
 vi.mock("@/modules/admin/application/use-vacancy-outreach", () => ({
-  useVacancyOutreach: () => ({ enviados: new Map(), registros: new Map() }),
+  useVacancyOutreach: () => ({
+    enviados: new Map(),
+    registros: new Map(),
+    falhou: state.outreachFalhou,
+    refetch: state.retryOutreach,
+  }),
   useSendVacancyStageMessage: mutation,
   useResendVacancyGroupMessage: mutation,
 }));
@@ -74,7 +97,12 @@ vi.mock("@/components/admin/vacancy/vacancy-feedbacks-section", () => ({ Vacancy
 vi.mock("@/components/admin/vacancy/vacancy-price-history-section", () => ({ VacancyPriceHistorySection: () => null }));
 vi.mock("@/components/admin/vacancy/issue-report-queue", () => ({ IssueReportQueue: () => null }));
 vi.mock("@/components/admin/vacancy/issue-report-resolution", () => ({ IssueReportResolution: () => null }));
-vi.mock("../_components/vacancy-board", () => ({ VacancyBoard: () => null }));
+vi.mock("../_components/vacancy-board", () => ({
+  VacancyBoard: ({ vacancies }: { vacancies: typeof state.boardRows }) => {
+    state.boardRows = vacancies;
+    return null;
+  },
+}));
 vi.mock("../_components/support-auto-settings-dialog", () => ({ SupportAutoSettingsDialog: () => null }));
 vi.mock("../_components/vacancy-dispatch-cell", () => ({ VacancyDispatchCell: () => null }));
 vi.mock("../_components/vacancy-documents-cell", () => ({ VacancyDocumentsCell: () => null }));
@@ -136,6 +164,27 @@ beforeEach(() => {
   state.vacancies = [vaga()];
   state.avulsa = null;
   state.isSuperAdmin = false;
+  state.contact = undefined;
+  state.contactError = false;
+  state.contactLoading = false;
+  state.retryContacts.mockReset();
+  state.outreachFalhou = false;
+  state.retryOutreach.mockReset();
+});
+
+describe("Vagas Empresa — leitura dos avisos que falhou", () => {
+  it("diz que não conseguiu ler e deixa tentar de novo", () => {
+    state.outreachFalhou = true;
+    render(ui());
+    expect(screen.getByText(/Não conseguimos ler os avisos destas vagas/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(state.retryOutreach).toHaveBeenCalled();
+  });
+
+  it("sem falha, não há aviso", () => {
+    render(ui());
+    expect(screen.queryByText(/Não conseguimos ler os avisos/)).not.toBeInTheDocument();
+  });
 });
 
 describe("Vagas Empresa — modal 'Detalhes da vaga'", () => {
@@ -163,6 +212,51 @@ describe("Vagas Empresa — modal 'Detalhes da vaga'", () => {
     expect(screen.getByText("bruno@pix.com")).toBeInTheDocument();
     expect(screen.queryByText("Ana Souza")).not.toBeInTheDocument();
     expect(screen.queryByText("111.111.111-11")).not.toBeInTheDocument();
+  });
+
+  it("o contato vem só das empresas das vagas da tela e aparece nos detalhes", () => {
+    state.contact = { contactPhone: "11987654321", contactEmail: "bar@exemplo.com", contactName: "Zé" };
+    render(ui());
+    abrirTabela();
+    fireEvent.click(screen.getAllByTitle("Ver")[0]);
+    expect(state.contactIds.filter(Boolean)).toContain("c1");
+    expect(screen.getAllByRole("link", { name: /bar@exemplo.com/ })[0]).toHaveAttribute("href", "mailto:bar@exemplo.com");
+  });
+
+  it("o contato falhou: não passa por 'sem telefone', e dá para tentar de novo", () => {
+    state.contactError = true;
+    render(ui());
+    // Painel de vagas: a linha leva o motivo, e o telefone continua vazio (não vira link).
+    expect(state.boardRows[0]).toMatchObject({ contratanteTelefone: null, contratanteTelefoneEstado: "indisponivel" });
+    expect(screen.getByRole("status")).toHaveTextContent("Não conseguimos buscar o telefone de algumas empresas.");
+    fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Tentar de novo" }));
+    expect(state.retryContacts).toHaveBeenCalledTimes(1);
+
+    abrirTabela();
+    fireEvent.click(screen.getAllByTitle("Ver")[0]);
+    const aviso = screen.getByTestId("telefone-do-contratante");
+    expect(aviso).toHaveTextContent("Não conseguimos buscar o telefone desta empresa.");
+    fireEvent.click(within(aviso).getByRole("button", { name: "Tentar de novo" }));
+    expect(state.retryContacts).toHaveBeenCalledTimes(2);
+  });
+
+  it("o contato ainda está vindo: diz que está buscando", () => {
+    state.contactLoading = true;
+    render(ui());
+    expect(state.boardRows[0].contratanteTelefoneEstado).toBe("buscando");
+    abrirTabela();
+    fireEvent.click(screen.getAllByTitle("Ver")[0]);
+    expect(screen.getByTestId("telefone-do-contratante")).toHaveTextContent("Buscando o telefone da empresa…");
+  });
+
+  it("o contato desta empresa veio (outra parte falhou): nenhum aviso nos detalhes", () => {
+    state.contactError = true;
+    state.contact = { contactPhone: "11987654321", contactEmail: null, contactName: "Zé" };
+    render(ui());
+    expect(state.boardRows[0].contratanteTelefoneEstado).toBeNull();
+    abrirTabela();
+    fireEvent.click(screen.getAllByTitle("Ver")[0]);
+    expect(screen.queryByTestId("telefone-do-contratante")).not.toBeInTheDocument();
   });
 
   it("não tem mais o botão \"Reiniciar\" (a API responde 422 VACANCY_RESTART_DISABLED desde 05/11)", () => {

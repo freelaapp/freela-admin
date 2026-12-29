@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { getAxiosErrorMessage } from "./use-admin-cancel-vacancy";
 import { useAuth } from "@/modules/auth/application/use-auth";
@@ -22,15 +22,15 @@ import {
   decideVipApplication,
   decideVipBackground,
   deleteVipQuestion,
-  getActiveVips,
+  getActiveVipsPage,
   getVipApplication,
   getVipBackgroundDocuments,
-  getVipContractors,
   getVipCycle,
   getVipCycles,
   getVipDocumentDownload,
   getVipIndicators,
   getVipKanban,
+  VIP_CARDS_PER_COLUMN,
   getVipMessageTemplates,
   getVipPreselected,
   getVipQuestions,
@@ -77,9 +77,7 @@ export const VIP_KEYS = {
   standby: ["admin", "vip", "standby"] as const,
   standbyConfig: ["admin", "vip", "standby-config"] as const,
   memberActivity: (contractorUserId: string) => ["admin", "vip", "member-activity", contractorUserId] as const,
-  /** Redes do seletor VIP (`GET /v1/vip/admin/contractors`, permissão any-of VIP). */
-  contractors: ["admin", "vip", "contractors"] as const,
-  /** @deprecated Compat apenas — nenhuma tela VIP usa mais isto (ver `useVipContractors`). */
+  /** @deprecated Compat apenas — as telas VIP procuram a loja no seletor de empresa. */
   adminContractors: ["admin", "contractors", "all"] as const,
 };
 
@@ -93,16 +91,10 @@ export function useVipRole(): VipRole {
 
 /**
  * @deprecated Compat apenas. Dependia da permissão `COMPANIES` (Empresas), que
- * um admin só-VIP não tem — por isso nenhuma tela VIP usa mais isto. Ver
- * `useVipContractors`.
+ * um admin só-VIP não tem — as telas VIP procuram a loja no seletor de empresa.
  */
 export function useAdminContractorsList() {
   return useQuery({ queryKey: VIP_KEYS.adminContractors, queryFn: getAdminContractors, staleTime: 5 * 60_000 });
-}
-
-/** Redes (contratantes) do seletor VIP, via `/v1/vip/admin/contractors` — permissão any-of VIP, sem depender de `COMPANIES`. */
-export function useVipContractors() {
-  return useQuery({ queryKey: VIP_KEYS.contractors, queryFn: getVipContractors, staleTime: 5 * 60_000 });
 }
 
 // ─── Ciclos ──────────────────────────────────────────────────────────────────
@@ -159,8 +151,16 @@ export function useResendVipInvites(cycleId: string) {
 }
 
 // ─── Funil ───────────────────────────────────────────────────────────────────
+/** Funil com os primeiros cartões de cada coluna; `count` é sempre o total. */
 export function useVipKanban(cycleId: string) {
-  return useQuery({ queryKey: VIP_KEYS.kanban(cycleId), queryFn: () => getVipKanban(cycleId), enabled: !!cycleId, refetchInterval: 60_000 });
+  return useQuery({ queryKey: VIP_KEYS.kanban(cycleId), queryFn: () => getVipKanban(cycleId, VIP_CARDS_PER_COLUMN), enabled: !!cycleId, refetchInterval: 60_000 });
+}
+/**
+ * Funil inteiro, para quem precisa de TODOS os cartões (reenvio em lote). A chave começa pela do
+ * funil: mover ou reenviar relê os dois.
+ */
+export function useVipFullKanban(cycleId: string, { enabled = true, refetchInterval }: { enabled?: boolean; refetchInterval?: number } = {}) {
+  return useQuery({ queryKey: [...VIP_KEYS.kanban(cycleId), "full"], queryFn: () => getVipKanban(cycleId), enabled: enabled && !!cycleId, refetchInterval });
 }
 /** Move otimista; 409 (transição inválida) devolve o card e mostra a mensagem do servidor. */
 export function useMoveVipStage(cycleId: string) {
@@ -314,7 +314,13 @@ export function useSaveVipMessageTemplate() {
 
 // ─── VIPs ativos ─────────────────────────────────────────────────────────────
 export function useActiveVips(contractorUserId: string) {
-  return useQuery({ queryKey: VIP_KEYS.vips(contractorUserId), queryFn: () => getActiveVips(contractorUserId), enabled: !!contractorUserId });
+  return useInfiniteQuery({
+    queryKey: VIP_KEYS.vips(contractorUserId),
+    queryFn: ({ pageParam }) => getActiveVipsPage(contractorUserId, pageParam ?? undefined),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.page.nextCursor ?? undefined,
+    enabled: !!contractorUserId,
+  });
 }
 
 // ─── Stand-by e aviso de inatividade (chave VIP_STANDBY_FLOW) ─────────────────

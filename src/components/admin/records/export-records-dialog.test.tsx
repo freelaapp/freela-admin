@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ exportRecords: vi.fn(), listLegalHolds: vi.fn() }));
 const dl = vi.hoisted(() => ({ downloadBlob: vi.fn() }));
 
+const lists = vi.hoisted(() => ({ options: vi.fn() }));
+vi.mock("@/modules/admin/infrastructure/admin-lists-api", () => ({ getContractorOptions: lists.options }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("@/modules/admin/infrastructure/hiring-record-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/modules/admin/infrastructure/hiring-record-api")>()),
@@ -57,6 +59,32 @@ describe("ExportRecordsDialog (A5)", () => {
       blob: new Blob(["x"]),
       filename: "registros-freelancer-2026-01-01-a-2026-11-24.csv",
     });
+  });
+
+  it("sem opções prontas, a empresa é procurada no banco e vai como contractorId", async () => {
+    lists.options.mockResolvedValue({
+      data: [{ id: "ctr-9", userId: "u-9", name: "Café Modelo", contactName: null, city: null, uf: null }],
+      hasMore: false,
+    });
+    renderIt({ filterOptions: undefined, initialFrom: "2026-01-01", initialTo: "2026-11-24" });
+    fireEvent.focus(screen.getByRole("combobox", { name: "Só com a empresa (opcional)" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Café Modelo" }));
+    fill("Por que você precisa deste arquivo?", "Pedido do advogado");
+    fireEvent.click(screen.getByRole("button", { name: "Baixar arquivo" }));
+    await waitFor(() =>
+      expect(api.exportRecords).toHaveBeenCalledWith(
+        { kind: "provider", providerGlobalId: "pg-1" },
+        expect.objectContaining({ contractorId: "ctr-9" }),
+      ),
+    );
+  });
+
+  it("a lista de empresas falhando não trava a exportação (o filtro é opcional)", async () => {
+    lists.options.mockRejectedValue(new Error("fora"));
+    renderIt({ filterOptions: undefined, initialFrom: "2026-01-01", initialTo: "2026-11-24" });
+    fill("Por que você precisa deste arquivo?", "Pedido do advogado");
+    fireEvent.click(screen.getByRole("button", { name: "Baixar arquivo" }));
+    await waitFor(() => expect(api.exportRecords).toHaveBeenCalled());
   });
 
   it("período obrigatório", async () => {

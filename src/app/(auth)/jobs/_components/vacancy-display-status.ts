@@ -71,7 +71,10 @@ export function findGroupBroadcastRecord(
 export function isRowNotBroadcast(
   registrosDisparo: Map<string, OutreachRecord>,
   row: { id: string; bucket: VacancyBucket; raw: { groupBroadcastAt?: string | null } },
+  /** Vagas cujos avisos já chegaram (`useVacancyOutreach`). Fora dela ainda não se sabe. */
+  respondidas?: Set<string>,
 ): boolean {
+  if (respondidas && !respondidas.has(row.id)) return false;
   return isVacancyNotBroadcast({
     bucket: row.bucket,
     groupBroadcastAt: row.raw.groupBroadcastAt,

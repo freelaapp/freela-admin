@@ -3,12 +3,15 @@
 import { useId, useMemo, useState } from "react";
 import { Search, ChevronUp, ChevronDown, ChevronsUpDown, Loader2 } from "lucide-react";
 
+import { LIST_TEXTS } from "@/modules/shared/domain/server-list-texts";
+
 /**
  * Papel da coluna no cartão do celular (abaixo de `md`, spec 2026-09-24 §D).
  * Sem isto: a 1ª coluna é o título; header "Ações" ou vazio vai para o rodapé;
- * o resto vira "Rótulo: valor". `hide` tira a coluna só do cartão.
+ * o resto vira "Rótulo: valor". `hide` tira a coluna só do cartão e `more`
+ * manda para o "Ver mais" do próprio cartão.
  */
-export type ColumnMobileRole = "title" | "hide" | "actions";
+export type ColumnMobileRole = "title" | "hide" | "actions" | "more";
 
 export interface Column<T> {
   header: string;
@@ -21,6 +24,10 @@ export interface Column<T> {
   ariaSort?: "ascending" | "descending" | "other";
   /** O que a coluna mostra (a conta e a fonte do número), no `title` do cabeçalho. */
   headerTitle?: string;
+  /** Campo que o SERVIDOR sabe ordenar (ex.: "createdAt"). Só vale com `serverSort`. */
+  sortKey?: string;
+  /** Como a ordem aparece escrita no celular. Sem isto: "menor primeiro" / "maior primeiro". */
+  sortLabels?: { asc: string; desc: string };
 }
 
 interface DataTableProps<T> {
@@ -44,6 +51,15 @@ interface DataTableProps<T> {
    * também o botão de abrir (teclado e leitor de tela vão por ele).
    */
   onRowClick?: (row: T) => void;
+  /** Padrão "both" (tabela e cartões, separados por CSS). Os outros desenham uma árvore só. */
+  layout?: "both" | "table" | "cards";
+  /** "none" = sem moldura, sem barra de busca e sem rodapé (quem envolve desenha). Padrão "card". */
+  frame?: "card" | "none";
+  /**
+   * Ordem do servidor: "-createdAt" = do maior para o menor. Desliga a ordem do navegador.
+   * `onChange("")` = a pessoa escolheu "Padrão".
+   */
+  serverSort?: { value: string | undefined; onChange: (sort: string) => void };
 }
 
 /** O que, dentro da linha, já tem o próprio clique: não abre a linha. */
@@ -81,6 +97,7 @@ function compareValues(
 export function planMobileCard<T>(columns: Column<T>[]): {
   title: number | null;
   fields: number[];
+  more: number[];
   actions: number[];
 } {
   const isActions = (col: Column<T>) => {
@@ -94,13 +111,62 @@ export function planMobileCard<T>(columns: Column<T>[]): {
   const actions = visible.filter(({ col }) => isActions(col)).map(({ index }) => index);
   const content = visible.filter(({ col }) => !isActions(col));
   const title = (content.find(({ col }) => col.mobile === "title") ?? content[0])?.index ?? null;
-  const fields = content.map(({ index }) => index).filter((index) => index !== title);
-  return { title, fields, actions };
+  const rest = content.filter(({ index }) => index !== title);
+  const fields = rest.filter(({ col }) => col.mobile !== "more").map(({ index }) => index);
+  const more = rest.filter(({ col }) => col.mobile === "more").map(({ index }) => index);
+  return { title, fields, more, actions };
 }
 
 function renderCell<T>(col: Column<T>, row: T): React.ReactNode {
   return typeof col.accessor === "function" ? col.accessor(row) : String(row[col.accessor] ?? "");
 }
+
+/** Os campos "Rótulo: valor" do cartão. */
+function CardFields<T>({ columns, indexes, row }: { columns: Column<T>[]; indexes: number[]; row: T }) {
+  return (
+    <dl className="mt-2 space-y-1.5">
+      {indexes.map((index) => (
+        <div key={index} className="flex items-start justify-between gap-3">
+          <dt className="shrink-0 text-xs text-[#737373]" title={columns[index].headerTitle}>
+            {columns[index].header}
+          </dt>
+          <dd className="min-w-0 break-words text-right text-[#1d1d1b]">
+            {renderCell(columns[index], row)}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function CardMore<T>({ titleId, ...props }: { columns: Column<T>[]; indexes: number[]; row: T; titleId?: string }) {
+  const [open, setOpen] = useState(false);
+  const buttonId = useId();
+  return (
+    <div className="mt-2">
+      {open && <CardFields {...props} />}
+      <button
+        type="button"
+        id={buttonId}
+        // "Ver mais" + o título do cartão: numa lista, os botões não podem ter todos o mesmo nome.
+        aria-labelledby={titleId && `${buttonId} ${titleId}`}
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="mt-1 flex min-h-11 w-full items-center justify-center gap-1 rounded-lg text-xs font-medium text-[#525252] hover:bg-[#f7f7f7]"
+      >
+        {open ? LIST_TEXTS.seeLess : LIST_TEXTS.seeMore}
+        {open ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+      </button>
+    </div>
+  );
+}
+
+/** Ações do cartão: nos modos novos, grade de 2 colunas com alvos de 44 px. */
+const CARD_ACTIONS = {
+  both: "mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-[#f2f2f2] pt-2 [&_a]:min-h-10 [&_button]:inline-flex [&_button]:min-h-10 [&_button]:min-w-10 [&_button]:items-center [&_button]:justify-center",
+  single:
+    "mt-3 grid grid-cols-2 gap-2 border-t border-[#f2f2f2] pt-2 [&>div]:contents [&>div>div]:contents [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:justify-center [&_button]:inline-flex [&_button]:min-h-11 [&_button]:w-full [&_button]:items-center [&_button]:justify-center",
+};
 
 function parseSortValue(value: string): SortState | null {
   const [index, direction] = value.split(":");
@@ -121,6 +187,9 @@ export function DataTable<T extends { id?: string | number }>({
   caption,
   emptyMessage = "Nenhum resultado encontrado.",
   onRowClick,
+  layout = "both",
+  frame = "card",
+  serverSort,
 }: DataTableProps<T>) {
   const [internalSearch, setInternalSearch] = useState("");
   const [sort, setSort] = useState<SortState | null>(defaultSort ?? null);
@@ -137,7 +206,7 @@ export function DataTable<T extends { id?: string | number }>({
   }, [data, searchKey, search, isControlled]);
 
   const sortedData = useMemo(() => {
-    if (!sort) return filteredData;
+    if (!sort || serverSort) return filteredData;
     const col = columns[sort.index];
     if (!col?.sortAccessor) return filteredData;
     const arr = [...filteredData];
@@ -146,7 +215,7 @@ export function DataTable<T extends { id?: string | number }>({
       return sort.direction === "asc" ? cmp : -cmp;
     });
     return arr;
-  }, [filteredData, sort, columns]);
+  }, [filteredData, sort, columns, serverSort]);
 
   const toggleSort = (index: number) => {
     setSort((prev) => {
@@ -157,16 +226,29 @@ export function DataTable<T extends { id?: string | number }>({
   };
 
   const sortSelectId = useId();
+  const cardId = useId();
   const card = planMobileCard(columns);
+  // Modos novos: cabeçalho que o teclado alcança, linha que recebe foco e alvos de 44 px.
+  // Em "both" sem `serverSort`, o HTML é o de sempre.
+  const single = layout !== "both";
+  // O âmbar não chega a 3:1 sobre branco; o modo antigo fica como está.
+  const accent = single || serverSort ? "text-[#8a5300]" : "text-[#eca826]";
   const sortOptions = columns
     .map((col, index) => ({ col, index }))
-    .filter(({ col }) => col.sortable && col.sortAccessor);
+    .filter(({ col }) => (serverSort ? !!col.sortKey : col.sortable && col.sortAccessor));
+  const serverDirection = (col: Column<T>) => {
+    if (!serverSort || !col.sortKey) return null;
+    if (serverSort.value === col.sortKey) return "asc" as const;
+    return serverSort.value === `-${col.sortKey}` ? ("desc" as const) : null;
+  };
+  const rowFocusProps = (row: T, rowIdx: number) =>
+    single ? { "data-row-id": rowKey(row, rowIdx), tabIndex: -1 } : {};
   const rowKey = (row: T, rowIdx: number) => String((row as { id?: string | number }).id ?? rowIdx);
 
   return (
-    <div className="bg-white rounded-xl border border-[#e5e5e5]">
+    <div className={frame === "card" ? "bg-white rounded-xl border border-[#e5e5e5]" : undefined}>
       {/* Toolbar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 p-4 border-b border-[#e5e5e5]">
+      {frame === "card" && <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 p-4 border-b border-[#e5e5e5]">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#a3a3a3]" />
           <input
@@ -178,7 +260,7 @@ export function DataTable<T extends { id?: string | number }>({
           />
         </div>
         {filters}
-      </div>
+      </div>}
 
       {/* Table + cartões compartilham um único overlay/pill de carregamento
           (fix round 1, 2026-09-24): antes ele vivia só dentro do wrapper
@@ -188,7 +270,10 @@ export function DataTable<T extends { id?: string | number }>({
           seguro). Agora o wrapper relative cobre as duas árvores. */}
       <div className="relative">
         {/* Table */}
-        <div className="hidden overflow-x-auto md:block" data-testid="data-table-desktop">
+        {layout !== "cards" && <div
+          className={single ? "overflow-x-auto" : "hidden overflow-x-auto md:block"}
+          data-testid="data-table-desktop"
+        >
           <table
             className={`w-full text-sm transition-[filter,opacity] duration-200 ${
               isFetching && sortedData.length > 0 ? "blur-[2px] opacity-60 pointer-events-none" : ""
@@ -198,40 +283,58 @@ export function DataTable<T extends { id?: string | number }>({
             <thead>
               <tr className="border-b border-[#e5e5e5]">
                 {columns.map((col, i) => {
-                  const isSortable = !!col.sortable && !!col.sortAccessor;
-                  const active = sort?.index === i;
+                  const isSortable = serverSort ? !!col.sortKey : !!col.sortable && !!col.sortAccessor;
+                  const direction = serverSort ? serverDirection(col) : sort?.index === i ? sort.direction : null;
+                  const active = direction !== null;
+                  const onSort = serverSort
+                    ? () => serverSort.onChange(direction === "asc" ? `-${col.sortKey}` : col.sortKey!)
+                    : () => toggleSort(i);
+                  const asButton = isSortable && (single || !!serverSort);
                   const ariaSort =
                     col.ariaSort ??
                     (isSortable && active
-                      ? sort!.direction === "asc"
+                      ? direction === "asc"
                         ? ("ascending" as const)
                         : ("descending" as const)
                       : undefined);
+                  const label = (
+                    <>
+                      {col.header}
+                      {isSortable &&
+                        (active ? (
+                          direction === "asc" ? (
+                            <ChevronUp className={`w-3.5 h-3.5 ${accent}`} />
+                          ) : (
+                            <ChevronDown className={`w-3.5 h-3.5 ${accent}`} />
+                          )
+                        ) : (
+                          <ChevronsUpDown className={`w-3.5 h-3.5 ${asButton ? "text-[#737373]" : "text-[#a3a3a3]"}`} />
+                        ))}
+                    </>
+                  );
                   return (
                     <th
                       key={i}
                       aria-sort={ariaSort}
                       title={col.headerTitle}
-                      onClick={isSortable ? () => toggleSort(i) : undefined}
+                      onClick={isSortable && !asButton ? onSort : undefined}
                       className={`px-4 py-3 text-left font-medium text-[#737373] ${
                         isSortable
                           ? "cursor-pointer select-none hover:text-[#1d1d1b]"
                           : ""
                       } ${col.className || ""}`}
                     >
-                      <span className="inline-flex items-center gap-1">
-                        {col.header}
-                        {isSortable &&
-                          (active ? (
-                            sort!.direction === "asc" ? (
-                              <ChevronUp className="w-3.5 h-3.5 text-[#eca826]" />
-                            ) : (
-                              <ChevronDown className="w-3.5 h-3.5 text-[#eca826]" />
-                            )
-                          ) : (
-                            <ChevronsUpDown className="w-3.5 h-3.5 text-[#a3a3a3]" />
-                          ))}
-                      </span>
+                      {asButton ? (
+                        <button
+                          type="button"
+                          onClick={onSort}
+                          className="inline-flex items-center gap-1 rounded font-medium hover:text-[#1d1d1b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d1d1b]"
+                        >
+                          {label}
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1">{label}</span>
+                      )}
                     </th>
                   );
                 })}
@@ -241,6 +344,7 @@ export function DataTable<T extends { id?: string | number }>({
               {sortedData.map((row, rowIdx) => (
                 <tr
                   key={rowKey(row, rowIdx)}
+                  {...rowFocusProps(row, rowIdx)}
                   className={`group/row border-b border-[#e5e5e5] last:border-0 hover:bg-[#f7f7f7] transition-colors ${
                     onRowClick ? "cursor-pointer" : ""
                   }`}
@@ -274,9 +378,9 @@ export function DataTable<T extends { id?: string | number }>({
               )}
             </tbody>
           </table>
-        </div>
+        </div>}
         {/* Cartões: abaixo de md (spec 2026-09-24 §D) — mesma lista, busca e ordenação. */}
-        <div className="md:hidden" data-testid="data-table-cards">
+        {layout !== "table" && <div className={single ? undefined : "md:hidden"} data-testid="data-table-cards">
           {sortOptions.length > 0 && (
             <div className="flex items-center gap-2 border-b border-[#e5e5e5] px-4 py-3">
               <label htmlFor={sortSelectId} className="shrink-0 text-xs font-medium text-[#737373]">
@@ -284,19 +388,31 @@ export function DataTable<T extends { id?: string | number }>({
               </label>
               <select
                 id={sortSelectId}
-                value={sort ? `${sort.index}:${sort.direction}` : ""}
-                onChange={(e) => setSort(parseSortValue(e.target.value))}
-                className="h-10 min-w-0 flex-1 rounded-lg border border-[#e5e5e5] bg-white px-3 text-sm text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-[#eca826]/30"
+                value={serverSort ? (serverSort.value ?? "") : sort ? `${sort.index}:${sort.direction}` : ""}
+                onChange={(e) => {
+                  if (!serverSort) setSort(parseSortValue(e.target.value));
+                  else serverSort.onChange(e.target.value);
+                }}
+                className={`${single ? "h-11 md:h-10" : "h-10"} min-w-0 flex-1 rounded-lg border border-[#e5e5e5] bg-white px-3 text-sm text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-[#eca826]/30`}
               >
                 <option value="">Padrão</option>
-                {sortOptions.flatMap(({ col, index }) => [
-                  <option key={`${index}:asc`} value={`${index}:asc`}>
-                    {col.header} (crescente)
-                  </option>,
-                  <option key={`${index}:desc`} value={`${index}:desc`}>
-                    {col.header} (decrescente)
-                  </option>,
-                ])}
+                {sortOptions.flatMap(({ col, index }) =>
+                  (["asc", "desc"] as const).map((direction) => (
+                    <option
+                      key={`${index}:${direction}`}
+                      value={
+                        serverSort
+                          ? `${direction === "desc" ? "-" : ""}${col.sortKey}`
+                          : `${index}:${direction}`
+                      }
+                    >
+                      {serverSort
+                        ? (col.sortLabels?.[direction] ??
+                          `${col.header}: ${direction === "asc" ? "menor" : "maior"} primeiro`)
+                        : `${col.header} (${direction === "asc" ? "crescente" : "decrescente"})`}
+                    </option>
+                  )),
+                )}
               </select>
             </div>
           )}
@@ -307,33 +423,23 @@ export function DataTable<T extends { id?: string | number }>({
               }`}
             >
               {sortedData.map((row, rowIdx) => (
-                <li key={rowKey(row, rowIdx)} className="rounded-lg border border-[#e5e5e5] bg-white p-3 text-sm">
+                <li key={rowKey(row, rowIdx)} {...rowFocusProps(row, rowIdx)} className="rounded-lg border border-[#e5e5e5] bg-white p-3 text-sm">
                   {card.title !== null && (
-                    <div className="break-words font-semibold text-[#1d1d1b]">
+                    <div id={card.more.length > 0 ? `${cardId}-${rowIdx}` : undefined} className="break-words font-semibold text-[#1d1d1b]">
                       {renderCell(columns[card.title], row)}
                     </div>
                   )}
-                  {card.fields.length > 0 && (
-                    <dl className="mt-2 space-y-1.5">
-                      {card.fields.map((index) => (
-                        <div key={index} className="flex items-start justify-between gap-3">
-                          <dt
-                            className="shrink-0 text-xs text-[#737373]"
-                            title={columns[index].headerTitle}
-                          >
-                            {columns[index].header}
-                          </dt>
-                          <dd className="min-w-0 break-words text-right text-[#1d1d1b]">
-                            {renderCell(columns[index], row)}
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                  )}
+                  {card.fields.length > 0 && <CardFields columns={columns} indexes={card.fields} row={row} />}
+                  {card.more.length > 0 && <CardMore
+                      columns={columns}
+                      indexes={card.more}
+                      row={row}
+                      titleId={card.title === null ? undefined : `${cardId}-${rowIdx}`}
+                    />}
                   {card.actions.length > 0 && (
                     <div
                       data-testid="data-table-card-actions"
-                      className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-[#f2f2f2] pt-2 [&_a]:min-h-10 [&_button]:inline-flex [&_button]:min-h-10 [&_button]:min-w-10 [&_button]:items-center [&_button]:justify-center"
+                      className={single ? CARD_ACTIONS.single : CARD_ACTIONS.both}
                     >
                       {card.actions.map((index) => (
                         <div key={index}>{renderCell(columns[index], row)}</div>
@@ -345,23 +451,23 @@ export function DataTable<T extends { id?: string | number }>({
             </ul>
           ) : isFetching ? (
             <div className="flex items-center justify-center gap-2 px-4 py-8 text-[#737373]">
-              <Loader2 className="h-4 w-4 animate-spin text-[#eca826]" />
+              <Loader2 className={`h-4 w-4 animate-spin ${accent}`} />
               <span className="text-xs font-medium">Carregando…</span>
             </div>
           ) : (
             <div className="px-4 py-8 text-center text-[#737373]">{emptyMessage}</div>
           )}
-        </div>
+        </div>}
         {isFetching && sortedData.length > 0 && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/90 border border-[#e5e5e5] shadow-sm">
-              <Loader2 className="h-4 w-4 animate-spin text-[#eca826]" />
+              <Loader2 className={`h-4 w-4 animate-spin ${accent}`} />
               <span className="text-xs font-medium text-[#737373]">Carregando…</span>
             </div>
           </div>
         )}
       </div>
-      {footer && (
+      {frame === "card" && footer && (
         <div className="px-4 py-3 border-t border-[#e5e5e5]">{footer}</div>
       )}
     </div>

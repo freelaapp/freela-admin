@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { RatingAverages } from "./rating-averages";
 
@@ -12,6 +12,9 @@ function cardOf(title: string): HTMLElement {
 }
 
 describe("RatingAverages", () => {
+  // Rodando junto com outros arquivos, a limpeza automática não vale.
+  afterEach(cleanup);
+
   it("mostra a média de cada lado com quantidade, módulo, conta e fonte", () => {
     render(
       <RatingAverages

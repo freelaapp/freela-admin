@@ -101,7 +101,7 @@ export function groupColumnsByPhase(board: VipKanbanBoard): VipPhaseGroup[] {
   const byStage = new Map(board.columns.map((c) => [c.stage, c]));
   return VIP_FUNNEL_PHASES.map((phase) => {
     const columns = phase.stages.map((s) => byStage.get(s)).filter((c): c is VipKanbanColumn => !!c);
-    return { ...phase, columns, count: columns.reduce((n, c) => n + c.cards.length, 0) };
+    return { ...phase, columns, count: columns.reduce((n, c) => n + c.count, 0) };
   });
 }
 
@@ -151,7 +151,8 @@ export function vipInviteBudget(
 
 // ─── O que fazer agora ───────────────────────────────────────────────────────
 export interface VipTodoCounts {
-  invitesWaiting: number;
+  /** `null` = a coluna veio cortada e o funil inteiro ainda não chegou: não dá para contar. */
+  invitesWaiting: number | null;
   waitlist: number;
   interview: number;
   requestBackground: number;
@@ -159,14 +160,24 @@ export interface VipTodoCounts {
   toApprove: number;
 }
 
-export function vipTodoCounts(board: VipKanbanBoard, ctx: { cycleHasBackground: boolean }): VipTodoCounts {
-  const cardsOf = (stage: VipStatus) => board.columns.find((c) => c.stage === stage)?.cards ?? [];
-  const n = (stage: VipStatus) => cardsOf(stage).length;
-  const fromBase = (stage: VipStatus) => cardsOf(stage).filter((c) => c.source === "BASE").length;
+/** Há mais "Começou o formulário" do que cartões no quadro: contar quem veio da base pede o funil inteiro. */
+export function vipFormStartedCut(board: VipKanbanBoard): boolean {
+  return board.columns.some((c) => c.stage === "FORM_STARTED" && c.cards.length < c.count);
+}
+
+export function vipTodoCounts(
+  board: VipKanbanBoard,
+  ctx: { cycleHasBackground: boolean; full?: VipKanbanBoard },
+): VipTodoCounts {
+  // O total da coluna, mesmo quando só vieram os primeiros cartões.
+  const n = (stage: VipStatus) => board.columns.find((c) => c.stage === stage)?.count ?? 0;
+  const started = (vipFormStartedCut(board) ? ctx.full : board)?.columns.find((c) => c.stage === "FORM_STARTED");
+  const uncountable = vipFormStartedCut(board) && !started;
   const refsOk = n("REFERENCES_OK");
   return {
-    // Só convite da base conta como "sem resposta" — inscrito pelo link não foi convidado.
-    invitesWaiting: fromBase("INVITED") + fromBase("FORM_STARTED"),
+    // Só convite da base conta como "sem resposta" — inscrito pelo link não foi convidado. Quem
+    // está em "Convidado" sempre veio da base (o link público entra em "Entrou pelo link").
+    invitesWaiting: uncountable ? null : n("INVITED") + (started?.cards.filter((c) => c.source === "BASE").length ?? 0),
     waitlist: n("WAITLIST"),
     interview: n("INTERVIEW_SCHEDULED"),
     requestBackground: ctx.cycleHasBackground ? refsOk : 0,

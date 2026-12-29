@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DataTable, type Column } from "./data-table";
 
@@ -36,6 +36,9 @@ function columns(onVer: (id: string) => void = vi.fn()): Column<Row>[] {
 
 const cards = () => within(screen.getByTestId("data-table-cards"));
 const cardTitles = () => cards().getAllByRole("listitem").map((li) => li.firstElementChild?.textContent);
+
+// Explícito: com um processo só (singleFork), o cleanup automático vale só no primeiro arquivo.
+afterEach(cleanup);
 
 describe("DataTable — cartões no celular", () => {
   it("1ª coluna vira o título e as demais 'Rótulo: valor' — inclusive as 'hidden' da tabela", () => {

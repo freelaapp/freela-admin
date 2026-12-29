@@ -28,7 +28,6 @@ import {
   Settings,
   Volume2,
   VolumeX,
-  Search,
   Menu,
   Inbox,
   X,
@@ -60,6 +59,7 @@ import {
 import { cn } from "@/lib/utils";
 import { CasesNavItem, CasesShortcut } from "@/components/shared/cases-nav";
 import { hasNavCount, NavCount } from "@/components/shared/nav-count";
+import { AdminSearchBox } from "@/components/shared/admin-search-box";
 import { WhenQueryClient } from "@/components/shared/when-query-client";
 import { useMapEnabled } from "@/modules/admin/application/use-map-enabled";
 import { useAddressReviewEnabled } from "@/modules/admin/application/use-address-review";
@@ -411,7 +411,7 @@ export function AdminLayout({
       <div className="flex-1 flex flex-col min-w-0 print:block">
         {notice}
         {/* Top bar */}
-        <header className="h-16 bg-white border-b border-[#e5e5e5] flex items-center px-4 lg:px-6 gap-4 shrink-0 print:hidden">
+        <header className="relative h-16 bg-white border-b border-[#e5e5e5] flex items-center px-4 lg:px-6 gap-4 shrink-0 print:hidden">
           <button
             className="lg:hidden text-[#1d1d1b]"
             onClick={() => setSidebarOpen(true)}
@@ -419,17 +419,12 @@ export function AdminLayout({
             <Menu className="w-6 h-6" />
           </button>
 
-          {/* Search */}
-          <div className="flex-1 max-w-md">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#a3a3a3]" />
-              <input
-                type="text"
-                placeholder="Buscar freelancers, empresas, jobs..."
-                className="w-full h-9 pl-9 pr-4 rounded-lg bg-[#f7f7f7] border-none text-sm text-[#1d1d1b] placeholder:text-[#a3a3a3] focus:outline-none focus:ring-2 focus:ring-[#eca826]/30"
-              />
-            </div>
-          </div>
+          {/* Busca do topo (L12). A rota é de Serviços: nas outras verticais não há o que buscar. */}
+          {activeProduct.id === "servicos" && (
+            <WhenQueryClient>
+              <AdminSearchBox />
+            </WhenQueryClient>
+          )}
 
           <div className="flex items-center gap-3 ml-auto">
             {/* Atalho da Central: no celular o menu fica escondido. */}

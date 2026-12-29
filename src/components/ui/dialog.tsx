@@ -4,6 +4,8 @@ import * as React from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+// Dívida: não prende o Tab, não devolve o foco ao gatilho e não fecha com Esc. Quem precisa trata
+// no próprio diálogo (ex.: `ExportButton`).
 interface DialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;

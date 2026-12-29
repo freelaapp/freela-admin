@@ -56,6 +56,8 @@ export interface WorkspaceVaga {
   freelancerTelefone?: string | null;
   contratanteContato?: string | null;
   contratanteTelefone?: string | null;
+  /** Por que o telefone da empresa está vazio, quando não é por ela não ter. */
+  contratanteTelefoneEstado?: "buscando" | "indisponivel" | null;
   /**
    * Ações revistas (lote de 30/11): quando o titular de agora foi escolhido — o tique das ações
    * ligadas à pessoa só vale se for depois disto (P8).
@@ -132,6 +134,8 @@ function Dado({ rotulo, valor }: { rotulo: string; valor: string | null }) {
   );
 }
 
+const TELEFONE_PENDENTE = { buscando: "buscando telefone…", indisponivel: "telefone indisponível" };
+
 function AtalhoDaAcao({
   acao,
   vaga,
@@ -170,7 +174,14 @@ function AtalhoDaAcao({
     const paraFreela = atalho === "ligarFreelancer";
     const telefone = paraFreela ? vaga.freelancerTelefone : vaga.contratanteTelefone;
     const rotulo = paraFreela ? "Ligar para o freelancer" : "Ligar para o contratante";
-    if (!telefone) return <span className="text-[11px] text-[#94A3B8]">{rotulo}: sem telefone</span>;
+    if (!telefone) {
+      const pendente = !paraFreela && vaga.contratanteTelefoneEstado;
+      return (
+        <span className="text-[11px] text-[#94A3B8]">
+          {rotulo}: {pendente ? TELEFONE_PENDENTE[pendente] : "sem telefone"}
+        </span>
+      );
+    }
     return (
       <a href={`tel:${telefone}`} className={`${classe} cursor-pointer`}>
         <Phone className="h-3 w-3" aria-hidden />
@@ -233,6 +244,11 @@ function AtalhoDaAcao({
             // O telefone é só para exibir/abrir o wa.me: o envio pela plataforma
             // resolve o número no servidor, então mesmo em branco aqui vale tentar.
             telefone={telefone ?? null}
+            semTelefone={
+              !paraFreela && vaga.contratanteTelefoneEstado
+                ? TELEFONE_PENDENTE[vaga.contratanteTelefoneEstado]
+                : undefined
+            }
             // Ação revista (tem nível) usa o texto revisto quando há (B30 sem a frase do pagamento).
             textoInicial={montarMensagem(acao.id, contexto, { revista: acao.nivel !== undefined })}
             onEnviar={(texto) =>
@@ -540,7 +556,13 @@ export function SupportWorkspace({
               valor={vaga.freelancer ?? (vaga.semPendente ? `0 (${vaga.semPendente})` : `${vaga.candidatos}`)}
             />
             <Dado rotulo="Contato do contratante" valor={vaga.contratanteContato ?? null} />
-            <Dado rotulo="Telefone" valor={vaga.contratanteTelefone ?? null} />
+            <Dado
+              rotulo="Telefone"
+              valor={
+                vaga.contratanteTelefone ??
+                (vaga.contratanteTelefoneEstado ? TELEFONE_PENDENTE[vaga.contratanteTelefoneEstado] : null)
+              }
+            />
           </div>
 
           {/* Progresso antes da lista: quem abre a gaveta quer saber, em meio

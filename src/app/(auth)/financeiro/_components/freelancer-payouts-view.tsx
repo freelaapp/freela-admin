@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   CalendarClock,
@@ -10,10 +11,9 @@ import {
   HandCoins,
   Hourglass,
   Info,
-  Loader2,
-  RotateCcw,
 } from "lucide-react";
 import { DataTable, type Column } from "@/components/shared/data-table";
+import { ServerDataTable, type ServerFilter } from "@/components/shared/server-data-table";
 import { KpiCard } from "@/components/shared/kpi-card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,7 +23,6 @@ import {
   chipCountLine,
   chipCountSource,
   deadlineDistance,
-  failedWithoutPixKey,
   heldCardsOf,
   heldSituationText,
   HELD_SITUATION_CHIPS,
@@ -33,12 +32,17 @@ import {
   type CardText,
 } from "@/modules/admin/application/held-repasses-presentation";
 import { dayLabel, formatBrl, instantWithWeekday } from "@/modules/admin/application/invoice-presentation";
-import { repasseRowBadge } from "@/modules/admin/application/repasse-status-presentation";
-import { useAdminRepasses } from "@/modules/admin/application/use-admin-repasses";
+import {
+  PAID_EXTERNALLY_BADGE,
+  repasseRowBadge,
+  repasseStatusBadge,
+} from "@/modules/admin/application/repasse-status-presentation";
+import { REPASSE_STATUS_FILTER, useAdminRepasses } from "@/modules/admin/application/use-admin-repasses";
 import { useBillingSummary } from "@/modules/admin/application/use-admin-billing";
 import { useHeldRepasses } from "@/modules/admin/application/use-held-repasses";
 import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
-import type { RepasseItem } from "@/modules/admin/infrastructure/admin-api";
+import type { RepasseRow } from "@/modules/admin/infrastructure/admin-lists-api";
+import type { ListNoun } from "@/modules/shared/domain/server-list-texts";
 import {
   advancedBreakdownOf,
   heldSummaryCardOf,
@@ -89,14 +93,22 @@ const CARD_ICON: Record<string, { icon: React.ElementType; color: string }> = {
  *
  * - "Aguardando fatura": os cards e a lista dos retidos (API #603), do teto mais
  *   próximo para o mais longe, com o "Pagar agora".
- * - "Todos os repasses": a lista de sempre (já no ar), com o status traduzido.
+ * - "Todos os repasses": a lista em páginas, com busca e filtro no banco (`?ver=todos`).
  *
  * Antes do deploy da API a rota dos retidos dá 404: a aba abre direto em "Todos
  * os repasses", e o aviso calmo só aparece se a pessoa escolher "Aguardando fatura".
  */
 export function FreelancerPayoutsView() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const ver = useSearchParams().get("ver");
   // `null` = a pessoa ainda não escolheu: abre nos retidos, ou na lista de sempre com a rota fora do ar.
-  const [chosenView, setChosenView] = useState<View | null>(null);
+  const chosenView: View | null = ver === "todos" ? "all" : ver === "aguardando" ? "held" : null;
+  // O endereço inteiro é trocado: a busca e o filtro da lista ficam só com ela.
+  const choose = (next: View) =>
+    router.replace(`${pathname}?aba=pagamentos-aos-freelancers&ver=${next === "all" ? "todos" : "aguardando"}`, {
+      scroll: false,
+    });
   const [situation, setSituation] = useState<HeldSituationFilter>("all");
   const [page, setPage] = useState(1);
   const held = useHeldRepasses({ situation, page, pageSize: PAGE_SIZE });
@@ -122,7 +134,7 @@ export function FreelancerPayoutsView() {
             type="button"
             aria-pressed={view === key}
             aria-label={count !== null ? `${label}, ${count}` : label}
-            onClick={() => setChosenView(key)}
+            onClick={() => choose(key)}
             className={cn(
               "inline-flex min-h-9 items-center rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
               view === key ? "bg-[#1d1d1b] text-white" : "bg-[#f7f7f7] text-[#525252] hover:text-[#1d1d1b]",
@@ -555,14 +567,12 @@ function HeldList({
 
 // ─── "Todos os repasses" (lista de sempre) ───────────────────────────────────
 
-type RepasseRow = RepasseItem & { busca: string; statusLabel: string };
-
 /** Data `dd/mm` de Brasília de um instante. */
 const ddmmBrt = (iso: string) =>
   new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" });
 
 /** O que o `title` do selo "Pago por fora" mostra: quando, quem, quanto, motivo e comprovante. */
-function paidExternallyTitle(row: RepasseItem): string {
+function paidExternallyTitle(row: RepasseRow): string {
   const p = row.paidExternally;
   if (!p) return row.status;
   return [
@@ -575,49 +585,33 @@ function paidExternallyTitle(row: RepasseItem): string {
     .join(" · ");
 }
 
+const NOUN: ListNoun = { one: "repasse", many: "repasses", gender: "m", the: "os repasses" };
+
+const REPASSE_FILTERS: readonly ServerFilter[] = [
+  {
+    kind: "chips",
+    key: "status",
+    label: "Situação",
+    allLabel: "Todas",
+    options: REPASSE_STATUS_FILTER.map((value) => ({
+      value,
+      label: value === "PAID_EXTERNALLY" ? PAID_EXTERNALLY_BADGE.label : repasseStatusBadge(value).label,
+    })),
+    hint: "“Concluído” inclui os pagos por fora.",
+  },
+];
+
 /**
- * A lista de sempre (`GET /v1/bars-restaurants/admin/repasses`), com o status
- * traduzido (inclusive "Aguardando a fatura", "Em verificação" e "Pago por fora").
- * Com a API de 23/11 vêm o nome do freelancer e a vaga; no "Falhou", o "Marcar
- * como pago por fora". Lê ao abrir e no "Atualizar".
+ * Todos os repasses, uma página por vez, com o status traduzido (inclusive "Aguardando a fatura",
+ * "Em verificação" e "Pago por fora"). No "Falhou", "Tentar pagar de novo" e "Marcar como pago por
+ * fora". Lê ao abrir, no "Atualizar" e depois de uma ação (`useAdminRepasses`). Os diálogos moram
+ * aqui, fora da tabela: trocar a largura ou o filtro não apaga o que foi digitado.
  */
 function AllRepassesList() {
-  const { data, isLoading, isFetching, isError, refetch } = useAdminRepasses();
+  const table = useAdminRepasses();
   const [marking, setMarking] = useState<PaidExternallyTarget | null>(null);
   const [retrying, setRetrying] = useState<RetryRepasseTarget | null>(null);
   const [opening, setOpening] = useState(0);
-  const rows: RepasseRow[] = useMemo(
-    () =>
-      (data ?? []).map((r) => {
-        const statusLabel = repasseRowBadge(r).label;
-        return {
-          ...r,
-          statusLabel,
-          busca: [r.freelancerName, r.vacancyTitle, r.providerGlobalId, r.vacancyId, statusLabel]
-            .filter(Boolean)
-            .join(" "),
-        };
-      }),
-    [data],
-  );
-
-  if (isLoading && !data) {
-    return (
-      <div className="flex h-[40vh] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-[#eca826]" />
-      </div>
-    );
-  }
-  if (isError && !data) {
-    return (
-      <div role="alert" className="rounded-xl border border-[#e5e5e5] p-4 text-sm text-[#1d1d1b]">
-        <p>Não conseguimos carregar os repasses.</p>
-        <Button variant="outline" size="sm" onClick={() => refetch()} className="mt-3">
-          Tentar de novo
-        </Button>
-      </div>
-    );
-  }
 
   const columns: Column<RepasseRow>[] = [
     {
@@ -645,11 +639,11 @@ function AllRepassesList() {
     },
     {
       header: "Data",
-      className: "hidden md:table-cell",
+      ariaSort: "descending",
       accessor: (row) => formatInstantDate(row.createdAt),
     },
     {
-      header: "Status",
+      header: "Situação",
       accessor: (row) => {
         const badge = repasseRowBadge(row);
         return (
@@ -672,11 +666,11 @@ function AllRepassesList() {
         row.status === "FAILED" &&
         !row.paidExternally &&
         row.freelancerName &&
-        (row.amountInCents > 0 || failedWithoutPixKey(row)) ? (
+        (row.amountInCents > 0 || row.missingPixKey) ? (
           <div className="flex flex-col gap-1 sm:items-end">
             <Button
               variant="outline"
-              className="min-h-11 w-full sm:w-auto"
+              className="h-auto min-h-11 w-full whitespace-normal sm:w-auto"
               aria-label={`Tentar pagar de novo ${
                 row.amountInCents > 0 ? formatBrl(row.amountInCents) : "o valor da vaga"
               } para ${row.freelancerName}`}
@@ -686,7 +680,7 @@ function AllRepassesList() {
                   amountInCents: row.amountInCents,
                   freelancerName: row.freelancerName ?? "o freelancer",
                   service: row.vacancyTitle ?? "Serviço",
-                  failureReason: row.failureReason ?? null,
+                  failureReason: row.failureReason,
                 })
               }
             >
@@ -702,11 +696,11 @@ function AllRepassesList() {
                     repasseId: row.id,
                     vacancyId: row.vacancyId,
                     amountInCents: row.amountInCents,
-                    freelancerName: row.freelancerName ?? null,
+                    freelancerName: row.freelancerName,
                     service: row.vacancyTitle ?? "Serviço",
                     companyName: null,
                     kind: "failed",
-                    failureReason: row.failureReason ?? null,
+                    failureReason: row.failureReason,
                   });
                 }}
               />
@@ -718,18 +712,14 @@ function AllRepassesList() {
 
   return (
     <>
-      <DataTable
+      <ServerDataTable
+        table={table}
         columns={columns}
-        data={rows}
-        searchPlaceholder="Buscar por freelancer, vaga ou status…"
-        searchKey="busca"
-        filters={
-          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
-            <RotateCcw className={`mr-1.5 h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} aria-hidden="true" />
-            Atualizar
-          </Button>
-        }
-        isFetching={isFetching}
+        noun={NOUN}
+        caption="Todos os repasses, do mais novo para o mais antigo"
+        search={{ placeholder: "Freelancer, vaga ou código", hint: "O código é procurado pelo começo." }}
+        filters={REPASSE_FILTERS}
+        empty={{ title: "Nenhum repasse ainda.", text: "Quando houver um pagamento a freelancer, aparece aqui." }}
       />
       {marking && (
         <MarkPaidExternallyDialog key={`mark-${opening}`} target={marking} onClose={() => setMarking(null)} />

@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Copy, Loader2, Plus, Users } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
-import { DataTable } from "@/components/shared/data-table";
+import { DataTable, type Column } from "@/components/shared/data-table";
+import { ServerDataTable, type ServerFilter } from "@/components/shared/server-data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { formatCents } from "@/lib/money";
@@ -23,11 +24,16 @@ import {
 import { NativeSelect } from "@/components/ui/native-select";
 import { useAdminFixedJobs, useCreateAdminFixedJob } from "@/modules/admin/application/use-admin-fixed-jobs";
 import { useAdminConsultants } from "@/modules/admin/application/use-admin-consultants";
-import { useAdminContractors } from "@/modules/admin/application/use-admin-contractors";
+import { ContractorPicker, type PickedContractor } from "@/components/shared/contractor-picker";
+import { useContractorContacts } from "@/modules/admin/application/use-contractor-contacts";
 import { useAuth } from "@/modules/auth/application/use-auth";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
-import type { FixedJobItem, FixedJobWorkScheduleSlot } from "@/modules/admin/infrastructure/fixed-jobs-api";
-import type { ContractorItem } from "@/modules/admin/infrastructure/admin-api";
+import {
+  getFixedJobPostsPage,
+  type FixedJobItem,
+  type FixedJobWorkScheduleSlot,
+} from "@/modules/admin/infrastructure/fixed-jobs-api";
+import { useServerTable } from "@/modules/shared/application/use-server-table";
 import { formatInstantDate } from "@/lib/date.utils";
 import { buildFixedJobLink } from "@/modules/admin/infrastructure/referral-link";
 
@@ -85,15 +91,6 @@ function mapToRow(v: FixedJobItem) {
 }
 
 type Row = ReturnType<typeof mapToRow>;
-
-const statusFilters = [
-  { key: "all", label: "Todas" },
-  { key: "OPEN", label: "Abertas" },
-  { key: "CLOSED", label: "Encerradas" },
-  { key: "SEM_CANDIDATO", label: "Sem candidato" },
-] as const;
-
-type StatusKey = (typeof statusFilters)[number]["key"];
 
 // ---------------------------------------------------------------------------
 // Formulário: criar vaga fixa/CLT em nome de um contratante
@@ -170,14 +167,6 @@ function toCents(value: string): number | undefined {
   return Number.isFinite(parsed) ? Math.round(parsed * 100) : undefined;
 }
 
-function contractorLabel(c: ContractorItem): string {
-  return c.companyName?.trim() || c.contactName || "(sem nome)";
-}
-
-function contractorLocation(c: ContractorItem): string {
-  return [c.city, c.uf].filter(Boolean).join("/");
-}
-
 function formatScheduleSlots(slots: FixedJobWorkScheduleSlot[]): string | undefined {
   if (!slots.length) return undefined;
   // Ordena por dia da semana — a ordem de clique nos checkboxes gerava
@@ -207,32 +196,58 @@ function CreateFixedJobDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { data: contractors } = useAdminContractors();
   const createMutation = useCreateAdminFixedJob();
   const [form, setForm] = useState<FixedJobFormState>(initialFixedJobForm);
   const [error, setError] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<PickedContractor | null>(null);
+  // O que a tela preencheu sozinha: só isto pode ser trocado. O que a pessoa digitou fica.
+  const filled = useRef({ contactEmail: "", contactPhone: "" });
+  const filledFor = useRef<string | null>(null);
+  const contacts = useContractorContacts([chosen?.id]);
+  const contact = contacts.contactOf(chosen?.id);
+  // A API só manda o e-mail para a área Empresas: sem ela, o vazio não quer dizer "sem e-mail".
+  const { hasPermission } = useAuth();
+  const emailMissing = !!contact && !contact.contactEmail && !contact.registrationEmail && !form.contactEmail;
 
-  const contractorOptions = useMemo(
-    () =>
-      [...(contractors ?? [])].sort((a, b) =>
-        contractorLabel(a).localeCompare(contractorLabel(b), "pt-BR"),
-      ),
-    [contractors],
-  );
+  useEffect(() => {
+    if (!contact || filledFor.current === contact.id) return;
+    filledFor.current = contact.id;
+    const found = {
+      contactEmail: contact.contactEmail ?? contact.registrationEmail ?? "",
+      contactPhone: contact.contactPhone ?? "",
+    };
+    setForm((current) => {
+      const next = { ...current };
+      for (const field of ["contactEmail", "contactPhone"] as const) {
+        if (current[field] || !found[field]) continue;
+        next[field] = found[field];
+        filled.current[field] = found[field];
+      }
+      return next;
+    });
+  }, [contact]);
+
+  const contactPlaceholder = (fallback: string) => (contacts.isLoading ? "Buscando contato…" : fallback);
 
   function updateField(field: keyof FixedJobFormState, value: string) {
     setForm((current) => ({ ...current, [field]: value }));
   }
 
-  function handleContractorChange(userId: string) {
-    const contractor = contractorOptions.find((c) => c.userId === userId);
+  function handleContractorChange(userId: string | null, option: PickedContractor | null) {
+    // A mesma empresa de novo: limpar e esperar o contato deixaria os campos vazios para sempre.
+    if (option && option.id === chosen?.id) return;
+    setChosen(option);
+    filledFor.current = null;
+    const previous = { ...filled.current };
+    filled.current = { contactEmail: "", contactPhone: "" };
     setForm((current) => ({
       ...current,
-      contractorUserId: userId,
-      companyName: contractor ? contractorLabel(contractor) : current.companyName,
-      location: contractor ? contractorLocation(contractor) : current.location,
-      contactEmail: contractor?.contactEmail ?? contractor?.registrationEmail ?? current.contactEmail,
-      contactPhone: contractor?.contactPhone ?? current.contactPhone,
+      contractorUserId: userId ?? "",
+      // "Empresa sem nome" é texto da lista: não vai para a vaga, que é pública.
+      companyName: option ? option.name.trim() : current.companyName,
+      location: option ? [option.city, option.uf].filter(Boolean).join("/") : current.location,
+      contactEmail: current.contactEmail === previous.contactEmail ? "" : current.contactEmail,
+      contactPhone: current.contactPhone === previous.contactPhone ? "" : current.contactPhone,
     }));
   }
 
@@ -259,6 +274,9 @@ function CreateFixedJobDialog({
 
   function close() {
     setForm(initialFixedJobForm);
+    setChosen(null);
+    filled.current = { contactEmail: "", contactPhone: "" };
+    filledFor.current = null;
     setError(null);
     onOpenChange(false);
   }
@@ -267,7 +285,7 @@ function CreateFixedJobDialog({
     event.preventDefault();
     setError(null);
 
-    if (!form.contractorUserId) return setError("Selecione o contratante.");
+    if (!form.contractorUserId) return setError("Selecione a empresa.");
     if (!form.title.trim()) return setError("Informe o título da vaga.");
     if (!form.role.trim()) return setError("Informe o cargo.");
     if (!form.companyName.trim()) return setError("Informe a empresa.");
@@ -317,28 +335,19 @@ function CreateFixedJobDialog({
         <DialogHeader>
           <DialogTitle>Criar vaga fixa / CLT</DialogTitle>
           <DialogDescription>
-            Publica uma vaga fixa no mural em nome de um contratante. Ela nasce aberta, igual à
-            que o próprio contratante criaria.
+            Publica uma vaga fixa no mural em nome de uma empresa. Ela nasce aberta, igual à
+            que a própria empresa criaria.
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="grid gap-3">
-          <div className="grid gap-1.5">
-            <Label htmlFor="fj-contractor">Contratante *</Label>
-            <NativeSelect
-              id="fj-contractor"
-              value={form.contractorUserId}
-              onChange={(e) => handleContractorChange(e.target.value)}
-            >
-              <option value="">Selecione o contratante</option>
-              {contractorOptions.map((c) => (
-                <option key={c.userId} value={c.userId}>
-                  {contractorLabel(c)}
-                  {contractorLocation(c) ? ` — ${contractorLocation(c)}` : ""}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
+          <ContractorPicker
+            id="fj-contractor"
+            label="Empresa *"
+            valueKey="userId"
+            value={form.contractorUserId || null}
+            onChange={handleContractorChange}
+          />
 
           <div className="grid gap-1.5">
             <Label htmlFor="fj-title">Título da vaga *</Label>
@@ -373,7 +382,7 @@ function CreateFixedJobDialog({
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
-              <Label htmlFor="fj-company">Empresa *</Label>
+              <Label htmlFor="fj-company">Nome da empresa na vaga *</Label>
               <Input
                 id="fj-company"
                 value={form.companyName}
@@ -477,7 +486,7 @@ function CreateFixedJobDialog({
                 type="email"
                 value={form.contactEmail}
                 onChange={(e) => updateField("contactEmail", e.target.value)}
-                placeholder="contato@empresa.com"
+                placeholder={contactPlaceholder("contato@empresa.com")}
               />
             </div>
             <div className="grid gap-1.5">
@@ -486,10 +495,24 @@ function CreateFixedJobDialog({
                 id="fj-contact-phone"
                 value={form.contactPhone}
                 onChange={(e) => updateField("contactPhone", e.target.value)}
-                placeholder="(11) 90000-0000"
+                placeholder={contactPlaceholder("(11) 90000-0000")}
               />
             </div>
           </div>
+
+          {chosen && contacts.isError && (
+            <p role="status" className="text-sm text-[#8a5300]">
+              Não conseguimos trazer o contato. Preencha à mão.
+            </p>
+          )}
+
+          {emailMissing && (
+            <p role="status" className="text-sm text-[#8a5300]">
+              {hasPermission("COMPANIES")
+                ? "Esta empresa não tem e-mail cadastrado. Preencha à mão."
+                : "E-mail não liberado para a sua área. Preencha à mão."}
+            </p>
+          )}
 
           <div className="grid gap-1.5">
             <Label htmlFor="fj-instructions">Instruções para o candidato</Label>
@@ -521,7 +544,7 @@ function CreateFixedJobDialog({
             <Button type="button" variant="outline" onClick={close}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={createMutation.isPending}>
+            <Button type="submit" disabled={createMutation.isPending || contacts.isLoading}>
               {createMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
               Criar vaga fixa
             </Button>
@@ -532,73 +555,29 @@ function CreateFixedJobDialog({
   );
 }
 
-export default function VagasFixasPage() {
-  // Área controlada por permissão; criar vaga on-behalf segue super-admin.
-  const { isSuperAdmin } = useAuth();
-  const { isChecking, allowed } = useAreaGuard("FIXED_JOBS");
-  const [selectedConsultantId, setSelectedConsultantId] = useState<string>("");
-  const { data: posts, isLoading, isError } = useAdminFixedJobs(selectedConsultantId || undefined);
-  const { data: consultants } = useAdminConsultants();
-  const [statusFilter, setStatusFilter] = useState<StatusKey>("all");
-  const [createOpen, setCreateOpen] = useState(false);
-
-  if (isChecking || !allowed) {
-    return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <Loader2 className="h-10 w-10 animate-spin text-[#eca826]" />
-      </div>
-    );
+/**
+ * Link público da vaga, para o admin divulgar à mão — em grupo, DM ou anúncio.
+ * É a mesma rota que o aviso automático usa: a VAGA, não o mural (o mural
+ * filtra por proximidade e pode não mostrar a vaga a quem abriu o link).
+ */
+async function copiarLinkDaVaga(id: string) {
+  const link = buildFixedJobLink(id, {
+    webAppUrl: process.env.NEXT_PUBLIC_WEB_APP_URL,
+    apiUrl: process.env.NEXT_PUBLIC_API_URL,
+  });
+  try {
+    await navigator.clipboard.writeText(link);
+    toast.success("Link da vaga copiado!");
+  } catch {
+    // Clipboard bloqueado (contexto inseguro, permissão negada): mostra o link
+    // para copiar na mão em vez de deixar o admin sem saída.
+    toast.error(`Não foi possível copiar. Link: ${link}`);
   }
+}
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <Loader2 className="h-10 w-10 animate-spin text-[#eca826]" />
-      </div>
-    );
-  }
-
-  if (isError) {
-    return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <p className="text-red-500">Erro ao carregar vagas fixas.</p>
-      </div>
-    );
-  }
-
-  /**
-   * Link público da vaga, para o admin divulgar à mão — em grupo, DM ou anúncio.
-   * É a mesma rota que o aviso automático usa: a VAGA, não o mural (o mural
-   * filtra por proximidade e pode não mostrar a vaga a quem abriu o link).
-   */
-  async function copiarLinkDaVaga(id: string) {
-    const link = buildFixedJobLink(id, {
-      webAppUrl: process.env.NEXT_PUBLIC_WEB_APP_URL,
-      apiUrl: process.env.NEXT_PUBLIC_API_URL,
-    });
-    try {
-      await navigator.clipboard.writeText(link);
-      toast.success("Link da vaga copiado!");
-    } catch {
-      // Clipboard bloqueado (contexto inseguro, permissão negada): mostra o link
-      // para copiar na mão em vez de deixar o admin sem saída.
-      toast.error(`Não foi possível copiar. Link: ${link}`);
-    }
-  }
-
-  const allRows: Row[] = posts?.map(mapToRow) ?? [];
-  const rows =
-    statusFilter === "all"
-      ? allRows
-      : statusFilter === "SEM_CANDIDATO"
-        ? // Aberta e sem ninguém: é aqui que mora vaga invisível. Ordenada pela
-          // mais parada, para a pior aparecer primeiro.
-          allRows
-            .filter((r) => r.diasParada !== null)
-            .sort((a, b) => (b.diasParada ?? 0) - (a.diasParada ?? 0))
-        : allRows.filter((r) => r.statusKey === statusFilter);
-
-  const columns = [
+/** Na lista em páginas quem ordena é o servidor: ordenar só o que está aberto enganaria. */
+function buildColumns(isSuperAdmin: boolean): Column<Row>[] {
+  return [
     { header: "Empresa", accessor: "empresa" as const, sortable: true, sortAccessor: (r: Row) => r.empresa },
     { header: "Cargo", accessor: "cargo" as const, sortable: true, sortAccessor: (r: Row) => r.cargo },
     { header: "Lugar", accessor: "lugar" as const, className: "hidden md:table-cell" },
@@ -654,7 +633,7 @@ export default function VagasFixasPage() {
       sortAccessor: (r: Row) => r.diasParada ?? -1,
     },
     { header: "Criada em", accessor: "data" as const, sortable: true, sortAccessor: (r: Row) => new Date(r.raw.createdAt) },
-    { header: "Status", accessor: (row: Row) => <StatusBadge status={row.status} /> },
+    { header: "Situação", accessor: (row: Row) => <StatusBadge status={row.status} /> },
     {
       header: "Divulgar",
       accessor: (row: Row) => (
@@ -670,12 +649,102 @@ export default function VagasFixasPage() {
       ),
     },
   ];
+}
+
+const STATUS_FILTER: ServerFilter = {
+  kind: "chips",
+  key: "status",
+  label: "Situação",
+  allLabel: "Todas",
+  options: [
+    { value: "OPEN", label: "Abertas" },
+    { value: "CLOSED", label: "Encerradas" },
+  ],
+};
+
+/** A lista em páginas não sabe filtrar "sem candidato": esta visão lê todas as vagas. */
+function WithoutCandidates({ columns, consultantId }: { columns: Column<Row>[]; consultantId?: string }) {
+  const { data: posts, isLoading, isError, refetch } = useAdminFixedJobs(consultantId);
+  if (isLoading) return <p className="py-10 text-center text-sm text-[#737373]">Lendo todas as vagas…</p>;
+  if (isError) {
+    return (
+      <div className="py-10 text-center">
+        <p className="mb-3 text-sm text-red-600">Erro ao carregar vagas fixas.</p>
+        <Button variant="outline" onClick={() => refetch()}>
+          Tentar de novo
+        </Button>
+      </div>
+    );
+  }
+  // A mais parada primeiro: é aqui que mora vaga invisível.
+  const rows = (posts ?? [])
+    .map(mapToRow)
+    .filter((row) => row.diasParada !== null)
+    .sort((a, b) => (b.diasParada ?? 0) - (a.diasParada ?? 0));
+  return (
+    <DataTable
+      columns={columns}
+      data={rows}
+      searchPlaceholder="Buscar por empresa..."
+      searchKey="empresa"
+      emptyMessage="Nenhuma vaga aberta sem candidato."
+      footer={
+        <span className="text-xs text-[#737373]">
+          {rows.length} vaga(s) aberta(s) sem nenhum candidato, contando todas as vagas
+        </span>
+      }
+    />
+  );
+}
+
+/** Precisa de `<Suspense>` em volta (os filtros ficam no endereço). */
+function VagasFixasScreen() {
+  // Criar vaga on-behalf segue super-admin; o filtro por consultor também.
+  const { isSuperAdmin } = useAuth();
+  const { data: consultants } = useAdminConsultants();
+  const [onlyEmpty, setOnlyEmpty] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+
+  const table = useServerTable<FixedJobItem, { status?: string; consultantId?: string }>({
+    key: ["admin", "fixed-jobs", "posts-page"],
+    fetchPage: (params) => getFixedJobPostsPage(params),
+    rowId: (post) => post.id,
+    filterKeys: ["status", "consultantId"],
+    filterValues: { status: ["OPEN", "CLOSED"] },
+    search: true,
+  });
+
+  const filters: ServerFilter[] = [
+    STATUS_FILTER,
+    ...(isSuperAdmin
+      ? [
+          {
+            kind: "select" as const,
+            key: "consultantId",
+            label: "Consultor",
+            allLabel: "Todos os consultores",
+            options: (consultants ?? []).map((c) => ({ value: c.id, label: `${c.name} (${c.code})` })),
+          },
+        ]
+      : []),
+  ];
+
+  const columns = buildColumns(isSuperAdmin);
+  // A tabela em páginas recebe a vaga como veio da API; a célula é a mesma das linhas prontas.
+  const pagedColumns: Column<FixedJobItem>[] = columns.map((column) => ({
+    header: column.header,
+    className: column.className,
+    accessor: (post) => {
+      const row = mapToRow(post);
+      return typeof column.accessor === "function" ? column.accessor(row) : String(row[column.accessor] ?? "");
+    },
+  }));
 
   return (
     <div>
       <PageHeader
         title="Vagas Fixas / CLT"
-        description="Vagas fixas (CLT/efetivas) publicadas no mural pelos contratantes"
+        description="Vagas fixas (CLT/efetivas) publicadas no mural pelas empresas"
         action={
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="h-4 w-4" />
@@ -683,62 +752,44 @@ export default function VagasFixasPage() {
           </Button>
         }
       />
-      <DataTable
-        columns={columns}
-        data={rows}
-        searchPlaceholder="Buscar por empresa..."
-        searchKey="empresa"
-        filters={
-          <div className="flex flex-col gap-3">
-            {isSuperAdmin && (
-              <div className="flex items-center gap-2">
-                <label htmlFor="consultor-filter" className="text-xs font-medium text-[#737373]">
-                  Consultor:
-                </label>
-                <select
-                  id="consultor-filter"
-                  value={selectedConsultantId}
-                  onChange={(e) => setSelectedConsultantId(e.target.value)}
-                  className="rounded-lg border border-[#e5e5e5] bg-white px-3 py-1.5 text-xs font-medium text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-[#eca826]/30"
-                >
-                  <option value="">Todos os consultores</option>
-                  {consultants?.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.code})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-            <div className="flex gap-2 flex-wrap">
-              {statusFilters.map((f) => (
-                <button
-                  key={f.key}
-                  onClick={() => setStatusFilter(f.key)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                    statusFilter === f.key
-                      ? "bg-[#eca826] text-white"
-                      : "bg-[#f7f7f7] text-[#737373] hover:text-[#1d1d1b]"
-                  }`}
-                >
-                  {f.label} (
-                  {f.key === "all"
-                    ? allRows.length
-                    : allRows.filter((r) => r.statusKey === f.key).length}
-                  )
-                </button>
-              ))}
-            </div>
-          </div>
-        }
-        footer={
-          <span className="inline-flex items-center gap-1.5 text-xs text-[#737373]">
-            <Users className="w-3.5 h-3.5" />
-            {rows.length} vaga(s)
-          </span>
-        }
-      />
+      <label className="mb-3 flex min-h-11 items-center gap-2 text-sm text-[#1d1d1b]">
+        <input
+          type="checkbox"
+          className="h-4 w-4 accent-[#1d1d1b]"
+          checked={onlyEmpty}
+          onChange={(e) => setOnlyEmpty(e.target.checked)}
+        />
+        Só vagas abertas sem candidato
+      </label>
+      {onlyEmpty ? (
+        <WithoutCandidates columns={columns} consultantId={table.filters.consultantId || undefined} />
+      ) : (
+        <ServerDataTable
+          table={table}
+          columns={pagedColumns}
+          noun={{ one: "vaga", many: "vagas", gender: "f", the: "as vagas" }}
+          caption="Vagas fixas, das mais novas para as mais antigas"
+          search={{ placeholder: "Título, cargo ou empresa" }}
+          filters={filters}
+          empty={{ title: "Nenhuma vaga fixa ainda." }}
+        />
+      )}
       <CreateFixedJobDialog open={createOpen} onOpenChange={setCreateOpen} />
     </div>
+  );
+}
+
+export default function VagasFixasPage() {
+  const { isChecking, allowed } = useAreaGuard("FIXED_JOBS");
+  const spinner = (
+    <div className="flex items-center justify-center h-[60vh]">
+      <Loader2 className="h-10 w-10 animate-spin text-[#eca826]" />
+    </div>
+  );
+  if (isChecking || !allowed) return spinner;
+  return (
+    <Suspense fallback={spinner}>
+      <VagasFixasScreen />
+    </Suspense>
   );
 }

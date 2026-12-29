@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Briefcase, Building2, Loader2, Plus, User, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import {
   totalPages,
 } from "@/modules/consultant/application/registration-view";
 import type { RegistrationItem, RegistrationTypeFilter } from "@/modules/consultant/domain/types";
+import { useDebounced } from "@/modules/shared/application/use-debounced";
 
 const PAGE_SIZE = 50;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -59,15 +60,6 @@ const COLUMNS: Column<RegistrationItem>[] = [
   },
 ];
 
-function useDebouncedValue<T>(value: T, delayMs: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delayMs);
-    return () => clearTimeout(timer);
-  }, [value, delayMs]);
-  return debounced;
-}
-
 function NewRegistrationButton() {
   return (
     <Button asChild className="font-medium">
@@ -83,7 +75,7 @@ export default function ConsultorDashboardPage() {
   const [type, setType] = useState<RegistrationTypeFilter>("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const q = useDebouncedValue(search.trim(), SEARCH_DEBOUNCE_MS);
+  const q = useDebounced(search.trim(), SEARCH_DEBOUNCE_MS);
 
   const filters = useMemo(() => ({ type, q, page, pageSize: PAGE_SIZE }), [type, q, page]);
   const registrations = useConsultantRegistrations(filters);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Search, MapPin, Store, Loader2, MessageCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -10,13 +10,20 @@ import {
   useCrmPipelineSettings,
   usePipelineWhatsApp,
 } from "@/modules/admin/application/use-admin-crm";
-import type { PipelineCard, PipelineStage } from "@/modules/admin/infrastructure/crm-api";
+import {
+  getCrmStageCards,
+  type PipelineCard,
+  type PipelineColumn,
+  type PipelineStage,
+} from "@/modules/admin/infrastructure/crm-api";
+import { ColumnLoadMore } from "@/components/shared/column-load-more";
+import { useColumnPages } from "@/modules/shared/application/use-column-pages";
+import { useDebounced } from "@/modules/shared/application/use-debounced";
 import {
   FUNNEL_PRESETS,
   FUNNEL_STAGE_ICONS,
   MODULE_LABEL,
   activeFunnelPreset,
-  filterPipelineCards,
   isContacted,
   messageStatusOf,
   sendConfirmQuestion,
@@ -35,27 +42,26 @@ import { PipelineMessageBar } from "./pipeline-message-bar";
 export function FunnelBoard() {
   // Padrão "30 dias" — o filtro roda no banco, para não puxar a base inteira.
   const [range, setRange] = useState<FunnelRange>(() => FUNNEL_PRESETS[3].compute());
-  const { data: board, isLoading, isFetching, isError, refetch } = useCrmPipeline(range);
   const sendWhatsApp = usePipelineWhatsApp("FUNNEL");
   // Só para dizer, na confirmação, por onde a mensagem sai. Sem a configuração
   // (API antiga), a pergunta fica como sempre foi.
   const { data: settings } = useCrmPipelineSettings();
   const [q, setQ] = useState("");
+  const term = useDebounced(q.trim(), 400);
+  const filters = { ...range, ...(term ? { q: term } : {}) };
+  const { data: board, isLoading, isFetching, isError, isPlaceholderData, dataUpdatedAt, refetch } =
+    useCrmPipeline(filters);
   const activePreset = activeFunnelPreset(range);
 
-  const columns = useMemo(() => {
-    if (!board) return [];
-    return board.columns.map((col) => {
-      const cards = filterPipelineCards(col.cards, q);
-      return {
-        ...col,
-        cards,
-        // Conta sobre os cards VISÍVEIS: com busca ativa, "3 enviadas" tem que
-        // bater com o que está na tela, senão o número parece errado.
-        contactedCount: cards.filter(isContacted).length,
-      };
-    });
-  }, [board, q]);
+  const pages = useColumnPages<PipelineCard, PipelineColumn>({
+    boardKey: [range.from, range.to, term],
+    columns: board?.columns ?? [],
+    updatedAt: dataUpdatedAt,
+    fetchCards: (stage, cursor) => getCrmStageCards(stage, cursor, filters),
+    onStale: () => void refetch(),
+    idOf: (card) => card.userId,
+  });
+  const columns = pages.columns;
 
   function onSendWhatsApp(card: PipelineCard, stage: PipelineStage) {
     // Reenvio pede confirmação DIFERENTE: mandar de novo para quem já recebeu é
@@ -149,7 +155,7 @@ export function FunnelBoard() {
         {board && (
           <span className="text-xs text-[#737373]">
             {board.totalContractors} contratante{board.totalContractors === 1 ? "" : "s"} no
-            período{isFetching ? " — atualizando…" : ""}
+            período{term ? " com essa busca" : ""}{isFetching ? " — atualizando…" : ""}
           </span>
         )}
       </div>
@@ -157,6 +163,10 @@ export function FunnelBoard() {
       <div className="flex gap-4 overflow-x-auto pb-4">
         {columns.map((col) => {
           const Icon = FUNNEL_STAGE_ICONS[col.stage];
+          const more = pages.more(col.stage);
+          // Só dá para contar as abordagens dos cartões que já vieram.
+          const contactedCount = col.cards.filter(isContacted).length;
+          const partial = col.cards.length < col.count;
           return (
             <div key={col.stage} className="min-w-[290px] flex-shrink-0">
               <div className="border-t-4 border-[#eca826] bg-white rounded-xl border border-[#e5e5e5]">
@@ -168,16 +178,20 @@ export function FunnelBoard() {
                   <div className="flex items-center gap-1">
                     {/* Quantos desta etapa já foram abordados: o número que diz
                         se ainda há trabalho na coluna, sem contar card a card. */}
-                    {col.contactedCount > 0 && (
+                    {contactedCount > 0 && (
                       <span
                         className="text-[10px] font-medium text-[#8a6d1f] bg-[#fdf6e3] px-1.5 py-0.5 rounded-full"
-                        title={`${col.contactedCount} já receberam a mensagem`}
+                        title={
+                          partial
+                            ? `${contactedCount} já receberam a mensagem, contando só os ${col.cards.length} carregados`
+                            : `${contactedCount} já receberam a mensagem`
+                        }
                       >
-                        {col.contactedCount} enviadas
+                        {contactedCount} enviadas{partial ? " (nos carregados)" : ""}
                       </span>
                     )}
                     <span className="text-xs font-medium text-[#737373] bg-[#f7f7f7] px-2 py-0.5 rounded-full">
-                      {col.cards.length}
+                      {col.count}
                     </span>
                   </div>
                 </div>
@@ -272,6 +286,14 @@ export function FunnelBoard() {
                       </div>
                     );
                   })}
+                  <ColumnLoadMore
+                    shown={col.cards.length}
+                    count={col.count}
+                    hasMore={more.hasMore && !isPlaceholderData}
+                    loading={more.loading}
+                    failed={more.failed}
+                    onLoadMore={() => pages.loadMore(col.stage)}
+                  />
                   {col.cards.length === 0 && (
                     <p className="text-[11px] text-[#c4c4c4] text-center py-3">
                       Nenhum contratante nesta etapa

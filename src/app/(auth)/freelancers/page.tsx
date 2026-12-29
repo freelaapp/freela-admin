@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Eye, Pencil, Ban, History, Star, Briefcase, MapPin, Phone, User, Award, ShieldAlert, Loader2, ChevronLeft, ChevronRight, Trash2, ArrowUpCircle, Download, CalendarDays } from "lucide-react";
+import { Suspense, useMemo, useState } from "react";
+import { Eye, Pencil, Ban, History, Star, Briefcase, MapPin, Phone, User, Award, ShieldAlert, Loader2, Trash2, ArrowUpCircle } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
-import { OrientationStatusBadge } from "@/components/admin/orientation/orientation-status-badge";
-import type { OrientationStatus } from "@/modules/admin/infrastructure/orientation-api";
+import { orientationStatusLabel } from "@/modules/admin/application/orientation-presentation";
 import { OrientationProviderSection } from "@/components/admin/orientation/orientation-provider-section";
 import { PixKeyReplaceSection } from "@/components/admin/provider/pix-key-replace-section";
 import { CompletenessCard } from "./_components/completeness-card";
@@ -25,8 +24,8 @@ import {
   suspensionTagText,
 } from "@/modules/admin/application/freelancers-status-presentation";
 import type { ProviderStatusFilter } from "@/modules/admin/infrastructure/admin-api";
-import { DataTable } from "@/components/shared/data-table";
-import { StatusBadge } from "@/components/shared/status-badge";
+import type { Column } from "@/components/shared/data-table";
+import { describeActiveFilters, ServerDataTable, type ServerFilter } from "@/components/shared/server-data-table";
 import { SignupOriginBadges } from "@/components/admin/signup-origin-badges";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,7 +41,7 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import {
-  useAdminProviders,
+  useFreelancersPage,
   useAdminBanFreelancer,
   useProvidersFilterOptions,
   useClearLowPriority,
@@ -54,14 +53,11 @@ import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-canc
 import {
   useExportProviders,
   formatCargo,
-  type PriorityFilter,
 } from "@/modules/admin/application/use-export-providers";
 import type { ProviderHistoryItem } from "@/modules/admin/infrastructure/admin-api";
 import { getProviderHistory } from "@/modules/admin/infrastructure/admin-api";
-import {
-  providerSignupDate,
-  type ProviderExportItem,
-} from "@/modules/admin/infrastructure/providers-export-api";
+import type { FreelancerRow } from "@/modules/admin/infrastructure/admin-lists-api";
+import { ExportButton } from "@/components/shared/export-button";
 import {
   AuthorProfileDialog,
   AuthorAvatar,
@@ -72,8 +68,7 @@ import { formatPhoneBr } from "@/lib/utils";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
 import { ExcluirUsuarioPanel } from "@/components/admin/excluir-usuario-dialog";
 
-type ModalType = "view" | "edit" | "ban" | "history" | "cargos" | "delete" | null;
-const PAGE_SIZE = 100;
+type ModalType = "view" | "edit" | "ban" | "history" | "cargos" | "delete" | "priority" | null;
 
 /** As 27 unidades federativas — trava o campo UF do formulário de edição. */
 const BRAZILIAN_UFS: { uf: string; name: string }[] = [
@@ -106,44 +101,56 @@ const BRAZILIAN_UFS: { uf: string; name: string }[] = [
   { uf: "TO", name: "Tocantins" },
 ];
 
-function mapProviderToRow(p: ProviderExportItem) {
-  // Data de cadastro = criação da CONTA (shared.users). Se a API ainda não
-  // mandar o campo, cai na criação do perfil B&R — e a célula avisa disso.
-  const signup = providerSignupDate(p);
+function mapProviderToRow(p: FreelancerRow) {
   return {
     id: p.id,
-    nome: p.name || (p.jobTitle ? `Profissional (${p.jobTitle})` : "Sem nome"),
+    nome: p.name || (p.jobTitle ? `Sem nome (${p.jobTitle})` : "Sem nome"),
     // formatPhoneBr: phone vem em E.164 (+55...) — exibe nacional
     telefone: p.phone ? formatPhoneBr(p.phone) : "N/A",
     cidade: p.city || "N/A",
     estado: p.uf || "N/A",
+    lugar: [p.city, p.uf].filter(Boolean).join("/") || "—",
     cargo: p.jobTitle || "N/A",
-    cargos: p.services ?? [],
+    cargos: p.services,
     avaliacao: p.avaliacao ?? 0,
     trabalhos: p.trabalhos,
-    // banned vem de shared.users (o ban não toca o perfil BR) — sem ele o
-    // banido aparecia "Ativo". Ausente = API antiga → cai no isActive.
-    banned: p.banned === true,
-    // D5, fatia B: com a API nova, a situação da conta (quem pediu exclusão deixa de sair como
-    // "Bloqueado"). Ausente = API antiga → o rótulo de antes.
-    accountStatus: p.accountStatus ?? null,
-    suspensionTag: p.accountStatus ? suspensionTagText(p.suspension) : null,
-    status: p.banned
-      ? ("blocked" as const)
-      : p.isActive
-        ? ("active" as const)
-        : ("inactive" as const),
-    // Null-safe: API antiga não manda o campo → ausente = prioridade normal.
-    lowPriority: p.lowPriority === true,
-    lowPrioritySince: p.lowPrioritySince ?? null,
+    banned: p.banned,
+    accountStatus: p.accountStatus,
+    suspensionTag: suspensionTagText(p.suspension),
+    lowPriority: p.lowPriority,
+    lowPrioritySince: p.lowPrioritySince,
     score: p.score,
-    cadastro: signup.value,
-    cadastroIsConta: signup.isAccount,
+    // "Cadastro" = criação da CONTA; a ordem da lista é a da criação do perfil.
+    cadastro: p.userCreatedAt,
     raw: p,
   };
 }
 
 type Row = ReturnType<typeof mapProviderToRow>;
+
+const initialsOf = (name: string) => name.split(" ").map((n) => n[0]).join("").slice(0, 2);
+
+const hasNoScore = (row: Row) => row.trabalhos === 0 && !row.avaliacao;
+
+const scoreColor = (row: Row) =>
+  hasNoScore(row) ? "text-[#737373]" : row.score >= 80 ? "text-green-700" : row.score >= 60 ? "text-[#8a5300]" : "text-red-700";
+
+const ACCOUNT_TONE: Record<string, string> = {
+  ACTIVE: "bg-green-50 text-green-700",
+  BANNED: "bg-red-50 text-red-700",
+  DELETION_REQUESTED: "bg-amber-50 text-amber-800",
+  PROFILE_INACTIVE: "bg-[#f0f0f0] text-[#525252]",
+};
+
+const ORIENTATION_LABELS: Record<string, string> = {
+  PENDING: "Pendente",
+  APPROVED: "Liberado",
+  REJECTED: "Não liberado",
+};
+
+const PRIORITY_LABELS: Record<string, string> = { low: "Baixa", normal: "Normal" };
+
+const NOUN = { one: "freelancer", many: "freelancers", gender: "m" as const, the: "os freelancers" };
 
 /** No histórico, quem avaliou o freelancer é sempre o contratante. */
 function historyToAuthor(job: ProviderHistoryItem): AuthorProfile {
@@ -159,84 +166,28 @@ function historyToAuthor(job: ProviderHistoryItem): AuthorProfile {
   };
 }
 
-function FilterSelect({
-  value,
-  onChange,
-  options,
-  placeholder,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  options: (string | { value: string; label: string })[];
-  placeholder: string;
-}) {
-  const normalized = options.map((opt) =>
-    typeof opt === "string" ? { value: opt, label: opt } : opt,
-  );
-  return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className={`h-9 px-3 pr-8 rounded-lg bg-[#f7f7f7] border-none text-sm focus:outline-none focus:ring-2 focus:ring-[#eca826]/30 cursor-pointer ${
-        value ? "text-[#1d1d1b]" : "text-[#a3a3a3]"
-      }`}
-    >
-      <option value="">{placeholder}</option>
-      {normalized.map((opt) => (
-        <option key={opt.value} value={opt.value} className="text-[#1d1d1b]">
-          {opt.label}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(value), ms);
-    return () => clearTimeout(id);
-  }, [value, ms]);
-  return debounced;
-}
+const spinner = (
+  <div className="flex items-center justify-center h-[60vh]">
+    <Loader2 className="h-10 w-10 animate-spin text-[#eca826]" />
+  </div>
+);
 
 export default function FreelancersPage() {
+  // `useServerTable` lê os filtros do endereço (useSearchParams).
+  return (
+    <Suspense fallback={spinner}>
+      <FreelancersContent />
+    </Suspense>
+  );
+}
+
+function FreelancersContent() {
   // Área controlada por permissão (FREELANCERS); sem ela, volta para o dashboard.
   const { isChecking: isAreaChecking, allowed: isAreaAllowed } = useAreaGuard("FREELANCERS");
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
-  const debouncedSearch = useDebounced(search, 300);
-  const [estadoFilter, setEstadoFilter] = useState("");
-  const [cidadeFilter, setCidadeFilter] = useState("");
-  const [cargoFilter, setCargoFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
-  const [prioridadeFilter, setPrioridadeFilter] = useState<PriorityFilter>("");
-  const [orientationFilter, setOrientationFilter] = useState("");
-
-  useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch, estadoFilter, cidadeFilter, cargoFilter, statusFilter, prioridadeFilter, orientationFilter]);
-
-  // Filtros aplicados no servidor — os mesmos da listagem e da exportação.
-  const serverFilters = {
-    search: debouncedSearch || undefined,
-    uf: estadoFilter || undefined,
-    city: cidadeFilter || undefined,
-    service: cargoFilter || undefined,
-    status: (statusFilter as ProviderStatusFilter) || undefined,
-    orientation: (orientationFilter as OrientationStatus) || undefined,
-  };
-
-  const { data, isLoading, isError, isFetching } = useAdminProviders({
-    page,
-    limit: PAGE_SIZE,
-    ...serverFilters,
-  });
+  const table = useFreelancersPage(isAreaAllowed);
   const { data: filterOptions } = useProvidersFilterOptions();
-  // D5, fatia B: contadores e filtros novos só com a API nova (a antiga responde 404 na rota).
+  // D5, fatia B: contadores da faixa.
   const statusCounts = useProvidersStatusCounts(isAreaAllowed);
-  const newStatusApi =
-    Boolean(statusCounts.data) || (data?.data ?? []).some((p) => p.accountStatus !== undefined);
   const { data: catalogRoles } = useCatalogRoles();
   const { data: citiesCatalog } = useCitiesCatalog();
 
@@ -253,7 +204,7 @@ export default function FreelancersPage() {
     return map;
   }, [catalogRoles]);
   const cargoLabel = (slug: string) => roleNameBySlug.get(slug) ?? formatCargo(slug);
-  const { exportCsv, isExporting } = useExportProviders();
+  const { download: downloadProviders } = useExportProviders();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [modalType, setModalType] = useState<ModalType>(null);
@@ -275,27 +226,40 @@ export default function FreelancersPage() {
   const [banError, setBanError] = useState<string | null>(null);
   const clearLowPriority = useClearLowPriority();
 
-  // Prioridade filtra client-side (a API não tem esse parâmetro na listagem).
-  const rows: Row[] = (data?.data ?? [])
-    .map(mapProviderToRow)
-    .filter((row) =>
-      prioridadeFilter === ""
-        ? true
-        : prioridadeFilter === "low"
-          ? row.lowPriority
-          : !row.lowPriority,
-    );
-  const total = data?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const fromIndex = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
-  const toIndex = Math.min(page * PAGE_SIZE, total);
+  const rows: Row[] = table.rows.map(mapProviderToRow);
 
-  const estadoOptions = filterOptions?.ufs ?? [];
-  const cidadeOptions = filterOptions?.cities ?? [];
   const cargoOptions = (filterOptions?.services ?? []).map((value) => ({
     value,
     label: cargoLabel(value),
   }));
+  // O valor do endereço pode chegar antes das opções: sem ele na lista, o campo diria "Todos".
+  const textOptions = (key: string, values: string[], label: (value: string) => string = (v) => v) => {
+    const current = table.filters[key];
+    const all = current && !values.includes(current) ? [current, ...values] : values;
+    return all.map((value) => ({ value, label: label(value) }));
+  };
+  const select = (key: string, label: string, allLabel: string, options: { value: string; label: string }[]): ServerFilter => ({
+    kind: "select",
+    key,
+    label,
+    allLabel,
+    options,
+  });
+  const labelled = (labels: Record<string, string>) =>
+    Object.entries(labels).map(([value, label]) => ({ value, label }));
+  const filters: ServerFilter[] = [
+    select("uf", "Estado", "Todos", textOptions("uf", filterOptions?.ufs ?? [])),
+    select("city", "Cidade", "Todas", textOptions("city", filterOptions?.cities ?? [])),
+    select("service", "Cargo", "Todos", textOptions("service", filterOptions?.services ?? [], cargoLabel)),
+    select("status", "Situação", "Todas", statusFilterOptions(true)),
+    select("orientation", "Orientação", "Todas", labelled(ORIENTATION_LABELS)),
+    select("priority", "Prioridade", "Todas", labelled(PRIORITY_LABELS)),
+  ];
+
+  // A planilha sai da mesma consulta da lista: filtros, busca aplicada e ordem da tela.
+  const applied = table.search.applied;
+  const exportFilters = { ...table.filters, q: applied?.term, sort: table.sort };
+  const exportTotal = table.error === "first" ? null : table.total;
 
   // Catálogo IBGE agrupado por UF — é o que trava a cidade do formulário de
   // edição a um valor oficial em vez de texto livre (fonte dos typos).
@@ -433,200 +397,144 @@ export default function FreelancersPage() {
       toast.error("Usuário deste freelancer não encontrado.");
       return;
     }
-    if (!confirm("Restaurar a prioridade normal deste freelancer?")) return;
-    clearLowPriority.mutate({ userId });
+    clearLowPriority.mutate({ userId }, { onSuccess: closeModal });
   };
 
-  // Exporta o conjunto FILTRADO INTEIRO (todas as páginas), não só a visível.
-  const handleExport = () =>
-    exportCsv({ filters: serverFilters, priority: prioridadeFilter });
+  const action = (
+    label: string,
+    Icon: typeof Eye,
+    onClick: () => void,
+    { disabledTitle, danger, busy }: { disabledTitle?: string; danger?: boolean; busy?: boolean } = {},
+  ) => (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={disabledTitle ?? label}
+      title={disabledTitle ?? label}
+      disabled={!!disabledTitle || busy}
+      className={`inline-flex h-11 items-center justify-center gap-2 rounded-md border border-[#e5e5e5] px-2 text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#1d1d1b] disabled:opacity-40 disabled:cursor-not-allowed md:h-8 md:w-8 md:border-0 md:px-0 ${
+        danger ? "text-red-600 hover:bg-red-50" : "text-[#1d1d1b] hover:bg-[#eca826]/10"
+      }`}
+    >
+      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span className="md:sr-only">{label}</span>
+    </button>
+  );
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <Loader2 className="h-10 w-10 animate-spin text-[#eca826]" />
-      </div>
-    );
-  }
-
-  if (isError) {
-    return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <p className="text-red-500">Erro ao carregar freelancers.</p>
-      </div>
-    );
-  }
-
-  const columns = [
+  const columns: Column<Row>[] = [
     {
-      header: "",
-      accessor: (row: Row) => (
-        <div className="w-8 h-8 rounded-full bg-[#eca826]/10 flex items-center justify-center text-xs font-semibold text-[#eca826]">
-          {row.nome.split(" ").map(n => n[0]).join("").slice(0, 2)}
-        </div>
+      header: "Nome",
+      mobile: "title",
+      accessor: (row) => (
+        <span className="flex items-center gap-2">
+          <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#eca826]/10 text-xs font-semibold text-[#8a5300]">
+            {initialsOf(row.nome)}
+          </span>
+          <span className="min-w-0">
+            <span className="block">{row.nome}</span>
+            <span className="block text-xs font-normal text-[#525252]">{row.telefone}</span>
+          </span>
+        </span>
       ),
-      className: "w-12",
-      mobile: "hide" as const,
     },
-    { header: "Nome", accessor: "nome" as const, sortable: true, sortAccessor: (row: Row) => row.nome },
-    { header: "Telefone", accessor: "telefone" as const, className: "hidden md:table-cell" },
-    { header: "Cidade", accessor: "cidade" as const, className: "hidden lg:table-cell", sortable: true, sortAccessor: (row: Row) => row.cidade },
-    { header: "Estado", accessor: "estado" as const, className: "hidden lg:table-cell", sortable: true, sortAccessor: (row: Row) => row.estado },
+    { header: "Cidade/UF", accessor: "lugar" },
     {
       header: "Cargos",
-      accessor: (row: Row) =>
+      accessor: (row) =>
         row.cargos.length === 0 ? (
-          <span className="text-[#a3a3a3]">—</span>
+          <span className="text-[#737373]">—</span>
         ) : (
           <button
+            type="button"
             onClick={() => openModal("cargos", row)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#eca826]/10 text-[#b87d12] text-xs font-medium hover:bg-[#eca826]/20 cursor-pointer transition-colors"
+            className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#eca826]/10 px-2.5 text-xs font-medium text-[#8a5300] hover:bg-[#eca826]/20 cursor-pointer md:min-h-8"
             title="Ver cargos disponíveis"
           >
-            <Briefcase className="w-3.5 h-3.5" />
+            <Briefcase aria-hidden="true" className="w-3.5 h-3.5" />
             {row.cargos.length} {row.cargos.length === 1 ? "cargo" : "cargos"}
           </button>
         ),
-      sortable: true,
-      sortAccessor: (row: Row) => row.cargos.length,
     },
     {
-      header: "Avaliação",
-      accessor: (row: Row) => (
-        <span className="inline-flex items-center gap-1 text-sm">
-          <Star className="w-3.5 h-3.5 text-[#eca826] fill-[#eca826]" />
-          {row.avaliacao > 0 ? row.avaliacao.toFixed(1) : "—"}
+      header: "Nota e vagas",
+      mobile: "more",
+      headerTitle:
+        "Nota: média das notas que as empresas deram. Vagas: serviços concluídos. Só Bares e Restaurantes.",
+      accessor: (row) => (
+        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+          <Star aria-hidden="true" className="w-3.5 h-3.5 text-[#eca826] fill-[#eca826]" />
+          {row.avaliacao > 0 ? row.avaliacao.toFixed(1).replace(".", ",") : "—"} · {row.trabalhos}{" "}
+          {row.trabalhos === 1 ? "vaga" : "vagas"}
         </span>
       ),
-      sortable: true,
-      sortAccessor: (row: Row) => row.avaliacao,
     },
-    { header: "Trabalhos", accessor: "trabalhos" as const, className: "hidden lg:table-cell", sortable: true, sortAccessor: (row: Row) => row.trabalhos },
+    {
+      header: "Pontuação",
+      mobile: "more",
+      headerTitle: "50 pontos, mais 2 por vaga concluída (no máximo 30 pontos), mais 4 vezes a nota média. No máximo 100.",
+      accessor: (row) => (
+        <span className={`text-sm font-semibold ${scoreColor(row)}`}>{hasNoScore(row) ? "—" : row.score}</span>
+      ),
+    },
     {
       // Origem da CONTA (indicação, campanha, UTM, Google/Apple, app/site/importação).
-      // API antiga não manda `signupOrigin` → "—".
       header: "Origem",
-      accessor: (row: Row) => <SignupOriginBadges source={row.raw} />,
-      className: "hidden lg:table-cell",
+      mobile: "more",
+      accessor: (row) => <SignupOriginBadges source={row.raw} />,
     },
     {
-      // "Cadastro" = criação da CONTA do usuário. Se a API antiga não mandar
-      // esse campo, mostramos a criação do perfil B&R com o rótulo explícito
-      // no tooltip — nunca chamando de "cadastro" algo que é outra coisa.
       header: "Cadastro",
-      accessor: (row: Row) =>
-        row.cadastro ? (
-          <span
-            className="inline-flex items-center gap-1.5 text-sm text-[#1d1d1b] whitespace-nowrap"
-            title={
-              row.cadastroIsConta
-                ? `Conta criada em ${formatInstantDate(row.cadastro)}`
-                : `Perfil de Bares & Restaurantes criado em ${formatInstantDate(row.cadastro)} (data da conta indisponível)`
-            }
-          >
-            <CalendarDays className="w-3.5 h-3.5 text-[#a3a3a3]" />
-            {formatInstantDate(row.cadastro)}
-            {!row.cadastroIsConta && <span className="text-[#a3a3a3]">*</span>}
+      mobile: "more",
+      sortKey: "createdAt",
+      sortLabels: { asc: "Mais antigos primeiro", desc: "Mais novos primeiro" },
+      headerTitle: "Data em que a conta foi criada. A ordem segue a criação do perfil, que pode ser outra.",
+      accessor: (row) => <span className="whitespace-nowrap">{formatInstantDate(row.cadastro)}</span>,
+    },
+    {
+      header: "Situação",
+      accessor: (row) => (
+        <span className="flex flex-col items-end gap-1 md:items-start">
+          <span title={ACCOUNT_HINT[row.accountStatus]} className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${ACCOUNT_TONE[row.accountStatus]}`}>
+            {ACCOUNT_LABEL[row.accountStatus]}
           </span>
-        ) : (
-          <span className="text-[#a3a3a3]">—</span>
-        ),
-      className: "hidden lg:table-cell",
-      sortable: true,
-      sortAccessor: (row: Row) => (row.cadastro ? new Date(row.cadastro) : null),
-    },
-    {
-      // Situação na aula obrigatória; API antiga sem o campo → "—".
-      header: "Orientação",
-      accessor: (row: Row) => <OrientationStatusBadge status={row.raw.orientationStatus} />,
-      className: "hidden lg:table-cell",
-    },
-    {
-      header: newStatusApi ? "Conta" : "Status",
-      accessor: (row: Row) =>
-        row.accountStatus ? (
-          <div className="flex flex-col items-start gap-1">
-            <span
-              title={ACCOUNT_HINT[row.accountStatus]}
-              className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${
-                row.accountStatus === "ACTIVE"
-                  ? "bg-green-50 text-green-700"
-                  : row.accountStatus === "BANNED"
-                    ? "bg-red-50 text-red-700"
-                    : row.accountStatus === "DELETION_REQUESTED"
-                      ? "bg-amber-50 text-amber-800"
-                      : "bg-[#f0f0f0] text-[#525252]"
-              }`}
-            >
-              {ACCOUNT_LABEL[row.accountStatus]}
+          {row.suspensionTag && (
+            <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+              {row.suspensionTag}
             </span>
-            {row.suspensionTag && (
-              <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
-                {row.suspensionTag}
-              </span>
-            )}
-          </div>
-        ) : (
-          <StatusBadge status={row.status} />
-        ),
-      sortable: true,
-      sortAccessor: (row: Row) => row.accountStatus ?? row.status,
-    },
-    {
-      header: "Prioridade",
-      accessor: (row: Row) =>
-        row.lowPriority ? (
-          <span
-            className="inline-flex items-center px-2.5 py-1 rounded-full bg-red-50 text-red-600 border border-red-100 text-xs font-medium"
-            title={
-              row.lowPrioritySince
-                ? `Em baixa prioridade desde ${formatInstantDate(row.lowPrioritySince)}`
-                : "Em baixa prioridade"
-            }
-          >
-            Baixa
+          )}
+          <span className="text-xs text-[#525252]">
+            Orientação: <span className="font-medium text-[#1d1d1b]">{orientationStatusLabel(row.raw.orientationStatus ?? null)}</span>
           </span>
-        ) : (
-          <span className="text-xs text-[#a3a3a3]">Normal</span>
-        ),
-      sortable: true,
-      sortAccessor: (row: Row) => (row.lowPriority ? 1 : 0),
-    },
-    {
-      header: "Score",
-      accessor: (row: Row) => (
-        <span className={`text-sm font-semibold ${row.trabalhos === 0 && !row.avaliacao ? "text-[#a3a3a3]" : row.score >= 80 ? "text-green-500" : row.score >= 60 ? "text-[#eca826]" : "text-red-500"}`}>
-          {row.trabalhos === 0 && !row.avaliacao ? "—" : row.score}
+          {row.lowPriority && (
+            <span
+              className="inline-flex rounded-full border border-red-100 bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700"
+              title={
+                row.lowPrioritySince
+                  ? `Em baixa prioridade desde ${formatInstantDate(row.lowPrioritySince)}`
+                  : "Em baixa prioridade"
+              }
+            >
+              Prioridade baixa
+            </span>
+          )}
         </span>
       ),
-      sortable: true,
-      sortAccessor: (row: Row) => row.score,
     },
     {
       header: "Ações",
-      accessor: (row: Row) => (
-        <div className="flex items-center gap-1">
-          <button onClick={() => openModal("view", row)} className="p-1.5 rounded-md hover:bg-[#eca826]/10 hover:text-[#eca826] cursor-pointer transition-colors" title="Ver perfil"><Eye className="w-4 h-4" /></button>
-          <button onClick={() => openModal("edit", row)} className="p-1.5 rounded-md hover:bg-[#eca826]/10 hover:text-[#eca826] cursor-pointer transition-colors" title="Editar"><Pencil className="w-4 h-4" /></button>
-          {row.accountStatus === "DELETION_REQUESTED" ? (
+      accessor: (row) => (
+        <div className="flex flex-wrap gap-1 md:w-36">
+          {action("Ver perfil", Eye, () => openModal("view", row))}
+          {action("Editar", Pencil, () => openModal("edit", row))}
+          {action(row.banned ? "Desbanir" : "Bloquear", Ban, () => openModal("ban", row), {
+            danger: row.banned,
             // D5, fatia B: quem pediu exclusão não pode ser banido nem desbanido (a API recusa o
             // desbanir com 409: devolveria o login no meio da carência da exclusão).
-            <button disabled aria-label={DELETION_BAN_HINT} className="p-1.5 rounded-md text-[#d4d4d4] cursor-not-allowed" title={DELETION_BAN_HINT}><Ban className="w-4 h-4" /></button>
-          ) : (
-            <button onClick={() => openModal("ban", row)} className={`p-1.5 rounded-md hover:bg-[#eca826]/10 hover:text-[#eca826] cursor-pointer transition-colors ${row.banned ? "text-red-500" : ""}`} title={row.banned ? "Desbanir" : "Bloquear"}><Ban className="w-4 h-4" /></button>
-          )}
-          <button onClick={() => openModal("history", row)} className="p-1.5 rounded-md hover:bg-[#eca826]/10 hover:text-[#eca826] cursor-pointer transition-colors" title="Histórico"><History className="w-4 h-4" /></button>
-          {row.lowPriority && (
-            <button
-              onClick={() => handleRestorePriority(row)}
-              disabled={clearLowPriority.isPending}
-              className="p-1.5 rounded-md hover:bg-[#eca826]/10 hover:text-[#eca826] cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              title="Restaurar prioridade"
-            >
-              <ArrowUpCircle className="w-4 h-4" />
-            </button>
-          )}
-          <button onClick={() => openModal("delete", row)} className="p-1.5 rounded-md hover:bg-red-50 hover:text-red-600 text-red-500 cursor-pointer transition-colors" title="Excluir conta"><Trash2 className="w-4 h-4" /></button>
+            disabledTitle: row.accountStatus === "DELETION_REQUESTED" ? DELETION_BAN_HINT : undefined,
+          })}
+          {action("Histórico", History, () => openModal("history", row))}
+          {row.lowPriority && action("Restaurar prioridade", ArrowUpCircle, () => openModal("priority", row))}
+          {action("Excluir conta", Trash2, () => openModal("delete", row), { danger: true })}
         </div>
       ),
     },
@@ -646,7 +554,7 @@ export default function FreelancersPage() {
             <div className="space-y-4">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 rounded-full bg-[#eca826]/10 flex items-center justify-center text-sm font-bold text-[#eca826]">
-                  {selectedItem.nome.split(" ").map(n => n[0]).join("").slice(0, 2)}
+                  {initialsOf(selectedItem.nome)}
                 </div>
                 <div>
                   <p className="text-base font-semibold text-[#1d1d1b]">{selectedItem.nome}</p>
@@ -669,24 +577,20 @@ export default function FreelancersPage() {
                 </div>
                 <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                   <Briefcase className="w-4 h-4 text-[#737373]" />
-                  {selectedItem.trabalhos > 0 ? `${selectedItem.trabalhos} trabalhos` : "—"}
+                  {selectedItem.trabalhos > 0 ? `${selectedItem.trabalhos} ${selectedItem.trabalhos === 1 ? "vaga feita" : "vagas feitas"}` : "—"}
                 </div>
                 <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                   <Award className="w-4 h-4 text-[#737373]" />
-                  Score: <span className={selectedItem.trabalhos === 0 && !selectedItem.avaliacao ? "text-[#a3a3a3]" : selectedItem.score >= 80 ? "text-green-500" : selectedItem.score >= 60 ? "text-[#eca826]" : "text-red-500"}>{selectedItem.trabalhos === 0 && !selectedItem.avaliacao ? "—" : selectedItem.score}</span>
+                  Pontuação: <span className={scoreColor(selectedItem)}>{hasNoScore(selectedItem) ? "—" : selectedItem.score}</span>
                   {/* F4 (A2): com REPUTATION_FAULT_ONLY_ENABLED, a frase da nota (só com `faultOnly`). */}
                   <ProviderReputationNote providerGlobalId={selectedItem.raw.providerGlobalId} />
                 </div>
                 <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                   <User className="w-4 h-4 text-[#737373]" />
-                  {selectedItem.accountStatus ? (
-                    <span title={ACCOUNT_HINT[selectedItem.accountStatus]} className="inline-flex rounded-full bg-[#f0f0f0] px-2 py-0.5 text-xs font-semibold text-[#1d1d1b]">
-                      Conta: {ACCOUNT_LABEL[selectedItem.accountStatus]}
-                      {selectedItem.suspensionTag ? ` · ${selectedItem.suspensionTag}` : ""}
-                    </span>
-                  ) : (
-                    <StatusBadge status={selectedItem.status} />
-                  )}
+                  <span title={ACCOUNT_HINT[selectedItem.accountStatus]} className="inline-flex rounded-full bg-[#f0f0f0] px-2 py-0.5 text-xs font-semibold text-[#1d1d1b]">
+                    Conta: {ACCOUNT_LABEL[selectedItem.accountStatus]}
+                    {selectedItem.suspensionTag ? ` · ${selectedItem.suspensionTag}` : ""}
+                  </span>
                 </div>
               </div>
 
@@ -697,7 +601,7 @@ export default function FreelancersPage() {
                 <CampoPerfil rotulo="E-mail" valor={selectedItem.raw.email ?? "—"} />
                 <CampoPerfil
                   rotulo="Cadastro"
-                  valor={selectedItem.raw.createdAt ? formatInstantDate(selectedItem.raw.createdAt) : "—"}
+                  valor={formatInstantDate(selectedItem.cadastro)}
                 />
                 <CampoPerfil
                   rotulo="Funções"
@@ -741,12 +645,12 @@ export default function FreelancersPage() {
                   <CampoPerfil rotulo="Conta" valor={<span className="text-red-600">banida</span>} />
                 )}
                 <CampoPerfil
-                  rotulo="Id"
+                  rotulo="Código"
                   valor={<span className="font-mono text-xs">{selectedItem.raw.id}</span>}
                 />
                 {selectedItem.raw.providerGlobalId && (
                   <CampoPerfil
-                    rotulo="Id global"
+                    rotulo="Código global"
                     valor={
                       <span className="font-mono text-xs">{selectedItem.raw.providerGlobalId}</span>
                     }
@@ -984,7 +888,7 @@ export default function FreelancersPage() {
           <>
             <DialogHeader>
               <DialogTitle>Histórico do Freelancer</DialogTitle>
-              <DialogDescription>Jobs anteriores de {selectedItem.nome}.</DialogDescription>
+              <DialogDescription>Vagas anteriores de {selectedItem.nome}.</DialogDescription>
             </DialogHeader>
             <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
               {historyLoading ? (
@@ -992,7 +896,7 @@ export default function FreelancersPage() {
                   <Loader2 className="h-6 w-6 animate-spin text-[#eca826]" />
                 </div>
               ) : historyData.length === 0 ? (
-                <p className="text-sm text-[#737373] text-center py-6">Nenhum job encontrado.</p>
+                <p className="text-sm text-[#737373] text-center py-6">Nenhuma vaga encontrada.</p>
               ) : (
                 historyData.map((job) => (
                   <div key={job.vacancyId} className="p-3 rounded-lg border border-[#e5e5e5] bg-[#f7f7f7] space-y-1.5">
@@ -1046,6 +950,23 @@ export default function FreelancersPage() {
             </DialogFooter>
           </>
         );
+      case "priority":
+        return (
+          <>
+            <DialogHeader>
+              <DialogTitle>Restaurar prioridade</DialogTitle>
+              <DialogDescription>
+                Restaurar a prioridade de {selectedItem.nome}? Ele volta a aparecer na ordem normal para as empresas.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={closeModal} disabled={clearLowPriority.isPending}>Cancelar</Button>
+              <Button variant="secondary" onClick={() => handleRestorePriority(selectedItem)} disabled={clearLowPriority.isPending}>
+                Restaurar prioridade
+              </Button>
+            </DialogFooter>
+          </>
+        );
       case "delete":
         // Exclusão pelo painel (29/09/2026): a API apaga quem não tem histórico e
         // desativa + anonimiza quem tem — a prévia diz qual antes de confirmar.
@@ -1074,39 +995,13 @@ export default function FreelancersPage() {
     }
   };
 
-  if (isAreaChecking || !isAreaAllowed) {
-    return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <Loader2 className="h-10 w-10 animate-spin text-[#eca826]" />
-      </div>
-    );
-  }
+  if (isAreaChecking || !isAreaAllowed) return spinner;
 
   return (
     <div>
       <PageHeader
         title="Freelancers"
-        description="Freelancers do módulo Bares & Restaurantes (trabalhos/avaliações contam só este módulo)"
-        action={
-          <Button
-            onClick={handleExport}
-            disabled={isExporting}
-            className="bg-[#eca826] text-white hover:bg-[#d4951e] font-medium disabled:opacity-60 disabled:cursor-not-allowed"
-            title="Exporta todos os freelancers que atendem aos filtros atuais (não só esta página)"
-          >
-            {isExporting ? (
-              <>
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                Exportando…
-              </>
-            ) : (
-              <>
-                <Download className="w-4 h-4 mr-2" />
-                Exportar CSV
-              </>
-            )}
-          </Button>
-        }
+        description="Freelancers do módulo Bares & Restaurantes (vagas e notas contam só este módulo)"
       />
 
       <CompletenessCard />
@@ -1114,103 +1009,35 @@ export default function FreelancersPage() {
       {statusCounts.data && (
         <StatusCountsStrip
           counts={statusCounts.data}
-          statusFilter={statusFilter}
-          orientationFilter={orientationFilter}
-          onPickStatus={(status) => {
-            setStatusFilter(status);
-            setOrientationFilter("");
-          }}
-          onPickNoOrientation={() => {
-            setStatusFilter("active");
-            setOrientationFilter("PENDING");
-          }}
+          statusFilter={table.filters.status ?? ""}
+          orientationFilter={table.filters.orientation ?? ""}
+          onPickStatus={(status: ProviderStatusFilter) => table.setFilters({ status, orientation: undefined })}
+          onPickNoOrientation={() => table.setFilters({ status: "active", orientation: "PENDING" })}
         />
       )}
 
-      <DataTable
+      <ServerDataTable
+        table={{ ...table, rows }}
         columns={columns}
-        data={rows}
-        searchPlaceholder="Buscar por nome, email ou telefone..."
-        controlledSearch={{ value: search, onChange: setSearch }}
-        isFetching={isFetching}
-        filters={
-          <div className="flex flex-wrap items-center gap-2">
-            <FilterSelect value={estadoFilter} onChange={setEstadoFilter} options={estadoOptions} placeholder="Estado" />
-            <FilterSelect value={cidadeFilter} onChange={setCidadeFilter} options={cidadeOptions} placeholder="Cidade" />
-            <FilterSelect value={cargoFilter} onChange={setCargoFilter} options={cargoOptions} placeholder="Cargo" />
-            <FilterSelect
-              value={statusFilter}
-              onChange={setStatusFilter}
-              options={statusFilterOptions(newStatusApi)}
-              placeholder={newStatusApi ? "Situação" : "Status"}
-            />
-            <FilterSelect
-              value={prioridadeFilter}
-              onChange={(v) => setPrioridadeFilter(v as PriorityFilter)}
-              options={[
-                { value: "low", label: "Baixa" },
-                { value: "normal", label: "Normal" },
-              ]}
-              placeholder="Prioridade"
-            />
-            <FilterSelect
-              value={orientationFilter}
-              onChange={setOrientationFilter}
-              options={[
-                { value: "PENDING", label: "Pendente" },
-                { value: "APPROVED", label: "Liberado" },
-                { value: "REJECTED", label: "Não liberado" },
-              ]}
-              placeholder="Orientação"
-            />
-            {(estadoFilter || cidadeFilter || cargoFilter || statusFilter || prioridadeFilter || orientationFilter) && (
-              <button
-                onClick={() => {
-                  setEstadoFilter("");
-                  setCidadeFilter("");
-                  setCargoFilter("");
-                  setStatusFilter("");
-                  setPrioridadeFilter("");
-                  setOrientationFilter("");
-                }}
-                className="h-9 px-3 rounded-lg text-sm text-[#737373] hover:text-[#1d1d1b] hover:bg-[#f7f7f7] cursor-pointer transition-colors"
-              >
-                Limpar filtros
-              </button>
-            )}
-          </div>
-        }
-        footer={
-          <div className="flex items-center justify-between text-sm text-[#737373]">
-            <span>
-              {total === 0
-                ? "Nenhum freelancer"
-                : prioridadeFilter !== ""
-                  ? `${rows.length} nesta página após o filtro de prioridade · ${total.toLocaleString("pt-BR")} no total (filtro vale só na página atual)`
-                  : `Mostrando ${fromIndex}–${toIndex} de ${total.toLocaleString("pt-BR")}`}
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page <= 1 || isFetching}
-                className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-[#e5e5e5] disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#f7f7f7] cursor-pointer transition-colors"
-                title="Página anterior"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="px-2 text-[#1d1d1b]">
-                {page} / {totalPages}
-              </span>
-              <button
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page >= totalPages || isFetching}
-                className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-[#e5e5e5] disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#f7f7f7] cursor-pointer transition-colors"
-                title="Próxima página"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+        noun={NOUN}
+        caption="Freelancers de Bares e Restaurantes, pela criação do perfil"
+        search={{ placeholder: "Nome, e-mail, telefone ou CPF", phone: true }}
+        filters={filters}
+        empty={{ title: "Nenhum freelancer ainda." }}
+        actions={
+          // A planilha leva os filtros da tela e a base inteira, não só a página aberta.
+          <ExportButton
+            download={(signal) => downloadProviders(exportFilters, signal)}
+            noun={NOUN}
+            total={exportTotal}
+            activeFilters={[
+              ...(applied ? [{ label: "Busca", value: applied.term }] : []),
+              ...describeActiveFilters(filters, table.filters),
+            ]}
+            personalData="nome, telefone, e-mail e cidade"
+            recorded
+            updating={table.isFiltering}
+          />
         }
       />
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>

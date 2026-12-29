@@ -1,11 +1,11 @@
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AxiosError, AxiosHeaders } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn() } }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => import("@/modules/shared/application/fake-next-navigation"));
 vi.mock("@/modules/admin/infrastructure/billing-api", () => ({
   listAdminInvoices: vi.fn(),
   getBillingSummary: vi.fn(),
@@ -15,26 +15,24 @@ vi.mock("@/modules/admin/infrastructure/held-repasses-api", async (importOrigina
   ...(await importOriginal<typeof import("@/modules/admin/infrastructure/held-repasses-api")>()),
   listHeldRepasses: vi.fn(),
   releaseHeldRepasse: vi.fn(),
+  retryRepasse: vi.fn(),
 }));
-const repasses = vi.hoisted(() => ({ data: [] as unknown[] }));
-vi.mock("@/modules/admin/application/use-admin-repasses", () => ({
-  useAdminRepasses: () => ({
-    data: repasses.data,
-    isLoading: false,
-    isFetching: false,
-    isError: false,
-    refetch: vi.fn(),
-  }),
+vi.mock("@/modules/admin/infrastructure/admin-lists-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/modules/admin/infrastructure/admin-lists-api")>()),
+  getRepassesPage: vi.fn(),
 }));
+const repasses = { data: [] as RepasseRow[] };
 
 import { SUMMARY } from "@/modules/admin/application/billing.test-fixtures";
 import { getBillingSummary } from "@/modules/admin/infrastructure/billing-api";
 import {
   listHeldRepasses,
+  retryRepasse,
   type HeldRepasseItem,
   type HeldRepassesList,
   type HeldRepassesTotals,
 } from "@/modules/admin/infrastructure/held-repasses-api";
+import { getRepassesPage, type RepasseRow } from "@/modules/admin/infrastructure/admin-lists-api";
 import { FreelancerPayoutsView } from "./freelancer-payouts-view";
 
 /** Hoje = ter 20/10/2026 10:00 em Brasília. */
@@ -123,7 +121,13 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
+  window.history.replaceState(null, "", "/financeiro?aba=pagamentos-aos-freelancers");
   repasses.data = [];
+  vi.mocked(getRepassesPage).mockImplementation(async () => ({
+    data: repasses.data,
+    page: { limit: 50, nextCursor: null },
+    total: { value: repasses.data.length, approx: false },
+  }));
   vi.mocked(listHeldRepasses).mockResolvedValue(list([ANA, JOAO]));
   vi.mocked(getBillingSummary).mockResolvedValue({
     ...SUMMARY,
@@ -132,6 +136,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  cleanup();
   vi.useRealTimers();
 });
 
@@ -257,10 +262,7 @@ describe("Pagamentos aos freelancers — aguardando fatura", () => {
       {
         id: "r-fora",
         vacancyId: "02390e9e-0655",
-        jobId: "j-1",
         providerGlobalId: "pg-1",
-        pixKey: "",
-        pixKeyType: "",
         amountInCents: 12000,
         status: "COMPLETED",
         confirmedAt: "2026-11-23T15:00:00.000Z",
@@ -268,22 +270,19 @@ describe("Pagamentos aos freelancers — aguardando fatura", () => {
         freelancerName: "Maria Vithorya",
         vacancyTitle: "Garçom",
         failureReason: null,
+        missingPixKey: false,
         paidExternally: {
           at: "2026-11-23T15:00:00.000Z",
           amountPaidInCents: 12000,
           reason: "Diego pagou por fora",
           proof: null,
-          adminId: "adm",
           adminName: "Diego",
         },
       },
       {
         id: "r-falhou",
         vacancyId: "005eb27c-1aed",
-        jobId: "j-2",
         providerGlobalId: "pg-2",
-        pixKey: "x",
-        pixKeyType: "CPF",
         amountInCents: 9500,
         status: "FAILED",
         confirmedAt: null,
@@ -291,12 +290,14 @@ describe("Pagamentos aos freelancers — aguardando fatura", () => {
         freelancerName: "Guilherme Hiago",
         vacancyTitle: "Cozinheiro",
         failureReason: "chave Pix inválida",
+        missingPixKey: false,
         paidExternally: null,
       },
     ];
     renderView();
     fireEvent.click(await screen.findByRole("button", { name: "Todos os repasses" }));
     const table = await screen.findByTestId("data-table-desktop");
+    expect(window.location.search).toBe("?aba=pagamentos-aos-freelancers&ver=todos");
     expect(within(table).getByText("Maria Vithorya")).toBeInTheDocument();
     const badge = within(table).getByText("Pago por fora");
     expect(badge).toHaveAttribute("title", "Pago por fora em 23/11 por Diego · R$ 120,00 · Diego pagou por fora");
@@ -322,13 +323,10 @@ describe("Pagamentos aos freelancers — aguardando fatura", () => {
 
   it("falhou por falta de chave Pix (R$ 0,00): dá para pagar de novo; outro R$ 0,00 continua sem botão", async () => {
     vi.mocked(listHeldRepasses).mockResolvedValue(list([ANA]));
-    const failed = (id: string, freelancerName: string, failureReason: string) => ({
+    const failed = (id: string, freelancerName: string, missingPixKey: boolean, failureReason: string) => ({
       id,
       vacancyId: `${id}-0000-0000-0000-000000000000`,
-      jobId: `job-${id}`,
       providerGlobalId: `prov-${id}`,
-      pixKey: "",
-      pixKeyType: "UNKNOWN",
       amountInCents: 0,
       status: "FAILED",
       confirmedAt: null,
@@ -336,11 +334,12 @@ describe("Pagamentos aos freelancers — aguardando fatura", () => {
       freelancerName,
       vacancyTitle: "Atendente",
       failureReason,
+      missingPixKey,
       paidExternally: null,
     });
     repasses.data = [
-      failed("fb3238c9", "Kim Sem Chave", "Freelancer não possui chave Pix padrão cadastrada."),
-      failed("aa11bb22", "Outro Motivo", "Pagamento não encontrado"),
+      failed("fb3238c9", "Kim Sem Chave", true, "Freelancer não possui chave Pix padrão cadastrada."),
+      failed("aa11bb22", "Outro Motivo", false, "Pagamento não encontrado"),
     ];
     renderView();
     fireEvent.click(await screen.findByRole("button", { name: "Todos os repasses" }));
@@ -378,26 +377,30 @@ describe("Pagamentos aos freelancers — aguardando fatura", () => {
       {
         id: "r-1",
         vacancyId: "ab12cd34-0000",
-        jobId: "j-1",
         providerGlobalId: "pg-1234567890abcdef",
-        pixKey: "",
-        pixKeyType: "",
         amountInCents: 9500,
         status: "AWAITING_INVOICE",
         confirmedAt: null,
         createdAt: "2026-10-16T02:00:00.000Z",
+        vacancyTitle: null,
+        freelancerName: null,
+        failureReason: null,
+        missingPixKey: false,
+        paidExternally: null,
       },
       {
         id: "r-2",
         vacancyId: "ef56ab12-0000",
-        jobId: "j-2",
         providerGlobalId: "pg-abcdef",
-        pixKey: "x",
-        pixKeyType: "CPF",
         amountInCents: 12000,
         status: "CREDIT_UNKNOWN",
         confirmedAt: null,
         createdAt: "2026-10-16T02:00:00.000Z",
+        vacancyTitle: null,
+        freelancerName: null,
+        failureReason: null,
+        missingPixKey: false,
+        paidExternally: null,
       },
     ];
     renderView();
@@ -414,10 +417,65 @@ describe("Pagamentos aos freelancers — aguardando fatura", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByTestId("kpi-held")).not.toBeInTheDocument();
 
+    expect(window.location.search).toBe("?aba=pagamentos-aos-freelancers");
+
     // O aviso calmo só se a pessoa escolher "Aguardando fatura".
     fireEvent.click(screen.getByRole("button", { name: "Aguardando fatura" }));
     expect(
       screen.getByText("Os pagamentos aguardando fatura ainda não estão disponíveis neste ambiente."),
     ).toBeInTheDocument();
+  });
+});
+
+describe("Todos os repasses — página no banco", () => {
+  const params = () => vi.mocked(getRepassesPage).mock.calls.at(-1)![0];
+  const FAILED: RepasseRow = {
+    id: "r-falhou",
+    createdAt: "2026-11-17T23:00:00.000Z",
+    confirmedAt: null,
+    status: "FAILED",
+    amountInCents: 9500,
+    vacancyId: "005eb27c-1aed",
+    vacancyTitle: "Cozinheiro",
+    providerGlobalId: "pg-2",
+    freelancerName: "Guilherme Hiago",
+    failureReason: "chave Pix inválida",
+    missingPixKey: false,
+    paidExternally: null,
+  };
+
+  it("o link abre já filtrado; o filtro 'Falhou' e a dica dos pagos por fora aparecem", async () => {
+    window.history.replaceState(null, "", "/financeiro?aba=pagamentos-aos-freelancers&ver=todos&status=FAILED");
+    repasses.data = [FAILED];
+    renderView();
+    await screen.findByTestId("data-table-desktop");
+    expect(params()).toEqual({ limit: 50, status: "FAILED" });
+    expect(screen.getByRole("radio", { name: "Falhou" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText("“Concluído” inclui os pagos por fora.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Pago por fora" }));
+    await waitFor(() => expect(params()).toEqual({ limit: 50, status: "PAID_EXTERNALLY" }));
+    expect(window.location.search).toBe("?aba=pagamentos-aos-freelancers&ver=todos&status=PAID_EXTERNALLY");
+
+    // Voltar para os retidos tira o filtro da lista do endereço.
+    fireEvent.click(screen.getByRole("button", { name: /Aguardando fatura/ }));
+    expect(window.location.search).toBe("?aba=pagamentos-aos-freelancers&ver=aguardando");
+  });
+
+  it("depois de uma ação a lista é relida e não borra", async () => {
+    window.history.replaceState(null, "", "/financeiro?aba=pagamentos-aos-freelancers&ver=todos");
+    repasses.data = [FAILED];
+    vi.mocked(retryRepasse).mockImplementation(async () => {
+      repasses.data = [{ ...FAILED, status: "PROCESSING" }];
+      return { vacancyId: FAILED.vacancyId, status: "PROCESSING", retried: true, failureReason: null };
+    });
+    renderView();
+    const table = await screen.findByTestId("data-table-desktop");
+    fireEvent.click(within(table).getByRole("button", { name: /^Tentar pagar de novo/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: /Por que pagar de novo/ }), { target: { value: "Pix corrigido" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Pagar R\$\s95,00/ }));
+
+    expect(await within(table).findByText("Processando")).toBeInTheDocument();
+    expect(getRepassesPage).toHaveBeenCalledTimes(2);
+    expect(table.querySelector("table")?.className).not.toContain("blur");
   });
 });

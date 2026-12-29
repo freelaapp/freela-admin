@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import type { VacancyItem } from "@/modules/admin/infrastructure/admin-api";
+import { CHECKLIST_FAILED, ReadFailure } from "./read-failure";
 import { useSupportChecklist } from "@/modules/admin/application/use-support-checklist";
 import type { OutreachStage } from "@/modules/admin/infrastructure/vacancy-outreach-api";
 import {
@@ -96,6 +97,8 @@ export interface BoardVacancy {
   freelancerTelefone?: string | null;
   contratanteContato?: string | null;
   contratanteTelefone?: string | null;
+  /** Por que o telefone da empresa está vazio, quando não é por ela não ter. */
+  contratanteTelefoneEstado?: "buscando" | "indisponivel" | null;
   raw: VacancyItem;
 }
 
@@ -792,7 +795,7 @@ export function VacancyBoard({
   // Colunas abertas por inteiro (o "+ N nesta etapa" vira botão): sem isso a
   // coluna mostrava só as primeiras MAX_CARDS vagas e o resto ficava invisível.
   const [abertas, setAbertas] = useState<Set<VacancyBucket>>(() => new Set());
-  const checklist = useSupportChecklist(quemTicou, module);
+  const checklist = useSupportChecklist(quemTicou, module, recebidas.map((v) => v.id));
 
   /**
    * Envia a mensagem da ação pela plataforma (o backend resolve o telefone e
@@ -1117,6 +1120,11 @@ export function VacancyBoard({
 
   return (
     <div className="rounded-xl bg-[#F8FAFC] p-4 text-[#0F172A]">
+      {areaDeTrabalho && checklist.falhou && (
+        <div className="mb-3">
+          <ReadFailure text={CHECKLIST_FAILED} onRetry={checklist.tentarDeNovo} />
+        </div>
+      )}
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-[22px] font-bold leading-none tracking-tight">

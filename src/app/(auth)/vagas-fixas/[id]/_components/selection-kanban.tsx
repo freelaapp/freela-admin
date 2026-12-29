@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { ColumnLoadMore } from "@/components/shared/column-load-more";
+import { useColumnPages } from "@/modules/shared/application/use-column-pages";
 import {
   ArrowRight,
   FileText,
@@ -20,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { ChoicePills } from "@/components/ui/choice-pills";
 import {
+  getFixedJobKanbanCards,
   isMatchBreakdownV3,
   type FixedJobKanbanBoard,
   type FixedJobKanbanCard,
@@ -434,9 +437,6 @@ const SORT_OPTIONS: { value: SortMode; label: string }[] = [
   { value: "recent", label: "Mais recentes" },
 ];
 
-/** Quantos cards mostrar por coluna antes do "Ver mais". */
-const CARDS_PER_PAGE = 25;
-
 /** Ordenação por compatibilidade: bloqueado/sem nota (matchScore null) vai para o fim. */
 function matchSortValue(card: FixedJobKanbanCard): number {
   return card.matchScore ?? -1;
@@ -472,10 +472,9 @@ function filtrarCards(
 }
 
 /**
- * Uma coluna do funil: aplica o filtro + ordenação da tela, mostra os primeiros
- * `CARDS_PER_PAGE` com ROLAGEM interna e um "Ver mais" para carregar o resto
- * (client-side — a API devolve o board inteiro). Cada coluna guarda o próprio
- * quanto-mostrar, então rolar/expandir uma não mexe nas outras.
+ * Uma coluna do funil: aplica o filtro + ordenação da tela sobre os cartões já
+ * carregados, com ROLAGEM interna e um "Carregar mais" que pede os próximos à
+ * API. O número do cabeçalho é o total da coluna no servidor.
  */
 function KanbanColumn({
   coluna,
@@ -487,7 +486,11 @@ function KanbanColumn({
   soRevisao,
   onOpenProfile,
   onMove,
+  more,
+  onLoadMore,
 }: {
+  more: { hasMore: boolean; loading: boolean; failed: boolean };
+  onLoadMore: () => void;
   coluna: FixedJobKanbanColumn;
   board: FixedJobKanbanBoard;
   estilo: { cor: string; corFundo: string; chamada: string };
@@ -498,19 +501,15 @@ function KanbanColumn({
   onOpenProfile: (card: FixedJobKanbanCard) => void;
   onMove: (card: FixedJobKanbanCard, stage: FixedJobKanbanStage) => void;
 }) {
-  const [visiveis, setVisiveis] = useState(CARDS_PER_PAGE);
-
   const cards = useMemo(
     () => ordenarCards(filtrarCards(coluna.cards, { busca, soRevisao }), sortMode),
     [coluna.cards, busca, soRevisao, sortMode],
   );
-  const mostrados = cards.slice(0, visiveis);
-  const restantes = cards.length - mostrados.length;
   const filtroAtivo = busca.trim().length > 0 || soRevisao;
 
   return (
     <section
-      aria-label={`${coluna.title}: ${cards.length}`}
+      aria-label={`${coluna.title}: ${coluna.count}`}
       className="flex min-w-[260px] flex-1 flex-col rounded-xl bg-[#F1F5F9]"
     >
       <div
@@ -530,7 +529,7 @@ function KanbanColumn({
       </div>
 
       <div className="flex max-h-[70vh] min-h-[80px] flex-col gap-2 overflow-y-auto p-2.5">
-        {mostrados.map((card) => (
+        {cards.map((card) => (
           <CardCandidato
             key={card.id}
             card={card}
@@ -542,15 +541,14 @@ function KanbanColumn({
           />
         ))}
 
-        {restantes > 0 ? (
-          <button
-            type="button"
-            onClick={() => setVisiveis((v) => v + CARDS_PER_PAGE)}
-            className="rounded-[10px] border border-dashed border-[#CBD5E1] py-2 text-center text-[12px] font-medium text-[#475569] transition-colors hover:bg-white"
-          >
-            Ver mais {Math.min(CARDS_PER_PAGE, restantes)} de {restantes}
-          </button>
-        ) : null}
+        <ColumnLoadMore
+          shown={coluna.cards.length}
+          count={coluna.count}
+          hasMore={more.hasMore}
+          loading={more.loading}
+          failed={more.failed}
+          onLoadMore={onLoadMore}
+        />
 
         {cards.length === 0 ? (
           <p className="rounded-[10px] border-[1.5px] border-dashed border-[#CBD5E1] py-6 text-center text-[12px] text-[#94A3B8]">
@@ -564,6 +562,8 @@ function KanbanColumn({
 
 export function SelectionKanban({
   board,
+  updatedAt,
+  onStale,
   isFetching,
   isMoving,
   isCalculating,
@@ -572,6 +572,9 @@ export function SelectionKanban({
   onCalculateMatchScore,
 }: {
   board: FixedJobKanbanBoard;
+  /** Quando o quadro foi lido: relido, os cartões a mais também são. */
+  updatedAt: number;
+  onStale: () => void;
   isFetching: boolean;
   /** Uma movimentação em voo — trava o seletor para não disparar duas de uma vez. */
   isMoving: boolean;
@@ -586,6 +589,18 @@ export function SelectionKanban({
   const [sortMode, setSortMode] = useState<SortMode>("compat");
   const [busca, setBusca] = useState("");
   const [soRevisao, setSoRevisao] = useState(false);
+
+  const pages = useColumnPages<FixedJobKanbanCard, FixedJobKanbanColumn>({
+    boardKey: [board.post.id],
+    columns: board.columns,
+    updatedAt,
+    fetchCards: (stage, cursor) => getFixedJobKanbanCards(board.post.id, stage, cursor),
+    onStale,
+  });
+  // Busca, filtro e "mais recentes" só enxergam o que já foi carregado.
+  const partial =
+    (busca.trim() !== "" || soRevisao || sortMode === "recent") &&
+    board.columns.some((c) => pages.more(c.stage).hasMore);
 
   return (
     <div className="rounded-xl bg-[#F8FAFC] p-4 text-[#0F172A]">
@@ -665,11 +680,20 @@ export function SelectionKanban({
         </Button>
       </div>
 
+      {partial && (
+        <p role="status" className="mb-3 text-[12px] text-[#8a5300]">
+          A busca, o filtro e a ordem olham só os candidatos já carregados. Use &quot;Carregar mais&quot; na
+          coluna, ou a busca pelo nome na aba Lista.
+        </p>
+      )}
+
       <div className="flex items-start gap-3 overflow-x-auto pb-2">
-        {board.columns.map((coluna) => (
+        {pages.columns.map((coluna) => (
           <KanbanColumn
             key={coluna.stage}
             coluna={coluna}
+            more={pages.more(coluna.stage)}
+            onLoadMore={() => pages.loadMore(coluna.stage)}
             board={board}
             estilo={ESTILO_COLUNA[coluna.stage]}
             disabled={isMoving}

@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("@/modules/admin/infrastructure/billing-mode-api", () => ({
@@ -75,6 +75,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getBillingModeSettings).mockResolvedValue(BILLING_VIEW);
 });
+
+// Sem isto a tela de um teste sobra para o seguinte quando os arquivos rodam juntos.
+afterEach(cleanup);
 
 describe("BillingTab — modos e pré-requisitos", () => {
   it("quatro modos com a descrição de cada ciclo", async () => {

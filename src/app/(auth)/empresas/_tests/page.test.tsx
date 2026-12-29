@@ -1,11 +1,28 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render as renderUi, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAdminUpdateContractor } from "@/modules/admin/application/use-admin-contractors";
 import type { ContractorItem } from "@/modules/admin/infrastructure/admin-api";
+import {
+  getAdminContractor,
+  getContractorCounters,
+  getContractorsPage,
+} from "@/modules/admin/infrastructure/admin-lists-api";
+import { rowOfItem } from "./fixtures";
 import EmpresasPage from "../page";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+vi.mock("next/navigation", () => import("@/modules/shared/application/fake-next-navigation"));
+vi.mock("@/modules/admin/infrastructure/admin-lists-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/modules/admin/infrastructure/admin-lists-api")>()),
+  getContractorsPage: vi.fn(),
+  getContractorCounters: vi.fn(),
+  getAdminContractor: vi.fn(),
+}));
+vi.mock("@/modules/admin/infrastructure/contractor-terms-api", () => ({
+  getContractorTermsSummary: vi.fn().mockResolvedValue(null),
+}));
+vi.mock("@/components/admin/records/subject-records-actions", () => ({ SubjectRecordsActions: () => null }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("@/modules/auth/application/use-area-guard", () => ({
   useAreaGuard: () => ({ isChecking: false, allowed: true }),
@@ -84,12 +101,8 @@ const redeY: ContractorItem = {
   billingStanding: { blocked: false, overdueDays: 0, blockEnabled: true },
 };
 
-vi.mock("@/modules/admin/application/use-admin-contractors", () => ({
-  useAdminContractors: () => ({
-    data: [barDoZe, semUsuario, redeX, redeY],
-    isLoading: false,
-    isError: false,
-  }),
+vi.mock("@/modules/admin/application/use-admin-contractors", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/modules/admin/application/use-admin-contractors")>()),
   useAdminUpdateContractor: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
 }));
 
@@ -104,84 +117,110 @@ vi.mock("@/modules/admin/application/use-admin-contractor-settings", () => ({
   },
 }));
 
-/** Linha da tabela (desktop) da empresa; a lista em cartões repete os botões. */
+const all = [barDoZe, semUsuario, redeX, redeY];
+
+beforeEach(() => {
+  vi.mocked(getContractorsPage).mockReset().mockResolvedValue({
+    data: all.map(rowOfItem),
+    page: { limit: 50, nextCursor: null },
+    total: { value: all.length, approx: false },
+  });
+  vi.mocked(getContractorCounters)
+    .mockReset()
+    .mockResolvedValue({ total: all.length, termsPending: null, byUf: [{ uf: "SP", count: 4 }] });
+  vi.mocked(getAdminContractor)
+    .mockReset()
+    .mockImplementation(async (id) => all.find((c) => c.id === id)!);
+});
+afterEach(cleanup);
+
+/** A tela com a primeira página já na mão. */
+async function render(ui: React.ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = renderUi(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  await screen.findByText("Bar do Zé");
+  return view;
+}
+
+/** Linha da tabela (computador) da empresa. */
 const rowOf = (company: string) => screen.getAllByText(company)[0].closest("tr") as HTMLElement;
 const documentsButton = (company: string) =>
   within(rowOf(company)).getByRole("button", { name: "Documentos e cobrança" });
 
 describe("Empresas — Documentos e cobrança", () => {
-  it("botão da linha abre o modal com o userId do dono", () => {
-    render(<EmpresasPage />);
+  it("botão da linha abre o modal com o userId do dono", async () => {
+    await render(<EmpresasPage />);
 
     fireEvent.click(documentsButton("Bar do Zé"));
 
-    expect(screen.getByTestId("preferences-probe")).toHaveTextContent(
+    expect(await screen.findByTestId("preferences-probe")).toHaveTextContent(
       "owner-user-1 · Bar do Zé · 12.345.678/0001-90",
     );
   });
 
-  it("'Corrigir cadastro' troca para o modal Editar Empresa, com o endereço para completar", () => {
-    render(<EmpresasPage />);
+  it("'Corrigir cadastro' troca para o modal Editar Empresa, com o endereço para completar", async () => {
+    await render(<EmpresasPage />);
     fireEvent.click(documentsButton("Bar do Zé"));
 
-    fireEvent.click(screen.getByRole("button", { name: "Corrigir cadastro" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Corrigir cadastro" }));
 
+    expect(await screen.findByLabelText("Nome da empresa")).toHaveValue("Bar do Zé");
     expect(screen.getByText("Editar Empresa")).toBeInTheDocument();
     expect(screen.getByLabelText("Nome da empresa")).toHaveValue("Bar do Zé");
     expect(screen.getByLabelText("Número")).toHaveValue("");
     expect(screen.queryByTestId("preferences-probe")).not.toBeInTheDocument();
   });
 
-  it("sem usuário dono, o botão fica desabilitado", () => {
-    render(<EmpresasPage />);
+  it("sem usuário dono, o botão fica desabilitado", async () => {
+    await render(<EmpresasPage />);
 
     expect(documentsButton("Sem Dono")).toBeDisabled();
   });
 });
 
 describe("Empresas — Detalhes da Empresa", () => {
-  it("linha 'Documentos: tudo ligado' ou 'Documentos: contrato desligado' pelo GET de settings (UX 5.2)", () => {
+  it("linha 'Documentos: tudo ligado' ou 'Documentos: contrato desligado' pelo GET de settings (UX 5.2)", async () => {
     settings.current = { signedContractEnabled: false, rpaEnabled: true, inssRemindersEnabled: true };
-    const { unmount } = render(<EmpresasPage />);
+    const { unmount } = await render(<EmpresasPage />);
     fireEvent.click(within(rowOf("Bar do Zé")).getByRole("button", { name: "Ver detalhes" }));
 
-    expect(screen.getByText("Documentos: contrato desligado")).toBeInTheDocument();
+    expect(await screen.findByText("Documentos: contrato desligado")).toBeInTheDocument();
     expect(settings.calls).toContain("owner-user-1");
     unmount();
 
     settings.current = { signedContractEnabled: true, rpaEnabled: true, inssRemindersEnabled: true };
-    render(<EmpresasPage />);
+    await render(<EmpresasPage />);
     fireEvent.click(within(rowOf("Bar do Zé")).getByRole("button", { name: "Ver detalhes" }));
 
-    expect(screen.getByText("Documentos: tudo ligado")).toBeInTheDocument();
+    expect(await screen.findByText("Documentos: tudo ligado")).toBeInTheDocument();
   });
 });
 
 describe("Empresas — modo de cobrança", () => {
-  it("selo 'Faturado semanal · bloqueada' de billingMode + billingStanding", () => {
-    render(<EmpresasPage />);
+  it("selo 'Faturado semanal · bloqueada' de billingMode + billingStanding", async () => {
+    await render(<EmpresasPage />);
 
     expect(within(rowOf("Rede X")).getByText("Faturado semanal · bloqueada")).toBeInTheDocument();
     expect(within(rowOf("Rede Y")).getByText("Faturado quinzenal")).toBeInTheDocument();
     expect(within(rowOf("Rede Y")).queryByText(/bloqueada/)).not.toBeInTheDocument();
   });
 
-  it("pré-pago: sem selo", () => {
-    render(<EmpresasPage />);
+  it("pré-pago: sem selo", async () => {
+    await render(<EmpresasPage />);
 
     expect(within(rowOf("Bar do Zé")).queryByText(/Faturado/)).not.toBeInTheDocument();
     expect(within(rowOf("Bar do Zé")).queryByText(/Pré-pago/)).not.toBeInTheDocument();
   });
 
-  it("Detalhes: 'Cobrança: Faturado semanal desde 11/10/2026'; pré-pago: 'Cobrança: Pré-pago (Pix a cada contratação)'", () => {
-    const { unmount } = render(<EmpresasPage />);
+  it("Detalhes: 'Cobrança: Faturado semanal desde 11/10/2026'; pré-pago: 'Cobrança: Pré-pago (Pix a cada contratação)'", async () => {
+    const { unmount } = await render(<EmpresasPage />);
     fireEvent.click(within(rowOf("Rede X")).getByRole("button", { name: "Ver detalhes" }));
-    expect(screen.getByText("Cobrança: Faturado semanal desde 11/10/2026")).toBeInTheDocument();
+    expect(await screen.findByText("Cobrança: Faturado semanal desde 11/10/2026")).toBeInTheDocument();
     unmount();
 
-    render(<EmpresasPage />);
+    await render(<EmpresasPage />);
     fireEvent.click(within(rowOf("Bar do Zé")).getByRole("button", { name: "Ver detalhes" }));
-    expect(screen.getByText("Cobrança: Pré-pago (Pix a cada contratação)")).toBeInTheDocument();
+    expect(await screen.findByText("Cobrança: Pré-pago (Pix a cada contratação)")).toBeInTheDocument();
   });
 });
 
@@ -189,8 +228,9 @@ describe("Empresas — Editar Empresa, CEP", () => {
   it("CEP com máscara; incompleto não salva e mostra o erro no campo", async () => {
     const mutateAsync = vi.fn().mockResolvedValue({});
     vi.mocked(useAdminUpdateContractor).mockReturnValue({ mutateAsync, isPending: false } as never);
-    render(<EmpresasPage />);
+    await render(<EmpresasPage />);
     fireEvent.click(within(rowOf("Bar do Zé")).getByRole("button", { name: "Editar" }));
+    await screen.findByLabelText("CEP");
 
     const cep = screen.getByLabelText("CEP");
     fireEvent.change(cep, { target: { value: "36000" } });
@@ -229,8 +269,9 @@ describe("Empresas — Editar Empresa, local no mapa (lote 01/12, item 7)", () =
   it("sem o local na resposta (chave desligada): fecha como hoje", async () => {
     const mutateAsync = vi.fn().mockResolvedValue({ data: barDoZe, location: null });
     vi.mocked(useAdminUpdateContractor).mockReturnValue({ mutateAsync, isPending: false } as never);
-    render(<EmpresasPage />);
+    await render(<EmpresasPage />);
     fireEvent.click(within(rowOf("Bar do Zé")).getByRole("button", { name: "Editar" }));
+    await screen.findByLabelText("CEP");
     fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
     await vi.waitFor(() => expect(screen.queryByText("Editar Empresa")).not.toBeInTheDocument());
     expect(screen.queryByTestId("resultado-local")).not.toBeInTheDocument();
@@ -242,8 +283,9 @@ describe("Empresas — Editar Empresa, local no mapa (lote 01/12, item 7)", () =
       location: { before: cidade, after: cidade, changed: false, upcomingVacancies: null },
     });
     vi.mocked(useAdminUpdateContractor).mockReturnValue({ mutateAsync, isPending: false } as never);
-    render(<EmpresasPage />);
+    await render(<EmpresasPage />);
     fireEvent.click(within(rowOf("Bar do Zé")).getByRole("button", { name: "Editar" }));
+    await screen.findByLabelText("CEP");
     fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
     const result = await screen.findByTestId("resultado-local");
@@ -266,8 +308,8 @@ describe("Empresas — Editar Empresa, local no mapa (lote 01/12, item 7)", () =
 });
 
 describe("Empresas — modal no celular", () => {
-  it("'Detalhes da Empresa' rola por dentro (o X e os botões não somem)", () => {
-    render(<EmpresasPage />);
+  it("'Detalhes da Empresa' rola por dentro (o X e os botões não somem)", async () => {
+    await render(<EmpresasPage />);
     fireEvent.click(within(rowOf("Bar do Zé")).getByTitle("Ver detalhes"));
 
     const titulo = screen.getByText("Detalhes da Empresa");

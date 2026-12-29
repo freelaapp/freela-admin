@@ -81,6 +81,7 @@ import {
   DialogFooter,
   DialogClose,
 } from "@/components/ui/dialog";
+import { OUTREACH_FAILED, ReadFailure } from "./_components/read-failure";
 import { useAdminVacancies } from "@/modules/admin/application/use-admin-vacancies";
 import { useAdminVacancyById, useFindAdminVacancy } from "@/modules/admin/application/use-admin-vacancy-by-id";
 import {
@@ -88,7 +89,7 @@ import {
   MIN_LETRAS_DA_BUSCA,
   textoDoRecorte,
 } from "@/modules/admin/application/vacancy-list-scope";
-import { useAdminContractors } from "@/modules/admin/application/use-admin-contractors";
+import { useContractorContacts } from "@/modules/admin/application/use-contractor-contacts";
 import { useAdminConsultants } from "@/modules/admin/application/use-admin-consultants";
 import { useAuth } from "@/modules/auth/application/use-auth";
 import { FichaLink } from "@/components/admin/records/ficha-link";
@@ -236,15 +237,6 @@ type Row = ReturnType<typeof mapVacancyToRow>;
 /** O período em que a tabela abre, e o quanto o "Carregar mais" recua. */
 const DIAS_POR_VEZ = 30;
 
-function useDebounced<T>(value: T, ms: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(value), ms);
-    return () => clearTimeout(id);
-  }, [value, ms]);
-  return debounced;
-}
-
 import { VacancyRoadmap, formatStepAt } from "./_components/vacancy-roadmap";
 import { VacancyPayoutBlock } from "./_components/vacancy-payout-block";
 import { CancellationSettlementPanel } from "./_components/cancellation-settlement-panel";
@@ -259,6 +251,7 @@ import {
   type CancelChoice,
 } from "@/modules/admin/infrastructure/cancellation-settlement-api";
 import { GrandesRedesBadge } from "@/components/shared/grandes-redes-badge";
+import { useDebounced } from "@/modules/shared/application/use-debounced";
 import { VacancyVipWindow } from "./_components/vacancy-vip-window";
 
 
@@ -275,7 +268,6 @@ export default function JobsPage() {
   const [modoPainel, setModoPainel] = useState(true);
   const [autoSettingsOpen, setAutoSettingsOpen] = useState(false);
   // Avisos já enviados + disparo. Uma consulta para o painel inteiro.
-  const { enviados: avisosEnviados, registros: registrosDisparo } = useVacancyOutreach();
   const enviarAviso = useSendVacancyStageMessage();
   // Reenvio do anúncio no grupo da cidade — o atalho da primeira ação da etapa
   // "aberta sem candidato" na área de trabalho do suporte.
@@ -318,7 +310,6 @@ export default function JobsPage() {
     modoPainel ? 60_000 : undefined,
     escopo,
   );
-  const { data: contractors } = useAdminContractors();
   // Dropdown de consultor é exclusivo do super-admin (mesma regra da tela de consultores).
   const { data: consultants } = useAdminConsultants();
   // Relatos de problema (F6) abertos — a fila do topo e o aviso dentro do modal.
@@ -559,6 +550,27 @@ export default function JobsPage() {
     ultimaDoModal.current,
   );
   const modalDetalhes = linhaDoModal ?? (vagaAvulsa.data ? mapVacancyToRow(vagaAvulsa.data) : null);
+  // Só os avisos das vagas da tela (e da aberta no modal).
+  const {
+    enviados: avisosEnviados,
+    registros: registrosDisparo,
+    respondidas: avisosRespondidos,
+    falhou: avisosFalharam,
+    refetch: relerAvisos,
+  } = useVacancyOutreach([...allRows.map((r) => r.id), ...(modalDetalhes ? [modalDetalhes.id] : [])]);
+  // Contato e cobrança só das empresas das vagas que estão na tela (e da aberta no modal).
+  const contatos = useContractorContacts([
+    ...allRows.map((r) => r.raw.contractorId),
+    modalDetalhes?.raw.contractorId,
+  ]);
+  const { contactOf } = contatos;
+  // Sem o contato por falta de resposta não é o mesmo que empresa sem telefone.
+  const telefonePendente = (contractorId: string | null | undefined) => {
+    if (!contractorId || contactOf(contractorId)) return null;
+    if (contatos.isLoading) return "buscando" as const;
+    return contatos.isError ? ("indisponivel" as const) : null;
+  };
+  const telefoneDoModal = telefonePendente(modalDetalhes?.raw.contractorId);
   // A vaga não existe mais (nem na lista, nem sozinha): fecha o modal em vez de deixá-lo reabrir
   // sozinho quando ela voltar.
   const vagaDoModalSumiu =
@@ -659,7 +671,6 @@ export default function JobsPage() {
     ? `Digite ao menos ${MIN_LETRAS_DA_BUSCA} letras para buscar. ${recorte ?? ""}`.trim()
     : recorte;
   const temMaisAntigas = escopo.modo === "periodo" && escopo.dias !== null && foraDoPeriodo > 0;
-  const contractorMap = new Map(contractors?.map((c) => [c.id, c]));
 
   const openReportForVacancy = (vacancyId: string) =>
     openReports?.find((r) => r.vacancyId === vacancyId && r.status === "OPEN") ?? null;
@@ -994,7 +1005,7 @@ export default function JobsPage() {
       className:
         "md:sticky md:right-0 md:z-[1] md:bg-white md:group-hover/row:bg-[#f7f7f7] md:shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)]",
       accessor: (row: Row) => {
-        const naoDivulgada = isRowNotBroadcast(registrosDisparo, row);
+        const naoDivulgada = isRowNotBroadcast(registrosDisparo, row, avisosRespondidos);
         return (
           <div className="flex items-start justify-end gap-2 md:justify-between">
             <div className="flex flex-col items-end gap-1 md:items-start">
@@ -1109,7 +1120,7 @@ export default function JobsPage() {
           mapaHref: mapaHref({ id: modalDetalhes.raw.id }, vacancyDayISO(modalDetalhes.raw.date)),
           contractorPhone:
             detalheOperacional?.contractor.contactPhone ??
-            contractorMap.get(modalDetalhes.raw.contractorId)?.contactPhone ??
+            contactOf(modalDetalhes.raw.contractorId)?.contactPhone ??
             null,
           operationsError: operacoes.isError,
           onRetryOperations: () => void operacoes.refetch(),
@@ -1216,7 +1227,7 @@ export default function JobsPage() {
             candidacies={candidacies}
             loadingCandidacies={loadingCandidacies}
             company={modalDetalhes.empresa}
-            billingMode={contractorMap.get(modalDetalhes.raw.contractorId)?.billingMode}
+            billingMode={contactOf(modalDetalhes.raw.contractorId)?.billingMode}
             valueLabel={modalDetalhes.valor}
             subtitle={`${modalDetalhes.cargo} · ${modalDetalhes.data}, ${modalDetalhes.horario}`}
             choose={chooseFlow}
@@ -1387,6 +1398,17 @@ export default function JobsPage() {
         </div>
       ) : null}
 
+      {contatos.isError && !contatos.isLoading && (
+        <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-[#8a5300]">
+          Não conseguimos buscar o telefone de algumas empresas.
+          <Button variant="outline" size="sm" className="min-h-11 sm:min-h-0" onClick={contatos.retry}>
+            Tentar de novo
+          </Button>
+        </div>
+      )}
+
+      {avisosFalharam && <ReadFailure text={OUTREACH_FAILED} onRetry={() => void relerAvisos()} />}
+
       {/* Data do SERVIÇO (não a de publicação): é por ela que se pergunta "o que tem amanhã". */}
       <ServiceDayBar
         filtro={filtroDia}
@@ -1432,8 +1454,9 @@ export default function JobsPage() {
             freelancerTelefone: r.raw.providerPhone ?? null,
             // Contato e telefone vêm do cadastro do contratante, não da vaga:
             // é o número que o suporte usa para a saudação e para as cobranças.
-            contratanteContato: contractorMap.get(r.raw.contractorId)?.contactName ?? null,
-            contratanteTelefone: contractorMap.get(r.raw.contractorId)?.contactPhone ?? null,
+            contratanteContato: contactOf(r.raw.contractorId)?.contactName ?? null,
+            contratanteTelefone: contactOf(r.raw.contractorId)?.contactPhone ?? null,
+            contratanteTelefoneEstado: telefonePendente(r.raw.contractorId),
             raw: r.raw,
           }))}
           isFetching={isFetching}
@@ -1723,9 +1746,26 @@ export default function JobsPage() {
                 {!modoOperacional && (
                   <ArrivalSignalLine signal={modalDetalhes.raw?.arrivalSignal} className="sm:basis-full" />
                 )}
+                {telefoneDoModal && !detalheOperacional?.contractor.contactPhone && (
+                  <span
+                    data-testid="telefone-do-contratante"
+                    className="flex flex-wrap items-center gap-2 text-sm text-[#8a5300] sm:ml-auto"
+                  >
+                    {telefoneDoModal === "buscando" ? (
+                      "Buscando o telefone da empresa…"
+                    ) : (
+                      <>
+                        Não conseguimos buscar o telefone desta empresa.
+                        <Button variant="outline" size="sm" className="min-h-11 sm:min-h-0" onClick={contatos.retry}>
+                          Tentar de novo
+                        </Button>
+                      </>
+                    )}
+                  </span>
+                )}
                 {(() => {
                   const contato = modalDetalhes.raw?.contractorId
-                    ? contractorMap.get(modalDetalhes.raw.contractorId)
+                    ? contactOf(modalDetalhes.raw.contractorId)
                     : undefined;
                   if (!contato?.contactPhone) return null;
                   const wa = whatsappLink(contato.contactPhone, "");
@@ -1770,7 +1810,7 @@ export default function JobsPage() {
                   }
                   contratanteTelefone={
                     detalheOperacional?.contractor.contactPhone ??
-                    contractorMap.get(modalDetalhes.raw.contractorId)?.contactPhone ??
+                    contactOf(modalDetalhes.raw.contractorId)?.contactPhone ??
                     null
                   }
                   contexto={{
@@ -1779,7 +1819,7 @@ export default function JobsPage() {
                     data: modalDetalhes.data,
                     turno: modalDetalhes.horario,
                     freelancer: modalDetalhes.providerName ?? "",
-                    contato: contractorMap.get(modalDetalhes.raw.contractorId)?.contactName ?? "",
+                    contato: contactOf(modalDetalhes.raw.contractorId)?.contactName ?? "",
                   }}
                 />
               ) : null}
@@ -1976,7 +2016,7 @@ export default function JobsPage() {
               </div>
               {(() => {
                 const contractor = modalDetalhes.raw?.contractorId
-                  ? contractorMap.get(modalDetalhes.raw.contractorId)
+                  ? contactOf(modalDetalhes.raw.contractorId)
                   : undefined;
                 if (!contractor) return null;
                 return (

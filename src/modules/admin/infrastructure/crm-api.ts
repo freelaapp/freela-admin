@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 
 const crmApi = createAuthedClient("/v1/admin/crm");
@@ -255,6 +256,8 @@ export interface PipelineColumn {
   title: string;
   count: number;
   cards: PipelineCard[];
+  /** Há mais cartões nesta coluna. Ausente na API antiga, que manda a coluna inteira. */
+  nextCursor?: string | null;
 }
 
 export interface PipelineBoard {
@@ -267,11 +270,35 @@ export interface PipelinePeriodParams {
   from?: string;
   /** Fim do período de cadastro, `YYYY-MM-DD` inclusivo. */
   to?: string;
+  /** Busca por nome, cidade, estado, ramo ou telefone, feita no banco. */
+  q?: string;
 }
 
+/** Cartões que cada etapa traz de uma vez. */
+export const PIPELINE_CARDS_PER_STAGE = 50;
+
+const stageCardsSchema = z.object({
+  data: z.array(z.object({ userId: z.string(), name: z.string() }).passthrough()),
+  page: z.object({ limit: z.number(), nextCursor: z.string().nullable() }),
+});
+
 export async function getCrmPipeline(params?: PipelinePeriodParams): Promise<PipelineBoard> {
-  const res = await crmApi.get("/pipeline", { params });
+  const res = await crmApi.get("/pipeline", {
+    params: { ...params, cardsPerStage: PIPELINE_CARDS_PER_STAGE },
+  });
   return res.data.data;
+}
+
+export async function getCrmStageCards(
+  stage: PipelineStage,
+  cursor: string,
+  params?: PipelinePeriodParams,
+): Promise<{ data: PipelineCard[]; page: { limit: number; nextCursor: string | null } }> {
+  const res = await crmApi.get(`/pipeline/stages/${stage}/cards`, {
+    params: { ...params, cursor, limit: PIPELINE_CARDS_PER_STAGE },
+  });
+  const page = stageCardsSchema.parse(res.data);
+  return { ...page, data: page.data as unknown as PipelineCard[] };
 }
 
 /** De qual aba saiu o clique: os cadastros antigos têm a mensagem da aba. */

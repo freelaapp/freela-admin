@@ -395,23 +395,6 @@ export function confirmWithdrawalErrorOf(err: unknown): string {
   return "Não conseguimos confirmar agora. Atualize a lista e tente de novo. Nenhum dinheiro foi movido.";
 }
 
-/**
- * O repasse que falhou antes da conta porque a pessoa não tinha chave Pix: a linha fica com
- * R$ 0,00, mas o valor é devido e a API o calcula no reenvio. Só este motivo: os outros
- * "Falhou" de R$ 0,00 (vaga antiga, cancelada) não são dívida.
- */
-export function failedWithoutPixKey(row: {
-  status: string;
-  amountInCents: number;
-  failureReason?: string | null;
-}): boolean {
-  return (
-    row.status === "FAILED" &&
-    row.amountInCents === 0 &&
-    /não possui chave Pix padrão/i.test(row.failureReason ?? "")
-  );
-}
-
 /** Erro do "Tentar pagar de novo", com o que aconteceu com o dinheiro. */
 export function retryRepasseErrorOf(err: unknown): string {
   const { status, code } = apiErrorOf(err);

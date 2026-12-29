@@ -8,7 +8,6 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Label } from "@/components/ui/label";
 import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-cancel-vacancy";
 import { useActiveVips, useVipRole, VIP_KEYS } from "@/modules/admin/application/use-freela-vip";
 import { formatDate, VIP_STATUS_LABELS } from "@/modules/admin/application/freela-vip-presentation";
@@ -30,7 +29,12 @@ function VipsScreen() {
   const role = useVipRole();
   const qc = useQueryClient();
   const [rede, setRede] = useState("");
-  const { data: vips = [], isLoading, isError, refetch } = useActiveVips(rede);
+  const list = useActiveVips(rede);
+  const { isLoading, refetch } = list;
+  // Falha ao buscar a página seguinte não apaga o que já veio.
+  const isError = list.isError && !list.data;
+  const vips = list.data?.pages.flatMap((page) => page.data) ?? [];
+  const total = list.data?.pages[0]?.total?.value ?? null;
   const suspend = useMutation({
     mutationFn: (applicationId: string) => moveVipStage(applicationId, "VIP_SUSPENDED"),
     onSuccess: () => { qc.invalidateQueries({ queryKey: VIP_KEYS.vips(rede) }); toast.success("VIP suspenso."); },
@@ -45,7 +49,6 @@ function VipsScreen() {
         action={<Button variant="outline" onClick={() => router.push("/freela-vip/avancado")}><ArrowLeft className="mr-1 h-4 w-4" aria-hidden />Ciclos</Button>}
       />
       <div className="max-w-md">
-        <Label htmlFor="rede">Rede</Label>
         <RedeSelect value={rede} onChange={setRede} />
       </div>
 
@@ -65,7 +68,7 @@ function VipsScreen() {
                   <th scope="col" className="px-3 py-2">Cidade · função</th>
                   <th scope="col" className="px-3 py-2">Ciclo</th>
                   <th scope="col" className="px-3 py-2">Promovido em</th>
-                  <th scope="col" className="px-3 py-2">Status</th>
+                  <th scope="col" className="px-3 py-2">Situação</th>
                   <th scope="col" className="px-3 py-2"><span className="sr-only">Ações</span></th>
                 </tr>
               </thead>
@@ -114,6 +117,19 @@ function VipsScreen() {
             ))}
             {vips.length === 0 && <p className="rounded-lg border border-[#E2E8F0] bg-white p-4 text-center text-[13px] text-[#94A3B8]">Nenhum VIP ativo nesta rede ainda.</p>}
           </div>
+
+          {(list.hasNextPage || (total ?? 0) > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-[#475569]">
+              <p>
+                {total === null ? `${vips.length} na tela` : `${vips.length} de ${total} VIPs desta rede (ativos e suspensos)`}
+              </p>
+              {list.hasNextPage && (
+                <Button variant="outline" className="h-11 w-full sm:w-auto" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
+                  {list.isFetchingNextPage ? "Carregando…" : list.isFetchNextPageError ? "Falhou. Tentar de novo" : "Carregar mais"}
+                </Button>
+              )}
+            </div>
+          )}
         </>
       )}
     </div>

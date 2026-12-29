@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Loader2, Phone, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
+import { ServerListFooter } from "@/components/shared/server-data-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ArrivalSignalLine } from "@/components/admin/arrival-signal-line";
@@ -14,7 +14,11 @@ import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-canc
 import { useConfirmPrestartByPhone } from "@/modules/admin/application/use-vacancy-candidacies";
 import { getAdminPrestartChecks } from "@/modules/admin/infrastructure/admin-api";
 import { formatVacancyTime } from "@/lib/date.utils";
+import { useQueuePages } from "@/modules/shared/application/use-queue-pages";
+import type { ListNoun } from "@/modules/shared/domain/server-list-texts";
 import { VacancyClockNote, VacancyClockProvider } from "@/lib/vacancy-clock-context";
+
+const NOUN: ListNoun = { one: "freelancer", many: "freelancers", gender: "m", the: "os freelancers" };
 
 /** Hoje em Brasília, no formato do `<input type="date">`. */
 function todayInBrasilia(): string {
@@ -31,9 +35,11 @@ export default function ConfirmacaoDoDiaPage() {
   const [day, setDay] = useState(todayInBrasilia);
   const [filter, setFilter] = useState<"pending" | "all">("pending");
 
-  const checks = useQuery({
+  const checks = useQueuePages({
     queryKey: ["admin", "prestart-checks", day, filter],
-    queryFn: () => getAdminPrestartChecks({ day, filter }),
+    fetchPage: (cursor) => getAdminPrestartChecks({ day, filter, cursor }),
+    rowsOf: (page) => page.items,
+    rowId: (item) => item.id,
     enabled: allowed,
     refetchInterval: 60_000,
   });
@@ -65,7 +71,8 @@ export default function ConfirmacaoDoDiaPage() {
     );
   }
 
-  const items = checks.data ?? [];
+  const items = checks.rows;
+  const count = checks.total?.value ?? items.length;
 
   return (
     <div>
@@ -76,7 +83,7 @@ export default function ConfirmacaoDoDiaPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => checks.refetch()}
+            onClick={checks.refetch}
             disabled={checks.isFetching}
           >
             <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${checks.isFetching ? "animate-spin" : ""}`} />
@@ -112,8 +119,8 @@ export default function ConfirmacaoDoDiaPage() {
           ))}
         </div>
         {!checks.isLoading && (
-          <span className="text-xs text-[#737373]">
-            {items.length} {items.length === 1 ? "freelancer" : "freelancers"}
+          <span className="text-xs text-[#737373]" data-testid="prestart-count">
+            {count} {count === 1 ? "freelancer" : "freelancers"}
           </span>
         )}
       </div>
@@ -137,10 +144,10 @@ export default function ConfirmacaoDoDiaPage() {
         </p>
       )}
 
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div ref={checks.listRef} className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {items.map((item) => (
           <VacancyClockProvider key={item.id} tzShiftMinutes={item.tzShiftMinutes}>
-            <div className="rounded-lg border border-[#e5e5e5] bg-white p-3">
+            <div data-row-id={item.id} tabIndex={-1} className="rounded-lg border border-[#e5e5e5] bg-white p-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-[#1d1d1b]">
@@ -177,6 +184,22 @@ export default function ConfirmacaoDoDiaPage() {
           </VacancyClockProvider>
         ))}
       </div>
+
+      {checks.paged && items.length > 0 && (
+        <div className="mt-3 rounded-lg border border-[#e5e5e5] bg-white [&>div]:border-t-0">
+          <ServerListFooter
+            shown={items.length}
+            total={checks.total?.value ?? null}
+            approx={checks.total?.approx}
+            countedAt={checks.countedAt}
+            noun={NOUN}
+            hasMore={checks.hasMore}
+            isLoadingMore={checks.isLoadingMore}
+            moreFailed={checks.moreFailed}
+            onLoadMore={checks.loadMore}
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
 
@@ -31,6 +31,9 @@ vi.mock("@/modules/auth/application/use-auth", () => ({
 }));
 
 import { AdminLayout } from "./admin-layout";
+
+// Explícito: com um processo só (singleFork), o cleanup automático vale só no primeiro arquivo.
+afterEach(cleanup);
 
 describe("menu do painel: Rodízio (F3)", () => {
   beforeEach(() => {

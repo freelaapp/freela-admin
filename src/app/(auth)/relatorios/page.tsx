@@ -14,7 +14,9 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { useAdminMetrics } from "@/modules/admin/application/use-admin-metrics";
-import { useAdminProviders } from "@/modules/admin/application/use-admin-providers";
+import { useFreelancersReport } from "@/modules/admin/application/use-freelancers-report";
+import { useCatalogRoles } from "@/modules/admin/application/use-admin-catalog";
+import { formatCargo } from "@/modules/admin/application/use-export-providers";
 import { useAdminContractors } from "@/modules/admin/application/use-admin-contractors";
 import { formatInstantDate } from "@/lib/date.utils";
 import { buildGeneralReport } from "@/modules/admin/application/general-reports";
@@ -22,10 +24,10 @@ import { toast } from "sonner";
 
 const reports = [
   { key: "overview", title: "Visão Geral da Plataforma", description: "Métricas consolidadas de usuários, jobs e receita", icon: DollarSign },
-  { key: "freelancers", title: "Freelancers mais ativos", description: "Top 50 por jobs concluídos (base: 500 cadastros mais recentes, só Bares & Restaurantes)", icon: Users },
+  { key: "freelancers", title: "Freelancers mais ativos", description: "Top 50 por serviços concluídos (base inteira, só Bares & Restaurantes)", icon: Users },
   { key: "empresas", title: "Empresas que mais contratam", description: "Ranking de empresas por volume de contratações", icon: Building2 },
   { key: "cidades", title: "Cidades com maior demanda", description: "Análise geográfica de demanda por freelancers", icon: MapPin },
-  { key: "cargos", title: "Cargos com mais freelancers", description: "Oferta de profissionais por cargo (não é demanda de vagas)", icon: Briefcase },
+  { key: "cargos", title: "Cargos com mais freelancers", description: "Oferta de freelancers por cargo (não é demanda de vagas)", icon: Briefcase },
   { key: "cancelamentos", title: "Cancelamentos", description: "Vagas e jobs cancelados + taxa sobre o total (Bares & Restaurantes)", icon: XCircle },
 ];
 
@@ -46,15 +48,26 @@ export default function RelatoriosPage() {
     setPendingReport(null);
   };
 
-  const metrics = useAdminMetrics();
-  const providers = useAdminProviders({ limit: 500 });
-  const contractors = useAdminContractors();
+  // Cada relatório busca só o que usa, e só quando é aberto.
+  const needsMetrics = openReport === "overview" || openReport === "cancelamentos";
+  const needsContractors = openReport === "empresas" || openReport === "cidades";
+  const freelancersKind =
+    openReport === "freelancers" ? "top" : openReport === "cidades" ? "city" : openReport === "cargos" ? "service" : null;
+  const metrics = useAdminMetrics(undefined, { enabled: needsMetrics, refetchInterval: false });
+  const freelancers = useFreelancersReport(freelancersKind);
+  const contractors = useAdminContractors(needsContractors);
+  const { data: catalogRoles } = useCatalogRoles();
   const report = buildGeneralReport(openReport, {
     metrics: metrics.data,
-    providers: providers.data?.data,
+    freelancers: freelancers.data,
     contractors: contractors.data,
+    serviceName: (slug) =>
+      catalogRoles?.find((r) => r.slug === slug || r.aliases?.includes(slug))?.name ?? formatCargo(slug),
   });
-  const loadFailed = metrics.isError || providers.isError || contractors.isError;
+  const loadFailed =
+    (needsMetrics && metrics.isError) ||
+    (needsContractors && contractors.isError) ||
+    (freelancersKind !== null && freelancers.isError);
   const selectedReport = reports.find((r) => r.key === openReport);
 
   const handleDownloadPDF = async () => {
@@ -186,7 +199,7 @@ export default function RelatoriosPage() {
                   </div>
                 )}
                 {report.table && (
-                  <div className="overflow-x-auto">
+                  <div className="max-h-[55vh] overflow-auto">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-[#e5e5e5]">
@@ -207,6 +220,11 @@ export default function RelatoriosPage() {
                     </table>
                   </div>
                 )}
+                {report.notes?.map((note) => (
+                  <p key={note} className="text-xs text-[#525252]">
+                    {note}
+                  </p>
+                ))}
               </div>
             )}
 

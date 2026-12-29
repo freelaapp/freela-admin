@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { PageHeader } from "@/components/shared/page-header";
-import { DataTable } from "@/components/shared/data-table";
+import type { Column } from "@/components/shared/data-table";
+import { ServerDataTable, type ServerFilter } from "@/components/shared/server-data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Pencil, Loader2, UserX, Clock, AlertTriangle, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -19,12 +20,10 @@ import {
   DialogFooter,
   DialogClose,
 } from "@/components/ui/dialog";
-import { useAdminUsers } from "@/modules/admin/application/use-admin-users";
+import { useUsersPage } from "@/modules/admin/application/use-admin-users";
 import { useAdminDeletionStats } from "@/modules/admin/application/use-admin-deletion-stats";
-import type {
-  UpdateUserBasicDataPayload,
-  UserItem,
-} from "@/modules/admin/infrastructure/admin-api";
+import type { UpdateUserBasicDataPayload } from "@/modules/admin/infrastructure/admin-api";
+import type { UserRow } from "@/modules/admin/infrastructure/admin-lists-api";
 import { updateUserBasicData } from "@/modules/admin/infrastructure/admin-api";
 import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-cancel-vacancy";
 import { formatPhoneMask } from "@/modules/consultant/application/phone-mask";
@@ -58,13 +57,13 @@ function formatStatusLabel(status: string) {
   }
 }
 
-function mapUserToRow(u: UserItem) {
+function mapUserToRow(u: UserRow) {
   // Ban/desativação vive em isActive (status continua ACTIVE) — sem esta
   // checagem a conta banida aparecia com badge verde "Ativo".
   const blocked = u.status === "ACTIVE" && u.isActive === false;
   return {
     id: u.id,
-    email: u.email,
+    email: u.email ?? "",
     nome: u.name ?? null,
     telefone: u.phone ?? null,
     status: blocked ? ("blocked" as const) : mapUserStatus(u.status),
@@ -80,56 +79,33 @@ function mapUserToRow(u: UserItem) {
 
 type Row = ReturnType<typeof mapUserToRow>;
 
-const tabs = ["Todos", "Excluídos", "Exclusão Pendente"] as const;
-type Tab = typeof tabs[number];
+const NOUN = { one: "usuário", many: "usuários", gender: "m" as const, the: "os usuários" };
 
-const PAGE_SIZE = 50;
+const spinner = (
+  <div className="flex items-center justify-center h-[60vh]">
+    <Loader2 className="h-10 w-10 animate-spin text-[#eca826]" />
+  </div>
+);
 
 export default function UsuariosPage() {
+  // `useServerTable` lê os filtros e a `?busca=` do endereço (useSearchParams).
+  return (
+    <Suspense fallback={spinner}>
+      <UsuariosContent />
+    </Suspense>
+  );
+}
+
+function UsuariosContent() {
   // Área controlada por permissão (USERS); sem ela, volta para o dashboard.
   const { isChecking: isAreaChecking, allowed: isAreaAllowed } = useAreaGuard("USERS");
-  const [tab, setTab] = useState<Tab>("Todos");
-  const [page, setPage] = useState(1);
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
-
-  const statusParam =
-    tab === "Excluídos" ? "DELETED" : tab === "Exclusão Pendente" ? "PENDING" : undefined;
-
-  // `?busca=` vem do "Abrir em Usuários" da tela de Indicações: quem parou no 1º
-  // passo do cadastro só existe nesta lista. Lido no cliente (sem
-  // useSearchParams, que exigiria Suspense no build estático).
-  useEffect(() => {
-    const busca = new URLSearchParams(window.location.search).get("busca");
-    if (busca) setSearchInput(busca);
-  }, []);
-
-  // Debounce da busca por e-mail (server-side) — e volta pra página 1 a cada mudança.
-  useEffect(() => {
-    const id = setTimeout(() => {
-      setSearch(searchInput.trim());
-      setPage(1);
-    }, 350);
-    return () => clearTimeout(id);
-  }, [searchInput]);
-
-  const { data, isLoading, isError, isFetching } = useAdminUsers({
-    page,
-    limit: PAGE_SIZE,
-    search: search || undefined,
-    status: statusParam,
-  });
+  const table = useUsersPage(isAreaAllowed);
   const { data: deletionStats } = useAdminDeletionStats();
   const [modalEditar, setModalEditar] = useState<Row | null>(null);
   /** Formulário "Editar dados" aberto (null = só visualização). */
   const [editForm, setEditForm] = useState<UserEditFormValues | null>(null);
   const [excluir, setExcluir] = useState<{ userId: string; nome: string } | null>(null);
   const queryClient = useQueryClient();
-
-  const selectTab = (t: Tab) => {
-    setTab(t);
-    setPage(1);
-  };
 
   const updateUser = useMutation({
     mutationFn: (vars: { userId: string; payload: UpdateUserBasicDataPayload }) =>
@@ -174,95 +150,87 @@ export default function UsuariosPage() {
     updateUser.mutate({ userId: modalEditar.raw.id, payload: built.payload });
   };
 
-  const rows: Row[] = data?.data.map(mapUserToRow) ?? [];
-  const total = data?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const rows: Row[] = table.rows.map(mapUserToRow);
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <Loader2 className="h-10 w-10 animate-spin text-[#eca826]" />
-      </div>
-    );
-  }
+  const statusCount = (count: number | undefined) => (count ? count : undefined);
+  const filters: ServerFilter[] = [
+    {
+      kind: "chips",
+      key: "status",
+      label: "Contas",
+      allLabel: "Todos",
+      hint: "Todos: contas que existem hoje. As excluídas ficam na aba ao lado.",
+      options: [
+        { value: "DELETED", label: "Excluídos", count: statusCount(deletionStats?.totalDeleted) },
+        {
+          value: "PENDING",
+          label: "Exclusão pedida",
+          count: statusCount(deletionStats && deletionStats.pendingDeletion + deletionStats.suspendedDeletion),
+        },
+      ],
+    },
+  ];
 
-  if (isError) {
-    return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <p className="text-red-500">Erro ao carregar usuários.</p>
-      </div>
-    );
-  }
-
-  const columns = [
+  const columns: Column<Row>[] = [
     {
       header: "Nome",
-      accessor: (row: Row) => (
+      mobile: "title",
+      accessor: (row) => (
         <div className="min-w-0">
-          <p className="font-medium text-[#1d1d1b] truncate">{row.nome ?? "—"}</p>
-          <p className="text-xs text-[#737373] break-all md:hidden">{row.email}</p>
+          <p className="font-medium text-[#1d1d1b] break-words">{row.nome ?? "—"}</p>
+          <p className="text-xs font-normal text-[#525252] break-all md:hidden">{row.email}</p>
         </div>
       ),
     },
-    { header: "Email", accessor: "email" as const, className: "hidden md:table-cell" },
+    // No celular o e-mail já vai embaixo do nome.
+    { header: "Email", mobile: "hide", accessor: (row) => row.email || "—", className: "break-all" },
     {
       header: "Telefone",
-      accessor: (row: Row) => (
-        <span className="text-xs text-[#525252]">
+      accessor: (row) => (
+        <span className="text-xs text-[#525252] whitespace-nowrap">
           {row.telefone ? formatPhoneMask(row.telefone) : "—"}
         </span>
       ),
-      className: "hidden lg:table-cell",
     },
-    {
-      header: "Origem",
-      accessor: (row: Row) => <SignupOriginBadges source={row.raw} />,
-      className: "hidden lg:table-cell",
-    },
+    { header: "Origem", mobile: "more", accessor: (row) => <SignupOriginBadges source={row.raw} /> },
     {
       header: "Email Confirmado",
-      accessor: (row: Row) => (
-        <span className={`text-xs font-medium ${row.emailConfirmado ? "text-green-500" : "text-red-500"}`}>
+      mobile: "more",
+      accessor: (row) => (
+        <span className={`text-xs font-medium ${row.emailConfirmado ? "text-green-700" : "text-red-700"}`}>
           {row.emailConfirmado ? "Sim" : "Não"}
         </span>
       ),
-      className: "hidden md:table-cell",
     },
-    {
-      header: "Status",
-      accessor: (row: Row) => <StatusBadge status={row.status} />,
-    },
+    { header: "Situação", accessor: (row) => <StatusBadge status={row.status} /> },
     {
       header: "Motivo Exclusão",
-      accessor: (row: Row) =>
+      mobile: "more",
+      accessor: (row) =>
         row.feedback ? (
-          <span className="text-xs text-[#737373] max-w-[200px] truncate block">{row.feedback}</span>
+          <span className="text-xs text-[#525252] max-w-[200px] truncate block" title={row.feedback}>{row.feedback}</span>
         ) : (
-          <span className="text-xs text-[#e5e5e5]">—</span>
+          <span className="text-xs text-[#737373]">—</span>
         ),
-      className: "hidden lg:table-cell",
     },
     {
       header: "Ações",
-      accessor: (row: Row) => (
+      accessor: (row) => (
         <button
+          type="button"
           onClick={() => setModalEditar(row)}
-          className="p-1.5 rounded-md hover:bg-[#eca826]/10 hover:text-[#eca826] cursor-pointer transition-colors"
+          aria-label="Ver detalhes"
           title="Ver detalhes"
+          className="inline-flex h-11 items-center justify-center gap-2 rounded-md border border-[#e5e5e5] px-2 text-xs text-[#1d1d1b] cursor-pointer transition-colors hover:bg-[#eca826]/10 focus-visible:outline-2 focus-visible:outline-[#1d1d1b] md:h-8 md:w-8 md:border-0 md:px-0"
         >
-          <Pencil className="w-4 h-4" />
+          <Pencil className="w-4 h-4" aria-hidden="true" />
+          <span className="md:sr-only">Ver detalhes</span>
         </button>
       ),
     },
   ];
 
-  if (isAreaChecking || !isAreaAllowed) {
-    return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <Loader2 className="h-10 w-10 animate-spin text-[#eca826]" />
-      </div>
-    );
-  }
+  if (isAreaChecking || !isAreaAllowed) return spinner;
 
   return (
     <div>
@@ -348,60 +316,14 @@ export default function UsuariosPage() {
         </div>
       )}
 
-      <div className="flex gap-2 mb-4">
-        {tabs.map((t) => (
-          <button
-            key={t}
-            onClick={() => selectTab(t)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-              tab === t
-                ? "bg-[#eca826] text-white"
-                : "bg-[#f7f7f7] text-[#737373] hover:text-[#1d1d1b]"
-            }`}
-          >
-            {t}
-            {t === "Excluídos" && deletionStats && deletionStats.totalDeleted > 0 && (
-              <span className="ml-1.5 text-xs">({deletionStats.totalDeleted})</span>
-            )}
-            {t === "Exclusão Pendente" && deletionStats && deletionStats.pendingDeletion + deletionStats.suspendedDeletion > 0 && (
-              <span className="ml-1.5 text-xs">({deletionStats.pendingDeletion + deletionStats.suspendedDeletion})</span>
-            )}
-          </button>
-        ))}
-      </div>
-
-      <DataTable
+      <ServerDataTable
+        table={{ ...table, rows }}
         columns={columns}
-        data={rows}
-        searchPlaceholder="Buscar por nome, e-mail ou telefone..."
-        controlledSearch={{ value: searchInput, onChange: setSearchInput }}
-        isFetching={isFetching}
-        footer={
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-            <span className="text-xs text-[#737373]">
-              {total.toLocaleString("pt-BR")} usuário(s)
-              {search ? " no filtro" : ""} · página {page} de {totalPages}
-            </span>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page <= 1 || isFetching}
-                className="border-[#e5e5e5] text-[#737373] hover:bg-[#f7f7f7] h-8 disabled:opacity-40"
-              >
-                Anterior
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page >= totalPages || isFetching}
-                className="border-[#e5e5e5] text-[#737373] hover:bg-[#f7f7f7] h-8 disabled:opacity-40"
-              >
-                Próxima
-              </Button>
-            </div>
-          </div>
-        }
+        noun={NOUN}
+        caption="Usuários, do cadastro mais novo para o mais antigo"
+        search={{ placeholder: "Nome, e-mail ou telefone", phone: true }}
+        filters={filters}
+        empty={{ title: "Nenhum usuário ainda." }}
       />
 
       <Dialog open={!!modalEditar} onOpenChange={(open) => !open && closeModal()}>
@@ -518,7 +440,7 @@ export default function UsuariosPage() {
                 </p>
               </div>
               <div className="bg-[#f7f7f7] rounded-lg p-3">
-                <p className="text-[#737373]">Status</p>
+                <p className="text-[#737373]">Situação</p>
                 <div className="mt-1"><StatusBadge status={modalEditar.status} /></div>
               </div>
               <div className="bg-[#f7f7f7] rounded-lg p-3">
@@ -574,7 +496,7 @@ export default function UsuariosPage() {
                 onClick={() => {
                   setExcluir({
                     userId: modalEditar.raw.id,
-                    nome: modalEditar.nome ?? modalEditar.email ?? "esta conta",
+                    nome: modalEditar.nome || modalEditar.email || "esta conta",
                   });
                   closeModal();
                 }}

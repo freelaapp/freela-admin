@@ -1,3 +1,4 @@
+import type { QueuePageEnvelope } from "@/modules/shared/domain/server-list";
 import type { AdminArrivalSignal } from "./arrival-signal.types";
 import type { ContractorSaveLocation } from "./address-review-api";
 import type { DashboardRatio, DashboardValidVacancies } from "./dashboard-api";
@@ -546,6 +547,8 @@ export interface GetAdminProvidersParams {
   status?: ProviderStatusFilter;
   /** Situação na aula obrigatória (filtro no servidor). */
   orientation?: OrientationStatus;
+  /** Prioridade na busca de vagas (filtro no banco, entra no total). */
+  priority?: "low" | "normal";
 }
 
 export interface PagedProviders {
@@ -557,8 +560,9 @@ export interface PagedProviders {
 
 export async function getAdminProviders(
   params: GetAdminProvidersParams = {},
+  signal?: AbortSignal,
 ): Promise<PagedProviders> {
-  const res = await adminApi.get("/providers", { params });
+  const res = await adminApi.get("/providers", { params, signal });
   const total = res.data.meta?.total ?? res.data.data?.length ?? 0;
   const page = res.data.meta?.page ?? params.page ?? 1;
   const limit = res.data.meta?.limit ?? params.limit ?? 100;
@@ -877,15 +881,6 @@ async function getVacancyList(
   return { items, outside };
 }
 
-/**
- * As abertas de ontem em diante, para o som de vaga nova. Ontem, e não hoje: em Manaus o dia vira
- * uma hora depois.
- */
-export async function getAdminUpcomingOpenVacancies(now: Date = new Date()): Promise<VacancyItem[]> {
-  const from = new Date(now.getTime() - 27 * 3_600_000).toISOString().slice(0, 10);
-  return (await getVacancyList("/open-vacancies", { from, pending: "none" })).items;
-}
-
 /** Quem aprovou o freelancer (autoria do aceite). Ausente em aceites antigos. */
 export interface VacancyCandidacyApprovedBy {
   userId: string;
@@ -1063,12 +1058,20 @@ export interface AdminPrestartCheckItem extends VacancyPrestartCheck {
  * Confirmação do dia das vagas de um dia (Brasília). `pending` = só quem ainda
  * não respondeu, para o suporte ligar.
  */
-export async function getAdminPrestartChecks(params: {
+export async function getAdminPrestartChecks({
+  cursor,
+  ...params
+}: {
   day?: string;
   filter: "pending" | "all";
-}): Promise<AdminPrestartCheckItem[]> {
-  const res = await adminApi.get("/prestart-checks", { params });
-  return res.data.data;
+  cursor?: string;
+}): Promise<{ items: AdminPrestartCheckItem[] } & QueuePageEnvelope> {
+  const res = await adminApi.get("/prestart-checks", {
+    params: { ...params, ...(cursor ? { cursor } : { paged: true }) },
+  });
+  // Sem `page`, a API é a antiga e mandou tudo de uma vez.
+  const { data, page, total } = res.data;
+  return { items: data, ...(page ? { page, total } : {}) };
 }
 
 /**
@@ -1723,44 +1726,6 @@ export interface UserItem {
   signupOrigin?: SignupOrigin | null;
 }
 
-export interface AdminUsersQuery {
-  page?: number;
-  limit?: number;
-  /** Busca por e-mail (substring, case-insensitive). */
-  search?: string;
-  /** Filtro das abas: "DELETED" = excluídos; "PENDING" = exclusão pendente/suspensa. */
-  status?: "DELETED" | "PENDING";
-}
-
-export interface AdminUsersPage {
-  data: UserItem[];
-  total: number;
-  page: number;
-  limit: number;
-}
-
-/**
- * Lista usuários PAGINADA. A base passou de 190k — o endpoint antigo puxava tudo e
- * travava a tela ("carregando infinito"). Agora page/limit/search/status são
- * server-side.
- */
-export async function getAdminUsers(params: AdminUsersQuery = {}): Promise<AdminUsersPage> {
-  const res = await adminApi.get("/users", {
-    params: {
-      page: params.page,
-      limit: params.limit,
-      search: params.search || undefined,
-      status: params.status,
-    },
-  });
-  return {
-    data: res.data.data ?? [],
-    total: res.data.total ?? res.data.data?.length ?? 0,
-    page: res.data.page ?? params.page ?? 1,
-    limit: res.data.limit ?? params.limit ?? 50,
-  };
-}
-
 export interface UpdateUserBasicDataPayload {
   name?: string;
   email?: string;
@@ -1826,68 +1791,7 @@ export interface FeedbackItem {
   targetJobTitle?: string | null;
 }
 
-export async function getAdminFeedbacks(): Promise<FeedbackItem[]> {
-  const res = await adminApi.get("/feedbacks");
-  return res.data.data;
-}
-
 // ─── Financials ─────────────────────────────────────────────────────────────
-
-export interface PaymentItem {
-  id: string;
-  status: string;
-  value: number;
-  serviceAmountInCents: number;
-  correlationId: string;
-  paymentLinkUrl: string | null;
-  createdAt: string;
-  /** Meio (API-3e): `PIX`, `WALLET`, `INVOICE` (faturado, não é caixa)… Ausente em API anterior. */
-  method?: string | null;
-  provider?: string | null;
-  vacancyId?: string | null;
-  /** Empresa da vaga (Bares e Restaurantes). Nula sem vaga, em vaga do Casa ou em API anterior. */
-  companyName?: string | null;
-  contractorUserId?: string | null;
-}
-
-export async function getAdminPayments(): Promise<PaymentItem[]> {
-  const res = await adminApi.get("/payments");
-  return res.data.data;
-}
-
-export interface RepasseItem {
-  id: string;
-  vacancyId: string;
-  jobId: string;
-  providerGlobalId: string;
-  pixKey: string;
-  pixKeyType: string;
-  amountInCents: number;
-  status: string;
-  confirmedAt: string | null;
-  createdAt: string;
-  /** Aditivos (23/11/2026). API de antes não manda: a tela cai no id. */
-  failureReason?: string | null;
-  freelancerName?: string | null;
-  vacancyTitle?: string | null;
-  /**
-   * "Pago por fora": o dono pagou do próprio bolso. O `status` segue `COMPLETED`;
-   * é este bloco que troca o selo para "Pago por fora".
-   */
-  paidExternally?: {
-    at: string;
-    amountPaidInCents: number;
-    reason: string;
-    proof: string | null;
-    adminId: string;
-    adminName: string | null;
-  } | null;
-}
-
-export async function getAdminRepasses(): Promise<RepasseItem[]> {
-  const res = await adminApi.get("/repasses");
-  return res.data.data;
-}
 
 // ─── Dashboard financeiro (saldo ao vivo + fluxo) ────────────────────────────
 
@@ -2032,18 +1936,12 @@ export interface FinancePeriodParams {
   to?: string;
 }
 
-export interface FinanceTransactionParams extends FinancePeriodParams {
-  type?: "entrada" | "saida" | "estorno";
-  provider?: string;
-  vacancyId?: string;
-}
-
 /**
  * Converte um dia local (YYYY-MM-DD) nos extremos do dia em Brasília (UTC-3),
  * pro filtro de data ser inclusivo do dia inteiro escolhido (o backend faz
  * `new Date(...)`, então mandamos o instante ISO com offset explícito).
  */
-function toRangeParams(p: FinancePeriodParams): Record<string, string> {
+export function toRangeParams(p: FinancePeriodParams): { from?: string; to?: string } {
   return {
     ...(p.from ? { from: `${p.from}T00:00:00.000-03:00` } : {}),
     ...(p.to ? { to: `${p.to}T23:59:59.999-03:00` } : {}),
@@ -2054,20 +1952,6 @@ export async function getFinanceSummary(
   params: FinancePeriodParams = {},
 ): Promise<FinanceSummary> {
   const res = await adminApi.get("/finance/summary", { params: toRangeParams(params) });
-  return res.data.data;
-}
-
-export async function getFinanceTransactions(
-  params: FinanceTransactionParams = {},
-): Promise<{ items: FinanceTransaction[]; truncated: boolean }> {
-  const res = await adminApi.get("/finance/transactions", {
-    params: {
-      ...toRangeParams(params),
-      ...(params.type ? { type: params.type } : {}),
-      ...(params.provider ? { provider: params.provider } : {}),
-      ...(params.vacancyId ? { vacancyId: params.vacancyId } : {}),
-    },
-  });
   return res.data.data;
 }
 

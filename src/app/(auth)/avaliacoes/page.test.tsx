@@ -2,9 +2,7 @@ import "@testing-library/jest-dom";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/modules/admin/application/use-admin-feedbacks", () => ({
-  useAdminFeedbacks: () => ({ data: [], isLoading: false, isError: false }),
-}));
+vi.mock("./_components/br-feedbacks", () => ({ BrFeedbacks: () => null }));
 vi.mock("@/modules/admin/application/use-casa-admin-feedbacks", () => ({
   useCasaAdminFeedbacks: () => ({ data: [], isLoading: false, isError: false }),
 }));

@@ -1,12 +1,13 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getFixedJobReach,
   resendFixedJobGroupMessage,
   createAdminFixedJob,
   getAdminFixedJobs,
-  getFixedJobApplications,
+  getFixedJobApplication,
+  getFixedJobApplicationsPage,
   getFixedJobKanban,
   runFixedJobMatchScore,
   setFixedJobApplicationStage,
@@ -35,12 +36,35 @@ export function useCreateAdminFixedJob() {
   });
 }
 
-/** Candidaturas de uma vaga fixa (viewer de candidatos). */
-export function useFixedJobApplications(postId: string | null | undefined) {
+/** Candidaturas de uma vaga fixa, em páginas. A busca (só pelo nome) e a situação vão no banco. */
+export function useFixedJobApplications(
+  postId: string,
+  filters: { status?: FixedJobApplicationStatus; q?: string },
+  enabled: boolean,
+) {
+  return useInfiniteQuery({
+    queryKey: ["admin", "fixed-jobs", postId, "applications", filters.status ?? null, filters.q ?? null],
+    queryFn: ({ pageParam }) =>
+      getFixedJobApplicationsPage({
+        postId,
+        limit: 50,
+        ...(filters.status ? { status: filters.status } : {}),
+        ...(filters.q ? { q: filters.q } : {}),
+        ...(pageParam ? { cursor: pageParam } : {}),
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.page.nextCursor ?? undefined,
+    enabled: Boolean(postId) && enabled,
+    staleTime: 15000,
+  });
+}
+
+/** Currículo e vídeo de UM candidato. */
+export function useFixedJobApplication(applicationId: string | null) {
   return useQuery({
-    queryKey: ["admin", "fixed-jobs", postId, "applications"],
-    queryFn: () => getFixedJobApplications(postId as string),
-    enabled: Boolean(postId),
+    queryKey: ["admin", "fixed-job-application", applicationId],
+    queryFn: () => getFixedJobApplication(applicationId as string),
+    enabled: Boolean(applicationId),
     staleTime: 15000,
   });
 }

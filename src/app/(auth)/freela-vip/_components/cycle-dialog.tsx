@@ -9,10 +9,8 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useVipCycleMutations, useVipRoleSuggestions } from "@/modules/admin/application/use-freela-vip";
 import type { VipCycle, VipRoleSuggestions } from "@/modules/admin/infrastructure/freela-vip-api";
-import { useVipContractors } from "@/modules/admin/application/use-freela-vip";
 import { formatRatingCut, parseRatingCut } from "@/modules/admin/application/freela-vip-preselection";
-import { contractorOptionLabel } from "./rede-select";
-import { StoresPicker } from "./stores-picker";
+import { ContractorMultiPicker } from "@/components/shared/contractor-picker";
 
 type Draft = {
   stores: string[];
@@ -64,7 +62,6 @@ function draftFrom(cycle?: VipCycle): Draft {
 
 export function CycleDialog({ open, cycle, onClose }: { open: boolean; cycle?: VipCycle; onClose: () => void }) {
   const { create, update } = useVipCycleMutations();
-  const { data: contractors = [] } = useVipContractors();
   const suggest = useVipRoleSuggestions();
   const [d, setD] = useState<Draft>(draftFrom(cycle));
   const [suggestion, setSuggestion] = useState<VipRoleSuggestions | null>(null);
@@ -140,17 +137,14 @@ export function CycleDialog({ open, cycle, onClose }: { open: boolean; cycle?: V
           </DialogDescription>
         </DialogHeader>
         <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto pr-1">
-          <div>
-            <Label>Lojas do ciclo (Premium)</Label>
-            <StoresPicker
-              idPrefix="cy"
-              options={contractors.map((c) => ({ id: c.userId, label: contractorOptionLabel(c) }))}
-              selected={d.stores}
-              onChange={(stores) => setD({ ...d, stores })}
-              lockedId={editing ? cycle?.targetContractorUserId : undefined}
-              emptyText="Nenhuma loja encontrada."
-            />
-          </div>
+          <ContractorMultiPicker
+            label="Lojas do ciclo (Premium)"
+            hint="A primeira é a loja principal."
+            valueKey="userId"
+            value={d.stores}
+            onChange={(stores) => setD({ ...d, stores })}
+            lockedId={editing ? cycle?.targetContractorUserId : undefined}
+          />
           {field("Nome do ciclo", "name", { placeholder: "Ex.: Rodada SP outubro" })}
           {field("Cidades (separe por vírgula)", "cities", { placeholder: "São Paulo, Guarulhos" })}
           <div>

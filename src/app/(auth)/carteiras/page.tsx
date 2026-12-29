@@ -31,21 +31,13 @@ import {
   useAdminWallets,
 } from "@/modules/admin/application/use-admin-wallets";
 import type { WalletItem, WalletLedgerEntry } from "@/modules/admin/infrastructure/wallets-api";
+import { useDebounced } from "@/modules/shared/application/use-debounced";
 import { WalletAdjustForm } from "./_components/wallet-adjust-form";
 
 const PAGE_SIZE = 30;
 
 function formatBrl(cents: number): string {
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100);
-}
-
-function useDebounced<T>(value: T, delayMs: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(value), delayMs);
-    return () => clearTimeout(t);
-  }, [value, delayMs]);
-  return debounced;
 }
 
 const ENTRY_TYPE_LABEL: Record<WalletLedgerEntry["type"], string> = {

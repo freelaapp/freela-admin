@@ -8,7 +8,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
 import { useAuth } from "@/modules/auth/application/use-auth";
-import { useAdminContractors } from "@/modules/admin/application/use-admin-contractors";
+import { useAdminContractor } from "@/modules/admin/application/use-admin-contractors";
+import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import {
   useAddressReviewEnabled,
   useLocationIssues,
@@ -52,8 +53,8 @@ function pinTargetOf(item: LocationIssueContractor): PinTarget {
 }
 
 /**
- * "Editar Empresa" aberto a partir desta página: lê a empresa INTEIRA da lista de Empresas (o
- * salvar manda o e-mail de contato e compara o telefone), só quando o diálogo abre.
+ * "Editar Empresa" aberto a partir desta página: lê a empresa INTEIRA (o salvar manda o e-mail de
+ * contato e compara o telefone), só ela, quando o diálogo abre.
  */
 function EditFromIssues({
   item,
@@ -66,22 +67,29 @@ function EditFromIssues({
   onClose: () => void;
   onPin: (target: PinTarget) => void;
 }) {
-  const contractors = useAdminContractors(true);
-  const full = contractors.data?.find((c) => c.id === item.id) ?? null;
+  const detail = useAdminContractor(item.id);
+  const full = detail.data ?? null;
+  const gone = detail.isError && apiErrorOf(detail.error).code === "CONTRACTOR_NOT_FOUND";
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="relative max-h-[88vh] overflow-y-auto" role="dialog" aria-label="Editar Empresa">
         <DialogClose onClick={onClose} />
-        {contractors.isLoading && (
-          <div className="flex h-32 items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-[#eca826]" aria-label="Carregando a empresa" />
+        {!full && !detail.isError && (
+          <div className="space-y-3 pt-6" aria-busy="true" aria-label="Carregando a empresa">
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
           </div>
         )}
-        {!contractors.isLoading && !full && (
-          <p role="alert" className="text-sm text-[#1d1d1b]">
-            Não achamos esta empresa na lista de Empresas. Feche e toque em Atualizar; se continuar, edite pela
-            tela Empresas.
-          </p>
+        {!full && detail.isError && (
+          <div role="alert" className="space-y-2 pt-6 text-sm text-[#1d1d1b]">
+            <p>{gone ? "Esta empresa não existe mais." : "Não conseguimos carregar os dados da empresa."}</p>
+            {!gone && (
+              <Button variant="outline" className="min-h-11 sm:min-h-0" onClick={() => void detail.refetch()}>
+                Tentar de novo
+              </Button>
+            )}
+          </div>
         )}
         {full && (
           <EditContractorPanel

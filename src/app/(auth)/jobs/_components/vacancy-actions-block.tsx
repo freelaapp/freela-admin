@@ -6,6 +6,7 @@ import { ExternalLink, MapPin, MessageCircle, Phone } from "lucide-react";
 import { useSupportChecklist } from "@/modules/admin/application/use-support-checklist";
 import type { VacancyItem } from "@/modules/admin/infrastructure/admin-api";
 
+import { CHECKLIST_FAILED, ReadFailure } from "./read-failure";
 import { calcularJanela, type SupportAction } from "./support-actions";
 import { resolverPendenciasRevistas, vagaRevistaDe } from "./support-actions-revistas";
 import { montarMensagem, whatsappLink } from "./support-messages";
@@ -89,7 +90,7 @@ export function VacancyActionsBlock({
   contratanteTelefone: string | null;
   contexto: { cargo: string; empresa: string; data: string; turno: string; freelancer: string; contato: string };
 }) {
-  const checklist = useSupportChecklist(quemTicou);
+  const checklist = useSupportChecklist(quemTicou, undefined, [vacancy.id]);
   const revista = vagaRevistaDe(vacancy);
   if (!revista) return null;
   const agora = Date.now();
@@ -112,6 +113,7 @@ export function VacancyActionsBlock({
       <h3 id="o-que-fazer-agora-titulo" className="text-xs font-semibold uppercase tracking-wide text-[#737373]">
         O que fazer agora
       </h3>
+      {checklist.falhou && <ReadFailure text={CHECKLIST_FAILED} onRetry={checklist.tentarDeNovo} />}
       {linhas.length === 0 ? (
         <p className="mt-1 text-sm text-[#525252]">Nada pendente agora.</p>
       ) : (

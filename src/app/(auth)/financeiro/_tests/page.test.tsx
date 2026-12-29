@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/modules/auth/application/use-area-guard", () => ({
@@ -19,30 +19,23 @@ vi.mock("../_components/fiscal-documents-view", () => ({
 const finance = vi.hoisted(() => ({
   summary: {} as Record<string, unknown>,
   summaryError: false,
-  payments: [] as unknown[],
-  paymentsError: false,
-  transactions: [] as unknown[],
   refetch: () => {},
 }));
-vi.mock("@/modules/admin/application/use-admin-finance", () => ({
+vi.mock("@/modules/admin/application/use-admin-finance", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/modules/admin/application/use-admin-finance")>()),
   useFinanceSummary: () =>
     finance.summaryError
       ? { data: undefined, isLoading: false, isFetching: false, isError: true, refetch: finance.refetch }
       : { data: finance.summary, isLoading: false, isFetching: false, isError: false },
-  useFinanceTransactions: () => ({
-    data: { items: finance.transactions, truncated: false },
-    isLoading: false,
-    isFetching: false,
-  }),
 }));
-vi.mock("@/modules/admin/application/use-admin-payments", () => ({
-  useAdminPayments: () =>
-    finance.paymentsError
-      ? { data: undefined, isLoading: false, isError: true, refetch: finance.refetch }
-      : { data: finance.payments, isLoading: false, isFetching: false, refetch: finance.refetch },
-}));
-vi.mock("@/modules/admin/application/use-admin-repasses", () => ({
-  useAdminRepasses: () => ({ data: [], isLoading: false }),
+vi.mock("next/navigation", () => import("@/modules/shared/application/fake-next-navigation"));
+// As listas em páginas sem rede; os ganchos ficam os de verdade.
+vi.mock("@/modules/admin/infrastructure/admin-lists-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/modules/admin/infrastructure/admin-lists-api")>()),
+  getPaymentsPage: vi.fn(),
+  getRepassesPage: vi.fn(),
+  getTransactionsPage: vi.fn(),
+  getTransactionTotals: vi.fn(),
 }));
 // A lista dos retidos (API #603) sem rede; os leitores do resumo ficam os de verdade.
 vi.mock("@/modules/admin/infrastructure/held-repasses-api", async (importOriginal) => ({
@@ -69,7 +62,43 @@ import {
   getBillingSummary,
   listAdminInvoices,
 } from "@/modules/admin/infrastructure/billing-api";
+import {
+  getPaymentsPage,
+  getRepassesPage,
+  getTransactionsPage,
+  getTransactionTotals,
+  type TransactionTotals,
+} from "@/modules/admin/infrastructure/admin-lists-api";
 import FinanceiroPage from "../page";
+
+const pageOf = <Row,>(data: Row[]) => ({
+  data,
+  page: { limit: 50, nextCursor: null },
+  total: { value: data.length, approx: false },
+});
+
+const PAYMENT = {
+  status: "COMPLETED",
+  amountInCents: 12481,
+  serviceAmountInCents: 9500,
+  createdAt: "2026-10-10T12:00:00.000Z",
+  vacancyId: null,
+  companyName: null,
+};
+
+const none = { count: 0, amountInCents: 0 };
+/** As somas vêm prontas da API; a regra de cada gaveta é testada lá. */
+const TOTALS: TransactionTotals = {
+  count: 0,
+  settledIn: 0,
+  settledOut: 0,
+  refunds: 0,
+  unsettledCount: 0,
+  invoiced: none,
+  invoiceCredit: none,
+  paidPlans: none,
+  paidPlansNotActivated: none,
+};
 
 const FINANCE_SUMMARY = {
   saldoWooviCents: 1000000,
@@ -118,9 +147,10 @@ beforeEach(() => {
   counts.getPendingCounts.mockResolvedValue({ finance: null });
   finance.summary = FINANCE_SUMMARY;
   finance.summaryError = false;
-  finance.payments = [];
-  finance.paymentsError = false;
-  finance.transactions = [];
+  vi.mocked(getPaymentsPage).mockResolvedValue(pageOf([]));
+  vi.mocked(getRepassesPage).mockResolvedValue(pageOf([]));
+  vi.mocked(getTransactionsPage).mockResolvedValue(pageOf([]));
+  vi.mocked(getTransactionTotals).mockResolvedValue(TOTALS);
   vi.mocked(getBillingCompanies).mockResolvedValue(COMPANIES);
   vi.mocked(getBillingSummary).mockResolvedValue(SUMMARY);
   vi.mocked(listAdminInvoices).mockResolvedValue({
@@ -133,6 +163,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  cleanup();
   window.history.replaceState(null, "", "/");
 });
 
@@ -262,34 +293,16 @@ describe("Financeiro — Visão Geral e Pagamentos", () => {
   });
 
   it("Pagamentos: INVOICE com 'Faturado (não é entrada de caixa)'", async () => {
-    finance.payments = [
-      {
-        id: "p1",
-        status: "COMPLETED",
-        value: 12481,
-        serviceAmountInCents: 9500,
-        correlationId: "invoice-correlation-1",
-        paymentLinkUrl: null,
-        createdAt: "2026-10-10T12:00:00.000Z",
-        method: "INVOICE",
-        provider: "internal",
-      },
-      {
-        id: "p2",
-        status: "COMPLETED",
-        value: 12481,
-        serviceAmountInCents: 9500,
-        correlationId: "pix-correlation-2",
-        paymentLinkUrl: null,
-        createdAt: "2026-10-10T12:00:00.000Z",
-        method: "PIX",
-        provider: "openpix",
-      },
-    ];
+    vi.mocked(getPaymentsPage).mockResolvedValue(
+      pageOf([
+        { ...PAYMENT, id: "p1", correlationId: "invoice-correlation-1", method: "INVOICE", provider: "internal" },
+        { ...PAYMENT, id: "p2", correlationId: "pix-correlation-2", method: "PIX", provider: "openpix" },
+      ]),
+    );
     renderPage();
     fireEvent.click(await section("Pagamentos"));
 
-    const table = screen.getByRole("table");
+    const table = await screen.findByRole("table");
     const invoiced = within(table).getByText("invoice-corr").closest("tr") as HTMLElement;
     expect(within(invoiced).getByText("Faturado (não é entrada de caixa)")).toBeInTheDocument();
     expect(within(invoiced).getByText("Faturado")).toBeInTheDocument();
@@ -538,106 +551,180 @@ describe("Financeiro — números do faturado e estados de erro", () => {
     expect(refetch).toHaveBeenCalled();
   });
 
-  it("Transações: faturado fora das somas e à parte; fatura paga (PAID) conta como liquidada", async () => {
-    const at = "2026-10-15T13:31:00.000Z";
-    const base = { provider: "openpix", method: "PIX", vacancyId: null, reference: null, createdAt: at };
-    finance.transactions = [
-      { ...base, id: "pay-pix", type: "entrada", kind: "charge", amountInCents: 16355, status: "COMPLETED", isCash: true },
-      {
-        ...base,
-        id: "pay-fat",
-        type: "entrada",
-        kind: "invoiced",
-        amountInCents: 12481,
-        status: "COMPLETED",
-        provider: "internal",
-        method: "INVOICE",
-        isCash: false,
-        label: "Faturado (não é entrada de caixa)",
-      },
-      {
-        ...base,
-        id: "fat-1-paid",
-        type: "entrada",
-        kind: "invoice_payment",
-        amountInCents: 124860,
-        status: "PAID",
-        isCash: true,
-        label: "Fatura FAT-2026-000123 paga (Pix)",
-      },
-    ];
+  it("Transações: faturado à parte, e o gateway do faturado é 'Faturado'", async () => {
+    vi.mocked(getTransactionsPage).mockResolvedValue(
+      pageOf([
+        {
+          id: "pay-fat",
+          type: "entrada",
+          kind: "invoiced",
+          amountInCents: 12481,
+          status: "COMPLETED",
+          provider: "internal",
+          method: "INVOICE",
+          vacancyId: null,
+          reference: null,
+          createdAt: "2026-10-15T13:31:00.000Z",
+          party: null,
+          isCash: false,
+          label: "Faturado (não é entrada de caixa)",
+          vacancy: null,
+        },
+      ]),
+    );
+    vi.mocked(getTransactionTotals).mockResolvedValue({
+      ...TOTALS,
+      count: 3,
+      settledIn: 141215,
+      invoiced: { count: 1, amountInCents: 12481 },
+    });
     renderPage();
     fireEvent.click(await section("Transações"));
 
-    expect(screen.getByText("Entradas liquidadas R$ 1.412,15")).toBeInTheDocument();
-    expect(screen.getByText("Faturado (não é caixa) R$ 124,81")).toBeInTheDocument();
-    // A fatura paga não é mais "não liquidada".
+    expect(await screen.findByText(/Entradas liquidadas R\$\s1\.412,15/)).toBeInTheDocument();
+    expect(screen.getByText(/Faturado \(não é caixa\) R\$\s124,81/)).toBeInTheDocument();
     expect(screen.queryByText(/não liquidada/)).not.toBeInTheDocument();
-    // O gateway do faturado é "Faturado", não "internal".
+    expect(await screen.findByRole("table")).toBeInTheDocument();
     expect(screen.queryByText("internal")).not.toBeInTheDocument();
   });
 
-  it("Transações: plano pago por Pix NÃO vira 'não liquidada'; tem contador próprio", async () => {
-    const at = "2026-11-26T13:31:00.000Z";
-    const base = { provider: "openpix", method: "PIX", vacancyId: null, createdAt: at, type: "entrada", kind: "subscription", isCash: true };
-    finance.transactions = [
-      { ...base, id: "pl-1", amountInCents: 29900, status: "PAID", reference: "subscription-a", label: "Plano ENTERPRISE paga (Pix)" },
-      { ...base, id: "pl-2", amountInCents: 29900, status: "PAID", reference: "subscription-b", label: "Plano ENTERPRISE paga (Pix)" },
-      { ...base, id: "pl-3", amountInCents: 7990, status: "PAID_NOT_ACTIVATED", reference: "subscription-c", label: "Plano VIP pago em cobrança vencida (plano NÃO ativado, ver alerta)" },
-    ];
+  it("Transações: plano pago por Pix tem contador próprio", async () => {
+    vi.mocked(getTransactionTotals).mockResolvedValue({
+      ...TOTALS,
+      count: 3,
+      paidPlans: { count: 2, amountInCents: 59800 },
+      paidPlansNotActivated: { count: 1, amountInCents: 7990 },
+    });
     renderPage();
     fireEvent.click(await section("Transações"));
 
-    expect(screen.queryByText(/não liquidada/)).not.toBeInTheDocument();
-    expect(screen.getByText(/2 planos pagos \(R\$ 598,00\), fora das Entradas/)).toBeInTheDocument();
-    expect(screen.getByText(/1 Pix de plano pago sem o plano ativado \(R\$ 79,90\)/)).toBeInTheDocument();
-    expect(screen.getByText("Entradas liquidadas R$ 0,00")).toBeInTheDocument();
+    expect(await screen.findByText(/2 planos pagos \(R\$\s598,00\), fora das Entradas/)).toBeInTheDocument();
+    expect(screen.getByText(/1 Pix de plano pago sem o plano ativado \(R\$\s79,90\)/)).toBeInTheDocument();
   });
 
   it("Pagamentos com erro: 'Tentar de novo', não tabela vazia", async () => {
-    finance.paymentsError = true;
+    vi.mocked(getPaymentsPage).mockRejectedValue(new Error("caiu"));
     renderPage();
     fireEvent.click(await section("Pagamentos"));
 
-    expect(screen.getByText("Não conseguimos carregar os pagamentos.")).toBeInTheDocument();
+    expect(await screen.findByText(/Não conseguimos carregar os pagamentos/)).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
   });
 
-  it("Pagamentos: sem recarga periódica, com 'Atualizar'", async () => {
-    const refetch = vi.fn();
-    finance.refetch = refetch;
+  it("Pagamentos: lê ao abrir a aba, de novo ao reabrir e no 'Atualizar'", async () => {
     renderPage();
     fireEvent.click(await section("Pagamentos"));
+    expect(await screen.findByText("Nenhum pagamento ainda.")).toBeInTheDocument();
+    expect(screen.getByText("Quando uma empresa pagar uma vaga, aparece aqui.")).toBeInTheDocument();
+    expect(getPaymentsPage).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
-    expect(refetch).toHaveBeenCalled();
+    await waitFor(() => expect(getPaymentsPage).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(await section("Visão Geral"));
+    fireEvent.click(await section("Pagamentos"));
+    await waitFor(() => expect(getPaymentsPage).toHaveBeenCalledTimes(3));
   });
 
-  it("Pagamentos: colunas Empresa e Meio", async () => {
-    finance.payments = [
-      {
-        id: "p1",
-        status: "COMPLETED",
-        value: 12481,
-        serviceAmountInCents: 9500,
-        correlationId: "invoice-correlation-1",
-        paymentLinkUrl: null,
-        createdAt: "2026-10-15T13:31:00.000Z",
-        method: "INVOICE",
-        provider: "internal",
-        vacancyId: "v1",
-        companyName: "Chopp e Espeto Valinhos",
-        contractorUserId: "dono-valinhos",
-      },
-    ];
+  it("Pagamentos: colunas e palavras novas; sem separação, valor do serviço e taxa são '—'", async () => {
+    vi.mocked(getPaymentsPage).mockResolvedValue(
+      pageOf([
+        {
+          ...PAYMENT,
+          id: "p1",
+          correlationId: "invoice-correlation-1",
+          method: "INVOICE",
+          provider: "internal",
+          vacancyId: "v1",
+          companyName: "Chopp e Espeto Valinhos",
+        },
+        {
+          ...PAYMENT,
+          id: "p2",
+          status: "FAILED",
+          serviceAmountInCents: 0,
+          correlationId: "pix-correlation-2",
+          method: "PIX",
+          provider: "openpix",
+          companyName: "Bar Exemplo",
+        },
+      ]),
+    );
     renderPage();
     fireEvent.click(await section("Pagamentos"));
 
-    const table = screen.getByRole("table");
-    expect(within(table).getByRole("columnheader", { name: "Empresa" })).toBeInTheDocument();
-    expect(within(table).getByRole("columnheader", { name: "Meio" })).toBeInTheDocument();
-    const row = within(table).getByText("Chopp e Espeto Valinhos").closest("tr") as HTMLElement;
-    expect(within(row).getByText("Fatura")).toBeInTheDocument();
+    const table = await screen.findByRole("table");
+    expect(within(table).getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
+      "Empresa",
+      "Forma",
+      "Valor cobrado",
+      "Valor do serviço",
+      "Taxa",
+      "Data",
+      "Situação",
+      "Tipo",
+      "Código",
+    ]);
+    const invoiced = within(table).getByText("Chopp e Espeto Valinhos").closest("tr") as HTMLElement;
+    expect(within(invoiced).getByText("Fatura")).toBeInTheDocument();
+    expect(within(invoiced).getByText(/R\$\s124,81/)).toBeInTheDocument();
+    expect(within(invoiced).getByText(/R\$\s95,00/)).toBeInTheDocument();
+    expect(within(invoiced).getByText(/R\$\s29,81/)).toBeInTheDocument();
+    const failed = within(table).getByText("Bar Exemplo").closest("tr") as HTMLElement;
+    expect(within(failed).getByText("Falhou")).toBeInTheDocument();
+    expect(within(failed).getAllByText("—")).toHaveLength(2);
+    expect(screen.getByText("Mostrando todos os 2 pagamentos")).toBeInTheDocument();
+  });
+});
+
+describe("Financeiro — a aba e os filtros ficam no endereço", () => {
+  const paymentsParams = () => vi.mocked(getPaymentsPage).mock.calls.at(-1)![0];
+  const repassesParams = () => vi.mocked(getRepassesPage).mock.calls.at(-1)![0];
+
+  it("clicar numa aba troca o endereço inteiro", async () => {
+    window.history.replaceState(null, "", "/financeiro?aba=faturas&sobra=1");
+    renderPage();
+    fireEvent.click(await section("Pagamentos"));
+    expect(window.location.search).toBe("?aba=pagamentos");
+    fireEvent.click(await section("Transações"));
+    expect(window.location.search).toBe("?aba=transacoes");
+    fireEvent.click(await section("Estornos & Cancelamentos"));
+    expect(window.location.search).toBe("?aba=estornos");
+    fireEvent.click(await section("Visão Geral"));
+    expect(window.location.search).toBe("?aba=visao-geral");
+  });
+
+  it("F5 mantém a aba e o filtro (o link manda o filtro para a API)", async () => {
+    window.history.replaceState(null, "", "/financeiro?aba=pagamentos&status=FAILED&method=PIX&from=2026-12-01");
+    renderPage();
+
+    expect(await section("Pagamentos")).toHaveAttribute("aria-pressed", "true");
+    await screen.findByText("Nenhum pagamento com Falhou, Pix e de 01/12/2026.");
+    expect(paymentsParams()).toEqual({ limit: 50, status: "FAILED", method: "PIX", from: "2026-12-01" });
+  });
+
+  it("filtro que não existe no link cai fora e avisa, sem chegar à API", async () => {
+    window.history.replaceState(null, "", "/financeiro?aba=pagamentos&status=OUTRO&from=ontem");
+    renderPage();
+
+    expect(
+      await screen.findByText("O link tinha um filtro que não existe mais. Mostramos a lista sem ele."),
+    ).toBeInTheDocument();
+    expect(paymentsParams()).toEqual({ limit: 50 });
+    expect(window.location.search).toBe("?aba=pagamentos");
+  });
+
+  it("trocar de aba limpa o 'status': o de Pagamentos não vaza para os repasses", async () => {
+    window.history.replaceState(null, "", "/financeiro?aba=pagamentos&status=FAILED");
+    renderPage();
+    await waitFor(() => expect(getPaymentsPage).toHaveBeenCalled());
+    fireEvent.click(await section("Pagamentos aos freelancers"));
+    fireEvent.click(await screen.findByRole("button", { name: "Todos os repasses" }));
+
+    await waitFor(() => expect(getRepassesPage).toHaveBeenCalled());
+    expect(repassesParams()).toEqual({ limit: 50 });
+    expect(window.location.search).toBe("?aba=pagamentos-aos-freelancers&ver=todos");
   });
 });
 

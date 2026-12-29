@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { Check, CheckCircle2, ChevronsUpDown, Loader2, Plus, Ticket, TicketCheck, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { CheckCircle2, Loader2, Plus, Ticket, TicketCheck, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,11 +17,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
 import { useCoupons, useCouponMutations } from "@/modules/admin/application/use-admin-coupons";
-import { useAllContractors } from "@/modules/admin/application/use-both-modules";
+import { ContractorPicker } from "@/components/shared/contractor-picker";
+import { useContractorNames } from "@/modules/admin/application/use-contractor-options";
 import type { CouponDiscountType } from "@/modules/admin/infrastructure/coupons-api";
-import type { ContractorAcrossModules } from "@/modules/admin/infrastructure/both-modules-api";
 
 const brl = (cents: number) =>
   (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -40,18 +39,10 @@ const fmtDate = (iso: string | null) => {
 /** Cupons de desconto do contratante (uso único, % ou R$). CRUD via /admin/coupons. */
 export default function CuponsPage() {
   const { data: coupons = [], isLoading } = useCoupons();
-  const { data: contractors = [] } = useAllContractors();
   const [dialogOpen, setDialogOpen] = useState(false);
 
-  // userId → rótulo legível do contratante
-  const contractorLabel = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const c of contractors) {
-      const label = `${c.companyName ?? c.contactName} (${c.city}/${c.uf})`;
-      if (!map.has(c.userId)) map.set(c.userId, label);
-    }
-    return map;
-  }, [contractors]);
+  // Só os nomes das contas que têm cupom (cupom vale para os dois produtos).
+  const names = useContractorNames(coupons.map((c) => c.contractorUserId), "both");
 
   const stats = useMemo(() => {
     const active = coupons.filter((c) => c.active).length;
@@ -63,7 +54,7 @@ export default function CuponsPage() {
     <div>
       <PageHeader
         title="Cupons"
-        description="Cupons de desconto do contratante (uso único, por contratante)."
+        description="Cupons de desconto da empresa (uso único, por empresa)."
         action={
           <Button onClick={() => setDialogOpen(true)}>
             <Plus className="w-4 h-4 mr-1" /> Novo cupom
@@ -97,7 +88,7 @@ export default function CuponsPage() {
                 <tr className="border-b border-border text-muted-foreground">
                   <th className="text-left font-medium py-3 px-4">Código</th>
                   <th className="text-left font-medium py-3 px-4">Desconto</th>
-                  <th className="text-left font-medium py-3 px-4">Contratante</th>
+                  <th className="text-left font-medium py-3 px-4">Empresa</th>
                   <th className="text-left font-medium py-3 px-4">Uso</th>
                   <th className="text-left font-medium py-3 px-4">Validade</th>
                   <th className="text-left font-medium py-3 px-4">Status</th>
@@ -115,9 +106,7 @@ export default function CuponsPage() {
                       {c.discountType === "PERCENT" ? `${c.percentOff ?? 0}%` : brl(c.amountOffInCents ?? 0)}
                     </td>
                     <td className="py-3 px-4 text-muted-foreground">
-                      {contractorLabel.get(c.contractorUserId) ?? (
-                        <span className="font-mono text-xs">{c.contractorUserId}</span>
-                      )}
+                      {names.labelOf(c.contractorUserId)}
                     </td>
                     <td className="py-3 px-4">
                       {!c.singleUse ? (
@@ -178,7 +167,6 @@ function DeactivateButton({ id }: { id: string }) {
 
 function CouponDialog({ onClose }: { onClose: () => void }) {
   const { create } = useCouponMutations();
-  const { data: contractors = [] } = useAllContractors();
   const [code, setCode] = useState("");
   const [discountType, setDiscountType] = useState<CouponDiscountType>("PERCENT");
   const [percentOff, setPercentOff] = useState("10");
@@ -230,22 +218,16 @@ function CouponDialog({ onClose }: { onClose: () => void }) {
     onClose();
   }
 
-  // contratantes únicos por userId (um contratante pode ter perfis nos 2 módulos)
-  const options = useMemo(() => {
-    const seen = new Set<string>();
-    return contractors.filter((c) => (seen.has(c.userId) ? false : (seen.add(c.userId), true)));
-  }, [contractors]);
-
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Novo cupom</DialogTitle>
           <DialogDescription>
-            Desconto aplicado ao valor que o contratante paga pela vaga.
+            Desconto aplicado ao valor que a empresa paga pela vaga.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-3">
+        <div className="max-h-[55vh] space-y-3 overflow-y-auto pr-1">
           <Field label="Código">
             <Input
               value={code}
@@ -280,13 +262,13 @@ function CouponDialog({ onClose }: { onClose: () => void }) {
               </Field>
             )}
           </div>
-          <Field label="Contratante">
-            {options.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nenhum contratante encontrado.</p>
-            ) : (
-              <ContractorCombobox options={options} value={contractorUserId} onChange={setContractorUserId} />
-            )}
-          </Field>
+          <ContractorPicker
+            label="Empresa"
+            source="both"
+            valueKey="userId"
+            value={contractorUserId || null}
+            onChange={(userId) => setContractorUserId(userId ?? "")}
+          />
           <Field label="Mínimo de horas da vaga (opcional)">
             <Input
               type="number"
@@ -326,82 +308,6 @@ function CouponDialog({ onClose }: { onClose: () => void }) {
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function contractorOptionLabel(c: ContractorAcrossModules): string {
-  return `${c.companyName ?? c.contactName} — ${c.city}/${c.uf}`;
-}
-
-/** Seletor de contratante com busca (combobox simples, sem dependência externa). */
-function ContractorCombobox({
-  options,
-  value,
-  onChange,
-}: {
-  options: ContractorAcrossModules[];
-  value: string;
-  onChange: (userId: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const selected = options.find((c) => c.userId === value);
-
-  const q = search.trim().toLowerCase();
-  const filtered = q
-    ? options.filter((c) => contractorOptionLabel(c).toLowerCase().includes(q))
-    : options;
-
-  return (
-    <div ref={wrapperRef} className="relative">
-      <Button
-        type="button"
-        variant="outline"
-        role="combobox"
-        aria-expanded={open}
-        className="w-full justify-between font-normal"
-        onClick={() => setOpen((o) => !o)}
-      >
-        <span className={cn("truncate", !selected && "text-muted-foreground")}>
-          {selected ? contractorOptionLabel(selected) : "Selecione o contratante"}
-        </span>
-        <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-      </Button>
-      {open && (
-        <div className="absolute z-50 mt-1 w-full rounded-lg border border-border bg-popover shadow-md">
-          <div className="p-2 border-b border-border">
-            <Input
-              autoFocus
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por nome ou cidade..."
-              className="h-8"
-            />
-          </div>
-          <div className="max-h-56 overflow-y-auto p-1">
-            {filtered.length === 0 && (
-              <p className="px-2 py-3 text-sm text-muted-foreground">Nenhum contratante encontrado.</p>
-            )}
-            {filtered.map((c) => (
-              <button
-                key={c.userId}
-                type="button"
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
-                onClick={() => {
-                  onChange(c.userId);
-                  setOpen(false);
-                  setSearch("");
-                }}
-              >
-                <Check className={cn("h-4 w-4 shrink-0", value === c.userId ? "opacity-100" : "opacity-0")} />
-                <span className="truncate">{contractorOptionLabel(c)}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
   );
 }
 

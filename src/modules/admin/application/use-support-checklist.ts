@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 
 import {
   getSupportChecklist,
@@ -11,13 +11,16 @@ import {
   type ChecklistTickDto,
   type VacancyModule,
 } from "../infrastructure/support-checklist-api";
+import { readByGroups, useKnownRows, vacancyIdGroups, type GroupedRows } from "./vacancy-id-groups";
 
 /**
  * O checklist do suporte, agora compartilhado por TODO o time (era `localStorage`
  * por navegador). Um `useQuery` só para o painel inteiro — o banner, o card e a
  * gaveta leem o mesmo cache — com escrita otimista para o tique responder na hora
- * como respondia offline. O Modo Painel já refetch a cada 60s, então o tique de
- * uma máquina aparece na outra sozinho.
+ * como respondia offline. O Modo Painel recarrega as VAGAS a cada 60 s, mas o
+ * checklist não tem recarga por tempo: o tique dado em outra máquina aparece
+ * quando a janela volta ao foco, quando a tela é montada de novo ou quando muda o
+ * conjunto de vagas (a leitura vale 30 s).
  */
 
 export interface ChecklistTick {
@@ -43,6 +46,9 @@ export interface SupportChecklist {
    * tique antigo (de outro titular), apagados antes para o tique novo levar a hora de agora.
    */
   ticarTodas: (vacancyId: string, actionIds: string[], substituir?: string[]) => void;
+  /** A leitura falhou (toda ou em parte): "falta" pode não ser verdade. */
+  falhou?: boolean;
+  tentarDeNovo?: () => void;
 }
 
 const QUERY_KEY = ["admin", "support-checklist"] as const;
@@ -52,13 +58,23 @@ export function useSupportChecklist(
   quemTicou?: string | null,
   /** Só Empresa liga a área de trabalho hoje; o default cobre esse caso. */
   module: VacancyModule = "bars-restaurants",
+  /** As vagas que estão na tela. Sem isto, vem a lista inteira. */
+  vacancyIds?: string[],
 ): SupportChecklist {
+  const wanted = vacancyIdGroups(vacancyIds);
   const qc = useQueryClient();
-  const { data } = useQuery({
-    queryKey: QUERY_KEY,
-    queryFn: getSupportChecklist,
+  const query = useQuery({
+    queryKey: wanted ? [...QUERY_KEY, wanted.ids] : QUERY_KEY,
+    queryFn: async (): Promise<GroupedRows<ChecklistTickDto>> => {
+      if (!wanted) return { rows: await getSupportChecklist(), ids: null, failedIds: [] };
+      return readByGroups(wanted.groups, async (group) => ({ rows: await getSupportChecklist(group), ids: group }));
+    },
+    enabled: !wanted || wanted.ids.length > 0,
+    placeholderData: keepPreviousData,
     staleTime: 30_000,
   });
+  const { current, known, failed: falhou } = useKnownRows(query);
+  const data = current?.rows;
 
   const { porVaga, porChave } = useMemo(() => {
     const porVaga = new Map<string, Set<string>>();
@@ -78,16 +94,22 @@ export function useSupportChecklist(
   // `onSettled` reconcilia com o servidor (inclusive o "por quem/quando" real).
   const patch = useCallback(
     (fn: (linhas: ChecklistTickDto[]) => ChecklistTickDto[]) => {
-      const anterior = qc.getQueryData<ChecklistTickDto[]>(QUERY_KEY) ?? [];
-      qc.setQueryData<ChecklistTickDto[]>(QUERY_KEY, fn(anterior));
+      // O quadro e a gaveta pedem conjuntos de vagas diferentes: o tique entra em todos.
+      const anterior = qc.getQueriesData<GroupedRows<ChecklistTickDto>>({ queryKey: QUERY_KEY });
+      qc.setQueriesData<GroupedRows<ChecklistTickDto>>(
+        { queryKey: QUERY_KEY },
+        (lido) => lido && { ...lido, rows: fn(lido.rows) },
+      );
+      // O que ficou de uma leitura boa também muda: senão o tique desfeito voltaria numa falha.
+      if (known.current) known.current = { ...known.current, rows: fn(known.current.rows) };
       return anterior;
     },
-    [qc],
+    [qc, known],
   );
 
   const restaurar = useCallback(
-    (anterior?: ChecklistTickDto[]) => {
-      if (anterior) qc.setQueryData<ChecklistTickDto[]>(QUERY_KEY, anterior);
+    (anterior?: [QueryKey, GroupedRows<ChecklistTickDto> | undefined][]) => {
+      for (const [key, lido] of anterior ?? []) qc.setQueryData(key, lido);
     },
     [qc],
   );
@@ -216,5 +238,5 @@ export function useSupportChecklist(
     [bulkMut],
   );
 
-  return { feitasDaVaga, tique, alternar, reticar, ticarTodas };
+  return { feitasDaVaga, tique, alternar, reticar, ticarTodas, falhou, tentarDeNovo: () => void query.refetch() };
 }

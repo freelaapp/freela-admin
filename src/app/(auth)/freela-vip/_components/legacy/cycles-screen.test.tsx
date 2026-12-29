@@ -12,13 +12,15 @@ const h = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: h.replace }) }));
 vi.mock("../cycle-dialog", () => ({ CycleDialog: () => null }));
 vi.mock("../how-it-works", () => ({ HowItWorks: () => null }));
+vi.mock("@/modules/admin/application/use-contractor-options", () => ({
+  useContractorNames: () => ({ labelOf: (id: string) => id }),
+}));
 vi.mock("@/modules/admin/application/use-freela-vip", () => ({
   useVipRole: () => h.role,
   useVipCycles: () => {
     h.cyclesCalled();
     return { data: [], isLoading: false, isError: false, refetch: vi.fn() };
   },
-  useVipContractors: () => ({ data: [] }),
   useVipCycleMutations: () => ({ update: { mutate: vi.fn() } }),
   useVipStandby: () => ({ data: h.standby }),
 }));

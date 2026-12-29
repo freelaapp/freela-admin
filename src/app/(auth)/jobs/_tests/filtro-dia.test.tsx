@@ -27,7 +27,9 @@ vi.mock("@/modules/admin/application/use-admin-vacancies", () => ({
     return { data: state.vacancies, isLoading: false, isError: false, isFetching: false };
   },
 }));
-vi.mock("@/modules/admin/application/use-admin-contractors", () => ({ useAdminContractors: () => ({ data: [] }) }));
+vi.mock("@/modules/admin/application/use-contractor-contacts", () => ({
+  useContractorContacts: () => ({ contactOf: () => undefined }),
+}));
 vi.mock("@/modules/admin/application/use-admin-consultants", () => ({
   useAdminConsultants: () => ({
     data: [

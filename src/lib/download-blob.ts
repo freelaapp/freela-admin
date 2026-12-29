@@ -38,7 +38,7 @@ export function filenameFromDisposition(header: unknown, fallback: string): stri
 }
 
 /** O texto de um Blob. `Blob.text()` não existe em todo ambiente (o jsdom 20 dos testes não tem). */
-function blobText(blob: Blob): Promise<string> {
+export function blobText(blob: Blob): Promise<string> {
   const withText = blob as Blob & { text?: () => Promise<string> };
   if (typeof withText.text === "function") return withText.text();
   return new Promise((resolve, reject) => {
