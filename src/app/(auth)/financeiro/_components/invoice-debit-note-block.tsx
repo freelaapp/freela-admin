@@ -5,25 +5,63 @@ import { AlertTriangle, Download, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { instantWithWeekday } from "@/modules/admin/application/invoice-presentation";
-import { useRefreshDebitNote } from "@/modules/admin/application/use-admin-billing";
+import {
+  useFreshInvoice,
+  useRefreshDebitNote,
+} from "@/modules/admin/application/use-admin-billing";
 import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import {
   downloadAdminInvoiceDebitNoteVersionPdf,
   type AdminInvoiceDebitNote,
+  type AdminInvoiceDetail,
+  type DebitNoteRefreshResult,
   type DebitNoteVersion,
 } from "@/modules/admin/infrastructure/billing-api";
 import { ActionDialog, actionErrorMessage, ReasonField, useReason } from "./invoice-action-dialogs";
 
 const REFRESH_LABEL = "Atualizar Nota de Débito";
 
-type Props = { invoiceId: string; invoiceNumber: string; debitNote: AdminInvoiceDebitNote };
+const MOVED_TEXT = "A Nota de Débito mudou desde que você abriu. Confira e tente de novo.";
+
+type Props = { detail: AdminInvoiceDetail; debitNote: AdminInvoiceDebitNote };
+
+/** As frases da API numa linha só, sem ponto dobrado. */
+const joined = (changes: string[]) => changes.map((c) => c.replace(/\.$/, "")).join("; ");
+
+/**
+ * O que a troca usa e a admin viu: o aviso, o total e as linhas. A API recalcula
+ * com o que houver na hora e ainda não recebe o que a tela mostrou.
+ */
+function seenBy({ invoice, report, debitNote }: AdminInvoiceDetail): string {
+  const lines = [
+    ...report.services,
+    ...report.additionalHours,
+    ...report.adjustments,
+    ...report.credits,
+  ];
+  return JSON.stringify([
+    debitNote?.outdated ?? [],
+    invoice.totalInCents,
+    lines.map((line) => `${line.lineId}:${line.amountInCents}`).sort(),
+  ]);
+}
+
+function updatedText({ number, previousNumber }: DebitNoteRefreshResult): string {
+  const done = "Nota de Débito atualizada.";
+  if (!number) return done;
+  if (!previousNumber) return `${done} Número: ${number}.`;
+  return number === previousNumber
+    ? `${done} O número continua ${number}.`
+    : `${done} Número novo: ${number} (antes ${previousNumber}).`;
+}
 
 /**
  * Nota de Débito que não acompanha a fatura e as versões anteriores dela
  * (contrato 07, 8.2). A API só manda `debitNote` com a chave ligada, e só
  * manda `outdated` quando há o que trocar: sem isso não há botão.
  */
-export function InvoiceDebitNoteBlock({ invoiceId, invoiceNumber, debitNote }: Props) {
+export function InvoiceDebitNoteBlock({ detail, debitNote }: Props) {
+  const invoiceId = detail.invoice.id;
   const [open, setOpen] = useState(false);
   // Cada abertura remonta o diálogo: motivo limpo.
   const [opening, setOpening] = useState(0);
@@ -36,7 +74,7 @@ export function InvoiceDebitNoteBlock({ invoiceId, invoiceNumber, debitNote }: P
           <p className="flex items-start gap-2 rounded-lg border border-[#fde68a] bg-[#fffbeb] p-2.5 text-[#b45309]">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="min-w-0 [overflow-wrap:anywhere]">
-              {`A Nota de Débito não acompanha a fatura: ${outdated.map((c) => c.replace(/\.$/, "")).join("; ")}.`}
+              {`A Nota de Débito não acompanha a fatura: ${joined(outdated)}.`}
             </span>
           </p>
           <Button
@@ -55,27 +93,25 @@ export function InvoiceDebitNoteBlock({ invoiceId, invoiceNumber, debitNote }: P
       {versions.length > 0 && <Versions invoiceId={invoiceId} versions={versions} />}
 
       {open && (
-        <RefreshDialog
-          key={opening}
-          invoiceId={invoiceId}
-          invoiceNumber={invoiceNumber}
-          onClose={() => setOpen(false)}
-        />
+        <RefreshDialog key={opening} detail={detail} onClose={() => setOpen(false)} />
       )}
     </div>
   );
 }
 
 function RefreshDialog({
-  invoiceId,
-  invoiceNumber,
+  detail,
   onClose,
 }: {
-  invoiceId: string;
-  invoiceNumber: string;
+  detail: AdminInvoiceDetail;
   onClose: () => void;
 }) {
+  const invoiceId = detail.invoice.id;
   const mutation = useRefreshDebitNote(invoiceId);
+  const freshInvoice = useFreshInvoice(invoiceId);
+  // Guardado na abertura: a tela atrás pode recarregar com o diálogo aberto.
+  const [seen] = useState(() => seenBy(detail));
+  const [checking, setChecking] = useState(false);
   // Documento da loja: o clique duplo não manda duas trocas.
   const submitting = useRef(false);
   const { reason, setReason, valid } = useReason();
@@ -86,9 +122,21 @@ function RefreshDialog({
     submitting.current = true;
     setError(null);
     try {
+      setChecking(true);
+      const fresh = await freshInvoice().catch(() => null);
+      setChecking(false);
+      if (!fresh) {
+        setError("Não foi possível conferir a fatura. Nada foi enviado; tente de novo.");
+        return;
+      }
+      if (seenBy(fresh) !== seen) {
+        toast.error(MOVED_TEXT);
+        onClose();
+        return;
+      }
       const result = await mutation.mutateAsync({ reason: reason.trim() });
       if (result.status === "UPDATED") {
-        toast.success("Nota de Débito atualizada.");
+        toast.success(updatedText(result), { description: joined(result.changes) || undefined });
       } else if (result.status === "UNCHANGED") {
         toast.info("A Nota de Débito já acompanha a fatura. Nada foi trocado.");
       } else {
@@ -109,12 +157,12 @@ function RefreshDialog({
 
   return (
     <ActionDialog
-      title={`Atualizar a Nota de Débito da fatura ${invoiceNumber}`}
+      title={`Atualizar a Nota de Débito da fatura ${detail.invoice.number}`}
       description="A versão de agora fica guardada. A loja passa a baixar a nova. Nenhum aviso é enviado."
       submitLabel={REFRESH_LABEL}
       pendingLabel="Atualizando..."
       canSubmit={valid}
-      pending={mutation.isPending}
+      pending={checking || mutation.isPending}
       error={error}
       onSubmit={submit}
       onClose={onClose}

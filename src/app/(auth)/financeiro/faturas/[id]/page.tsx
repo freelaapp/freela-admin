@@ -344,11 +344,7 @@ function InvoiceDetail({ detail }: { detail: AdminInvoiceDetail }) {
 
       {!!(detail.debitNote?.outdated.length || detail.debitNote?.versions.length) && (
         <Section title="Nota de Débito">
-          <InvoiceDebitNoteBlock
-            invoiceId={invoice.id}
-            invoiceNumber={invoice.number}
-            debitNote={detail.debitNote}
-          />
+          <InvoiceDebitNoteBlock detail={detail} debitNote={detail.debitNote} />
         </Section>
       )}
 

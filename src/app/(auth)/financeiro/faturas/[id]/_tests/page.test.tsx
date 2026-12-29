@@ -1313,6 +1313,12 @@ const WITH_VERSION = {
   ],
 };
 const ND_REFRESH_LABEL = "Atualizar Nota de Débito";
+const refreshed = (status: "UPDATED" | "UNCHANGED") => ({
+  status,
+  number: "ND-1",
+  previousNumber: "ND-1",
+  changes: status === "UPDATED" ? OUTDATED_NOTE.outdated : [],
+});
 const ndSection = () => screen.findByRole("region", { name: "Nota de Débito" });
 
 async function openRefresh() {
@@ -1362,7 +1368,7 @@ describe("Detalhe da fatura — Nota de Débito", () => {
   });
 
   it("confirma com o texto do contrato, manda o motivo e recarrega", async () => {
-    vi.mocked(refreshInvoiceDebitNote).mockResolvedValue({ status: "UPDATED", number: "ND-1" });
+    vi.mocked(refreshInvoiceDebitNote).mockResolvedValue(refreshed("UPDATED"));
     showDebitNote(OUTDATED_NOTE);
 
     const dialog = await openRefresh();
@@ -1371,14 +1377,75 @@ describe("Detalhe da fatura — Nota de Débito", () => {
     );
     fireEvent.click(within(dialog).getByRole("button", { name: ND_REFRESH_LABEL }));
 
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Nota de Débito atualizada."));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Nota de Débito atualizada. O número continua ND-1.",
+        { description: "Vencimento: 22/12/2026 → 28/12/2026" },
+      ),
+    );
     expect(refreshInvoiceDebitNote).toHaveBeenCalledWith("inv-123", { reason: "Vencimento mudou" });
-    await waitFor(() => expect(getAdminInvoice).toHaveBeenCalledTimes(2));
+    // Abrir a página, conferir antes de mandar e recarregar depois.
+    await waitFor(() => expect(getAdminInvoice).toHaveBeenCalledTimes(3));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("número novo: diz o número, o de antes e o que mudou", async () => {
+    vi.mocked(refreshInvoiceDebitNote).mockResolvedValue({
+      status: "UPDATED",
+      number: "ND-2",
+      previousNumber: "ND-1",
+      changes: ["Os serviços da fatura mudaram.", "Total da Nota de Débito: R$ 1,00 → R$ 2,00"],
+    });
+    showDebitNote(OUTDATED_NOTE);
+
+    const dialog = await openRefresh();
+    fireEvent.click(within(dialog).getByRole("button", { name: ND_REFRESH_LABEL }));
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Nota de Débito atualizada. Número novo: ND-2 (antes ND-1).",
+        { description: "Os serviços da fatura mudaram; Total da Nota de Débito: R$ 1,00 → R$ 2,00" },
+      ),
+    );
+  });
+
+  const MOVED = "A Nota de Débito mudou desde que você abriu. Confira e tente de novo.";
+
+  it.each([
+    ["o que ela não acompanha", { debitNote: { outdated: ["Os serviços da fatura mudaram."], versions: [] } }],
+    [
+      "as linhas da fatura",
+      {
+        debitNote: OUTDATED_NOTE,
+        report: { ...DETAIL.report, additionalHours: [] },
+      },
+    ],
+    ["o total", { debitNote: OUTDATED_NOTE, invoice: { ...DETAIL.invoice, totalInCents: 1 } }],
+  ])("mudou %s depois que a tela abriu: não manda a troca", async (_name, change) => {
+    showDebitNote(OUTDATED_NOTE);
+    const dialog = await openRefresh();
+    vi.mocked(getAdminInvoice).mockResolvedValue({ ...DETAIL, ...change });
+    fireEvent.click(within(dialog).getByRole("button", { name: ND_REFRESH_LABEL }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(MOVED));
+    expect(refreshInvoiceDebitNote).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("não deu para conferir a fatura: não manda a troca e diz isso no diálogo", async () => {
+    showDebitNote(OUTDATED_NOTE);
+    const dialog = await openRefresh();
+    vi.mocked(getAdminInvoice).mockRejectedValue(new Error("rede"));
+    fireEvent.click(within(dialog).getByRole("button", { name: ND_REFRESH_LABEL }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Não foi possível conferir a fatura. Nada foi enviado; tente de novo.",
+    );
+    expect(refreshInvoiceDebitNote).not.toHaveBeenCalled();
+  });
+
   it("já estava certa: não diz que atualizou", async () => {
-    vi.mocked(refreshInvoiceDebitNote).mockResolvedValue({ status: "UNCHANGED", number: "ND-1" });
+    vi.mocked(refreshInvoiceDebitNote).mockResolvedValue(refreshed("UNCHANGED"));
     showDebitNote(OUTDATED_NOTE);
 
     const dialog = await openRefresh();

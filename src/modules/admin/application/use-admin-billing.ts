@@ -187,17 +187,17 @@ export function useCloseInvoiceNow(contractorUserId: string) {
 }
 
 /**
- * A fatura lida agora na API (e guardada no cache), para o que depende do estado
- * depois do clique: o que a tela já tem em memória pode estar velho.
+ * A fatura lida agora na API, para o que depende do estado no momento do clique
+ * (o que a tela tem em memória pode estar velho). Atualiza a tela quando dá certo;
+ * quando falha, não põe a página em erro.
  */
 export function useFreshInvoice(id: string) {
   const qc = useQueryClient();
-  return () =>
-    qc.fetchQuery({
-      queryKey: billingKeys.detail(id),
-      queryFn: () => getAdminInvoice(id),
-      staleTime: 0,
-    });
+  return async () => {
+    const detail = await getAdminInvoice(id);
+    qc.setQueryData(billingKeys.detail(id), detail);
+    return detail;
+  };
 }
 
 /** "Reemitir nota": a NFS-e recusada da fatura vai de novo para a prefeitura. */

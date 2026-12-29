@@ -746,6 +746,9 @@ export interface DebitNoteRefreshResult {
   /** `null` = a API mandou outra coisa (a tela só recarrega). */
   status: "UPDATED" | "UNCHANGED" | null;
   number: string | null;
+  previousNumber: string | null;
+  /** O que mudou, em frases prontas da API. */
+  changes: string[];
 }
 
 /** "Atualizar Nota de Débito" (FINANCE): a versão de agora fica guardada na API. */
@@ -760,6 +763,10 @@ export async function refreshInvoiceDebitNote(
   return {
     status: raw.status === "UPDATED" || raw.status === "UNCHANGED" ? raw.status : null,
     number: textOrNull(raw.number),
+    previousNumber: textOrNull(raw.previousNumber),
+    changes: Array.isArray(raw.changes)
+      ? raw.changes.flatMap((item: unknown) => textOrNull(item) ?? [])
+      : [],
   };
 }
 

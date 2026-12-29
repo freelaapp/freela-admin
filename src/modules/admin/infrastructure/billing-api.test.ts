@@ -490,12 +490,22 @@ describe("Nota de Débito desatualizada e versões (contrato 07, T2)", () => {
 
   it("atualizar manda o motivo para a rota e lê só o que conhece", async () => {
     post.mockResolvedValueOnce({
-      data: { data: { status: "UPDATED", number: "ND-2", previousNumber: "ND-1", changes: [], version: 1 } },
+      data: {
+        data: {
+          status: "UPDATED",
+          number: "ND-2",
+          previousNumber: "ND-1",
+          changes: ["Os serviços da fatura mudaram.", 7],
+          version: 1,
+        },
+      },
     });
 
     await expect(refreshInvoiceDebitNote("inv 1", { reason: "  venceu errado " })).resolves.toEqual({
       status: "UPDATED",
       number: "ND-2",
+      previousNumber: "ND-1",
+      changes: ["Os serviços da fatura mudaram."],
     });
     expect(post).toHaveBeenCalledWith("/billing/invoices/inv%201/debit-note/refresh", {
       reason: "venceu errado",
@@ -508,6 +518,8 @@ describe("Nota de Débito desatualizada e versões (contrato 07, T2)", () => {
     await expect(refreshInvoiceDebitNote("inv-1", { reason: "motivo" })).resolves.toEqual({
       status: null,
       number: null,
+      previousNumber: null,
+      changes: [],
     });
   });
 
