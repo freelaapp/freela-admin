@@ -85,6 +85,30 @@ export function caseSignal(over: Partial<CaseSignal> = {}): CaseSignal {
   };
 }
 
+export type CaseChoice = CaseDetail["stages"][number]["choices"][number];
+
+export function caseChoice(over: Partial<CaseChoice> = {}): CaseChoice {
+  return {
+    choice: "NO_SHOW",
+    signalId: "sig-1",
+    label: "Faltou",
+    confirmLabel: "Confirmar falta e devolver R$ 149,15",
+    enabled: true,
+    disabledReason: null,
+    disabledPath: null,
+    needsNote: true,
+    fields: [],
+    amountInCents: 14915,
+    effects: {
+      money: "Voltam R$ 149,15 para a carteira da empresa. O freelancer não recebe.",
+      penalty: "Freelancer perde 5 pontos, uma vez só.",
+      notice: "A empresa e o freelancer recebem aviso no app.",
+      undo: "O dinheiro não tem volta.",
+    },
+    ...over,
+  };
+}
+
 export function caseStage(
   over: Partial<CaseDetail["stages"][number]> = {},
 ): CaseDetail["stages"][number] {
@@ -96,6 +120,7 @@ export function caseStage(
     signals: [caseSignal()],
     nextStep: null,
     choices: [],
+    lastDecision: null,
     ...over,
   };
 }

@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/modules/shared/infrastructure/authed-client", () => ({ createAuthedClient: () => http }));
 
-import { caseCounts, caseDetail, caseItem, caseSignal, caseStage } from "../application/cases.test-fixtures";
+import { caseChoice, caseCounts, caseDetail, caseItem, caseSignal, caseStage } from "../application/cases.test-fixtures";
 import {
   addCaseNote,
   assumeCase,
+  decideCase,
   getCase,
   getCaseCounts,
   listCases,
@@ -147,5 +148,97 @@ describe("cases-api: o caso aberto", () => {
   it("gravação que valeu e veio fora do formato devolve null, e não erro", async () => {
     http.post.mockResolvedValue({ data: { data: { outra: "coisa" } } });
     await expect(addCaseNote("caso-1", "Falei.")).resolves.toBeNull();
+  });
+});
+
+describe("cases-api: as opções de decisão (fatia 4b)", () => {
+  beforeEach(() => {
+    http.get.mockReset();
+    http.post.mockReset();
+  });
+
+  const choicesOf = async (choices: unknown[]) => {
+    answer(caseDetail({ stages: [{ ...caseStage(), choices: choices as never }] }));
+    return (await getCase("caso-1")).stages[0].choices;
+  };
+
+  it("lê a opção inteira", async () => {
+    expect(await choicesOf([caseChoice()])).toEqual([caseChoice()]);
+  });
+
+  it("opção ilegível vira opção travada, sem link, e as outras ficam", async () => {
+    const { effects, ...broken } = caseChoice();
+    void effects;
+    const [first, second] = await choicesOf([broken, caseChoice({ choice: "ATTENDED" })]);
+    expect(first).toMatchObject({
+      choice: "NO_SHOW",
+      enabled: false,
+      disabledPath: null,
+      disabledReason: "Não conseguimos calcular o que acontece. Atualize o caso.",
+    });
+    expect(second.enabled).toBe(true);
+  });
+
+  it.each([
+    ["sem um dos textos", { effects: { ...caseChoice().effects, penalty: "" } }],
+    ["com R$ no texto e sem valor", { amountInCents: null }],
+  ])("opção liberada %s é travada", async (_name, over) => {
+    const [option] = await choicesOf([caseChoice(over)]);
+    expect(option).toMatchObject({
+      enabled: false,
+      disabledPath: null,
+      disabledReason: "Não conseguimos calcular o que acontece. Atualize o caso.",
+    });
+  });
+
+  it("opção já travada pela API guarda o motivo dela, mesmo sem textos", async () => {
+    const locked = caseChoice({
+      enabled: false,
+      disabledReason: "Não conseguimos calcular o valor agora.",
+      amountInCents: null,
+      confirmLabel: "Faltou",
+      effects: { money: "", penalty: "", notice: "", undo: "" },
+    });
+    expect(await choicesOf([locked])).toEqual([locked]);
+  });
+
+  it("opção que pede campo que a tela ainda não tem fica travada", async () => {
+    const [option] = await choicesOf([caseChoice({ fields: ["CONTACT_RESULT"] })]);
+    expect(option).toMatchObject({
+      enabled: false,
+      disabledReason: "Esta resposta ainda não se decide por aqui.",
+    });
+  });
+
+  const body = {
+    stage: "PRESENCE" as const,
+    choice: "NO_SHOW",
+    signalId: "sig-1",
+    note: "Falei com a empresa.",
+    expectedVersion: 1,
+    clientDecisionId: "c-1",
+    shownAmountInCents: 14915,
+  };
+  const reply = (data: unknown) => http.post.mockResolvedValue({ data: { data } });
+  const outcome = {
+    result: "CONFIRMED",
+    replayed: false,
+    effects: [{ ok: true, text: "A falta foi registrada." }],
+    message: "A falta foi registrada.",
+  };
+
+  it("manda a decisão e lê o resultado e o caso", async () => {
+    reply({ ...outcome, case: caseDetail() });
+    const res = await decideCase("caso-1", body);
+    expect(http.post).toHaveBeenCalledWith("/cases/caso-1/decisions", body);
+    expect(res.outcome).toEqual(outcome);
+    expect(res.detail?.case.id).toBe("caso-1");
+  });
+
+  it("resposta fora do formato não vira erro: o que der para ler vem", async () => {
+    reply({ ...outcome, case: { torto: true } });
+    expect(await decideCase("caso-1", body)).toEqual({ outcome, detail: null });
+    reply({});
+    expect(await decideCase("caso-1", body)).toEqual({ outcome: null, detail: null });
   });
 });

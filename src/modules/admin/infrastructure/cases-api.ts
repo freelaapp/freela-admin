@@ -4,7 +4,7 @@ import { createAuthedClient } from "@/modules/shared/infrastructure/authed-clien
 
 /**
  * Central de casos: a lista (`GET /v1/bars-restaurants/admin/cases`), os números (`/cases/counts`),
- * o caso aberto (`/cases/:id`) e as três gravações (pegar, contato e nota).
+ * o caso aberto (`/cases/:id`) e as gravações (pegar, contato, nota e decisão).
  * Com `CASES_MODE` diferente de `ON` (ou com a API de antes) tudo responde 404.
  *
  * Validado com Zod na fronteira. Campo que não muda dinheiro e falta vira `null`. Um item da lista
@@ -219,6 +219,74 @@ const signalSchema = z.object({
   today: todaySchema.nullable().catch(null),
 });
 
+const NO_CALC = "Não conseguimos calcular o que acontece. Atualize o caso.";
+const NOT_HERE = "Esta resposta ainda não se decide por aqui.";
+
+/** Os textos do efeito vêm prontos da API: a tela não monta frase nem calcula valor. */
+const choiceSchema = z.object({
+  choice: z.string(),
+  signalId: z.string().nullable(),
+  label: z.string(),
+  confirmLabel: z.string().min(1),
+  enabled: z.boolean(),
+  disabledReason: z.string().nullable(),
+  disabledPath: internalPath.nullable().catch(null),
+  needsNote: z.boolean(),
+  fields: z.array(z.string()),
+  amountInCents: z.number().int().nullable(),
+  effects: z.object({
+    money: z.string(),
+    penalty: z.string(),
+    notice: z.string(),
+    undo: z.string(),
+  }),
+});
+
+const textOf = (raw: unknown, key: string): string | null => {
+  const value = (raw as Record<string, unknown> | null)?.[key];
+  return typeof value === "string" ? value : null;
+};
+
+const lock = (option: z.infer<typeof choiceSchema>, reason: string) => ({
+  ...option,
+  enabled: false,
+  disabledReason: reason,
+  disabledPath: null,
+});
+
+/**
+ * Uma opção por vez: a ilegível vira opção travada e sem link. Sumir com ela faria a etapa parecer
+ * "só por link" e oferecer um atalho que a API não deu.
+ */
+function readChoice(raw: unknown): z.infer<typeof choiceSchema> {
+  const parsed = choiceSchema.safeParse(raw);
+  if (!parsed.success) {
+    const choice = textOf(raw, "choice") ?? "?";
+    return {
+      choice,
+      signalId: textOf(raw, "signalId"),
+      label: textOf(raw, "label") ?? "Resposta",
+      confirmLabel: textOf(raw, "label") ?? "Resposta",
+      enabled: false,
+      disabledReason: NO_CALC,
+      disabledPath: null,
+      needsNote: true,
+      fields: [],
+      amountInCents: null,
+      effects: { money: "", penalty: "", notice: "", undo: "" },
+    };
+  }
+  const option = parsed.data;
+  if (!option.enabled) return option;
+  const texts = Object.values(option.effects);
+  const valueMissing =
+    option.amountInCents === null && [option.confirmLabel, ...texts].some((t) => t.includes("R$"));
+  if (texts.some((t) => !t.trim()) || valueMissing) return lock(option, NO_CALC);
+  return option.fields.length > 0 ? lock(option, NOT_HERE) : option;
+}
+
+const effectLineSchema = z.object({ ok: z.boolean(), text: z.string() });
+
 const stageSchema = z.object({
   stage: groupSchema,
   state: z.enum(["OPEN", "WAITING", "WATCHING", "DONE"]),
@@ -226,8 +294,17 @@ const stageSchema = z.object({
   blockedReason: z.string().nullable().catch(null),
   signals: z.array(signalSchema),
   nextStep: z.string().nullable().catch(null),
-  /** Só o que diz o que a etapa mostra; o resto da opção chega com a decisão (fatia 4b). */
-  choices: z.array(z.object({ choice: z.string(), enabled: z.boolean() })).catch([]),
+  choices: z.array(z.unknown()).transform((all) => all.map(readChoice)),
+  lastDecision: z
+    .object({
+      choiceLabel: z.string(),
+      adminName: z.string(),
+      at: z.string(),
+      note: z.string().nullable().catch(null),
+      effects: z.array(effectLineSchema).catch([]),
+    })
+    .nullable()
+    .catch(null),
 });
 
 const contactSchema = z.object({ name: z.string(), phone: z.string().nullable() }).nullable();
@@ -269,6 +346,8 @@ const detailSchema = z.object({
 export type CaseDetail = z.infer<typeof detailSchema>;
 export type CaseStageView = z.infer<typeof stageSchema>;
 export type CaseSignal = z.infer<typeof signalSchema>;
+export type CaseChoiceView = z.infer<typeof choiceSchema>;
+export type CaseEffectLine = z.infer<typeof effectLineSchema>;
 export type CaseFact = z.infer<typeof factSchema>;
 export type CaseTimelineItem = z.infer<typeof timelineSchema>;
 export type CaseContactPhone = z.infer<typeof contactSchema>;
@@ -298,3 +377,44 @@ export const assumeCase = (id: string, takeOver: boolean) =>
 export const registerCaseContact = (id: string, body: CaseContactBody) =>
   write(`${casePath(id)}/contacts`, body);
 export const addCaseNote = (id: string, note: string) => write(`${casePath(id)}/notes`, { note });
+
+/** Só as chaves que a API aceita: campo a mais é recusado. */
+export interface CaseDecisionBody {
+  stage: CaseGroup;
+  choice: string;
+  signalId?: string;
+  note: string;
+  expectedVersion: number;
+  clientDecisionId: string;
+  shownAmountInCents: number | null;
+}
+
+const outcomeSchema = z.object({
+  result: z.enum(["CONFIRMED", "PENDING_EFFECT"]),
+  replayed: z.boolean().catch(false),
+  effects: z.array(effectLineSchema).catch([]),
+  message: z.string(),
+});
+export type CaseDecisionOutcome = z.infer<typeof outcomeSchema>;
+export interface CaseDecisionResult {
+  outcome: CaseDecisionOutcome | null;
+  detail: CaseDetail | null;
+}
+
+/**
+ * A API respondeu 200: a decisão foi aceita. Resposta fora do formato vira `null`, e nunca erro,
+ * para a tela não tratar como "sem resposta".
+ */
+export async function decideCase(
+  id: string,
+  body: CaseDecisionBody,
+): Promise<CaseDecisionResult> {
+  const res = await casesApi.post(`${casePath(id)}/decisions`, body);
+  const data = res.data?.data;
+  const outcome = outcomeSchema.safeParse(data);
+  const detail = detailSchema.safeParse(data?.case);
+  return {
+    outcome: outcome.success ? outcome.data : null,
+    detail: detail.success ? detail.data : null,
+  };
+}
