@@ -117,6 +117,12 @@ afterEach(() => {
 });
 
 describe("painel com a área de trabalho do suporte", () => {
+  it("o telefone da empresa não veio: a gaveta diz 'indisponível', nunca 'sem telefone'", () => {
+    renderBoard([vaga({ contratanteTelefone: null, contratanteTelefoneEstado: "indisponivel" })]);
+    fireEvent.click(within(screen.getByRole("alert")).getByText(/Garçom · Coco Bambu/));
+    expect(screen.getAllByText("telefone indisponível").length).toBeGreaterThan(0);
+  });
+
   it("acusa no banner vermelho a ação crítica que ainda não foi feita", () => {
     renderBoard();
     const banner = screen.getByRole("alert");

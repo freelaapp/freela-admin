@@ -18,6 +18,7 @@ export function SupportSendDialog({
   titulo,
   destinatarioRotulo,
   telefone,
+  semTelefone = "Sem telefone cadastrado",
   textoInicial,
   onEnviar,
   onClose,
@@ -30,6 +31,8 @@ export function SupportSendDialog({
   destinatarioRotulo: string;
   /** Telefone cru (para exibir e para montar o `wa.me` de emergência). */
   telefone: string | null;
+  /** O que dizer no lugar do link quando não há número. */
+  semTelefone?: string;
   textoInicial: string;
   onEnviar: (texto: string) => Promise<void>;
   onClose: () => void;
@@ -140,7 +143,7 @@ export function SupportSendDialog({
               Abrir no WhatsApp
             </a>
           ) : (
-            <span className="text-[11.5px] font-medium text-[#94A3B8]">Sem telefone cadastrado</span>
+            <span className="text-[11.5px] font-medium text-[#94A3B8]">{semTelefone}</span>
           )}
           <button
             type="button"

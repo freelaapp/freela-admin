@@ -96,6 +96,8 @@ export interface BoardVacancy {
   freelancerTelefone?: string | null;
   contratanteContato?: string | null;
   contratanteTelefone?: string | null;
+  /** Por que o telefone da empresa está vazio, quando não é por ela não ter. */
+  contratanteTelefoneEstado?: "buscando" | "indisponivel" | null;
   raw: VacancyItem;
 }
 

@@ -28,5 +28,6 @@ export function useContractorContacts(ids: readonly (string | null | undefined)[
     contactOf: (id: string | null | undefined) => (id ? byId.get(id) : undefined),
     isLoading: results.some((r) => r.isLoading),
     isError: results.some((r) => r.isError),
+    retry: () => results.forEach((r) => void (r.isError && r.refetch())),
   };
 }

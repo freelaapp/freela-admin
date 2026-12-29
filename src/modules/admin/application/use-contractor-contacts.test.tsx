@@ -40,4 +40,13 @@ describe("useContractorContacts", () => {
     rerender({ ids: ["c1", "c2"] });
     expect(result.current.contactOf("c1")?.contactPhone).toBe("tel-c1");
   });
+
+  it("falhou: avisa, e tentar de novo pede outra vez", async () => {
+    h.contacts.mockRejectedValueOnce(new Error("fora"));
+    const { result } = setup(["c1"]);
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    result.current.retry();
+    await waitFor(() => expect(result.current.contactOf("c1")?.contactPhone).toBe("tel-c1"));
+    expect(result.current.isError).toBe(false);
+  });
 });

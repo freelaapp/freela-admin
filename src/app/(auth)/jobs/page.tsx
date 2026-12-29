@@ -551,10 +551,18 @@ export default function JobsPage() {
   );
   const modalDetalhes = linhaDoModal ?? (vagaAvulsa.data ? mapVacancyToRow(vagaAvulsa.data) : null);
   // Contato e cobrança só das empresas das vagas que estão na tela (e da aberta no modal).
-  const { contactOf } = useContractorContacts([
+  const contatos = useContractorContacts([
     ...allRows.map((r) => r.raw.contractorId),
     modalDetalhes?.raw.contractorId,
   ]);
+  const { contactOf } = contatos;
+  // Sem o contato por falta de resposta não é o mesmo que empresa sem telefone.
+  const telefonePendente = (contractorId: string | null | undefined) => {
+    if (!contractorId || contactOf(contractorId)) return null;
+    if (contatos.isLoading) return "buscando" as const;
+    return contatos.isError ? ("indisponivel" as const) : null;
+  };
+  const telefoneDoModal = telefonePendente(modalDetalhes?.raw.contractorId);
   // A vaga não existe mais (nem na lista, nem sozinha): fecha o modal em vez de deixá-lo reabrir
   // sozinho quando ela voltar.
   const vagaDoModalSumiu =
@@ -1382,6 +1390,15 @@ export default function JobsPage() {
         </div>
       ) : null}
 
+      {contatos.isError && !contatos.isLoading && (
+        <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-[#8a5300]">
+          Não conseguimos buscar o telefone de algumas empresas.
+          <Button variant="outline" size="sm" className="min-h-11 sm:min-h-0" onClick={contatos.retry}>
+            Tentar de novo
+          </Button>
+        </div>
+      )}
+
       {/* Data do SERVIÇO (não a de publicação): é por ela que se pergunta "o que tem amanhã". */}
       <ServiceDayBar
         filtro={filtroDia}
@@ -1429,6 +1446,7 @@ export default function JobsPage() {
             // é o número que o suporte usa para a saudação e para as cobranças.
             contratanteContato: contactOf(r.raw.contractorId)?.contactName ?? null,
             contratanteTelefone: contactOf(r.raw.contractorId)?.contactPhone ?? null,
+            contratanteTelefoneEstado: telefonePendente(r.raw.contractorId),
             raw: r.raw,
           }))}
           isFetching={isFetching}
@@ -1717,6 +1735,23 @@ export default function JobsPage() {
                 )}
                 {!modoOperacional && (
                   <ArrivalSignalLine signal={modalDetalhes.raw?.arrivalSignal} className="sm:basis-full" />
+                )}
+                {telefoneDoModal && !detalheOperacional?.contractor.contactPhone && (
+                  <span
+                    data-testid="telefone-do-contratante"
+                    className="flex flex-wrap items-center gap-2 text-sm text-[#8a5300] sm:ml-auto"
+                  >
+                    {telefoneDoModal === "buscando" ? (
+                      "Buscando o telefone da empresa…"
+                    ) : (
+                      <>
+                        Não conseguimos buscar o telefone desta empresa.
+                        <Button variant="outline" size="sm" className="min-h-11 sm:min-h-0" onClick={contatos.retry}>
+                          Tentar de novo
+                        </Button>
+                      </>
+                    )}
+                  </span>
                 )}
                 {(() => {
                   const contato = modalDetalhes.raw?.contractorId
