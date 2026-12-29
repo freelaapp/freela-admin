@@ -1,21 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 const MOBILE_BREAKPOINT = 768;
+const QUERY = `(max-width: ${MOBILE_BREAKPOINT - 1}px)`;
 
-export function useIsMobile() {
-  const [isMobile, setIsMobile] = useState(false);
+function subscribe(onChange: () => void) {
+  if (typeof window.matchMedia !== "function") return () => {};
+  const mql = window.matchMedia(QUERY);
+  mql.addEventListener("change", onChange);
+  return () => mql.removeEventListener("change", onChange);
+}
 
-  useEffect(() => {
-    const mql = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`);
-    const onChange = () => setIsMobile(window.innerWidth < MOBILE_BREAKPOINT);
+const getSnapshot = () =>
+  typeof window.matchMedia === "function" && window.innerWidth < MOBILE_BREAKPOINT;
 
-    setIsMobile(window.innerWidth < MOBILE_BREAKPOINT);
-    mql.addEventListener("change", onChange);
-
-    return () => mql.removeEventListener("change", onChange);
-  }, []);
-
-  return isMobile;
+/** `null` = ainda não sei (servidor e primeira pintura). Sem `matchMedia` (testes), `false`. */
+export function useIsMobile(): boolean | null {
+  return useSyncExternalStore<boolean | null>(subscribe, getSnapshot, () => null);
 }
