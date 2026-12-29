@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Loader2, Lock, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
 import type { SupportRequestDetail } from "@/modules/admin/infrastructure/support-requests-api";
 import {
   useCloseSupportRequest,
@@ -27,8 +26,6 @@ import {
   canCloseSupportRequest,
   canReplySupportRequest,
   closedLabel,
-  messageAuthorLabel,
-  momentLabel,
   supportRequestWriteErrorMessage,
 } from "@/modules/admin/application/support-requests-presentation";
 import {
@@ -39,8 +36,8 @@ import {
   replySendKey,
 } from "@/modules/admin/application/support-attachments-presentation";
 import { useSupportAttachmentUploads } from "@/modules/admin/application/use-support-attachment-uploads";
-import { SupportAttachmentList } from "./support-attachment-list";
 import { SupportAttachmentPicker } from "./support-attachment-picker";
+import { SupportRequestMessages } from "./support-request-messages";
 
 /**
  * A conversa de um pedido: as mensagens (a mais antiga em cima), a caixa de resposta e o "Encerrar",
@@ -63,13 +60,6 @@ export function SupportRequestThread({ detail, now }: { detail: SupportRequestDe
   // O id vale para um texto exato com os mesmos anexos: tentar de novo reusa o id (a API não
   // duplica); texto ou anexos diferentes são outra mensagem e ganham outro id.
   const sendId = useRef<{ key: string; id: string }>({ key: "", id: "" });
-  const listRef = useRef<HTMLOListElement>(null);
-
-  // Mensagem nova (minha ou da pessoa): a conversa rola até ela.
-  useEffect(() => {
-    const el = listRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length]);
 
   const closed = request.status === "CLOSED";
   const canReply = canReplySupportRequest(request);
@@ -124,36 +114,12 @@ export function SupportRequestThread({ detail, now }: { detail: SupportRequestDe
 
   return (
     <section aria-label="Conversa com a pessoa" className="min-w-0">
-      <ol
-        ref={listRef}
-        aria-label="Mensagens"
-        className="max-h-[55vh] space-y-3 overflow-y-auto rounded-lg border border-[#e5e5e5] bg-white p-3"
-      >
-        {messages.map((message) => {
-          const fromSupport = message.senderKind === "SUPPORT";
-          const when = momentLabel(message.createdAt, now);
-          return (
-            <li key={message.id} className={cn("flex", fromSupport ? "justify-end" : "justify-start")}>
-              <div
-                className={cn(
-                  "max-w-[85%] rounded-lg px-3 py-2",
-                  fromSupport ? "bg-[#fff4dd]" : "bg-[#f7f7f7]",
-                )}
-              >
-                <p className="text-xs font-semibold text-[#1d1d1b]">
-                  {messageAuthorLabel(message, requester.name)}
-                  {fromSupport ? " (suporte)" : ""}
-                  {when && <span className="font-normal text-[#737373]"> · {when}</span>}
-                </p>
-                <p className="mt-1 whitespace-pre-wrap break-words text-sm text-[#1d1d1b]">
-                  {message.content}
-                </p>
-                <SupportAttachmentList requestId={request.id} attachments={message.attachments} />
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+      <SupportRequestMessages
+        requestId={request.id}
+        messages={messages}
+        requesterName={requester.name}
+        now={now}
+      />
 
       {autoClose && (
         <p data-testid="support-request-auto-close" className="mt-2 text-xs text-[#737373]">
