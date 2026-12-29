@@ -29,12 +29,12 @@ import { CaseFacts } from "./_components/case-facts";
 import { CaseHeader } from "./_components/case-header";
 import { CaseStage } from "./_components/case-stage";
 import { CaseTimeline } from "./_components/case-timeline";
+import { DecisionPanel } from "./_components/decision-panel";
 import { NoteForm, type NoteSeed } from "./_components/note-form";
 
 /**
- * O caso aberto (fatia 3c): quem e o quê, o que cada lado disse, o que falta e o histórico. Decidir
- * continua na tela de hoje, por link. A chave por código faz nota, contato e avisos de um caso não
- * passarem para o outro.
+ * O caso aberto: quem e o quê, o que cada lado disse, o que falta, a decisão e o histórico. A chave
+ * por código faz nota, contato, avisos e a decisão começada não passarem para o outro caso.
  */
 export default function CasePage() {
   const { id } = useParams<{ id: string }>();
@@ -143,6 +143,32 @@ function CaseSkeleton({ item }: { item: CaseListItem | null }) {
   );
 }
 
+const SLOW_MS = 6 * 60_000;
+
+/** A decisão que alguém está aplicando. Depois de 6 minutos, avisa que o sistema confere sozinho. */
+function PendingNotice({ pending }: { pending: NonNullable<CaseDetail["pendingDecision"]> }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const left = new Date(pending.at).getTime() + SLOW_MS - Date.now();
+    setSlow(left <= 0);
+    if (left <= 0) return;
+    const timer = setTimeout(() => setSlow(true), left);
+    return () => clearTimeout(timer);
+  }, [pending.at]);
+  return (
+    <Notice>
+      Uma decisão está sendo aplicada desde {hourLabel(pending.at)}, por{" "}
+      {pending.mine ? "você" : pending.byName}. Esta tela se atualiza sozinha.
+      {slow && (
+        <p>
+          Está demorando mais que o normal. O sistema confere sozinho; não decida em outra tela
+          enquanto isso.
+        </p>
+      )}
+    </Notice>
+  );
+}
+
 /** O que estava aberto e apareceu fechado na releitura. */
 function useJustSolved(data: CaseDetail): string[] {
   const open = useRef<Set<string> | null>(null);
@@ -172,6 +198,8 @@ function CaseContent({ data, backHref, nextHref, staleSince, onRetry }: ContentP
   const writes = useCaseWrites(data.case.id);
   const solved = useJustSolved(data);
   const [seed, setSeed] = useState<NoteSeed | null>(null);
+  // Decidi aqui: o "Pronto" da decisão já diz o resultado e tem o próprio "Próximo caso".
+  const [decided, setDecided] = useState(false);
   const item = data.case;
   const pending = data.pendingDecision;
   const companyFilterHref = item.company
@@ -197,7 +225,7 @@ function CaseContent({ data, backHref, nextHref, staleSince, onRetry }: ContentP
         onReload={writes.reload}
       />
       <div role="status">
-        {solved.length > 0 && (
+        {solved.length > 0 && !decided && (
           <div className="space-y-1 border-t border-[#e5e5e5] bg-[#f7f7f7] p-4">
             <p>{solved.join(" ")}</p>
             {item.tab === "CLOSED" && (
@@ -215,19 +243,24 @@ function CaseContent({ data, backHref, nextHref, staleSince, onRetry }: ContentP
         onWriteNote={(text) => setSeed((old) => ({ text, key: (old?.key ?? 0) + 1 }))}
       />
       <SourceNotices sources={data.sources} />
-      {pending && (
-        <Notice>
-          Uma decisão está sendo aplicada desde {hourLabel(pending.at)}, por{" "}
-          {pending.mine ? "você" : pending.byName}. Esta tela se atualiza sozinha.
-        </Notice>
-      )}
+      {pending && <PendingNotice pending={pending} />}
       {data.stages.map((stage) => (
         <CaseStage
           key={stage.stage}
           stage={stage}
           isCurrent={stage.stage === item.stage}
           deciding={pending !== null}
-        />
+        >
+          <DecisionPanel
+            caseId={item.id}
+            version={item.version}
+            stage={stage}
+            pending={pending !== null}
+            nextHref={nextHref}
+            listHref={backHref}
+            onDecided={() => setDecided(true)}
+          />
+        </CaseStage>
       ))}
       <NoteForm caseId={item.id} onSubmit={writes.note} onReload={writes.reload} seed={seed} />
       <CaseTimeline items={data.timeline} truncated={data.timelineTruncated} />

@@ -22,7 +22,7 @@ export interface CaseStageProps {
   isCurrent: boolean;
   /** Há decisão sendo aplicada: nenhum atalho para decidir em outra tela. */
   deciding: boolean;
-  /** A fatia 4b põe o formulário aqui. */
+  /** A decisão: formulário, opções travadas, última decisão e reabrir. */
   children?: React.ReactNode;
 }
 
@@ -39,7 +39,7 @@ function useCameBack(clicked: boolean): boolean {
 }
 
 /** "Decidir em …", com o aviso antes quando lá a resposta atinge outra pessoa. */
-function TodayLink({ signal, onOpen }: { signal: CaseSignal; onOpen: () => void }) {
+export function TodayLink({ signal, onOpen }: { signal: CaseSignal; onOpen: () => void }) {
   const today = signal.today;
   if (!today) {
     return (
@@ -82,6 +82,8 @@ function TodayLink({ signal, onOpen }: { signal: CaseSignal; onOpen: () => void 
   );
 }
 
+const CHECKS = ["EFFECT_REVIEWED", "TEAM_DONE"];
+
 const signalLine = (s: CaseSignal) => `${s.label} · ${momentLabel(s.openedAt, new Date())}`;
 
 /** Uma parte do caso: as pendências, o próximo passo e onde decidir. */
@@ -91,8 +93,12 @@ export function CaseStage({ stage, isCurrent, deciding, children }: CaseStagePro
   const [clicked, setClicked] = useState<string | null>(null);
   const back = useCameBack(clicked !== null);
   const headingId = `etapa-${stage.stage}`;
-  // Até a fatia 4b, travada e liberada mostram o mesmo que "só por link".
-  const byLink = (mode === "today" || mode === "locked" || mode === "decide") && !deciding;
+  // Quando as únicas respostas são conferências da Central, as outras pendências seguem por link.
+  const answers = stage.choices.filter((c) => c.choice !== "REOPEN" && c.choice !== "UNDO_PENALTY");
+  const onlyChecks =
+    mode === "decide" && answers.every((c) => CHECKS.includes(c.choice));
+  const covered = new Set(onlyChecks ? answers.map((c) => c.signalId) : []);
+  const byLink = (mode === "today" || onlyChecks) && !deciding;
 
   return (
     <section
@@ -101,7 +107,7 @@ export function CaseStage({ stage, isCurrent, deciding, children }: CaseStagePro
       className="space-y-3 border-t border-[#e5e5e5] p-4"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id={headingId} className="text-base font-semibold">
+        <h2 id={headingId} tabIndex={-1} className="text-base font-semibold focus:outline-none">
           {GROUP_LABELS[stage.stage]}
         </h2>
         <span className="text-[#525252]">{STAGE_STATE_LABELS[stage.state]}</span>
@@ -132,11 +138,16 @@ export function CaseStage({ stage, isCurrent, deciding, children }: CaseStagePro
             {open.map((s) => (
               <li key={s.id} className="space-y-2">
                 <p>{signalLine(s)}</p>
-                {byLink && <TodayLink signal={s} onOpen={() => setClicked(s.id)} />}
+                {byLink && !covered.has(s.id) && (
+                  <TodayLink signal={s} onOpen={() => setClicked(s.id)} />
+                )}
               </li>
             ))}
           </ul>
-          {byLink && open.some((s) => s.today && s.today.warning !== undefined) && (
+          {byLink &&
+            open.some(
+              (s) => !covered.has(s.id) && s.today && s.today.warning !== undefined,
+            ) && (
             <p className="text-[#525252]">
               Abre em outra aba. Depois de decidir lá, este caso se atualiza aqui em cerca de 2
               minutos.
@@ -156,9 +167,9 @@ export function CaseStage({ stage, isCurrent, deciding, children }: CaseStagePro
               </div>
             </div>
           )}
-          {children}
         </>
       )}
+      {children}
     </section>
   );
 }

@@ -189,3 +189,45 @@ export function ProblemNotice({
     </p>
   );
 }
+
+/** O erro da decisão, com o que dá para fazer. `onRetry`/`onReload` só aparecem se o erro pedir. */
+export function DecisionProblem({
+  problem,
+  onRetry,
+  onReload,
+  nextHref,
+  listHref,
+}: {
+  problem: CaseProblem;
+  onRetry: () => void;
+  onReload: () => void;
+  nextHref: string | null;
+  listHref: string;
+}) {
+  const has = (action: CaseProblem["actions"][number]) => problem.actions.includes(action);
+  const button = (label: string, onClick: () => void) => (
+    <button type="button" className={LINK_BUTTON} onClick={onClick}>
+      {label}
+    </button>
+  );
+  const link = (label: string, href: string) => (
+    <Link href={href} className={LINK_BUTTON}>
+      {label}
+    </Link>
+  );
+  return (
+    <div role="alert" className="space-y-1 text-sm text-[#b91c1c]">
+      <p>{problem.text}</p>
+      <div className="flex flex-wrap gap-x-4">
+        {has("retry") && button("Tentar de novo", onRetry)}
+        {has("reload") &&
+          button(
+            problem.code === "CASE_AMOUNT_CHANGED" ? "Ver o valor novo" : "Ver como ficou",
+            onReload,
+          )}
+        {has("next") && nextHref && link("Próximo caso", nextHref)}
+        {has("list") && link("Voltar para a lista", listHref)}
+      </div>
+    </div>
+  );
+}

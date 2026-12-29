@@ -20,7 +20,7 @@ import {
   isCasesUnavailable,
   withFilters,
 } from "./cases-presentation";
-import { caseCounts, caseDetail, caseItem, caseSignal, caseStage } from "./cases.test-fixtures";
+import { caseChoice, caseCounts, caseDetail, caseItem, caseSignal, caseStage } from "./cases.test-fixtures";
 
 const httpError = (status: number, code?: string) =>
   new AxiosError("x", "ERR", undefined, undefined, {
@@ -123,8 +123,8 @@ describe("Central desligada", () => {
 });
 
 describe("o que a etapa mostra (stageModeOf)", () => {
-  const on = { choice: "ATTENDED", enabled: true };
-  const off = { choice: "NO_SHOW", enabled: false };
+  const on = caseChoice({ choice: "ATTENDED" });
+  const off = caseChoice({ choice: "NO_SHOW", enabled: false });
   it.each([
     ["done", caseStage({ state: "DONE", canDecide: false })],
     ["forbidden", caseStage({ canDecide: false, choices: [on] })],
@@ -138,8 +138,8 @@ describe("o que a etapa mostra (stageModeOf)", () => {
 
   it("Reabrir e Desfazer têm lugar próprio e não contam", () => {
     const choices = [
-      { choice: "REOPEN", enabled: true },
-      { choice: "UNDO_PENALTY", enabled: true },
+      caseChoice({ choice: "REOPEN" }),
+      caseChoice({ choice: "UNDO_PENALTY" }),
     ];
     expect(stageModeOf(caseStage({ choices }))).toBe("today");
     expect(stageModeOf(caseStage({ choices: [...choices, off] }))).toBe("locked");

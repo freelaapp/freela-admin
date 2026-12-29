@@ -214,6 +214,20 @@ const LEGENDS: Record<string, string> = {
 export const legendOf = (choices: CaseChoiceView[]) =>
   LEGENDS[choices[0]?.choice] ?? "Qual é a resposta?";
 
+/**
+ * A tela de hoje da pendência que a opção responde (`signalId` nulo = a única aberta). `null` = sem
+ * link: não achou a pendência, ou não dá para saber se é seguro decidir lá.
+ */
+export function todayOf(signalId: string | null, signals: CaseStageView["signals"]) {
+  const open = signals.filter((s) => s.state === "OPEN");
+  const signal = signalId
+    ? open.find((s) => s.id === signalId)
+    : open.length === 1
+      ? open[0]
+      : undefined;
+  return signal?.today && signal.today.warning !== undefined ? signal : null;
+}
+
 /** "14h05", "ontem, 14h05" ou "26/12, 14h05", sempre em Brasília. */
 export function momentLabel(at: string, now: Date): string {
   const day = dayLabel(at);
