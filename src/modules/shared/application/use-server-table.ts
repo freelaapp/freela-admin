@@ -50,7 +50,7 @@ export interface ServerTable<Row> {
   setFilter(key: string, value: string | undefined): void;
   /** Vários de uma vez: um endereço, uma busca. */
   setFilters(patch: Record<string, string | undefined>): void;
-  /** Limpa busca e filtros; mantém a ordem. */
+  /** Limpa busca e filtros. Mantém a ordem, a não ser que a API tenha recusado o pedido (400). */
   clearFilters(): void;
   search: {
     value: string;
@@ -323,9 +323,13 @@ export function useServerTable<Row, Filters extends Record<string, string | unde
     setFilter: (name, value) => setFilters({ [name]: value }),
     setFilters,
     clearFilters: () => {
+      // Pedido recusado: a ordem pode ser a culpada (link antigo), e sem tirá-la o erro se repete.
+      const dropSort = !!apiError && failureKind(apiError.status) === "invalid";
       setRestarted(false);
-      setState((s) => ({ ...s, filters: {}, input: "", applied: "" }));
-      writeUrl((params) => [...filterKeys, initialSearchParam].forEach((name) => params.delete(name)));
+      setState((s) => ({ ...s, filters: {}, input: "", applied: "", sort: dropSort ? undefined : s.sort }));
+      writeUrl((params) =>
+        [...filterKeys, initialSearchParam, ...(dropSort ? ["sort"] : [])].forEach((name) => params.delete(name)),
+      );
     },
     search: {
       value: state.input,

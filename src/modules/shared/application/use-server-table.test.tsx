@@ -243,6 +243,30 @@ describe("useServerTable — filtros, ordem e endereço", () => {
     expect(nav.state.query).toBe("");
   });
 
+  it("ordem inválida no link: 'Limpar filtros' tira a ordem e a lista volta", async () => {
+    nav.state.query = "sort=x";
+    const view = setup(
+      vi.fn(async (p: Params) => {
+        if ((p as { sort?: string }).sort === "x") throw fail(400, "INVALID_SORT");
+        return twoPages(p);
+      }),
+    );
+    await waitFor(() => expect(view.result.current.failure?.kind).toBe("invalid"));
+    act(() => view.result.current.clearFilters());
+    await loaded(view, 50);
+    expect(view.result.current.sort).toBeUndefined();
+    expect(nav.state.query).toBe("");
+  });
+
+  it("sem erro, 'Limpar filtros' mantém a ordem", async () => {
+    nav.state.query = "sort=name&status=active";
+    const view = setup();
+    await loaded(view, 50);
+    act(() => view.result.current.clearFilters());
+    await waitFor(() => expect(nav.state.query).toBe("sort=name"));
+    expect(view.result.current.sort).toBe("name");
+  });
+
   it("syncUrl: false não toca no endereço", async () => {
     nav.state.query = "status=active";
     const view = setup(vi.fn(twoPages), { syncUrl: false });
