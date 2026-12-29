@@ -3,9 +3,8 @@
 import { useState } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { DataTable } from "@/components/shared/data-table";
-import { Star, AlertTriangle, Check, X, Loader2 } from "lucide-react";
+import { Star, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -84,12 +83,6 @@ function feedbackToTarget(f: FeedbackItem): AuthorProfile | null {
   };
 }
 
-const moderacoesMock = [
-  { id: 101, freelancer: "Carlos Silva", empresa: "Bar do Zé", avaliacaoOriginal: 2.0, contestacao: "Discordo da nota de pontualidade, cheguei no horário combinado.", data: "13/03/2026", status: "pendente" as const },
-  { id: 102, freelancer: "Pedro Santos", empresa: "Buffet Real Festas", avaliacaoOriginal: 3.0, contestacao: "A nota de postura não condiz com meu comportamento no evento.", data: "12/03/2026", status: "pendente" as const },
-  { id: 103, freelancer: "Fernanda Lima", empresa: "Restaurante Fogo & Brasa", avaliacaoOriginal: 2.5, contestacao: "Não concordo com a avaliação de comunicação, sempre respondi rápido.", data: "11/03/2026", status: "pendente" as const },
-];
-
 const FEEDBACK_MODULES = [
   { id: "br", label: "Bares e Restaurantes" },
   { id: "casa", label: "Freela em Casa" },
@@ -103,9 +96,6 @@ export default function AvaliacoesPage() {
   const casaFeedbacks = useCasaAdminFeedbacks(feedbackModule === "casa");
   const { data: feedbacks, isLoading, isError } =
     feedbackModule === "br" ? brFeedbacks : casaFeedbacks;
-  const [tab, setTab] = useState<"avaliacoes" | "moderacao">("avaliacoes");
-  const [modalAceitar, setModalAceitar] = useState<typeof moderacoesMock[0] | null>(null);
-  const [modalRejeitar, setModalRejeitar] = useState<typeof moderacoesMock[0] | null>(null);
   const [selectedAuthor, setSelectedAuthor] = useState<AuthorProfile | null>(null);
   /** Nota exata (1–5), ou `null` para todas. */
   const [notaFiltro, setNotaFiltro] = useState<number | null>(null);
@@ -202,177 +192,86 @@ export default function AvaliacoesPage() {
     { header: "Data", accessor: "data" as const, className: "hidden md:table-cell" },
   ];
 
-  const moderacaoColumns = [
-    { header: "Freelancer", accessor: "freelancer" as const },
-    { header: "Empresa", accessor: "empresa" as const, className: "hidden md:table-cell" },
-    {
-      header: "Nota Original",
-      accessor: (row: typeof moderacoesMock[0]) => (
-        <span className="inline-flex items-center gap-1 text-sm font-semibold">
-          <Star className="w-4 h-4 text-[#eca826] fill-[#eca826]" />
-          {row.avaliacaoOriginal}
-        </span>
-      ),
-    },
-    {
-      header: "Contestação",
-      accessor: (row: typeof moderacoesMock[0]) => (
-        <span className="text-sm text-[#737373] max-w-xs truncate block">{row.contestacao}</span>
-      ),
-    },
-    { header: "Data", accessor: "data" as const, className: "hidden md:table-cell" },
-    {
-      header: "Status",
-      accessor: () => (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-500">
-          <AlertTriangle className="w-3 h-3" />
-          Aguardando
-        </span>
-      ),
-    },
-    {
-      header: "Ações",
-      accessor: (row: typeof moderacoesMock[0]) => (
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => setModalAceitar(row)}
-            className="p-1.5 rounded-md hover:bg-green-100 hover:text-green-700 cursor-pointer transition-colors"
-            title="Aceitar"
-          >
-            <Check className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => setModalRejeitar(row)}
-            className="p-1.5 rounded-md hover:bg-red-100 hover:text-red-600 cursor-pointer transition-colors"
-            title="Rejeitar"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      ),
-    },
-  ];
-
   return (
     <div>
       <PageHeader title="Avaliações" description="Avaliações entre freelancers e contratantes (nas duas direções)" />
 
-      <div className="flex gap-2 mb-6">
-        <button
-          onClick={() => setTab("avaliacoes")}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-            tab === "avaliacoes"
-              ? "bg-[#eca826] text-white"
-              : "bg-[#f7f7f7] text-[#737373] hover:text-[#1d1d1b]"
-          }`}
-        >
-          Avaliações
-        </button>
-        <button
-          onClick={() => setTab("moderacao")}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors relative ${
-            tab === "moderacao"
-              ? "bg-[#eca826] text-white"
-              : "bg-[#f7f7f7] text-[#737373] hover:text-[#1d1d1b]"
-          }`}
-        >
-          Aguardando Moderação
-          <span className="ml-2 text-xs opacity-70">(demo)</span>
-        </button>
+      {/* Seletor de módulo (BR | Casa) — a tabela reflete o módulo selecionado */}
+      <div className="inline-flex rounded-lg bg-[#f7f7f7] p-1 mb-4" role="group" aria-label="Módulo">
+        {FEEDBACK_MODULES.map((m) => (
+          <button
+            key={m.id}
+            onClick={() => setFeedbackModule(m.id)}
+            className={`px-3.5 py-1.5 rounded-md text-sm font-medium transition-colors ${
+              feedbackModule === m.id
+                ? "bg-[#eca826] text-white"
+                : "text-[#737373] hover:text-[#1d1d1b]"
+            }`}
+          >
+            {m.label}
+          </button>
+        ))}
       </div>
 
-      {tab === "avaliacoes" ? (
-        <>
-          {/* Seletor de módulo (BR | Casa) — a tabela reflete o módulo selecionado */}
-          <div className="inline-flex rounded-lg bg-[#f7f7f7] p-1 mb-4" role="group" aria-label="Módulo">
-            {FEEDBACK_MODULES.map((m) => (
-              <button
-                key={m.id}
-                onClick={() => setFeedbackModule(m.id)}
-                className={`px-3.5 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                  feedbackModule === m.id
-                    ? "bg-[#eca826] text-white"
-                    : "text-[#737373] hover:text-[#1d1d1b]"
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-
-          {isLoading ? (
-            <div className="flex items-center justify-center py-24">
-              <Loader2 className="h-10 w-10 animate-spin text-[#eca826]" />
-            </div>
-          ) : isError ? (
-            <div className="flex items-center justify-center py-24">
-              <p className="text-red-500">Erro ao carregar avaliações.</p>
-            </div>
-          ) : (
-            <>
-              {/* Nota média de cada lado, do módulo selecionado. Usa a lista inteira
-                  (não as linhas filtradas): filtrar por 1 estrela não pode fazer a
-                  média virar 1,00. */}
-              <RatingAverages
-                feedbacks={feedbacks ?? []}
-                moduleLabel={FEEDBACK_MODULES.find((m) => m.id === feedbackModule)?.label ?? ""}
-              />
-              <DataTable
-                key={feedbackModule}
-                columns={columns}
-                data={rows}
-                searchPlaceholder="Buscar por autor..."
-                searchKey="freelancer"
-                filters={
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-medium text-[#737373]">Nota:</span>
-                    <button
-                      type="button"
-                      onClick={() => setNotaFiltro(null)}
-                      className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-                        notaFiltro === null
-                          ? "border-[#eca826] bg-[#eca826]/10 text-[#1d1d1b]"
-                          : "border-[#e5e5e5] bg-white text-[#737373] hover:bg-[#f5f5f5]"
-                      }`}
-                    >
-                      Todas ({todasAsLinhas.length})
-                    </button>
-                    {/* Da pior para a melhor: nota baixa é o que se procura aqui.
-                        Freelancer abaixo de 3 cai em baixa prioridade, então 1 e 2
-                        são as que exigem alguém olhando. */}
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => setNotaFiltro(n)}
-                        className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-                          notaFiltro === n
-                            ? "border-[#eca826] bg-[#eca826]/10 text-[#1d1d1b]"
-                            : "border-[#e5e5e5] bg-white text-[#737373] hover:bg-[#f5f5f5]"
-                        }`}
-                      >
-                        <Star className="h-3.5 w-3.5 fill-[#eca826] text-[#eca826]" />
-                        {n} ({porNota[n] ?? 0})
-                      </button>
-                    ))}
-                  </div>
-                }
-              />
-            </>
-          )}
-        </>
-      ) : (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 mb-4 flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-amber-500 mt-0.5 shrink-0" />
-          <div>
-            <p className="text-sm font-medium text-amber-800">Dados fictícios</p>
-            <p className="text-sm text-amber-700 mt-0.5">Os dados exibidos abaixo são apenas ilustrativos. O módulo de contestação será disponibilizado em breve.</p>
-          </div>
+      {isLoading ? (
+        <div className="flex items-center justify-center py-24">
+          <Loader2 className="h-10 w-10 animate-spin text-[#eca826]" />
         </div>
-      )}
-
-      {tab === "moderacao" && (
-        <DataTable columns={moderacaoColumns} data={moderacoesMock} searchPlaceholder="Buscar por freelancer..." searchKey="freelancer" />
+      ) : isError ? (
+        <div className="flex items-center justify-center py-24">
+          <p className="text-red-500">Erro ao carregar avaliações.</p>
+        </div>
+      ) : (
+        <>
+          {/* Nota média de cada lado, do módulo selecionado. Usa a lista inteira
+              (não as linhas filtradas): filtrar por 1 estrela não pode fazer a
+              média virar 1,00. */}
+          <RatingAverages
+            feedbacks={feedbacks ?? []}
+            moduleLabel={FEEDBACK_MODULES.find((m) => m.id === feedbackModule)?.label ?? ""}
+          />
+          <DataTable
+            key={feedbackModule}
+            columns={columns}
+            data={rows}
+            searchPlaceholder="Buscar por autor..."
+            searchKey="freelancer"
+            filters={
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium text-[#737373]">Nota:</span>
+                <button
+                  type="button"
+                  onClick={() => setNotaFiltro(null)}
+                  className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                    notaFiltro === null
+                      ? "border-[#eca826] bg-[#eca826]/10 text-[#1d1d1b]"
+                      : "border-[#e5e5e5] bg-white text-[#737373] hover:bg-[#f5f5f5]"
+                  }`}
+                >
+                  Todas ({todasAsLinhas.length})
+                </button>
+                {/* Da pior para a melhor: nota baixa é o que se procura aqui.
+                    Freelancer abaixo de 3 cai em baixa prioridade, então 1 e 2
+                    são as que exigem alguém olhando. */}
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setNotaFiltro(n)}
+                    className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                      notaFiltro === n
+                        ? "border-[#eca826] bg-[#eca826]/10 text-[#1d1d1b]"
+                        : "border-[#e5e5e5] bg-white text-[#737373] hover:bg-[#f5f5f5]"
+                    }`}
+                  >
+                    <Star className="h-3.5 w-3.5 fill-[#eca826] text-[#eca826]" />
+                    {n} ({porNota[n] ?? 0})
+                  </button>
+                ))}
+              </div>
+            }
+          />
+        </>
       )}
 
       {/* Modal Perfil do Avaliador */}
@@ -424,92 +323,6 @@ export default function AvaliacoesPage() {
               className="border-[#e5e5e5] text-[#737373] hover:bg-[#f7f7f7]"
             >
               Fechar
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Modal Aceitar Contestação */}
-      <Dialog open={!!modalAceitar} onOpenChange={(open) => !open && setModalAceitar(null)}>
-        <DialogContent>
-          <DialogClose onClick={() => setModalAceitar(null)} />
-          <DialogHeader>
-            <DialogTitle>Aceitar Contestação</DialogTitle>
-            <DialogDescription>Confirme os detalhes antes de aceitar a contestação.</DialogDescription>
-          </DialogHeader>
-          {modalAceitar && (
-            <div className="space-y-3 text-sm">
-              <div className="bg-[#f7f7f7] rounded-lg p-3">
-                <p className="text-[#737373]">Freelancer</p>
-                <p className="font-semibold text-[#1d1d1b]">{modalAceitar.freelancer}</p>
-              </div>
-              <div className="bg-[#f7f7f7] rounded-lg p-3">
-                <p className="text-[#737373]">Empresa</p>
-                <p className="font-semibold text-[#1d1d1b]">{modalAceitar.empresa}</p>
-              </div>
-              <div className="bg-[#f7f7f7] rounded-lg p-3">
-                <p className="text-[#737373]">Avaliação Original</p>
-                <p className="font-semibold text-[#1d1d1b] inline-flex items-center gap-1">
-                  <Star className="w-4 h-4 text-[#eca826] fill-[#eca826]" />
-                  {modalAceitar.avaliacaoOriginal}
-                </p>
-              </div>
-              <div className="bg-[#f7f7f7] rounded-lg p-3">
-                <p className="text-[#737373]">Contestação</p>
-                <p className="font-medium text-[#1d1d1b]">{modalAceitar.contestacao}</p>
-              </div>
-            </div>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setModalAceitar(null)} className="border-[#e5e5e5] text-[#737373] hover:bg-[#f7f7f7]">
-              Cancelar
-            </Button>
-            <Button className="bg-green-500 text-white hover:bg-green-600" onClick={() => { toast.info("Módulo de moderação ainda não existe — nada foi alterado (dados de demonstração)."); setModalAceitar(null); }}>
-              <Check className="w-4 h-4 mr-2" />
-              Confirmar
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Modal Rejeitar Contestação */}
-      <Dialog open={!!modalRejeitar} onOpenChange={(open) => !open && setModalRejeitar(null)}>
-        <DialogContent>
-          <DialogClose onClick={() => setModalRejeitar(null)} />
-          <DialogHeader>
-            <DialogTitle>Rejeitar Contestação</DialogTitle>
-            <DialogDescription>Confirme os detalhes antes de rejeitar a contestação.</DialogDescription>
-          </DialogHeader>
-          {modalRejeitar && (
-            <div className="space-y-3 text-sm">
-              <div className="bg-[#f7f7f7] rounded-lg p-3">
-                <p className="text-[#737373]">Freelancer</p>
-                <p className="font-semibold text-[#1d1d1b]">{modalRejeitar.freelancer}</p>
-              </div>
-              <div className="bg-[#f7f7f7] rounded-lg p-3">
-                <p className="text-[#737373]">Empresa</p>
-                <p className="font-semibold text-[#1d1d1b]">{modalRejeitar.empresa}</p>
-              </div>
-              <div className="bg-[#f7f7f7] rounded-lg p-3">
-                <p className="text-[#737373]">Avaliação Original</p>
-                <p className="font-semibold text-[#1d1d1b] inline-flex items-center gap-1">
-                  <Star className="w-4 h-4 text-[#eca826] fill-[#eca826]" />
-                  {modalRejeitar.avaliacaoOriginal}
-                </p>
-              </div>
-              <div className="bg-[#f7f7f7] rounded-lg p-3">
-                <p className="text-[#737373]">Contestação</p>
-                <p className="font-medium text-[#1d1d1b]">{modalRejeitar.contestacao}</p>
-              </div>
-            </div>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setModalRejeitar(null)} className="border-[#e5e5e5] text-[#737373] hover:bg-[#f7f7f7]">
-              Cancelar
-            </Button>
-            <Button className="bg-red-500 text-white hover:bg-red-600" onClick={() => { toast.info("Módulo de moderação ainda não existe — nada foi alterado (dados de demonstração)."); setModalRejeitar(null); }}>
-              <X className="w-4 h-4 mr-2" />
-              Confirmar
             </Button>
           </DialogFooter>
         </DialogContent>
