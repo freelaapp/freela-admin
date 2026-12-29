@@ -395,3 +395,31 @@ describe("ServerListFooter", () => {
     expect(footer()).toHaveTextContent("Você já abriu 500 linhas.");
   });
 });
+
+describe("ServerDataTable — dica de um filtro", () => {
+  beforeEach(() => {
+    nav.state.query = "";
+    fetchPage = vi.fn(twoPages);
+  });
+  afterEach(cleanup);
+
+  it("a dica aparece embaixo das opções", async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Screen
+          filters={[
+            {
+              kind: "chips",
+              key: "status",
+              label: "Situação",
+              allLabel: "Todas",
+              options: [{ value: "COMPLETED", label: "Concluído" }],
+              hint: "“Concluído” inclui os pagos por fora.",
+            },
+          ]}
+        />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("“Concluído” inclui os pagos por fora.")).toBeInTheDocument();
+  });
+});

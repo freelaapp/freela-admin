@@ -40,8 +40,8 @@ export interface FilterOption {
 }
 
 export type ServerFilter =
-  | { kind: "chips"; key: string; label: string; allLabel: string; options: readonly FilterOption[] }
-  | { kind: "select"; key: string; label: string; allLabel: string; options: readonly FilterOption[] }
+  | { kind: "chips"; key: string; label: string; allLabel: string; options: readonly FilterOption[]; hint?: string }
+  | { kind: "select"; key: string; label: string; allLabel: string; options: readonly FilterOption[]; hint?: string }
   | { kind: "toggle"; key: string; label: string; onValue: string; count?: number }
   | { kind: "dates"; fromKey: string; toKey: string; label: string }
   | {
@@ -196,6 +196,7 @@ function FilterControl({
       <div className="min-w-0">
         <p aria-hidden className="mb-1 text-xs font-medium text-[#525252]">{filter.label}</p>
         <ChoicePills aria-label={filter.label} options={options} value={value} onChange={set} className="[&_button]:min-h-11 [&_button]:focus:ring-[#1d1d1b] md:[&_button]:min-h-0" />
+        {filter.hint && <p className="mt-1 text-xs text-[#525252]">{filter.hint}</p>}
       </div>
     );
   }
@@ -209,6 +210,7 @@ function FilterControl({
           </option>
         ))}
       </NativeSelect>
+      {filter.hint && <p className="mt-1 text-xs text-[#525252]">{filter.hint}</p>}
     </div>
   );
 }
