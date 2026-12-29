@@ -12,6 +12,8 @@ const state = vi.hoisted(() => ({
   avulsa: null as VacancyItem | null,
   vacancies: undefined as VacancyItem[] | undefined,
   isSuperAdmin: false,
+  contactIds: [] as (string | undefined)[],
+  contact: undefined as { contactPhone: string; contactEmail: string | null; contactName: string | null } | undefined,
 }));
 const { mutation } = vi.hoisted(() => ({
   mutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -30,7 +32,12 @@ vi.mock("@/modules/admin/application/use-admin-vacancy-by-id", () => ({
   useAdminVacancyById: (id: string | null) => ({ data: id ? state.avulsa : undefined, isFetched: !!id, isError: false }),
   useFindAdminVacancy: () => async () => state.avulsa,
 }));
-vi.mock("@/modules/admin/application/use-admin-contractors", () => ({ useAdminContractors: () => ({ data: [] }) }));
+vi.mock("@/modules/admin/application/use-contractor-contacts", () => ({
+  useContractorContacts: (ids: (string | undefined)[]) => {
+    state.contactIds = ids;
+    return { contactOf: (id: string) => (id === "c1" ? state.contact : undefined) };
+  },
+}));
 vi.mock("@/modules/admin/application/use-admin-consultants", () => ({ useAdminConsultants: () => ({ data: [] }) }));
 vi.mock("@/modules/admin/application/use-issue-reports", () => ({ useOpenIssueReports: () => ({ data: [] }) }));
 vi.mock("@/modules/admin/application/use-vacancy-candidacies", () => ({
@@ -136,6 +143,7 @@ beforeEach(() => {
   state.vacancies = [vaga()];
   state.avulsa = null;
   state.isSuperAdmin = false;
+  state.contact = undefined;
 });
 
 describe("Vagas Empresa — modal 'Detalhes da vaga'", () => {
@@ -163,6 +171,15 @@ describe("Vagas Empresa — modal 'Detalhes da vaga'", () => {
     expect(screen.getByText("bruno@pix.com")).toBeInTheDocument();
     expect(screen.queryByText("Ana Souza")).not.toBeInTheDocument();
     expect(screen.queryByText("111.111.111-11")).not.toBeInTheDocument();
+  });
+
+  it("o contato vem só das empresas das vagas da tela e aparece nos detalhes", () => {
+    state.contact = { contactPhone: "11987654321", contactEmail: "bar@exemplo.com", contactName: "Zé" };
+    render(ui());
+    abrirTabela();
+    fireEvent.click(screen.getAllByTitle("Ver")[0]);
+    expect(state.contactIds.filter(Boolean)).toContain("c1");
+    expect(screen.getAllByRole("link", { name: /bar@exemplo.com/ })[0]).toHaveAttribute("href", "mailto:bar@exemplo.com");
   });
 
   it("não tem mais o botão \"Reiniciar\" (a API responde 422 VACANCY_RESTART_DISABLED desde 05/11)", () => {

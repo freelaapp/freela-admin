@@ -53,7 +53,9 @@ vi.mock("@/modules/auth/application/use-area-guard", () => ({
 vi.mock("@/modules/admin/application/use-admin-vacancies", () => ({
   useAdminVacancies: () => ({ data: state.vacancies, isLoading: false, isError: false, isFetching: false }),
 }));
-vi.mock("@/modules/admin/application/use-admin-contractors", () => ({ useAdminContractors: () => ({ data: [] }) }));
+vi.mock("@/modules/admin/application/use-contractor-contacts", () => ({
+  useContractorContacts: () => ({ contactOf: () => undefined }),
+}));
 vi.mock("@/modules/admin/application/use-admin-consultants", () => ({ useAdminConsultants: () => ({ data: [] }) }));
 vi.mock("@/modules/admin/application/use-issue-reports", () => ({ useOpenIssueReports: () => ({ data: [] }) }));
 vi.mock("@/modules/admin/application/use-vacancy-candidacies", () => ({

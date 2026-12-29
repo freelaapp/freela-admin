@@ -28,7 +28,9 @@ vi.mock("@/modules/admin/application/use-admin-vacancy-by-id", () => ({
   useAdminVacancyById: () => ({ data: undefined, isFetched: false, isError: false }),
   useFindAdminVacancy: () => async () => null,
 }));
-vi.mock("@/modules/admin/application/use-admin-contractors", () => ({ useAdminContractors: () => ({ data: [] }) }));
+vi.mock("@/modules/admin/application/use-contractor-contacts", () => ({
+  useContractorContacts: () => ({ contactOf: () => undefined }),
+}));
 vi.mock("@/modules/admin/application/use-admin-consultants", () => ({ useAdminConsultants: () => ({ data: [] }) }));
 vi.mock("@/modules/admin/application/use-issue-reports", () => ({ useOpenIssueReports: () => ({ data: [] }) }));
 vi.mock("@/modules/admin/application/use-vacancy-candidacies", () => ({

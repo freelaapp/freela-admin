@@ -24,7 +24,9 @@ vi.mock("@/modules/auth/application/use-auth", () => ({
 vi.mock("@/modules/auth/application/use-area-guard", () => ({
   useAreaGuard: () => ({ isChecking: false, allowed: true }),
 }));
-vi.mock("@/modules/admin/application/use-admin-contractors", () => ({ useAdminContractors: () => ({ data: [] }) }));
+vi.mock("@/modules/admin/application/use-contractor-contacts", () => ({
+  useContractorContacts: () => ({ contactOf: () => undefined }),
+}));
 vi.mock("@/modules/admin/application/use-admin-consultants", () => ({
   useAdminConsultants: () => ({
     data: [
