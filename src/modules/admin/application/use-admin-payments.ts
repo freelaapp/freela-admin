@@ -13,7 +13,12 @@ type Filters = {
 export const PAYMENT_STATUS_FILTER = ["COMPLETED", "PENDING", "REFUNDED", "EXPIRED", "FAILED"] as const;
 export const PAYMENT_METHOD_FILTER = ["PIX", "INVOICE", "WALLET", "CREDIT_CARD", "DEBIT_CARD", "BOLETO"] as const;
 
-const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+/** A regra da API: o dia tem de existir (o `Date` sozinho rola 30/02 para 02/03). */
+export const isDay = (value: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+};
 
 /**
  * Pagamentos, uma página por vez, direto do banco. A chave fica sob `["admin","payments"]`: quem
