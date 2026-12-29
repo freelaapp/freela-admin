@@ -27,6 +27,9 @@ export interface ExportButtonProps {
 /** A última linha que a API escreve quando a exportação falha no meio. */
 const INCOMPLETE = "ERRO: exportação incompleta";
 
+/** Anel escuro: o âmbar do `Button` não passa no contraste. */
+const BUTTON_FOCUS = "focus-visible:ring-[#1d1d1b] focus-visible:ring-offset-2";
+
 const TEXTS = {
   incomplete: "O arquivo saiu incompleto e não foi salvo. Tente de novo.",
   running: "Já há uma exportação em andamento. Tente de novo em um minuto.",
@@ -90,7 +93,7 @@ export function ExportButton({ download, noun, total, activeFilters, personalDat
         variant="outline"
         disabled={nothing}
         onClick={() => setOpen(true)}
-        className="h-11 md:h-9"
+        className={`h-11 md:h-9 ${BUTTON_FOCUS}`}
       >
         <Download aria-hidden className="h-4 w-4" />
         Baixar planilha
@@ -108,12 +111,11 @@ export function ExportButton({ download, noun, total, activeFilters, personalDat
             e.stopPropagation();
             close();
           }}
-          className="max-h-[85vh] overflow-y-auto"
-        >
+          >
           <h2 ref={title} id={titleId} tabIndex={-1} className="text-lg font-bold text-[#1d1d1b]" style={{ fontFamily: "var(--font-display)" }}>
             Baixar planilha
           </h2>
-          <div className="mt-3 space-y-2 text-sm text-[#525252]">
+          <div className="mt-3 max-h-[55vh] space-y-2 overflow-y-auto text-sm text-[#525252]">
             {total && (
               <p>
                 Vão sair {total.approx ? "cerca de " : ""}
@@ -144,11 +146,11 @@ export function ExportButton({ download, noun, total, activeFilters, personalDat
             </p>
           )}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={close} className="h-11 md:h-9">
+            <Button type="button" variant="outline" onClick={close} className={`h-11 md:h-9 ${BUTTON_FOCUS}`}>
               {status === "done" ? "Fechar" : "Cancelar"}
             </Button>
             {status !== "done" && (
-              <Button type="button" variant="secondary" onClick={() => void start()} disabled={status === "running"} className="h-11 md:h-9">
+              <Button type="button" variant="secondary" onClick={() => void start()} disabled={status === "running"} className={`h-11 md:h-9 ${BUTTON_FOCUS}`}>
                 Baixar
               </Button>
             )}

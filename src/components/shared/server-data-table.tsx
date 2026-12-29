@@ -79,6 +79,8 @@ const MANY_ROWS = 500;
 const SLOW_MS = 5000;
 
 const FIELD_FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d1d1b]";
+/** Anel escuro nos botões: o âmbar do `Button` não passa no contraste. */
+const BUTTON_FOCUS = "focus-visible:ring-[#1d1d1b] focus-visible:ring-offset-2";
 const DATE_INPUT = `h-11 rounded-lg border border-[#8c8c8c] bg-white px-3 text-base text-[#1d1d1b] md:h-9 md:text-sm ${FIELD_FOCUS}`;
 
 const dayText = (iso: string) => iso.split("-").reverse().join("/");
@@ -192,14 +194,14 @@ function FilterControl({
     return (
       <div className="min-w-0">
         <p aria-hidden className="mb-1 text-xs font-medium text-[#525252]">{filter.label}</p>
-        <ChoicePills aria-label={filter.label} options={options} value={value} onChange={set} className="[&_button]:min-h-11 md:[&_button]:min-h-0" />
+        <ChoicePills aria-label={filter.label} options={options} value={value} onChange={set} className="[&_button]:min-h-11 [&_button]:focus:ring-[#1d1d1b] md:[&_button]:min-h-0" />
       </div>
     );
   }
   return (
     <div className="min-w-0">
       <label htmlFor={id} className="mb-1 block text-xs font-medium text-[#525252]">{filter.label}</label>
-      <NativeSelect id={id} value={value} onChange={(e) => set(e.target.value)} className="min-h-11 text-base md:min-h-9 md:text-sm">
+      <NativeSelect id={id} value={value} onChange={(e) => set(e.target.value)} className="min-h-11 text-base focus:ring-[#1d1d1b] md:min-h-9 md:text-sm">
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -263,12 +265,12 @@ export function ServerListFooter({
         )}
       </div>
       {failed ? (
-        <Button type="button" variant="outline" data-list-retry onClick={onLoadMore} className="h-11 w-full md:w-auto">
+        <Button type="button" variant="outline" data-list-retry onClick={onLoadMore} className={`h-11 w-full md:w-auto ${BUTTON_FOCUS}`}>
           {LIST_TEXTS.retry}
         </Button>
       ) : (
         hasMore && (
-          <Button type="button" variant="outline" onClick={onLoadMore} disabled={isLoadingMore || isUpdating} className="h-11 w-full md:w-auto">
+          <Button type="button" variant="outline" onClick={onLoadMore} disabled={isLoadingMore || isUpdating} className={`h-11 w-full md:w-auto ${BUTTON_FOCUS}`}>
             {isLoadingMore ? LIST_TEXTS.loading : LIST_TEXTS.loadMore}
           </Button>
         )
@@ -298,7 +300,7 @@ export function NewRowsNotice({ difference, exact = false, noun, onShow, announc
       )}
       {text && (
         <div className="flex justify-center border-b border-[#e5e5e5] p-2">
-          <Button type="button" variant="outline" onClick={onShow} className="h-11 md:h-9">
+          <Button type="button" variant="outline" onClick={onShow} className={`h-11 md:h-9 ${BUTTON_FOCUS}`}>
             {text} · {difference < 0 ? LIST_TEXTS.refresh : "Mostrar"}
           </Button>
         </div>
@@ -375,12 +377,12 @@ export function ServerListState({
             {failureText(kind, noun)}
           </p>
           {kind === "invalid" && onClear && (
-            <Button type="button" variant="outline" onClick={onClear} className="h-11">
+            <Button type="button" variant="outline" onClick={onClear} className={`h-11 ${BUTTON_FOCUS}`}>
               {LIST_TEXTS.clearFilters}
             </Button>
           )}
           {canRetry && onRetry && (
-            <Button type="button" variant="outline" onClick={onRetry} className="h-11">
+            <Button type="button" variant="outline" onClick={onRetry} className={`h-11 ${BUTTON_FOCUS}`}>
               {LIST_TEXTS.retry}
             </Button>
           )}
@@ -398,7 +400,7 @@ export function ServerListState({
           <p className="font-medium text-[#1d1d1b]">{noMatchTitle(noun, activeText)}</p>
           <p>{noMatchHint(searchKind, phone)}</p>
           {onClear && (
-            <Button type="button" variant="outline" onClick={onClear} className="h-11">
+            <Button type="button" variant="outline" onClick={onClear} className={`h-11 ${BUTTON_FOCUS}`}>
               {LIST_TEXTS.clearAll}
             </Button>
           )}
@@ -546,7 +548,7 @@ export function ServerDataTable<Row extends { id?: string | number }>(props: Ser
         )}
 
         {collapsible && (
-          <Button type="button" variant="outline" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((v) => !v)} className="h-11 w-full">
+          <Button type="button" variant="outline" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((v) => !v)} className={`h-11 w-full ${BUTTON_FOCUS}`}>
             {active.length ? `Filtros (${active.length})` : "Filtros"}
             {filtersOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
           </Button>
@@ -564,13 +566,13 @@ export function ServerDataTable<Row extends { id?: string | number }>(props: Ser
 
         <div className="flex flex-wrap items-center gap-2">
           {table.isActive && (
-            <Button type="button" variant="ghost" onClick={table.clearFilters} className="h-11 md:h-9">
+            <Button type="button" variant="ghost" onClick={table.clearFilters} className={`h-11 md:h-9 ${BUTTON_FOCUS}`}>
               {LIST_TEXTS.clearFilters}
             </Button>
           )}
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {actions}
-            <Button type="button" variant="outline" onClick={() => void table.refresh("first")} className="h-11 md:h-9">
+            <Button type="button" variant="outline" onClick={() => void table.refresh("first")} className={`h-11 md:h-9 ${BUTTON_FOCUS}`}>
               {busy && <Loader2 aria-hidden className="h-4 w-4 animate-spin motion-reduce:animate-none" />}
               {LIST_TEXTS.refresh}
             </Button>
@@ -581,7 +583,7 @@ export function ServerDataTable<Row extends { id?: string | number }>(props: Ser
       {table.droppedFilters.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e5e5e5] px-4 py-2 text-sm text-[#8a5300]">
           <p>{LIST_TEXTS.droppedFilters}</p>
-          <Button type="button" variant="ghost" onClick={table.dismissDropped} className="h-11 md:h-9">
+          <Button type="button" variant="ghost" onClick={table.dismissDropped} className={`h-11 md:h-9 ${BUTTON_FOCUS}`}>
             Entendi
           </Button>
         </div>

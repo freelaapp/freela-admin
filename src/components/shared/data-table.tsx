@@ -296,7 +296,7 @@ export function DataTable<T extends { id?: string | number }>({
                             <ChevronDown className="w-3.5 h-3.5 text-[#eca826]" />
                           )
                         ) : (
-                          <ChevronsUpDown className="w-3.5 h-3.5 text-[#a3a3a3]" />
+                          <ChevronsUpDown className={`w-3.5 h-3.5 ${asButton ? "text-[#737373]" : "text-[#a3a3a3]"}`} />
                         ))}
                     </>
                   );
