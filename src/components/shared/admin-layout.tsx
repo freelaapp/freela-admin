@@ -30,6 +30,7 @@ import {
   VolumeX,
   Search,
   Menu,
+  Inbox,
   X,
   LogOut,
   Wallet,
@@ -57,6 +58,7 @@ import {
   MessagesSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { CasesNavItem, CasesShortcut } from "@/components/shared/cases-nav";
 import { hasNavCount, NavCount } from "@/components/shared/nav-count";
 import { WhenQueryClient } from "@/components/shared/when-query-client";
 import { useMapEnabled } from "@/modules/admin/application/use-map-enabled";
@@ -69,6 +71,7 @@ import {
   productIdFromPath,
   type NavItem,
 } from "@/modules/shared/domain/products";
+import { CASES_PERMISSIONS } from "@/modules/auth/domain/permissions";
 
 /**
  * Nav da vertical de SERVIÇOS (as rotas ficam na raiz por retrocompatibilidade).
@@ -79,6 +82,8 @@ import {
  */
 const navItems: NavItem[] = [
   { label: "Dashboard", icon: LayoutDashboard, path: "/dashboard" },
+  // Central de casos: o item se desenha sozinho (`CasesNavItem`) e só aparece com a Central ligada.
+  { label: "Casos", icon: Inbox, path: "/casos", permissionAny: CASES_PERMISSIONS },
   { label: "Engajamento", icon: Activity, path: "/engajamento" },
   { label: "Freelancers", icon: Users, path: "/freelancers", permission: "FREELANCERS" },
   // Fluxo v2, fatia G: quem não pode se candidatar (mesma chave das infrações, FREELANCERS).
@@ -345,6 +350,13 @@ export function AdminLayout({
         <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-1">
           {visibleNavItems.map((item) => {
             const active = pathname === item.path;
+            if (item.path === "/casos") {
+              return (
+                <WhenQueryClient key={item.path}>
+                  <CasesNavItem pathname={pathname} onNavigate={() => setSidebarOpen(false)} />
+                </WhenQueryClient>
+              );
+            }
             return (
               <Link
                 key={item.path}
@@ -420,6 +432,10 @@ export function AdminLayout({
           </div>
 
           <div className="flex items-center gap-3 ml-auto">
+            {/* Atalho da Central: no celular o menu fica escondido. */}
+            <WhenQueryClient>
+              <CasesShortcut />
+            </WhenQueryClient>
             {/* Alerta sonoro de vaga nova. Fica no layout (não numa página) para
                 valer com o painel aberto em qualquer tela — inclusive na TV. */}
             <button
