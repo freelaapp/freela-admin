@@ -41,7 +41,7 @@ const REISSUE_PATH = 'Depois dos reenvios automáticos, o caminho é o botão "R
  * A regra do reenvio automático da nota FAILED (API-3g, `invoice-nfse-retry.ts`):
  * até 6 reenvios, na varredura das :20, com a espera mínima de cada um, só na
  * janela de 14 dias depois do pagamento. Depois deles, o "Reemitir nota" (quando
- * a API manda `actions.nfseReissue`).
+ * a API habilita `actions.nfseReissue`).
  */
 function retryRule(retryUntil: string, reissueAvailable: boolean): string {
   const rule = `reenvio automático da nota da fatura: até 6 reenvios, na varredura dos 20 min de cada hora, com espera mínima de 1 h, 3 h, 6 h, 12 h, 24 h e 24 h depois do envio anterior (o 1º conta da criação da nota), só nos 14 dias depois do pagamento (até ${ddmm(retryUntil)}). Tomador sem CPF/CNPJ não é reenviado.`;

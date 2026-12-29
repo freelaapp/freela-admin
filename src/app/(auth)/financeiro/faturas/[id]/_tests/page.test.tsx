@@ -611,6 +611,9 @@ describe("Detalhe da fatura — Reemitir nota", () => {
       "Reemitir nota: Os reenvios automáticos ainda estão em andamento.",
     );
     expect(note).toHaveTextContent("Reemitir nota: Os reenvios automáticos ainda estão em andamento.");
+    // Botão que não funciona: o quadro da recusa não manda usá-lo.
+    expect(note).toHaveTextContent("Sem nova tentativa automática. Fale com o time de tecnologia.");
+    expect(note).not.toHaveTextContent(/use "Reemitir nota"|o botão "Reemitir nota"|Na reemissão/);
   });
 
   it("habilitado: o quadro aponta para o botão e o diálogo mostra a recusa e os dados atuais", async () => {
