@@ -2137,7 +2137,7 @@ export default function JobsPage() {
           <DialogFooter>
             {modalDetalhes && modalDetalhes.status !== "cancelled" && faltaNaVaga && (
               <p className="w-full text-sm text-[#525252] sm:w-auto sm:flex-1 sm:self-center">
-                Falta confirmada: a vaga está encerrada e não há o que finalizar nem cancelar.
+                Falta confirmada: a vaga está encerrada. Se o dinheiro da empresa não voltou, veja o Financeiro.
               </p>
             )}
             {modalDetalhes && modalDetalhes.status !== "cancelled" && !faltaNaVaga && (

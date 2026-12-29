@@ -319,7 +319,9 @@ describe("detalhe da vaga: modo operacional", () => {
   // A falta confirmada deixa a vaga CLOSED e o serviço COMPLETED: "Finalizar e pagar" gravava um
   // repasse que falhou, de valor zero, e não há vaga a cancelar.
   describe("falta confirmada: sem 'Finalizar e pagar' nem 'Cancelar Vaga'", () => {
-    const FRASE = "Falta confirmada: a vaga está encerrada e não há o que finalizar nem cancelar.";
+    // O estorno pode ter falhado (o robô desiste e avisa a equipe): a frase não pode negar o problema.
+    const FRASE =
+      "Falta confirmada: a vaga está encerrada. Se o dinheiro da empresa não voltou, veja o Financeiro.";
     const comServico = (over: Partial<VacancyItem> = {}): VacancyItem => ({
       ...vagaFechada(),
       job: { id: "job-1", status: "COMPLETED" },

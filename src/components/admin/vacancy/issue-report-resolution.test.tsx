@@ -63,7 +63,9 @@ describe("Resolver problema com a vaga: falta confirmada", () => {
     expect(screen.queryByText(/use finalizar cheio/)).toBeNull();
     expect(screen.getByRole("button", { name: "Arquivar relato" })).toBeEnabled();
     expect(
-      screen.getByText("Falta confirmada: a vaga está encerrada. Aqui só dá para arquivar o relato."),
+      screen.getByText(
+        "Falta confirmada: a vaga está encerrada. Se o dinheiro da empresa não voltou, veja o Financeiro. Aqui só dá para arquivar o relato.",
+      ),
     ).toBeInTheDocument();
   });
 
