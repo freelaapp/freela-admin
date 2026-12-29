@@ -105,7 +105,8 @@ export function CaseStage({ stage, isCurrent, deciding, children }: CaseStagePro
       ? []
       : stage.choices.filter((c) => c.choice !== "REOPEN" && c.choice !== "UNDO_PENALTY");
   // A resposta de falta de gente vem presa ao alarme mais antigo, mas fecha todos os da vaga.
-  const staffing = answers.some((c) => c.choice.startsWith("STAFFING_"));
+  // Só com o formulário: travada, o link de cada alarme é o caminho até a Fila.
+  const staffing = mode === "decide" && answers.some((c) => c.choice.startsWith("STAFFING_"));
   const presence = answers.some((c) => PRESENCE_ANSWER.test(c.choice));
   const direct = open.filter(
     (s) =>

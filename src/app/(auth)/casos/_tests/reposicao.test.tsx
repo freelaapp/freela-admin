@@ -201,6 +201,22 @@ describe("falta de gente (fatia 6b)", () => {
     expect(todayLinks()).toHaveLength(0);
   });
 
+  it("travada com saída e dois alarmes: cada alarme mantém o seu link para a Fila", async () => {
+    const path = "/fila-do-suporte?caso=fila-al-1";
+    const choices = trio.map((c) => ({
+      ...c,
+      enabled: false,
+      disabledReason: "Por aqui ainda não dá para fechar o alarme.",
+      disabledPath: path,
+    }));
+    await show(detail({ stages: [stage({ choices, signals: [alarm("al-1"), alarm("al-2")] })] }));
+    const links = screen.getAllByRole("link", { name: /Decidir em Fila do suporte/ });
+    expect(links.map((l) => l.getAttribute("href")).sort()).toEqual([
+      path,
+      "/fila-do-suporte?caso=fila-al-2",
+    ]);
+  });
+
   it("sistema cuidando: a frase, sem formulário; a Fila e o suplente continuam à mão", async () => {
     await show(detail({ stages: [stage({ state: "WATCHING" })] }));
     expect(screen.getByText(WATCHING)).toBeInTheDocument();
