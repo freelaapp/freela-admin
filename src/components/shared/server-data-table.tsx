@@ -469,11 +469,14 @@ export function ServerDataTable<Row extends { id?: string | number }>(props: Ser
   const sectionRef = useRef<HTMLElement>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const searchId = useId();
+  const hintId = useId();
+  const shortId = useId();
   const { message, loadMore } = useListAnnouncements(props, sectionRef);
 
   const active = describeActiveFilters(filters, table.filters);
   const collapsible = layout === "cards" && filters.length >= COLLAPSE_FROM;
   const rows = table.rows;
+  const hasHint = !!(search?.hint || search?.phone);
   const state =
     layout === null || table.isLoading || (rows.length === 0 && table.isFiltering)
       ? ("loading" as const)
@@ -517,6 +520,8 @@ export function ServerDataTable<Row extends { id?: string | number }>(props: Ser
                 enterKeyHint="search"
                 maxLength={80}
                 value={table.search.value}
+                aria-describedby={[hasHint && hintId, table.search.tooShort && shortId].filter(Boolean).join(" ") || undefined}
+                aria-invalid={table.search.tooShort || undefined}
                 placeholder={search.placeholder}
                 onChange={(e) => table.search.onChange(e.target.value)}
                 onKeyDown={(e) => {
@@ -540,10 +545,17 @@ export function ServerDataTable<Row extends { id?: string | number }>(props: Ser
                 </button>
               )}
             </div>
-            {(search.hint || search.phone) && (
-              <p className="mt-1 text-xs text-[#525252]">{search.hint ?? LIST_TEXTS.phoneHint}</p>
+            {hasHint && (
+              <p id={hintId} className="mt-1 text-xs text-[#525252]">{search.hint ?? LIST_TEXTS.phoneHint}</p>
             )}
-            {table.search.tooShort && <p className="mt-1 text-xs text-[#8a5300]">{searchTooShortText(table.search.min)}</p>}
+            {/* A região existe antes do texto, senão o leitor de tela não o anuncia. */}
+            <div aria-live="polite">
+              {table.search.tooShort && (
+                <p id={shortId} className="mt-1 text-xs text-[#8a5300]">
+                  {searchTooShortText(table.search.min)}
+                </p>
+              )}
+            </div>
           </div>
         )}
 

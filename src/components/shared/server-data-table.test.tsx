@@ -240,6 +240,17 @@ describe("ServerDataTable — busca e filtros", () => {
     expect(search()).toHaveValue("");
   });
 
+  it("a dica e o aviso de tamanho mínimo são lidos junto do campo, e o aviso é anunciado", async () => {
+    mount({ search: { placeholder: "Nome ou telefone", phone: true } });
+    await ready();
+    expect(search()).toHaveAccessibleDescription("Para telefone, comece pelo DDD.");
+    expect(search()).not.toHaveAttribute("aria-invalid");
+    fireEvent.change(search(), { target: { value: "ab" } });
+    expect(search()).toHaveAccessibleDescription("Para telefone, comece pelo DDD. Digite pelo menos 3 letras ou 4 números.");
+    expect(search()).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Digite pelo menos 3 letras ou 4 números.").parentElement).toHaveAttribute("aria-live", "polite");
+  });
+
   it("um toque filtra; datas invertidas avisam e não vão para a API", async () => {
     mount();
     await ready();
