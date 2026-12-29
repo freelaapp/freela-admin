@@ -425,7 +425,7 @@ export function DataTable<T extends { id?: string | number }>({
               {sortedData.map((row, rowIdx) => (
                 <li key={rowKey(row, rowIdx)} {...rowFocusProps(row, rowIdx)} className="rounded-lg border border-[#e5e5e5] bg-white p-3 text-sm">
                   {card.title !== null && (
-                    <div id={`${cardId}-${rowIdx}`} className="break-words font-semibold text-[#1d1d1b]">
+                    <div id={card.more.length > 0 ? `${cardId}-${rowIdx}` : undefined} className="break-words font-semibold text-[#1d1d1b]">
                       {renderCell(columns[card.title], row)}
                     </div>
                   )}
