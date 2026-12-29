@@ -330,11 +330,8 @@ function InvoiceDetail({ detail }: { detail: AdminInvoiceDetail }) {
           invoiceStatus={invoice.status}
           reissueAvailable={!!detail.actions.nfseReissue?.enabled}
           hasPlanNotes={planNotes.length > 0}
-          onlyPlan={
-            planNotes.length > 0 &&
-            report.services.length === 0 &&
-            report.additionalHours.length === 0
-          }
+          // A mesma regra da API (`invoice-nfse-view.ts`): todas as linhas são a mensalidade.
+          onlyPlan={lines.length > 0 && lines.every((line) => line.kind === "SUBSCRIPTION")}
         />
         <NfseReissueAction detail={detail} />
       </Section>

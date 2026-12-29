@@ -56,6 +56,7 @@ const NO_RETRY_SOURCE =
  * (`invoice-nfse-view.ts`): se mudar lá, tem de mudar aqui.
  */
 const ONLY_PLAN_CALC = "Esta fatura só tem a mensalidade do plano";
+const ONLY_PLAN_TEXT = `${ONLY_PLAN_CALC}, que tem nota fiscal própria.`;
 
 /**
  * Começo do texto de situação da mensalidade cancelada de propósito, enquanto a API
@@ -120,7 +121,9 @@ export function InvoiceNfseBlock({
   // Fatura cancelada não reemite: nenhum texto pode mandar para o botão.
   const canReissue = reissueAvailable && !invoiceCancelled;
   const noteCancelled = nfse.cancelled === true;
-  const onlyPlanNone = nfse.status === "NONE" && nfse.calc.startsWith(ONLY_PLAN_CALC);
+  // `onlyPlan` vale mesmo quando a API ainda manda o texto de taxa zero.
+  const sentByApi = nfse.calc.startsWith(ONLY_PLAN_CALC);
+  const onlyPlanNone = nfse.status === "NONE" && (onlyPlan || sentByApi);
   const badge = noteCancelled
     ? CANCELLED_BADGE
     : onlyPlanNone
@@ -136,7 +139,7 @@ export function InvoiceNfseBlock({
     return (
       <div className="space-y-2 text-sm">
         <Badge {...badge} />
-        <p className="text-[#1d1d1b]">{nfse.calc}</p>
+        <p className="text-[#1d1d1b]">{sentByApi ? nfse.calc : ONLY_PLAN_TEXT}</p>
       </div>
     );
   }
@@ -414,7 +417,7 @@ function pendingText(status: InvoiceStatus, hasPlanNotes: boolean, onlyPlan: boo
       ? "Fatura cancelada: sem nota fiscal da taxa."
       : "Fatura cancelada: sem nota fiscal.";
   }
-  if (onlyPlan) return `${ONLY_PLAN_CALC}, que tem nota fiscal própria.`;
+  if (onlyPlan) return ONLY_PLAN_TEXT;
   if (status === "ISSUED") return "A nota sai quando a fatura for paga ou quitada com crédito.";
   return "A nota desta fatura ainda não saiu; sai em seguida.";
 }

@@ -953,7 +953,25 @@ const PLAN_NOTE: AdminInvoiceSubscriptionNfse = {
 };
 
 const ONLY_PLAN_CALC = "Esta fatura só tem a mensalidade do plano, que tem nota fiscal própria.";
-const ONLY_PLAN_REPORT = { ...PAID.report, services: [], additionalHours: [] };
+/** A linha da mensalidade vem em `adjustments`, como qualquer débito que não é serviço. */
+const PLAN_LINE = {
+  lineId: "line-plano-1",
+  kind: "SUBSCRIPTION",
+  serviceDate: null,
+  title: "Mensalidade do plano Vip",
+  amount: "R$ 199,00",
+  amountInCents: 19900,
+  calc: "mensalidade do plano Vip = R$ 199,00",
+  source: null,
+};
+const onlyPlanReport = (report: AdminInvoiceDetail["report"]) => ({
+  ...report,
+  services: [],
+  additionalHours: [],
+  adjustments: [PLAN_LINE],
+  credits: [],
+});
+const ONLY_PLAN_REPORT = onlyPlanReport(PAID.report);
 
 const planSection = () => screen.getByRole("region", { name: "Nota fiscal da mensalidade" });
 const show = async (detail: AdminInvoiceDetail) => {
@@ -1030,12 +1048,43 @@ describe("Detalhe da fatura — nota da mensalidade e nota cancelada", () => {
   it("em aberto só com a mensalidade: não promete nota da taxa", async () => {
     const note = await show({
       ...DETAIL,
-      report: { ...DETAIL.report, services: [], additionalHours: [] },
+      report: onlyPlanReport(DETAIL.report),
       subscriptionNfse: [{ ...PLAN_NOTE, status: "WAITING_PAYMENT", number: null, pdfUrl: null }],
     });
 
     expect(note).toHaveTextContent(ONLY_PLAN_CALC);
     expect(note).not.toHaveTextContent("quando a fatura for paga");
+  });
+
+  const OLD_NONE: AdminInvoiceNfse = {
+    ...NOTE,
+    status: "NONE",
+    number: null,
+    pdfUrl: null,
+    amountInCents: 0,
+    calc: "nenhum serviço com taxa nesta fatura = 0,00",
+  };
+
+  it("API no ar (texto antigo e sem `subscriptionNfse`), só a mensalidade: não diz 'taxa zero'", async () => {
+    const note = await show({ ...PAID, report: ONLY_PLAN_REPORT, nfse: OLD_NONE });
+
+    expect(within(note).getByText("Sem nota da taxa")).toBeInTheDocument();
+    expect(note).toHaveTextContent(ONLY_PLAN_CALC);
+    expect(note).not.toHaveTextContent(/nada a emitir|nenhum serviço com taxa|Conta:/);
+  });
+
+  it.each([
+    ["um crédito", { credits: DETAIL.report.credits }],
+    ["outro débito", { adjustments: [PLAN_LINE, { ...PLAN_LINE, lineId: "l9", kind: "MANUAL_DEBIT" }] }],
+  ])("mensalidade com %s junto: não é fatura só com a mensalidade", async (_name, extra) => {
+    const note = await show({
+      ...DETAIL,
+      report: { ...onlyPlanReport(DETAIL.report), ...extra },
+      subscriptionNfse: [{ ...PLAN_NOTE, status: "WAITING_PAYMENT", number: null, pdfUrl: null }],
+    });
+
+    expect(note).toHaveTextContent("A nota sai quando a fatura for paga ou quitada com crédito.");
+    expect(note).not.toHaveTextContent("só tem a mensalidade");
   });
 
   it("cancelada com a nota emitida: avisa que ela continua valendo na prefeitura", async () => {
