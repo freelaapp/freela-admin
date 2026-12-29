@@ -3,8 +3,9 @@ import { z } from "zod";
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 
 /**
- * Central de casos, leitura da lista: `GET /v1/bars-restaurants/admin/cases` e `/cases/counts`.
- * Com `CASES_MODE` diferente de `ON` (ou com a API de antes) as duas respondem 404.
+ * Central de casos: a lista (`GET /v1/bars-restaurants/admin/cases`), os números (`/cases/counts`),
+ * o caso aberto (`/cases/:id`) e as três gravações (pegar, contato e nota).
+ * Com `CASES_MODE` diferente de `ON` (ou com a API de antes) tudo responde 404.
  *
  * Validado com Zod na fronteira. Campo que não muda dinheiro e falta vira `null`. Um item da lista
  * que não passa não some calado: é contado em `unreadable`, e a tela diz quantos são.
@@ -179,3 +180,109 @@ export async function getCaseCounts(
   const res = await casesApi.get("/cases/counts", { params, signal });
   return countsSchema.parse(res.data?.data);
 }
+
+// ---------------------------------------------------------------------------
+// O caso aberto
+
+/** Só endereço do próprio Admin vira link. */
+const internalPath = z.string().regex(/^\/(?![\/\\])/);
+const linkSchema = z.object({ label: z.string(), path: internalPath });
+
+/**
+ * `warning` tem três estados e os três mudam a tela: texto (avisa antes do link), `null` (só o link)
+ * e AUSENTE (sem link). Por isso não há valor padrão nele.
+ */
+const todaySchema = linkSchema.extend({
+  warning: z.string().nullable().optional().catch(undefined),
+});
+
+const signalSchema = z.object({
+  id: z.string(),
+  source: z.string(),
+  sourceId: z.string(),
+  label: z.string(),
+  openedAt: z.string(),
+  state: z.enum(["OPEN", "CLOSED"]),
+  outcomeLabel: z.string().nullable().catch(null),
+  today: todaySchema.nullable().catch(null),
+});
+
+const stageSchema = z.object({
+  stage: groupSchema,
+  state: z.enum(["OPEN", "WAITING", "WATCHING", "DONE"]),
+  canDecide: z.boolean(),
+  blockedReason: z.string().nullable().catch(null),
+  signals: z.array(signalSchema),
+  nextStep: z.string().nullable().catch(null),
+  /** Só o que diz o que a etapa mostra; o resto da opção chega com a decisão (fatia 4b). */
+  choices: z.array(z.object({ choice: z.string(), enabled: z.boolean() })).catch([]),
+});
+
+const contactSchema = z.object({ name: z.string(), phone: z.string().nullable() }).nullable();
+
+const factSchema = z.object({
+  side: z.enum(["COMPANY", "PROVIDER", "SYSTEM"]),
+  text: z.string(),
+  at: z.string().nullable().catch(null),
+  known: z.boolean(),
+});
+
+const timelineSchema = z.object({
+  id: z.string(),
+  at: z.string(),
+  who: z.string(),
+  text: z.string(),
+  note: z.string().nullable().catch(null),
+  noteErased: z.boolean().catch(false),
+  origin: z.enum(["CASE", "QUEUE_CONTACT", "CHECKLIST"]).catch("CASE"),
+});
+
+const detailSchema = z.object({
+  case: itemSchema.extend({
+    /** `null` no lugar de um lado = esta pessoa não pode ver o telefone dele. */
+    contacts: z.object({ person: contactSchema, company: contactSchema }),
+  }),
+  stages: z.array(stageSchema),
+  facts: z.array(factSchema),
+  timeline: z.array(timelineSchema),
+  timelineTruncated: z.boolean().catch(false),
+  links: z.array(linkSchema).catch([]),
+  pendingDecision: z
+    .object({ at: z.string(), byName: z.string(), mine: z.boolean() })
+    .nullable()
+    .catch(null),
+  sources: z.array(sourceSchema).catch([]),
+});
+
+export type CaseDetail = z.infer<typeof detailSchema>;
+export type CaseStageView = z.infer<typeof stageSchema>;
+export type CaseSignal = z.infer<typeof signalSchema>;
+export type CaseFact = z.infer<typeof factSchema>;
+export type CaseTimelineItem = z.infer<typeof timelineSchema>;
+export type CaseContactPhone = z.infer<typeof contactSchema>;
+
+export interface CaseContactBody {
+  with: "COMPANY" | "PROVIDER";
+  channel: "CALL" | "WHATSAPP";
+  result: "TALKED" | "NO_ANSWER";
+}
+
+const casePath = (id: string) => `/cases/${encodeURIComponent(id)}`;
+
+export async function getCase(id: string, signal?: AbortSignal): Promise<CaseDetail> {
+  const res = await casesApi.get(casePath(id), { signal });
+  return detailSchema.parse(res.data?.data);
+}
+
+/** Gravou: fora do formato vira `null`, e a tela relê o caso em vez de dizer que falhou. */
+async function write(path: string, body: unknown): Promise<CaseDetail | null> {
+  const res = await casesApi.post(path, body);
+  const parsed = detailSchema.safeParse(res.data?.data);
+  return parsed.success ? parsed.data : null;
+}
+
+export const assumeCase = (id: string, takeOver: boolean) =>
+  write(`${casePath(id)}/assume`, { takeOver });
+export const registerCaseContact = (id: string, body: CaseContactBody) =>
+  write(`${casePath(id)}/contacts`, body);
+export const addCaseNote = (id: string, note: string) => write(`${casePath(id)}/notes`, { note });

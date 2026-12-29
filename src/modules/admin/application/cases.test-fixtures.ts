@@ -1,4 +1,9 @@
-import type { CaseCounts, CaseListItem, CaseListPage } from "../infrastructure/cases-api";
+import type {
+  CaseCounts,
+  CaseDetail,
+  CaseListItem,
+  CaseListPage,
+} from "../infrastructure/cases-api";
 
 /** Dados inventados para os testes da Central. */
 export function caseItem(over: Partial<CaseListItem> = {}): CaseListItem {
@@ -60,6 +65,61 @@ export function casePage(
     },
     sources: [],
     fetchedAt: Date.now(),
+    ...rest,
+  };
+}
+
+export type CaseSignal = CaseDetail["stages"][number]["signals"][number];
+
+export function caseSignal(over: Partial<CaseSignal> = {}): CaseSignal {
+  return {
+    id: "sig-1",
+    source: "QUEUE_PRESENCE",
+    sourceId: "fila-1",
+    label: "A empresa disse que ele não chegou",
+    openedAt: "2026-12-26T22:40:00.000Z",
+    state: "OPEN",
+    outcomeLabel: null,
+    today: { label: "Fila do suporte", path: "/fila-do-suporte?caso=fila-1", warning: null },
+    ...over,
+  };
+}
+
+export function caseStage(
+  over: Partial<CaseDetail["stages"][number]> = {},
+): CaseDetail["stages"][number] {
+  return {
+    stage: "PRESENCE",
+    state: "OPEN",
+    canDecide: true,
+    blockedReason: null,
+    signals: [caseSignal()],
+    nextStep: null,
+    choices: [],
+    ...over,
+  };
+}
+
+export function caseDetail(
+  over: Partial<Omit<CaseDetail, "case">> & { case?: Partial<CaseDetail["case"]> } = {},
+): CaseDetail {
+  const { case: item, ...rest } = over;
+  return {
+    case: {
+      ...caseItem(),
+      contacts: {
+        person: { name: "Freelancer Exemplo", phone: "11911112222" },
+        company: { name: "Bar Exemplo", phone: "+5511933334444" },
+      },
+      ...item,
+    },
+    stages: [caseStage()],
+    facts: [],
+    timeline: [],
+    timelineTruncated: false,
+    links: [],
+    pendingDecision: null,
+    sources: [],
     ...rest,
   };
 }

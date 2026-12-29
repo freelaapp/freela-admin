@@ -2,13 +2,16 @@ import { apiErrorOf } from "../infrastructure/api-error";
 import type {
   CaseBand,
   CaseCounts,
+  CaseDetail,
   CaseFilters,
   CaseGroup,
   CaseListItem,
+  CaseStageView,
   CaseTab,
+  CaseTimelineItem,
 } from "../infrastructure/cases-api";
 
-/** Textos e contas da lista de casos. Puro: sem React e sem rede. */
+/** Textos e contas da lista e do caso aberto. Puro: sem React e sem rede. */
 
 /** Central desligada (`FEATURE_DISABLED`) ou API de antes, sem a rota. */
 export function isCasesUnavailable(err: unknown): boolean {
@@ -70,8 +73,12 @@ const SLUGS: Record<Param, Record<string, string>> = {
 const valueOf = <T extends string>(param: Param, slug: string | null): T | null =>
   (Object.keys(SLUGS[param]).find((key) => SLUGS[param][key] === slug) as T | undefined) ?? null;
 
-const idParam = (value: string | null) =>
-  value && /^[A-Za-z0-9-]{1,64}$/.test(value) ? value : null;
+export const isCaseId = (value: string | null | undefined): value is string =>
+  !!value && /^[A-Za-z0-9-]{1,64}$/.test(value);
+const idParam = (value: string | null) => (isCaseId(value) ? value : null);
+/** `?caso=` e `?contestacao=` das telas de hoje. */
+export const idFromSearch = (search: string, name: string) =>
+  idParam(new URLSearchParams(search).get(name));
 const textParam = (value: string | null) => {
   const text = value?.trim();
   return text && text.length <= 80 ? text : null;
@@ -161,4 +168,160 @@ export function bandGroups(items: CaseListItem[]): { band: CaseBand; items: Case
     else groups.push({ band: item.band, items: [item] });
   }
   return groups;
+}
+
+// ---------------------------------------------------------------------------
+// O caso aberto
+
+export const STAGE_STATE_LABELS: Record<CaseStageView["state"], string> = {
+  OPEN: "Falta decidir",
+  WAITING: "Esperando resposta",
+  WATCHING: "O sistema está cuidando",
+  DONE: "Resolvida",
+};
+
+export type StageMode = "done" | "forbidden" | "nothing" | "today" | "locked" | "decide";
+
+/** A única conta que decide o que a etapa mostra. A ordem das linhas importa. */
+export function stageModeOf(stage: CaseStageView): StageMode {
+  if (stage.state === "DONE") return "done";
+  if (!stage.canDecide) return "forbidden";
+  if (!stage.signals.some((s) => s.state === "OPEN")) return "nothing";
+  const choices = stage.choices.filter(
+    (c) => c.choice !== "REOPEN" && c.choice !== "UNDO_PENALTY",
+  );
+  if (choices.length === 0) return "today";
+  return choices.some((c) => c.enabled) ? "decide" : "locked";
+}
+
+/** "14h05", "ontem, 14h05" ou "26/12, 14h05", sempre em Brasília. */
+export function momentLabel(at: string, now: Date): string {
+  const day = dayLabel(at);
+  if (day === dayLabel(now.getTime())) return hourLabel(at);
+  const yesterday = dayLabel(now.getTime() - 24 * 60 * 60 * 1000);
+  return `${day === yesterday ? "ontem" : day}, ${hourLabel(at)}`;
+}
+
+/** Desde quando a pessoa está com o caso, pelo histórico (mais novo primeiro). */
+export function ownerSince(timeline: CaseTimelineItem[], name: string): string | null {
+  const taken = timeline.find(
+    (t) => t.origin === "CASE" && t.who === name && t.text.startsWith("pegou o caso"),
+  );
+  return taken?.at ?? null;
+}
+
+/** Fechado ou sumido não se relê; decisão em andamento, de 5 em 5 s; senão, de minuto em minuto. */
+export function caseRefetchMs(data: CaseDetail | undefined, error: unknown): number | false {
+  if (error && apiErrorOf(error).status === 404) return false;
+  if (data?.pendingDecision) return 5_000;
+  return data?.case.tab === "CLOSED" ? false : 60_000;
+}
+
+/** A linha continua na lista carregada com estes filtros? (Só a situação e os "Antigos".) */
+export function belongsToList(item: CaseListItem, filters: CaseFilters): boolean {
+  if (filters.legacy) return item.isLegacy && item.tab !== "CLOSED";
+  if (item.tab !== filters.tab) return false;
+  return filters.tab === "CLOSED" || !item.isLegacy;
+}
+
+// ---------------------------------------------------------------------------
+// Erros, escolhidos pelo `code`
+
+export type CaseProblemAction = "retry" | "reload" | "next" | "list" | "none";
+export interface CaseProblem {
+  code: string | null;
+  text: string;
+  actions: CaseProblemAction[];
+  /** O código da decisão que vai na próxima tentativa. */
+  decisionId: "keep" | "new";
+  /** Sem resposta da API: não se sabe se valeu. */
+  unknown: boolean;
+  field: "note" | "contactResult" | "suspensionDays" | "liftReason" | "withdrawalNotSent" | null;
+  /** Só no `CASE_ALREADY_ASSUMED`: quem está com o caso. */
+  ownerName: string | null;
+}
+
+const KEPT = "O que você escreveu continua aqui.";
+/** Estes mostram a frase da API e prometem que o texto fica. */
+const KEEPS_TEXT = [
+  "CASE_CHANGED",
+  "CASE_CHOICE_BLOCKED",
+  "CASE_AMOUNT_CHANGED",
+  "CASE_OWNER_REFUSED",
+];
+const FIELDS = ["note", "contactResult", "suspensionDays", "liftReason", "withdrawalNotSent"];
+
+/**
+ * `sent` = o pedido saiu do aparelho. "Nada foi enviado" só se diz quando não saiu: a API pode
+ * aplicar mesmo sem a resposta chegar.
+ */
+export function caseProblemOf(
+  err: unknown,
+  sent: boolean,
+  kind: "write" | "decision" = "write",
+): CaseProblem {
+  const { status, code, message, extra } = apiErrorOf(err);
+  const problem = (
+    text: string,
+    actions: CaseProblemAction[],
+    over: Partial<CaseProblem> = {},
+  ): CaseProblem => ({
+    code,
+    text,
+    actions,
+    decisionId: "keep",
+    unknown: false,
+    field: null,
+    ownerName: null,
+    ...over,
+  });
+
+  if (!sent) return problem(`Você está sem internet. Nada foi enviado. ${KEPT}`, ["retry"]);
+  if (status === null || status >= 500) {
+    return kind === "decision"
+      ? problem(
+          "Não tivemos resposta. A decisão pode ter valido ou não. Toque em Tentar de novo: se já valeu, mostramos o resultado e nada é repetido.",
+          ["retry"],
+          { unknown: true },
+        )
+      : problem(
+          "Não tivemos resposta. Confira no histórico se ficou registrado antes de tentar de novo.",
+          ["reload"],
+          { unknown: true },
+        );
+  }
+  const fromApi = message ?? "Não deu para registrar.";
+  if (code && KEEPS_TEXT.includes(code)) {
+    return problem(`${fromApi} ${KEPT}`, ["reload"], {
+      decisionId: code === "CASE_OWNER_REFUSED" ? "new" : "keep",
+    });
+  }
+  switch (code) {
+    case "CASE_NOT_FOUND":
+      return problem("Não achamos este caso. Volte para a lista.", ["list"]);
+    case "CASE_STAGE_FORBIDDEN":
+      return problem(fromApi, []);
+    case "CASE_STAGE_DECIDED":
+      return problem(fromApi, ["reload", "next"]);
+    case "CASE_DECISION_IN_PROGRESS":
+      return problem(
+        "Uma decisão deste caso está sendo aplicada agora. Esta tela se atualiza sozinha.",
+        [],
+      );
+    case "CASE_ALREADY_ASSUMED":
+      return problem(fromApi, [], {
+        ownerName: typeof extra.ownerName === "string" ? extra.ownerName : null,
+      });
+    case "CASE_NOTE_REQUIRED":
+    case "CASE_FIELD_REQUIRED": {
+      const field = code === "CASE_NOTE_REQUIRED" ? "note" : String(extra.field);
+      return problem(fromApi, [], {
+        field: FIELDS.includes(field) ? (field as CaseProblem["field"]) : null,
+      });
+    }
+    default:
+      return problem(`Não deu para registrar. Atualize o caso e tente de novo. ${KEPT}`, [
+        "reload",
+      ]);
+  }
 }

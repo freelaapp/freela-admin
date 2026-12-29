@@ -5,7 +5,11 @@ import { AlertTriangle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { useSupportRequestsEnabled } from "@/modules/admin/application/use-support-requests";
-import { casesLabel, plural } from "@/modules/admin/application/cases-presentation";
+import {
+  casesLabel,
+  plural,
+  type CaseProblem,
+} from "@/modules/admin/application/cases-presentation";
 import type { CaseSourceHealth, CaseTab } from "@/modules/admin/infrastructure/cases-api";
 import { useAuth } from "@/modules/auth/application/use-auth";
 import type { AdminPermission } from "@/modules/auth/domain/permissions";
@@ -162,5 +166,26 @@ export function Notice({ children }: { children: React.ReactNode }) {
       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
       <div>{children}</div>
     </div>
+  );
+}
+
+/** A frase do erro, no lugar onde a pessoa clicou. */
+export function ProblemNotice({
+  problem,
+  onReload,
+}: {
+  problem: CaseProblem | null;
+  onReload: () => void;
+}) {
+  if (!problem) return null;
+  return (
+    <p role="alert" className="text-sm text-[#b91c1c]">
+      {problem.text}{" "}
+      {problem.actions.includes("reload") && (
+        <button type="button" className={LINK_BUTTON} onClick={onReload}>
+          {problem.unknown ? "Atualizar o caso" : "Ver como ficou"}
+        </button>
+      )}
+    </p>
   );
 }

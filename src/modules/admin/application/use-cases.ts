@@ -6,20 +6,37 @@ import {
   useInfiniteQuery,
   useQuery,
   useQueryClient,
+  type InfiniteData,
   type Query,
+  type QueryClient,
 } from "@tanstack/react-query";
 
 import { apiErrorOf } from "../infrastructure/api-error";
 import {
+  addCaseNote,
+  assumeCase,
+  getCase,
   getCaseCounts,
   listCases,
+  registerCaseContact,
+  type CaseContactBody,
+  type CaseDetail,
   type CaseFilters,
   type CaseGroup,
+  type CaseListItem,
+  type CaseListPage,
 } from "../infrastructure/cases-api";
-import { isCasesUnavailable } from "./cases-presentation";
+import {
+  belongsToList,
+  caseProblemOf,
+  caseRefetchMs,
+  isCasesUnavailable,
+  type CaseProblem,
+} from "./cases-presentation";
 
 export const CASE_COUNTS_KEY = ["admin", "cases", "counts"] as const;
 export const CASE_LIST_KEY = ["admin", "cases", "list"] as const;
+export const CASE_DETAIL_KEY = ["admin", "cases", "detail"] as const;
 
 /**
  * Só o contador repete: a cada 60 s, parado com a aba escondida e relido ao voltar. Com a Central
@@ -84,4 +101,105 @@ export function useCaseList(filters: CaseFilters, q: string, enabled: boolean) {
   }, [badCursor, queryClient]);
 
   return query;
+}
+
+/**
+ * O caso aberto. Relê ao abrir, ao voltar para a aba (a pessoa decide na tela de hoje e volta) e de
+ * minuto em minuto enquanto não fecha.
+ */
+export function useCase(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...CASE_DETAIL_KEY, id],
+    queryFn: ({ signal }) => getCase(id, signal),
+    enabled,
+    retry: 0,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    refetchIntervalInBackground: false,
+    refetchInterval: (query) => caseRefetchMs(query.state.data, query.state.error),
+  });
+}
+
+/** Troca (ou tira) só a linha deste caso nas páginas já carregadas: a lista não recarrega. */
+function patchLists(queryClient: QueryClient, item: CaseListItem) {
+  const lists = queryClient.getQueriesData<InfiniteData<CaseListPage>>({ queryKey: CASE_LIST_KEY });
+  for (const [key, data] of lists) {
+    if (!data || !data.pages.some((p) => p.items.some((i) => i.id === item.id))) continue;
+    const scope = key[CASE_LIST_KEY.length] as CaseFilters | { q: string };
+    // Na busca a situação não filtra: a linha fica.
+    const stays = "q" in scope || belongsToList(item, scope);
+    queryClient.setQueryData<InfiniteData<CaseListPage>>(key, {
+      ...data,
+      pages: data.pages.map((page) => ({
+        ...page,
+        meta: stays ? page.meta : { ...page.meta, total: Math.max(0, page.meta.total - 1) },
+        items: stays
+          ? page.items.map((i) => (i.id === item.id ? item : i))
+          : page.items.filter((i) => i.id !== item.id),
+      })),
+    });
+  }
+}
+
+/**
+ * Pegar, contato e nota. Sem `useMutation` de propósito: ele segura o pedido sem internet e manda
+ * depois, e contato é linha na história. Aqui: sem internet nada sai, e nada se repete sozinho.
+ * Devolve `null` quando valeu, ou o problema a escrever.
+ */
+export function useCaseWrites(id: string) {
+  const queryClient = useQueryClient();
+  const queryKey = [...CASE_DETAIL_KEY, id];
+  const reload = () => queryClient.invalidateQueries({ queryKey });
+
+  const run = async (send: () => Promise<CaseDetail | null>): Promise<CaseProblem | null> => {
+    if (!navigator.onLine) return caseProblemOf(null, false);
+    let detail: CaseDetail | null;
+    try {
+      detail = await send();
+    } catch (err) {
+      const problem = caseProblemOf(err, true);
+      if (problem.code === "CASE_ALREADY_ASSUMED" || problem.code === "CASE_NOT_FOUND") {
+        void reload();
+      }
+      return problem;
+    }
+    if (detail) {
+      // Uma releitura em andamento traria o caso de antes da gravação.
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, detail);
+      // A linha da lista não guarda telefone.
+      const item: CaseListItem & { contacts?: unknown } = { ...detail.case };
+      delete item.contacts;
+      patchLists(queryClient, item);
+    } else {
+      void reload();
+    }
+    void queryClient.invalidateQueries({ queryKey: CASE_COUNTS_KEY });
+    return null;
+  };
+
+  return {
+    reload: () => void reload(),
+    assume: (takeOver: boolean) => run(() => assumeCase(id, takeOver)),
+    contact: (body: CaseContactBody) => run(() => registerCaseContact(id, body)),
+    note: (text: string) => run(() => addCaseNote(id, text)),
+  };
+}
+
+/**
+ * A linha deste caso na lista que já está carregada, com a vizinha (a seguinte; na última, a
+ * anterior). `null` = o caso não está em nenhuma.
+ */
+export function useListedCase(
+  id: string,
+): { item: CaseListItem; next: CaseListItem | null } | null {
+  const queryClient = useQueryClient();
+  const lists = queryClient.getQueriesData<InfiniteData<CaseListPage>>({ queryKey: CASE_LIST_KEY });
+  for (const [, data] of lists) {
+    const items = data?.pages.flatMap((p) => p.items) ?? [];
+    const at = items.findIndex((i) => i.id === id);
+    if (at >= 0) return { item: items[at], next: items[at + 1] ?? items[at - 1] ?? null };
+  }
+  return null;
 }

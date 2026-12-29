@@ -1,10 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const http = vi.hoisted(() => ({ get: vi.fn() }));
+const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/modules/shared/infrastructure/authed-client", () => ({ createAuthedClient: () => http }));
 
-import { caseCounts, caseItem } from "../application/cases.test-fixtures";
-import { getCaseCounts, listCases } from "./cases-api";
+import { caseCounts, caseDetail, caseItem, caseSignal, caseStage } from "../application/cases.test-fixtures";
+import {
+  addCaseNote,
+  assumeCase,
+  getCase,
+  getCaseCounts,
+  listCases,
+  registerCaseContact,
+} from "./cases-api";
 
 const meta = { total: 2, nextCursor: "c2", limit: 50, readAt: "2026-12-29T17:05:00.000Z" };
 const answer = (data: unknown) => http.get.mockResolvedValue({ data: { data } });
@@ -68,5 +75,66 @@ describe("cases-api", () => {
   it("resposta sem o total falha em vez de virar zero", async () => {
     answer({ ...caseCounts(), toDo: undefined });
     await expect(getCaseCounts()).rejects.toThrow();
+  });
+});
+
+describe("cases-api: o caso aberto", () => {
+  beforeEach(() => {
+    http.get.mockReset();
+    http.post.mockReset();
+  });
+
+  const withToday = (today: unknown) =>
+    ({
+      ...caseDetail(),
+      stages: [{ ...caseStage(), signals: [{ ...caseSignal(), today }] }],
+    }) as unknown;
+  const todayOf = async () => (await getCase("caso-1")).stages[0].signals[0].today;
+  const link = { label: "Fila do suporte", path: "/fila-do-suporte?caso=fila-1" };
+
+  it("lê o caso pelo código", async () => {
+    answer(caseDetail());
+    await expect(getCase("caso-1")).resolves.toMatchObject({ case: { id: "caso-1", version: 1 } });
+    expect(http.get).toHaveBeenCalledWith("/cases/caso-1", { signal: undefined });
+  });
+
+  it("aviso: texto, nulo e ausente continuam três coisas diferentes", async () => {
+    answer(withToday({ ...link, warning: "Outra pessoa está nesta vaga agora." }));
+    expect((await todayOf())?.warning).toBe("Outra pessoa está nesta vaga agora.");
+    answer(withToday({ ...link, warning: null }));
+    expect((await todayOf())?.warning).toBeNull();
+    answer(withToday(link));
+    expect((await todayOf())?.warning).toBeUndefined();
+    answer(withToday({ ...link, warning: 7 }));
+    expect((await todayOf())?.warning).toBeUndefined();
+  });
+
+  it("endereço de fora do Admin não vira link", async () => {
+    for (const path of ["https://exemplo.com", "//exemplo.com", "javascript:alert(1)"]) {
+      answer(withToday({ label: "x", path, warning: null }));
+      expect(await todayOf()).toBeNull();
+    }
+  });
+
+  it("caso sem versão falha em vez de abrir pela metade", async () => {
+    answer({ ...caseDetail(), case: { ...caseDetail().case, version: undefined } });
+    await expect(getCase("caso-1")).rejects.toThrow();
+  });
+
+  it("pegar, contato e nota vão para as rotas certas", async () => {
+    http.post.mockResolvedValue({ data: { data: caseDetail() } });
+    await assumeCase("caso-1", true);
+    await registerCaseContact("caso-1", { with: "COMPANY", channel: "CALL", result: "TALKED" });
+    await addCaseNote("caso-1", "Falei.");
+    expect(http.post.mock.calls).toEqual([
+      ["/cases/caso-1/assume", { takeOver: true }],
+      ["/cases/caso-1/contacts", { with: "COMPANY", channel: "CALL", result: "TALKED" }],
+      ["/cases/caso-1/notes", { note: "Falei." }],
+    ]);
+  });
+
+  it("gravação que valeu e veio fora do formato devolve null, e não erro", async () => {
+    http.post.mockResolvedValue({ data: { data: { outra: "coisa" } } });
+    await expect(addCaseNote("caso-1", "Falei.")).resolves.toBeNull();
   });
 });

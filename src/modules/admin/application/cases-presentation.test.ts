@@ -5,6 +5,13 @@ import {
   DEFAULT_CASE_FILTERS,
   activeFilterCount,
   bandGroups,
+  belongsToList,
+  caseProblemOf,
+  caseRefetchMs,
+  idFromSearch,
+  momentLabel,
+  ownerSince,
+  stageModeOf,
   countsSummary,
   dayLabel,
   filtersFromParams,
@@ -13,7 +20,7 @@ import {
   isCasesUnavailable,
   withFilters,
 } from "./cases-presentation";
-import { caseCounts, caseItem } from "./cases.test-fixtures";
+import { caseCounts, caseDetail, caseItem, caseSignal, caseStage } from "./cases.test-fixtures";
 
 const httpError = (status: number, code?: string) =>
   new AxiosError("x", "ERR", undefined, undefined, {
@@ -112,5 +119,173 @@ describe("Central desligada", () => {
     expect(isCasesUnavailable(httpError(500))).toBe(false);
     expect(isCasesUnavailable(new Error("rede"))).toBe(false);
     expect(isCasesUnavailable(null)).toBe(false);
+  });
+});
+
+describe("o que a etapa mostra (stageModeOf)", () => {
+  const on = { choice: "ATTENDED", enabled: true };
+  const off = { choice: "NO_SHOW", enabled: false };
+  it.each([
+    ["done", caseStage({ state: "DONE", canDecide: false })],
+    ["forbidden", caseStage({ canDecide: false, choices: [on] })],
+    ["nothing", caseStage({ signals: [caseSignal({ state: "CLOSED" })] })],
+    ["today", caseStage()],
+    ["locked", caseStage({ choices: [off] })],
+    ["decide", caseStage({ choices: [off, on] })],
+  ])("%s", (mode, stage) => {
+    expect(stageModeOf(stage)).toBe(mode);
+  });
+
+  it("Reabrir e Desfazer têm lugar próprio e não contam", () => {
+    const choices = [
+      { choice: "REOPEN", enabled: true },
+      { choice: "UNDO_PENALTY", enabled: true },
+    ];
+    expect(stageModeOf(caseStage({ choices }))).toBe("today");
+    expect(stageModeOf(caseStage({ choices: [...choices, off] }))).toBe("locked");
+  });
+});
+
+describe("erros pelo código (caseProblemOf)", () => {
+  const failed = (status: number, code?: string, message = "Mensagem da API.") =>
+    new AxiosError("x", "ERR", undefined, undefined, {
+      status,
+      statusText: "",
+      headers: {},
+      config: { headers: new AxiosHeaders() },
+      data: code ? { error: { code, message, ownerName: "Fulana" } } : {},
+    });
+  const kept = " O que você escreveu continua aqui.";
+
+  it("sem internet, nada foi enviado", () => {
+    expect(caseProblemOf(null, false)).toMatchObject({
+      text: "Você está sem internet. Nada foi enviado. O que você escreveu continua aqui.",
+      actions: ["retry"],
+      unknown: false,
+    });
+  });
+
+  it("sem resposta ou 5xx numa gravação: não se sabe, e nunca diz que nada mudou", () => {
+    for (const err of [new AxiosError("caiu"), failed(502)]) {
+      const problem = caseProblemOf(err, true);
+      expect(problem).toMatchObject({
+        text: "Não tivemos resposta. Confira no histórico se ficou registrado antes de tentar de novo.",
+        actions: ["reload"],
+        unknown: true,
+      });
+      expect(problem.text).not.toMatch(/nada mudou/i);
+    }
+  });
+
+  it("sem resposta ao decidir repete com o mesmo código", () => {
+    expect(caseProblemOf(failed(500), true, "decision")).toMatchObject({
+      text: expect.stringContaining("A decisão pode ter valido ou não."),
+      actions: ["retry"],
+      decisionId: "keep",
+      unknown: true,
+    });
+  });
+
+  it.each([
+    [404, "CASE_NOT_FOUND", "Não achamos este caso. Volte para a lista.", ["list"], "keep"],
+    [403, "CASE_STAGE_FORBIDDEN", "Mensagem da API.", [], "keep"],
+    [409, "CASE_CHANGED", "Mensagem da API." + kept, ["reload"], "keep"],
+    [409, "CASE_STAGE_DECIDED", "Mensagem da API.", ["reload", "next"], "keep"],
+    [
+      409,
+      "CASE_DECISION_IN_PROGRESS",
+      "Uma decisão deste caso está sendo aplicada agora. Esta tela se atualiza sozinha.",
+      [],
+      "keep",
+    ],
+    [409, "CASE_ALREADY_ASSUMED", "Mensagem da API.", [], "keep"],
+    [409, "CASE_CHOICE_BLOCKED", "Mensagem da API." + kept, ["reload"], "keep"],
+    [409, "CASE_AMOUNT_CHANGED", "Mensagem da API." + kept, ["reload"], "keep"],
+    [409, "CASE_OWNER_REFUSED", "Mensagem da API." + kept, ["reload"], "new"],
+    [422, "CASE_NOTE_REQUIRED", "Mensagem da API.", [], "keep"],
+    [
+      400,
+      "OUTRA",
+      "Não deu para registrar. Atualize o caso e tente de novo. O que você escreveu continua aqui.",
+      ["reload"],
+      "keep",
+    ],
+  ])("%i %s", (status, code, text, actions, decisionId) => {
+    expect(caseProblemOf(failed(status, code), true)).toMatchObject({
+      code,
+      text,
+      actions,
+      decisionId,
+      unknown: false,
+    });
+  });
+
+  it("diz o campo que faltou e o nome de quem está com o caso", () => {
+    expect(caseProblemOf(failed(422, "CASE_NOTE_REQUIRED"), true).field).toBe("note");
+    expect(caseProblemOf(failed(409, "CASE_ALREADY_ASSUMED"), true).ownerName).toBe("Fulana");
+  });
+});
+
+describe("caso aberto: contas", () => {
+  const now = new Date("2026-12-29T17:05:00.000Z");
+
+  it("hora do histórico em Brasília: hoje, ontem e antes", () => {
+    expect(momentLabel("2026-12-29T17:05:00.000Z", now)).toBe("14h05");
+    expect(momentLabel("2026-12-29T01:00:00.000Z", now)).toBe("ontem, 22h00");
+    expect(momentLabel("2026-12-26T17:05:00.000Z", now)).toBe("26/12, 14h05");
+  });
+
+  it("desde quando: a última vez que aquela pessoa pegou", () => {
+    const item = (at: string, who: string, text: string) => ({
+      id: at,
+      at,
+      who,
+      text,
+      note: null,
+      noteErased: false,
+      origin: "CASE" as const,
+    });
+    const timeline = [
+      item("2026-12-29T15:00:00.000Z", "Ana", "anotou"),
+      item("2026-12-29T14:00:00.000Z", "Ana", "pegou o caso de Bia"),
+      item("2026-12-28T10:00:00.000Z", "Ana", "pegou o caso"),
+    ];
+    expect(ownerSince(timeline, "Ana")).toBe("2026-12-29T14:00:00.000Z");
+    expect(ownerSince(timeline, "Bia")).toBeNull();
+  });
+
+  it("de quanto em quanto o caso se relê", () => {
+    const detail = caseDetail();
+    expect(caseRefetchMs(undefined, null)).toBe(60_000);
+    expect(caseRefetchMs(detail, null)).toBe(60_000);
+    expect(caseRefetchMs(caseDetail({ case: { tab: "CLOSED" } }), null)).toBe(false);
+    const pending = { at: "2026-12-29T17:00:00.000Z", byName: "Ana", mine: false };
+    expect(caseRefetchMs(caseDetail({ pendingDecision: pending }), null)).toBe(5_000);
+    const gone = new AxiosError("x", "ERR", undefined, undefined, {
+      status: 404,
+      statusText: "",
+      headers: {},
+      config: { headers: new AxiosHeaders() },
+      data: { error: { code: "CASE_NOT_FOUND" } },
+    });
+    expect(caseRefetchMs(detail, gone)).toBe(false);
+  });
+
+  it("a linha sai da lista quando o caso sai da situação dela", () => {
+    const filters = DEFAULT_CASE_FILTERS;
+    expect(belongsToList(caseItem(), filters)).toBe(true);
+    expect(belongsToList(caseItem({ tab: "CLOSED" }), filters)).toBe(false);
+    expect(belongsToList(caseItem({ isLegacy: true }), filters)).toBe(false);
+    expect(belongsToList(caseItem({ isLegacy: true }), { ...filters, legacy: true })).toBe(true);
+    expect(belongsToList(caseItem(), { ...filters, legacy: true })).toBe(false);
+    expect(
+      belongsToList(caseItem({ tab: "CLOSED", isLegacy: true }), { ...filters, tab: "CLOSED" }),
+    ).toBe(true);
+  });
+
+  it("código do endereço: só o que parece um código", () => {
+    expect(idFromSearch("?caso=abc-123", "caso")).toBe("abc-123");
+    expect(idFromSearch("?caso=<x>", "caso")).toBeNull();
+    expect(idFromSearch("", "caso")).toBeNull();
   });
 });
