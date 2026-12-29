@@ -178,7 +178,6 @@ function Versions({ invoiceId, versions }: { invoiceId: string; versions: DebitN
               size="sm"
               disabled={downloading !== null}
               onClick={() => download(v.version)}
-              aria-label={`Baixar PDF da versão ${v.version}`}
               className="min-h-11 w-full shrink-0 sm:min-h-0 sm:w-auto"
             >
               {downloading === v.version ? (
@@ -186,7 +185,8 @@ function Versions({ invoiceId, versions }: { invoiceId: string; versions: DebitN
               ) : (
                 <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
               )}
-              PDF desta versão
+              Baixar PDF
+              <span className="sr-only">{` da versão ${v.version}`}</span>
             </Button>
           </li>
         ))}
