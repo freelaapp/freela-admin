@@ -471,7 +471,7 @@ function FreelancersContent() {
     {
       header: "Pontuação",
       mobile: "more",
-      headerTitle: "50, mais 2 por vaga concluída (até 30), mais 4 vezes a nota média. No máximo 100.",
+      headerTitle: "50 pontos, mais 2 por vaga concluída (no máximo 30 pontos), mais 4 vezes a nota média. No máximo 100.",
       accessor: (row) => (
         <span className={`text-sm font-semibold ${scoreColor(row)}`}>{hasNoScore(row) ? "—" : row.score}</span>
       ),

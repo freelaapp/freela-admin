@@ -128,6 +128,10 @@ describe("Freelancers: lista do banco", () => {
     // Só um cabeçalho tem o botão de ordenar.
     const sortable = screen.getAllByRole("columnheader").filter((th) => within(th).queryByRole("button"));
     expect(sortable.map((th) => th.textContent?.trim())).toEqual(["Cadastro"]);
+    expect(screen.getByRole("columnheader", { name: "Pontuação" })).toHaveAttribute(
+      "title",
+      "50 pontos, mais 2 por vaga concluída (no máximo 30 pontos), mais 4 vezes a nota média. No máximo 100.",
+    );
     expect(lastParams()).toMatchObject({ limit: 50, sort: "-createdAt" });
     const header = screen.getByRole("columnheader", { name: /Cadastro/ });
     expect(header).toHaveAttribute("title", "Data em que a conta foi criada. A ordem segue a criação do perfil, que pode ser outra.");
