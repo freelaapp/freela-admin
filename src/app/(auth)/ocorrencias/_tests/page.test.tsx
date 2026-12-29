@@ -13,6 +13,17 @@ vi.mock("@/modules/admin/infrastructure/occurrences-api", () => ({
   decideOccurrence: vi.fn(),
   revokeOccurrenceDecision: vi.fn(),
 }));
+// A aba "Contestações" tem testes próprios (contested.test.tsx).
+vi.mock("@/modules/admin/infrastructure/infractions-api", () => ({
+  CONTESTED_LIMIT: 100,
+  listContestedInfractions: vi.fn().mockResolvedValue({
+    items: [],
+    total: 0,
+    notifiesProvider: null,
+    unreadable: 0,
+  }),
+  resolveInfraction: vi.fn(),
+}));
 
 import { listOccurrences } from "@/modules/admin/infrastructure/occurrences-api";
 import {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Loader2, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
 import { useOccurrences } from "@/modules/admin/application/use-occurrences";
+import { useContestedInfractions } from "@/modules/admin/application/use-contested-infractions";
 import {
   DISABLED_TEXT,
   LIST_ERROR_TEXT,
@@ -28,23 +29,40 @@ import {
 } from "@/modules/admin/application/occurrences-presentation";
 import { dayLabel } from "@/modules/admin/application/suspensions-presentation";
 import { RecordOnlyBadge } from "@/components/admin/occurrences/record-only-badge";
+import { ContestedTab } from "./_components/contested-tab";
 import type { OccurrenceTab } from "@/modules/admin/infrastructure/occurrences-api";
 
 const TH = "px-3 py-2 text-left text-xs font-semibold text-[#737373]";
 const TD = "px-3 py-3 align-top text-sm text-[#1d1d1b]";
 const TABS: OccurrenceTab[] = ["open", "decided", "all"];
+/** A aba "Contestações" lê as punições: a API das ocorrências não a conhece. */
+type PageTab = OccurrenceTab | "contested";
+const ITEM_ID = /^[A-Za-z0-9-]{1,64}$/;
 
 /**
  * Ocorrências (D5, fatia C2; frente E4): as faltas sem aviso desde `OCCURRENCE_QUEUE_SINCE`. O
  * sistema já tirou os pontos e aplicou a suspensão; aqui o suporte confirma ou troca, com quem
  * decidiu, quando e por quê. Abas "Para decidir", "Decididas" e "Todas"; a busca filtra no
- * navegador. Com a chave da API desligada (404 `FEATURE_DISABLED`), avisa sem tela de erro.
+ * navegador. Com a chave da API desligada (404 `FEATURE_DISABLED`), as três abas avisam sem tela de
+ * erro; a aba "Contestações" continua.
  */
 export default function OcorrenciasPage() {
   const { isChecking, allowed } = useAreaGuard("FREELANCERS");
-  const [tab, setTab] = useState<OccurrenceTab>("open");
+  const [tab, setTab] = useState<PageTab>("open");
   const [q, setQ] = useState("");
-  const list = useOccurrences(tab, allowed);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const contestedTab = tab === "contested";
+  // `?aba=contestacoes&item=<id>`: o link de uma contestação que está fora da fila.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("aba") !== "contestacoes") return;
+    setTab("contested");
+    const item = params.get("item");
+    if (item && ITEM_ID.test(item)) setHighlightId(item);
+  }, []);
+  const list = useOccurrences(tab === "contested" ? "open" : tab, allowed);
+  const contested = useContestedInfractions(allowed);
+  const contestedTotal = contested.data?.total ?? null;
   // O número da aba "Para decidir" vem de qualquer aba (a API manda `openCount` sempre).
   const openCount = list.data?.openCount ?? null;
 
@@ -68,24 +86,25 @@ export default function OcorrenciasPage() {
       title="Ocorrências"
       description={headerDescription(since)}
       action={
-        disabled ? undefined : (
-          <Button variant="outline" size="sm" onClick={() => list.refetch()} disabled={list.isFetching}>
-            <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${list.isFetching ? "animate-spin" : ""}`} />
+        disabled && !contestedTab ? undefined : (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              if (!disabled) list.refetch();
+              contested.refetch();
+            }}
+            disabled={list.isFetching || contested.isFetching}
+          >
+            <RefreshCw
+              className={`mr-1.5 h-3.5 w-3.5 ${list.isFetching || contested.isFetching ? "animate-spin" : ""}`}
+            />
             Atualizar
           </Button>
         )
       }
     />
   );
-
-  if (disabled) {
-    return (
-      <div>
-        {header}
-        <p className="rounded-lg bg-[#f7f7f7] p-4 text-sm text-[#737373]">{DISABLED_TEXT}</p>
-      </div>
-    );
-  }
 
   const decidedColumn = tab !== "open";
 
@@ -97,11 +116,24 @@ export default function OcorrenciasPage() {
         <div>
           <ChoicePills
             aria-label="Abas"
-            options={TABS.map((t) => ({ value: t, label: tabLabel(t, openCount) }))}
+            options={[
+              ...TABS.map((t) => ({ value: t as PageTab, label: tabLabel(t, openCount) })),
+              {
+                value: "contested" as PageTab,
+                label: contestedTotal === null ? "Contestações" : `Contestações ${contestedTotal}`,
+              },
+            ]}
             value={tab}
             onChange={setTab}
           />
-          <p className="mt-1.5 text-xs text-[#737373]">{openCountHint(since)}</p>
+          {!contestedTab && !disabled && (
+            <p className="mt-1.5 text-xs text-[#737373]">{openCountHint(since)}</p>
+          )}
+          {!disabled && Boolean(contestedTotal) && (
+            <p className="mt-1.5 text-xs text-[#737373]">
+              O número no menu junta “Para decidir” e “Contestações”, sem contar a mesma falta duas vezes.
+            </p>
+          )}
         </div>
         <label className="flex flex-col gap-1 text-xs font-semibold text-[#737373] sm:w-72">
           Buscar
@@ -114,7 +146,16 @@ export default function OcorrenciasPage() {
         </label>
       </div>
 
-      {list.isLoading ? (
+      {contestedTab ? (
+        <ContestedTab
+          enabled={allowed}
+          highlightId={highlightId}
+          search={q}
+          onClearSearch={() => setQ("")}
+        />
+      ) : disabled ? (
+        <p className="rounded-lg bg-[#f7f7f7] p-4 text-sm text-[#737373]">{DISABLED_TEXT}</p>
+      ) : list.isLoading ? (
         <div className="space-y-2" aria-label="Carregando as ocorrências">
           <Skeleton className="h-12 w-full" />
           <Skeleton className="h-12 w-full" />
