@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { VacancyStartLocation } from "@/modules/admin/infrastructure/admin-api";
+import { opsCom, presencaCom } from "@/modules/admin/application/vacancy-ops.test-fixtures";
 import { VacancyRoadmap, type RoadmapVacancy } from "./vacancy-roadmap";
 
 // Fluxo v2, fatia F2: na etapa "Serviço em andamento", onde o freelancer estava ao tocar
@@ -97,5 +98,83 @@ describe("Roadmap da vaga — local do 'Iniciar serviço' (fatia F2)", () => {
     );
     expect(empty.container.innerHTML).toBe(before);
     expect(screen.queryByText(/Iniciou/)).toBeNull();
+  });
+});
+
+// A falta confirmada fecha a vaga e grava o serviço como COMPLETED, com hora de início e de fim: o
+// roteiro dizia "check-in no local" e "Check-out realizado" de quem não foi.
+describe("Roadmap da vaga — falta confirmada", () => {
+  const encerrada = (over: Partial<RoadmapVacancy> = {}): RoadmapVacancy =>
+    vaga({
+      job: { status: "COMPLETED", hasContractorFeedback: true, hasProviderFeedback: true },
+      startLocation: inside,
+      timeline: {
+        ...vaga().timeline,
+        endedAt: "2026-11-15T02:10:00.000Z",
+        reviewedAt: "2026-11-15T03:00:00.000Z",
+      },
+      ...over,
+    });
+  const falta = opsCom({ presence: presencaCom("NO_SHOW_CONFIRMED", "Falta confirmada") });
+  const etapas = () => screen.getAllByRole("listitem").map((li) => li.querySelector("p")?.textContent);
+
+  it("para em 'Falta confirmada', sem início, término nem avaliações", () => {
+    render(<VacancyRoadmap vacancy={encerrada({ ops: falta })} />);
+    expect(etapas()).toEqual([
+      "Vaga criada",
+      "Candidaturas recebidas",
+      "Freelancer contratado",
+      "Pagamento confirmado · agendada",
+      "Presença confirmada pelo freelancer",
+      "Falta confirmada",
+    ]);
+    const ultima = screen.getAllByRole("listitem").at(-1)!;
+    expect(ultima).toHaveTextContent("O freelancer não foi ao serviço (estorno, se houver, na aba Financeiro)");
+    expect(screen.queryByText("Estágio atual")).toBeNull();
+    expect(screen.queryByTestId("roadmap-start-location")).toBeNull();
+    // A hora em que o sistema fechou o serviço não é hora de término.
+    expect(screen.queryByText(/23:10/)).toBeNull();
+  });
+
+  it("quem faltou sem ter confirmado antes: 'Presença confirmada' não aparece", () => {
+    render(
+      <VacancyRoadmap
+        vacancy={encerrada({ ops: falta, timeline: { ...encerrada().timeline, providerConfirmedAt: null } })}
+      />,
+    );
+    expect(etapas()).toEqual([
+      "Vaga criada",
+      "Candidaturas recebidas",
+      "Freelancer contratado",
+      "Pagamento confirmado · agendada",
+      "Falta confirmada",
+    ]);
+  });
+
+  it("vaga cancelada continua terminando em 'Vaga cancelada'", () => {
+    render(<VacancyRoadmap vacancy={encerrada({ status: "CANCELLED", ops: falta })} />);
+    expect(etapas().at(-1)).toBe("Vaga cancelada");
+    expect(screen.queryByText("Falta confirmada")).toBeNull();
+  });
+
+  it("sem falta (bloco ausente, nulo, sem presença ou compareceu): o roteiro é o de sempre", () => {
+    const base = render(<VacancyRoadmap vacancy={encerrada()} />);
+    const antes = base.container.innerHTML;
+    expect(etapas()).toEqual([
+      "Vaga criada",
+      "Candidaturas recebidas",
+      "Freelancer contratado",
+      "Pagamento confirmado · agendada",
+      "Presença confirmada pelo freelancer",
+      "Serviço em andamento",
+      "Serviço concluído",
+      "Avaliações concluídasEstágio atual",
+    ]);
+    base.unmount();
+    for (const ops of [null, opsCom(), opsCom({ presence: presencaCom("ATTENDED", "Concluída · compareceu") })]) {
+      const outra = render(<VacancyRoadmap vacancy={encerrada({ ops })} />);
+      expect(outra.container.innerHTML).toBe(antes);
+      outra.unmount();
+    }
   });
 });

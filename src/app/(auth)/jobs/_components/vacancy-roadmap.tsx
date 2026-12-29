@@ -6,6 +6,7 @@ import { resolveVacancyBucket, type ClassifiableVacancy } from "./vacancy-bucket
 import { formatInstantDate, formatVacancyTime } from "@/lib/date.utils";
 import { toWall, type VacancyShift } from "@/lib/vacancy-clock";
 import type { VacancyStartLocation } from "@/modules/admin/infrastructure/admin-api";
+import { faltaConfirmada } from "@/modules/admin/application/presence-presentation";
 import {
   describeStartLocation,
   type StartLocationTone,
@@ -90,7 +91,9 @@ const ROADMAP_STEPS = [
 ] as const;
 
 // Índice do passo mais avançado que a vaga já alcançou no caminho feliz.
-function resolveRoadmapReached(v: RoadmapVacancy): number {
+// `falta`: o freelancer não foi. O serviço fica COMPLETED só para a vaga sair de "Em andamento", então
+// ele não conta como início, término nem avaliação.
+function resolveRoadmapReached(v: RoadmapVacancy, falta: boolean): number {
   const status = v.status?.toUpperCase();
   const jobStatus = v.job?.status?.toUpperCase();
   const jobExists = Boolean(jobStatus);
@@ -105,6 +108,7 @@ function resolveRoadmapReached(v: RoadmapVacancy): number {
   if (isClosed || jobExists) reached = 2;
   if (jobExists) reached = 3; // job só é criado pós-pagamento
   if (confirmedAt) reached = 4;
+  if (falta) return reached;
   // Check-in implica presença: se o freelancer chegou, ele confirmou de fato,
   // mesmo que o handshake não tenha sido registrado.
   if (jobStatus === "IN_PROGRESS" || jobStatus === "COMPLETED") reached = 5;
@@ -151,17 +155,18 @@ function confirmHint(vacancy: RoadmapVacancy): string {
 }
 
 export function VacancyRoadmap({ vacancy }: { vacancy: RoadmapVacancy }) {
-  const reached = resolveRoadmapReached(vacancy);
+  const bucket = resolveVacancyBucket(vacancy);
+  const falta = bucket !== "cancelled" && faltaConfirmada(vacancy.ops);
+  const reached = resolveRoadmapReached(vacancy, falta);
   // Fatia F2: onde o freelancer estava ao tocar "Iniciar serviço" (só com dado).
   const startLocation = describeStartLocation(
     vacancy.startLocation,
     toWall(vacancy.timeline?.startedAt, vacancy),
   );
-  const bucket = resolveVacancyBucket(vacancy);
   const terminal =
-    bucket === "cancelled" ? "cancelled" : bucket === "lost" ? "lost" : null;
+    bucket === "cancelled" ? "cancelled" : falta ? "noShow" : bucket === "lost" ? "lost" : null;
 
-  // Caminho terminal (cancelada/perdida) corta o caminho feliz no passo alcançado.
+  // Caminho terminal (cancelada/falta/perdida) corta o caminho feliz no passo alcançado.
   const lastStep = terminal ? reached : ROADMAP_STEPS.length - 1;
 
   const nodes: {
@@ -191,6 +196,15 @@ export function VacancyRoadmap({ vacancy }: { vacancy: RoadmapVacancy }) {
       key: "cancelled",
       label: "Vaga cancelada",
       hint: "Fluxo encerrado (estorno, se houver, na aba Financeiro)",
+      state: "cancelled",
+      at: null,
+    });
+  } else if (terminal === "noShow") {
+    nodes.push({
+      key: "noShow",
+      label: "Falta confirmada",
+      hint: "O freelancer não foi ao serviço (estorno, se houver, na aba Financeiro)",
+      // O mesmo nó vermelho da cancelada.
       state: "cancelled",
       at: null,
     });

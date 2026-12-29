@@ -129,9 +129,13 @@ vi.mock("../_components/support-auto-settings-dialog", () => ({ SupportAutoSetti
 vi.mock("../_components/vacancy-dispatch-cell", () => ({ VacancyDispatchCell: () => null }));
 vi.mock("../_components/vacancy-documents-cell", () => ({ VacancyDocumentsCell: () => null }));
 vi.mock("../_components/group-dispatch-badge", () => ({ GroupDispatchBadge: () => null }));
+const roteiro = vi.hoisted(() => ({ last: undefined as VacancyItem | undefined }));
 vi.mock("../_components/vacancy-roadmap", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  VacancyRoadmap: () => null,
+  VacancyRoadmap: ({ vacancy }: { vacancy: VacancyItem }) => {
+    roteiro.last = vacancy;
+    return null;
+  },
 }));
 
 // Vagas em lote, fatia 1 (A1): por padrão a API é a de antes (404); cada teste pode trocar.
@@ -351,6 +355,9 @@ describe("detalhe da vaga: modo operacional", () => {
       expect(screen.queryByRole("button", { name: "Finalizar e pagar" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Cancelar Vaga" })).toBeNull();
       expect(screen.getByText(FRASE)).toBeInTheDocument();
+      // O Histórico lê a mesma presença: não pode dizer "Serviço concluído" com "Falta confirmada" em cima.
+      fireEvent.click(screen.getByRole("tab", { name: /Histórico/ }));
+      expect(roteiro.last?.ops?.presence?.stage).toBe("NO_SHOW_CONFIRMED");
     });
 
     it.each([

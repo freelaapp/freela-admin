@@ -1793,7 +1793,12 @@ export default function JobsPage() {
                   onAbaChange={(aba) => setAbaDaVaga({ id: modalDetalhesId, aba })}
                   historico={
                     <>
-                      <VacancyRoadmap vacancy={modalDetalhes.raw} />
+                      {/* A presença relida (a do bloco "Agora"), para o Histórico não contradizer o topo. */}
+                      <VacancyRoadmap
+                        vacancy={
+                          detalheOperacional ? { ...modalDetalhes.raw, ops: detalheOperacional } : modalDetalhes.raw
+                        }
+                      />
                       <VacancyPriceHistorySection vacancyId={modalDetalhes.raw.id} />
                     </>
                   }
