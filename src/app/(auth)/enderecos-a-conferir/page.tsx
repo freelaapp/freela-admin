@@ -69,7 +69,7 @@ function EditFromIssues({
 }) {
   const detail = useAdminContractor(item.id);
   const full = detail.data ?? null;
-  const gone = detail.isError && apiErrorOf(detail.error).status === 404;
+  const gone = detail.isError && apiErrorOf(detail.error).code === "CONTRACTOR_NOT_FOUND";
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="relative max-h-[88vh] overflow-y-auto" role="dialog" aria-label="Editar Empresa">

@@ -330,4 +330,12 @@ describe("Endereços a conferir", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(h.refetch).toHaveBeenCalled();
   });
+
+  it("404 sem o código da empresa (rota que a API ainda não tem): não diz que a empresa sumiu", () => {
+    h.contractors = [];
+    h.detailError = axiosError(404, { message: "Cannot GET /v1/bars-restaurants/admin/contractors/c1" });
+    render(<EnderecosAConferirPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Corrigir endereço" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Não conseguimos carregar os dados da empresa.");
+  });
 });
