@@ -13,12 +13,14 @@ import {
   createBillingAdjustment,
   downloadAdminInvoiceChargePdf,
   downloadAdminInvoiceDebitNotePdf,
+  downloadAdminInvoiceDebitNoteVersionPdf,
   downloadAdminInvoicePdf,
   getAdminInvoice,
   getBillingSummary,
   issueSecondCopy,
   listAdminInvoices,
   markInvoicePaid,
+  refreshInvoiceDebitNote,
   reissueInvoiceNfse,
   resendInvoice,
   waiveInvoiceBlock,
@@ -428,5 +430,76 @@ describe("detalhe da fatura: campos novos da nota (contrato 07, T1)", () => {
 
   it("`subscriptionNfse` que não é lista vira lista vazia", async () => {
     expect((await detailWith({ subscriptionNfse: {} })).subscriptionNfse).toStrictEqual([]);
+  });
+});
+
+describe("Nota de Débito desatualizada e versões (contrato 07, T2)", () => {
+  beforeEach(() => {
+    get.mockReset().mockResolvedValue({ data: { data: {} } });
+    post.mockReset();
+  });
+  const detailWith = (data: Record<string, unknown>) => {
+    get.mockResolvedValueOnce({ data: { data } });
+    return getAdminInvoice("inv-1");
+  };
+  const VERSION = {
+    version: 1,
+    number: "ND-2026-000196",
+    issuedAt: "2026-12-21T09:00:00.000Z",
+    replacedAt: "2026-12-29T14:00:00.000Z",
+    reason: "Vencimento mudou",
+  };
+
+  it("sem o campo (API no ar ou chave desligada) não cria `debitNote`", async () => {
+    await expect(detailWith({})).resolves.not.toHaveProperty("debitNote");
+  });
+
+  it("`null` = a fatura não tem Nota de Débito", async () => {
+    expect((await detailWith({ debitNote: null })).debitNote).toBeNull();
+  });
+
+  it("lê as mudanças e as versões, descartando o que veio quebrado", async () => {
+    const detail = await detailWith({
+      debitNote: {
+        outdated: ["Vencimento: 22/12/2026 → 28/12/2026", 7],
+        versions: [VERSION, { ...VERSION, version: 2, number: null, issuedAt: null }, { version: "3" }],
+      },
+    });
+
+    expect(detail.debitNote).toStrictEqual({
+      outdated: ["Vencimento: 22/12/2026 → 28/12/2026"],
+      versions: [VERSION, { ...VERSION, version: 2, number: null, issuedAt: null }],
+    });
+  });
+
+  it("atualizar manda o motivo para a rota e lê só o que conhece", async () => {
+    post.mockResolvedValueOnce({
+      data: { data: { status: "UPDATED", number: "ND-2", previousNumber: "ND-1", changes: [], version: 1 } },
+    });
+
+    await expect(refreshInvoiceDebitNote("inv 1", { reason: "  venceu errado " })).resolves.toEqual({
+      status: "UPDATED",
+      number: "ND-2",
+    });
+    expect(post).toHaveBeenCalledWith("/billing/invoices/inv%201/debit-note/refresh", {
+      reason: "venceu errado",
+    });
+  });
+
+  it("situação desconhecida vira `null`", async () => {
+    post.mockResolvedValueOnce({ data: { data: { status: "OUTRA" } } });
+
+    await expect(refreshInvoiceDebitNote("inv-1", { reason: "motivo" })).resolves.toEqual({
+      status: null,
+      number: null,
+    });
+  });
+
+  it("PDF de uma versão anterior", async () => {
+    await downloadAdminInvoiceDebitNoteVersionPdf("inv-1", 2);
+
+    expect(get).toHaveBeenCalledWith("/billing/invoices/inv-1/debit-note-versions/2.pdf", {
+      responseType: "blob",
+    });
   });
 });

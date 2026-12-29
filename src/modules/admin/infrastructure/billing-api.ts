@@ -325,6 +325,48 @@ function adminSubscriptionNfseOf(raw: unknown): AdminInvoiceSubscriptionNfse[] {
   });
 }
 
+/** Uma versão anterior da Nota de Débito, guardada antes da troca (contrato 07, 8.2). */
+export interface DebitNoteVersion {
+  version: number;
+  number: string | null;
+  issuedAt: string | null;
+  replacedAt: string;
+  reason: string;
+}
+
+export interface AdminInvoiceDebitNote {
+  /** O que a Nota de Débito não acompanha, em frases prontas da API. Vazio = está certa. */
+  outdated: string[];
+  versions: DebitNoteVersion[];
+}
+
+/** Lê o `debitNote` do detalhe: o que vier quebrado sai, sem derrubar a fatura. */
+function adminDebitNoteOf(raw: unknown): AdminInvoiceDebitNote | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const outdated = Array.isArray(r.outdated)
+    ? r.outdated.flatMap((item: unknown) => textOrNull(item) ?? [])
+    : [];
+  const versions = (Array.isArray(r.versions) ? r.versions : []).flatMap((item: unknown) => {
+    const v = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+    const replacedAt = textOrNull(v.replacedAt);
+    if (typeof v.version !== "number" || !Number.isSafeInteger(v.version) || v.version < 1) {
+      return [];
+    }
+    if (!replacedAt) return [];
+    return [
+      {
+        version: v.version,
+        number: textOrNull(v.number),
+        issuedAt: textOrNull(v.issuedAt),
+        replacedAt,
+        reason: textOrNull(v.reason) ?? "",
+      },
+    ];
+  });
+  return { outdated, versions };
+}
+
 export interface AdminInvoiceDetail {
   invoice: Omit<AdminInvoiceListItem, "lastMessage"> & {
     closeReason: string | null;
@@ -381,6 +423,11 @@ export interface AdminInvoiceDetail {
   nfse: AdminInvoiceNfse | null;
   /** Ausente = API anterior ao campo. Lista vazia = fatura sem mensalidade. */
   subscriptionNfse?: AdminInvoiceSubscriptionNfse[];
+  /**
+   * Só com `INVOICE_DEBIT_NOTE_REFRESH_ENABLED` na API: ausente = desligada (ou
+   * API anterior), `null` = a fatura não tem Nota de Débito.
+   */
+  debitNote?: AdminInvoiceDebitNote | null;
   /**
    * `chargePdfRoute` e `debitNotePdfRoute` só com `INVOICE_DOCUMENTS_V2_ENABLED`
    * (api #629, plano 2026-10-22 TD3.5); com eles, `pdfRoute` é o Fechamento
@@ -659,6 +706,7 @@ export async function getAdminInvoice(id: string): Promise<AdminInvoiceDetail> {
     ...(detail?.subscriptionNfse === undefined
       ? {}
       : { subscriptionNfse: adminSubscriptionNfseOf(detail.subscriptionNfse) }),
+    ...(detail?.debitNote === undefined ? {} : { debitNote: adminDebitNoteOf(detail.debitNote) }),
   };
 }
 
@@ -678,6 +726,38 @@ export async function downloadAdminInvoiceChargePdf(id: string): Promise<Blob> {
 export async function downloadAdminInvoiceDebitNotePdf(id: string): Promise<Blob> {
   const res = await billingApi.get(`${invoicePath(id)}/debit-note.pdf`, { responseType: "blob" });
   return res.data;
+}
+
+/** A Nota de Débito de uma versão anterior, em PDF. */
+export async function downloadAdminInvoiceDebitNoteVersionPdf(
+  id: string,
+  version: number,
+): Promise<Blob> {
+  const res = await billingApi.get(`${invoicePath(id)}/debit-note-versions/${version}.pdf`, {
+    responseType: "blob",
+  });
+  return res.data;
+}
+
+export interface DebitNoteRefreshResult {
+  /** `null` = a API mandou outra coisa (a tela só recarrega). */
+  status: "UPDATED" | "UNCHANGED" | null;
+  number: string | null;
+}
+
+/** "Atualizar Nota de Débito" (FINANCE): a versão de agora fica guardada na API. */
+export async function refreshInvoiceDebitNote(
+  id: string,
+  input: { reason: string },
+): Promise<DebitNoteRefreshResult> {
+  const res = await billingApi.post(`${invoicePath(id)}/debit-note/refresh`, {
+    reason: input.reason.trim(),
+  });
+  const raw = (res.data?.data ?? {}) as Record<string, unknown>;
+  return {
+    status: raw.status === "UPDATED" || raw.status === "UNCHANGED" ? raw.status : null,
+    number: textOrNull(raw.number),
+  };
 }
 
 export async function resendInvoice(

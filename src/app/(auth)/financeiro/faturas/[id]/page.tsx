@@ -25,6 +25,7 @@ import {
   type InvoiceReportItem,
 } from "@/modules/admin/infrastructure/billing-api";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
+import { InvoiceDebitNoteBlock } from "../../_components/invoice-debit-note-block";
 import { InvoiceActions, NfseReissueAction } from "../../_components/invoice-action-dialogs";
 import { InvoiceNfseBlock, InvoiceSubscriptionNfseList } from "../../_components/invoice-nfse-block";
 import { InvoiceSituationBadge } from "../../_components/invoice-situation-badge";
@@ -341,6 +342,16 @@ function InvoiceDetail({ detail }: { detail: AdminInvoiceDetail }) {
       {planNotes.length > 0 && (
         <Section title="Nota fiscal da mensalidade">
           <InvoiceSubscriptionNfseList notes={planNotes} invoiceStatus={invoice.status} />
+        </Section>
+      )}
+
+      {!!(detail.debitNote?.outdated.length || detail.debitNote?.versions.length) && (
+        <Section title="Nota de Débito">
+          <InvoiceDebitNoteBlock
+            invoiceId={invoice.id}
+            invoiceNumber={invoice.number}
+            debitNote={detail.debitNote}
+          />
         </Section>
       )}
 

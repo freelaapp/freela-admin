@@ -17,6 +17,7 @@ import {
   issueSecondCopy,
   listAdminInvoices,
   markInvoicePaid,
+  refreshInvoiceDebitNote,
   reissueInvoiceNfse,
   resendInvoice,
   waiveInvoiceBlock,
@@ -120,6 +121,9 @@ const STALE_CODES = new Set([
   "NFSE_NOT_FAILED",
   "NFSE_REISSUE_IN_PROGRESS",
   "NFSE_DISABLED",
+  "DEBIT_NOTE_NOT_FOUND",
+  "INVOICE_CANCELLED",
+  "INVOICE_CHANGED",
 ]);
 
 function refreshIfStale(qc: QueryClient, error: unknown) {
@@ -187,6 +191,16 @@ export function useReissueInvoiceNfse(id: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { reason: string }) => reissueInvoiceNfse(id, input),
+    onSuccess: () => invalidateAfterAction(qc),
+    onError: (error) => refreshIfStale(qc, error),
+  });
+}
+
+/** "Atualizar Nota de Débito": a loja passa a baixar a versão nova. */
+export function useRefreshDebitNote(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { reason: string }) => refreshInvoiceDebitNote(id, input),
     onSuccess: () => invalidateAfterAction(qc),
     onError: (error) => refreshIfStale(qc, error),
   });

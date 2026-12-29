@@ -17,6 +17,8 @@ vi.mock("@/modules/admin/infrastructure/billing-api", () => ({
   downloadAdminInvoicePdf: vi.fn(),
   downloadAdminInvoiceChargePdf: vi.fn(),
   downloadAdminInvoiceDebitNotePdf: vi.fn(),
+  downloadAdminInvoiceDebitNoteVersionPdf: vi.fn(),
+  refreshInvoiceDebitNote: vi.fn(),
   getBillingSummary: vi.fn(),
   reissueInvoiceNfse: vi.fn(),
 }));
@@ -26,7 +28,9 @@ import { DETAIL, SUMMARY } from "@/modules/admin/application/billing.test-fixtur
 import {
   downloadAdminInvoiceChargePdf,
   downloadAdminInvoiceDebitNotePdf,
+  downloadAdminInvoiceDebitNoteVersionPdf,
   downloadAdminInvoicePdf,
+  refreshInvoiceDebitNote,
   getAdminInvoice,
   getBillingSummary,
   reissueInvoiceNfse,
@@ -1091,5 +1095,148 @@ describe("Detalhe da fatura — nota da mensalidade e nota cancelada", () => {
     const note = await show({ ...PAID, nfse: { ...CANCELLED_NOTE, number: null } });
 
     expect(note).toHaveTextContent("A nota foi cancelada na prefeitura.");
+  });
+});
+
+// ─── Nota de Débito desatualizada e versões (07, T2) ────────────────────────
+
+const OUTDATED_NOTE = {
+  outdated: ["Vencimento: 22/12/2026 → 28/12/2026"],
+  versions: [],
+};
+const WITH_VERSION = {
+  outdated: [],
+  versions: [
+    {
+      version: 1,
+      number: "ND-2026-000196",
+      issuedAt: "2026-10-16T11:00:00.000Z",
+      replacedAt: "2026-10-27T13:00:00.000Z",
+      reason: "Vencimento mudou",
+    },
+  ],
+};
+const ND_REFRESH_LABEL = "Atualizar Nota de Débito";
+const ndSection = () => screen.findByRole("region", { name: "Nota de Débito" });
+
+async function openRefresh() {
+  const region = await ndSection();
+  fireEvent.click(within(region).getByRole("button", { name: ND_REFRESH_LABEL }));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Motivo (obrigatório)"), {
+    target: { value: "Vencimento mudou" },
+  });
+  return dialog;
+}
+
+const showDebitNote = (debitNote: AdminInvoiceDetail["debitNote"]) => {
+  vi.mocked(getAdminInvoice).mockResolvedValue({ ...DETAIL, debitNote });
+  renderPage();
+};
+
+describe("Detalhe da fatura — Nota de Débito", () => {
+  it.each([
+    ["API no ar (sem o campo)", undefined],
+    ["fatura sem Nota de Débito", null],
+    ["Nota de Débito certa e sem versão", { outdated: [], versions: [] }],
+  ])("%s: nada novo na tela", async (_name, debitNote) => {
+    showDebitNote(debitNote);
+    await screen.findByRole("region", { name: "Total" });
+
+    expect(screen.queryByRole("region", { name: "Nota de Débito" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: ND_REFRESH_LABEL })).not.toBeInTheDocument();
+  });
+
+  it("desatualizada: avisa o que mudou e oferece o botão", async () => {
+    showDebitNote(OUTDATED_NOTE);
+
+    const region = await ndSection();
+    expect(region).toHaveTextContent(
+      "A Nota de Débito não acompanha a fatura: Vencimento: 22/12/2026 → 28/12/2026.",
+    );
+    expect(within(region).getByRole("button", { name: ND_REFRESH_LABEL })).toBeEnabled();
+  });
+
+  it("mudança que já termina em ponto não ganha outro", async () => {
+    showDebitNote({ outdated: ["Os serviços da fatura mudaram."], versions: [] });
+
+    const region = await ndSection();
+    expect(region).toHaveTextContent("a fatura: Os serviços da fatura mudaram.");
+    expect(region).not.toHaveTextContent("..");
+  });
+
+  it("confirma com o texto do contrato, manda o motivo e recarrega", async () => {
+    vi.mocked(refreshInvoiceDebitNote).mockResolvedValue({ status: "UPDATED", number: "ND-1" });
+    showDebitNote(OUTDATED_NOTE);
+
+    const dialog = await openRefresh();
+    expect(dialog).toHaveTextContent(
+      "A versão de agora fica guardada. A loja passa a baixar a nova. Nenhum aviso é enviado.",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: ND_REFRESH_LABEL }));
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Nota de Débito atualizada."));
+    expect(refreshInvoiceDebitNote).toHaveBeenCalledWith("inv-123", { reason: "Vencimento mudou" });
+    await waitFor(() => expect(getAdminInvoice).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("já estava certa: não diz que atualizou", async () => {
+    vi.mocked(refreshInvoiceDebitNote).mockResolvedValue({ status: "UNCHANGED", number: "ND-1" });
+    showDebitNote(OUTDATED_NOTE);
+
+    const dialog = await openRefresh();
+    fireEvent.click(within(dialog).getByRole("button", { name: ND_REFRESH_LABEL }));
+
+    await waitFor(() =>
+      expect(toast.info).toHaveBeenCalledWith(
+        "A Nota de Débito já acompanha a fatura. Nada foi trocado.",
+      ),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [404, "FEATURE_DISABLED", "Atualizar a Nota de Débito está desligado no servidor."],
+    [409, "DEBIT_NOTE_MISMATCH", "A soma dos itens não fecha com a fatura. Nada foi trocado; fale com a tecnologia."],
+  ])("erro %s %s: mostra a mensagem da API no diálogo", async (status, code, message) => {
+    vi.mocked(refreshInvoiceDebitNote).mockRejectedValue(apiError(status, code, message));
+    showDebitNote(OUTDATED_NOTE);
+
+    const dialog = await openRefresh();
+    fireEvent.click(within(dialog).getByRole("button", { name: ND_REFRESH_LABEL }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(message);
+  });
+
+  it("versões anteriores com o motivo e o PDF de cada uma", async () => {
+    vi.mocked(downloadAdminInvoiceDebitNoteVersionPdf).mockResolvedValue(new Blob(["%PDF"]));
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    showDebitNote(WITH_VERSION);
+
+    const region = await ndSection();
+    expect(region).toHaveTextContent("Versão 1 · ND-2026-000196");
+    expect(region).toHaveTextContent("Motivo: Vencimento mudou");
+    expect(within(region).queryByRole("button", { name: ND_REFRESH_LABEL })).not.toBeInTheDocument();
+    fireEvent.click(within(region).getByRole("button", { name: /Baixar PDF.*versão 1/i }));
+
+    await waitFor(() =>
+      expect(downloadAdminInvoiceDebitNoteVersionPdf).toHaveBeenCalledWith("inv-123", 1),
+    );
+  });
+
+  it("PDF da versão com 404: explica em vez de erro genérico", async () => {
+    vi.mocked(downloadAdminInvoiceDebitNoteVersionPdf).mockRejectedValue(apiError(404, "X"));
+    showDebitNote(WITH_VERSION);
+
+    const region = await ndSection();
+    fireEvent.click(within(region).getByRole("button", { name: /Baixar PDF.*versão 1/i }));
+
+    await waitFor(() =>
+      expect(toast.info).toHaveBeenCalledWith(
+        "Esta versão não está disponível para baixar.",
+      ),
+    );
   });
 });
