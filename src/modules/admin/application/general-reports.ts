@@ -41,12 +41,6 @@ const cityKey = (city: string) =>
 const activeSource = (computedAt: string, total: number) =>
   `Conta quem está ativo na conta e no perfil. Fonte: cadastro de freelancers, contado às ${hourOf(computedAt)}. Ao todo: ${count(total)} freelancers.`;
 
-function countBy<T>(items: T[], key: (item: T) => string): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const item of items) counts.set(key(item), (counts.get(key(item)) ?? 0) + 1);
-  return counts;
-}
-
 /** `null` enquanto os dados do relatório não chegaram. */
 export function buildGeneralReport(
   key: string | null,
