@@ -1089,7 +1089,7 @@ export default function FreelancersPage() {
             personalData="nome, telefone, e-mail e cidade"
             warning={
               total > EXPORT_MAX_ROWS
-                ? `A planilha de hoje para em ${EXPORT_MAX_ROWS.toLocaleString("pt-BR")} linhas. Use os filtros para baixar menos.`
+                ? `A planilha para em ${EXPORT_MAX_ROWS.toLocaleString("pt-BR")} linhas: saem ${EXPORT_MAX_ROWS.toLocaleString("pt-BR")} de ${total.toLocaleString("pt-BR")}. Use os filtros para baixar menos.`
                 : undefined
             }
             recorded={false}

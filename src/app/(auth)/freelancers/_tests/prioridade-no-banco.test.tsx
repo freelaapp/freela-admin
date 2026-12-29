@@ -67,7 +67,7 @@ describe("Freelancers: prioridade e planilha", () => {
     expect(screen.getByText("O arquivo leva dados pessoais: nome, telefone, e-mail e cidade.")).toBeInTheDocument();
     expect(screen.getByText("Vão sair 232.394 freelancers.")).toBeInTheDocument();
     expect(
-      screen.getByText("A planilha de hoje para em 100.000 linhas. Use os filtros para baixar menos."),
+      screen.getByText("A planilha para em 100.000 linhas: saem 100.000 de 232.394. Use os filtros para baixar menos."),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Fica registrado/)).not.toBeInTheDocument();
   });
