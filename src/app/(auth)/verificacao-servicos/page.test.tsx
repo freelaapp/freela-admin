@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AttendanceFlowItem, SystemHealth } from "@/modules/admin/infrastructure/system-health-api";
@@ -43,6 +44,8 @@ vi.mock("@/modules/admin/application/use-admin-whatsapp-chips", () => ({
 }));
 vi.mock("@/modules/admin/application/use-admin-cancel-vacancy", () => ({ getAxiosErrorMessage: () => "erro" }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+const counts = vi.hoisted(() => ({ getPendingCounts: vi.fn() }));
+vi.mock("@/modules/admin/infrastructure/pending-counts-api", () => counts);
 
 import VerificacaoServicosPage from "./page";
 
@@ -117,5 +120,33 @@ describe("/verificacao-servicos?job=: vindo da Fila do suporte (presença R6)", 
     render(<VerificacaoServicosPage />);
     expect(screen.queryByText("Resolver contestação")).not.toBeInTheDocument();
     expect(screen.queryByText(/a presença já foi decidida/)).not.toBeInTheDocument();
+  });
+});
+
+describe("/verificacao-servicos: a frase do contador (fatia 1c)", () => {
+  const renderWithQuery = () =>
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <VerificacaoServicosPage />
+      </QueryClientProvider>,
+    );
+  const LABEL =
+    "22 pedem decisão nesta tela. Mais 1 está sem fechar há mais de 30 dias e não aparece aqui.";
+
+  it("aparece acima das contestações de presença", async () => {
+    counts.getPendingCounts.mockResolvedValue({ attendance: { count: 23, label: LABEL } });
+    renderWithQuery();
+
+    const line = await screen.findByText(LABEL);
+    const heading = screen.getByRole("heading", { name: "Contestações de presença" });
+    expect(line.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("sem dado (null), a linha não aparece", async () => {
+    counts.getPendingCounts.mockResolvedValue({ attendance: null });
+    renderWithQuery();
+
+    await waitFor(() => expect(counts.getPendingCounts).toHaveBeenCalled());
+    expect(screen.queryByText(/pedem decisão/)).not.toBeInTheDocument();
   });
 });

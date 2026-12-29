@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { ArrivalSignalLine } from "@/components/admin/arrival-signal-line";
 import { PageHeader } from "@/components/shared/page-header";
+import { WhenQueryClient } from "@/components/shared/when-query-client";
+import { usePendingCounts } from "@/modules/admin/application/use-pending-counts";
 import { DataTable } from "@/components/shared/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -89,6 +91,17 @@ const BADGE_VARIANT: Record<HealthTone, "success" | "warning" | "destructive" | 
 
 function quando(iso: string | null | undefined): string {
   return iso ? formatInstantDateTime(iso) : "—";
+}
+
+/**
+ * A frase do contador do menu "Verificação de serviços": quantos pedem decisão aqui e quantos estão
+ * fora desta tela. Vem pronta da API; sem dado, a linha não aparece.
+ */
+function AttendanceCountLine() {
+  const query = usePendingCounts(true);
+  const attendance = query.isError ? null : query.data?.attendance;
+  if (!attendance) return null;
+  return <p className="mb-3 text-sm font-medium text-[#1d1d1b]">{attendance.label}</p>;
 }
 
 // ─── Pedaços ────────────────────────────────────────────────────────────────
@@ -687,6 +700,9 @@ export default function VerificacaoServicosPage() {
 
           {/* Contestações */}
           <div>
+            <WhenQueryClient>
+              <AttendanceCountLine />
+            </WhenQueryClient>
             <div className="mb-3">
               <h2 className="font-semibold text-[#1d1d1b]">Contestações de presença</h2>
               <p className="text-xs text-[#737373]">
