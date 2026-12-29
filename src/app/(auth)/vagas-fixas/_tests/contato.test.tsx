@@ -13,6 +13,15 @@ vi.mock("@/modules/admin/application/use-admin-fixed-jobs", () => ({
   useAdminFixedJobs: () => ({ data: [], isLoading: false, isError: false }),
   useCreateAdminFixedJob: () => ({ mutate: h.create, isPending: false }),
 }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(""),
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  usePathname: () => "/vagas-fixas",
+}));
+vi.mock("@/modules/admin/infrastructure/fixed-jobs-api", async (orig) => ({
+  ...(await orig<object>()),
+  getFixedJobPostsPage: async () => ({ data: [], page: { limit: 50, nextCursor: null }, total: { value: 0, approx: false } }),
+}));
 vi.mock("@/modules/admin/application/use-admin-consultants", () => ({ useAdminConsultants: () => ({ data: [] }) }));
 vi.mock("@/modules/auth/application/use-auth", () => ({ useAuth: () => ({ hasPermission: (area: string) => area !== "COMPANIES" || h.companies }),
 }));

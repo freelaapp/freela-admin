@@ -1,7 +1,12 @@
+import { z } from "zod";
+
+import { adminListPageSchema, type AdminListPage } from "@/modules/shared/domain/server-list";
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 
 // Vagas Fixas (FixedJobPost) — listagem admin sob /v1/fixed-jobs/admin.
 const fixedJobsAdminApi = createAuthedClient("/v1/fixed-jobs/admin");
+// As listas em páginas do painel.
+const listsApi = createAuthedClient("/v1/admins/lists");
 
 export interface FixedJobItem {
   id: string;
@@ -31,6 +36,29 @@ export async function getAdminFixedJobs(consultantId?: string): Promise<FixedJob
     params: consultantId ? { consultantId } : undefined,
   });
   return res.data.data;
+}
+
+const postRowSchema = z
+  .object({
+    id: z.string(),
+    companyName: z.string(),
+    role: z.string(),
+    status: z.string(),
+    createdAt: z.string(),
+    applicationCount: z.number(),
+  })
+  .passthrough();
+const postsPageSchema = adminListPageSchema(postRowSchema);
+
+export async function getFixedJobPostsPage(params: {
+  limit: number;
+  cursor?: string;
+  q?: string;
+  status?: string;
+  consultantId?: string;
+}): Promise<AdminListPage<FixedJobItem>> {
+  const res = await listsApi.get("/fixed-job-posts", { params });
+  return postsPageSchema.parse(res.data) as unknown as AdminListPage<FixedJobItem>;
 }
 
 /** Um dia de jornada da vaga fixa (dia da semana + horário início/fim). */

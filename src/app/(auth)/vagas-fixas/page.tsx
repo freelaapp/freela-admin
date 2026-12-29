@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Copy, Loader2, Plus, Users } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
-import { DataTable } from "@/components/shared/data-table";
+import { DataTable, type Column } from "@/components/shared/data-table";
+import { ServerDataTable, type ServerFilter } from "@/components/shared/server-data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { formatCents } from "@/lib/money";
@@ -27,7 +28,12 @@ import { ContractorPicker, type PickedContractor } from "@/components/shared/con
 import { useContractorContacts } from "@/modules/admin/application/use-contractor-contacts";
 import { useAuth } from "@/modules/auth/application/use-auth";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
-import type { FixedJobItem, FixedJobWorkScheduleSlot } from "@/modules/admin/infrastructure/fixed-jobs-api";
+import {
+  getFixedJobPostsPage,
+  type FixedJobItem,
+  type FixedJobWorkScheduleSlot,
+} from "@/modules/admin/infrastructure/fixed-jobs-api";
+import { useServerTable } from "@/modules/shared/application/use-server-table";
 import { formatInstantDate } from "@/lib/date.utils";
 import { buildFixedJobLink } from "@/modules/admin/infrastructure/referral-link";
 
@@ -85,15 +91,6 @@ function mapToRow(v: FixedJobItem) {
 }
 
 type Row = ReturnType<typeof mapToRow>;
-
-const statusFilters = [
-  { key: "all", label: "Todas" },
-  { key: "OPEN", label: "Abertas" },
-  { key: "CLOSED", label: "Encerradas" },
-  { key: "SEM_CANDIDATO", label: "Sem candidato" },
-] as const;
-
-type StatusKey = (typeof statusFilters)[number]["key"];
 
 // ---------------------------------------------------------------------------
 // Formulário: criar vaga fixa/CLT em nome de um contratante
@@ -558,73 +555,29 @@ function CreateFixedJobDialog({
   );
 }
 
-export default function VagasFixasPage() {
-  // Área controlada por permissão; criar vaga on-behalf segue super-admin.
-  const { isSuperAdmin } = useAuth();
-  const { isChecking, allowed } = useAreaGuard("FIXED_JOBS");
-  const [selectedConsultantId, setSelectedConsultantId] = useState<string>("");
-  const { data: posts, isLoading, isError } = useAdminFixedJobs(selectedConsultantId || undefined);
-  const { data: consultants } = useAdminConsultants();
-  const [statusFilter, setStatusFilter] = useState<StatusKey>("all");
-  const [createOpen, setCreateOpen] = useState(false);
-
-  if (isChecking || !allowed) {
-    return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <Loader2 className="h-10 w-10 animate-spin text-[#eca826]" />
-      </div>
-    );
+/**
+ * Link público da vaga, para o admin divulgar à mão — em grupo, DM ou anúncio.
+ * É a mesma rota que o aviso automático usa: a VAGA, não o mural (o mural
+ * filtra por proximidade e pode não mostrar a vaga a quem abriu o link).
+ */
+async function copiarLinkDaVaga(id: string) {
+  const link = buildFixedJobLink(id, {
+    webAppUrl: process.env.NEXT_PUBLIC_WEB_APP_URL,
+    apiUrl: process.env.NEXT_PUBLIC_API_URL,
+  });
+  try {
+    await navigator.clipboard.writeText(link);
+    toast.success("Link da vaga copiado!");
+  } catch {
+    // Clipboard bloqueado (contexto inseguro, permissão negada): mostra o link
+    // para copiar na mão em vez de deixar o admin sem saída.
+    toast.error(`Não foi possível copiar. Link: ${link}`);
   }
+}
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <Loader2 className="h-10 w-10 animate-spin text-[#eca826]" />
-      </div>
-    );
-  }
-
-  if (isError) {
-    return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <p className="text-red-500">Erro ao carregar vagas fixas.</p>
-      </div>
-    );
-  }
-
-  /**
-   * Link público da vaga, para o admin divulgar à mão — em grupo, DM ou anúncio.
-   * É a mesma rota que o aviso automático usa: a VAGA, não o mural (o mural
-   * filtra por proximidade e pode não mostrar a vaga a quem abriu o link).
-   */
-  async function copiarLinkDaVaga(id: string) {
-    const link = buildFixedJobLink(id, {
-      webAppUrl: process.env.NEXT_PUBLIC_WEB_APP_URL,
-      apiUrl: process.env.NEXT_PUBLIC_API_URL,
-    });
-    try {
-      await navigator.clipboard.writeText(link);
-      toast.success("Link da vaga copiado!");
-    } catch {
-      // Clipboard bloqueado (contexto inseguro, permissão negada): mostra o link
-      // para copiar na mão em vez de deixar o admin sem saída.
-      toast.error(`Não foi possível copiar. Link: ${link}`);
-    }
-  }
-
-  const allRows: Row[] = posts?.map(mapToRow) ?? [];
-  const rows =
-    statusFilter === "all"
-      ? allRows
-      : statusFilter === "SEM_CANDIDATO"
-        ? // Aberta e sem ninguém: é aqui que mora vaga invisível. Ordenada pela
-          // mais parada, para a pior aparecer primeiro.
-          allRows
-            .filter((r) => r.diasParada !== null)
-            .sort((a, b) => (b.diasParada ?? 0) - (a.diasParada ?? 0))
-        : allRows.filter((r) => r.statusKey === statusFilter);
-
-  const columns = [
+/** Na lista em páginas quem ordena é o servidor: ordenar só o que está aberto enganaria. */
+function buildColumns(isSuperAdmin: boolean): Column<Row>[] {
+  return [
     { header: "Empresa", accessor: "empresa" as const, sortable: true, sortAccessor: (r: Row) => r.empresa },
     { header: "Cargo", accessor: "cargo" as const, sortable: true, sortAccessor: (r: Row) => r.cargo },
     { header: "Lugar", accessor: "lugar" as const, className: "hidden md:table-cell" },
@@ -680,7 +633,7 @@ export default function VagasFixasPage() {
       sortAccessor: (r: Row) => r.diasParada ?? -1,
     },
     { header: "Criada em", accessor: "data" as const, sortable: true, sortAccessor: (r: Row) => new Date(r.raw.createdAt) },
-    { header: "Status", accessor: (row: Row) => <StatusBadge status={row.status} /> },
+    { header: "Situação", accessor: (row: Row) => <StatusBadge status={row.status} /> },
     {
       header: "Divulgar",
       accessor: (row: Row) => (
@@ -696,6 +649,96 @@ export default function VagasFixasPage() {
       ),
     },
   ];
+}
+
+const STATUS_FILTER: ServerFilter = {
+  kind: "chips",
+  key: "status",
+  label: "Situação",
+  allLabel: "Todas",
+  options: [
+    { value: "OPEN", label: "Abertas" },
+    { value: "CLOSED", label: "Encerradas" },
+  ],
+};
+
+/** A lista em páginas não sabe filtrar "sem candidato": esta visão lê todas as vagas. */
+function WithoutCandidates({ columns, consultantId }: { columns: Column<Row>[]; consultantId?: string }) {
+  const { data: posts, isLoading, isError, refetch } = useAdminFixedJobs(consultantId);
+  if (isLoading) return <p className="py-10 text-center text-sm text-[#737373]">Lendo todas as vagas…</p>;
+  if (isError) {
+    return (
+      <div className="py-10 text-center">
+        <p className="mb-3 text-sm text-red-600">Erro ao carregar vagas fixas.</p>
+        <Button variant="outline" onClick={() => refetch()}>
+          Tentar de novo
+        </Button>
+      </div>
+    );
+  }
+  // A mais parada primeiro: é aqui que mora vaga invisível.
+  const rows = (posts ?? [])
+    .map(mapToRow)
+    .filter((row) => row.diasParada !== null)
+    .sort((a, b) => (b.diasParada ?? 0) - (a.diasParada ?? 0));
+  return (
+    <DataTable
+      columns={columns}
+      data={rows}
+      searchPlaceholder="Buscar por empresa..."
+      searchKey="empresa"
+      emptyMessage="Nenhuma vaga aberta sem candidato."
+      footer={
+        <span className="text-xs text-[#737373]">
+          {rows.length} vaga(s) aberta(s) sem nenhum candidato, contando todas as vagas
+        </span>
+      }
+    />
+  );
+}
+
+/** Precisa de `<Suspense>` em volta (os filtros ficam no endereço). */
+function VagasFixasScreen() {
+  // Criar vaga on-behalf segue super-admin; o filtro por consultor também.
+  const { isSuperAdmin } = useAuth();
+  const { data: consultants } = useAdminConsultants();
+  const [onlyEmpty, setOnlyEmpty] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+
+  const table = useServerTable<FixedJobItem, { status?: string; consultantId?: string }>({
+    key: ["admin", "fixed-jobs", "posts-page"],
+    fetchPage: (params) => getFixedJobPostsPage(params),
+    rowId: (post) => post.id,
+    filterKeys: ["status", "consultantId"],
+    filterValues: { status: ["OPEN", "CLOSED"] },
+    search: true,
+  });
+
+  const filters: ServerFilter[] = [
+    STATUS_FILTER,
+    ...(isSuperAdmin
+      ? [
+          {
+            kind: "select" as const,
+            key: "consultantId",
+            label: "Consultor",
+            allLabel: "Todos os consultores",
+            options: (consultants ?? []).map((c) => ({ value: c.id, label: `${c.name} (${c.code})` })),
+          },
+        ]
+      : []),
+  ];
+
+  const columns = buildColumns(isSuperAdmin);
+  // A tabela em páginas recebe a vaga como veio da API; a célula é a mesma das linhas prontas.
+  const pagedColumns: Column<FixedJobItem>[] = columns.map((column) => ({
+    header: column.header,
+    className: column.className,
+    accessor: (post) => {
+      const row = mapToRow(post);
+      return typeof column.accessor === "function" ? column.accessor(row) : String(row[column.accessor] ?? "");
+    },
+  }));
 
   return (
     <div>
@@ -709,62 +752,44 @@ export default function VagasFixasPage() {
           </Button>
         }
       />
-      <DataTable
-        columns={columns}
-        data={rows}
-        searchPlaceholder="Buscar por empresa..."
-        searchKey="empresa"
-        filters={
-          <div className="flex flex-col gap-3">
-            {isSuperAdmin && (
-              <div className="flex items-center gap-2">
-                <label htmlFor="consultor-filter" className="text-xs font-medium text-[#737373]">
-                  Consultor:
-                </label>
-                <select
-                  id="consultor-filter"
-                  value={selectedConsultantId}
-                  onChange={(e) => setSelectedConsultantId(e.target.value)}
-                  className="rounded-lg border border-[#e5e5e5] bg-white px-3 py-1.5 text-xs font-medium text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-[#eca826]/30"
-                >
-                  <option value="">Todos os consultores</option>
-                  {consultants?.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.code})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-            <div className="flex gap-2 flex-wrap">
-              {statusFilters.map((f) => (
-                <button
-                  key={f.key}
-                  onClick={() => setStatusFilter(f.key)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                    statusFilter === f.key
-                      ? "bg-[#eca826] text-white"
-                      : "bg-[#f7f7f7] text-[#737373] hover:text-[#1d1d1b]"
-                  }`}
-                >
-                  {f.label} (
-                  {f.key === "all"
-                    ? allRows.length
-                    : allRows.filter((r) => r.statusKey === f.key).length}
-                  )
-                </button>
-              ))}
-            </div>
-          </div>
-        }
-        footer={
-          <span className="inline-flex items-center gap-1.5 text-xs text-[#737373]">
-            <Users className="w-3.5 h-3.5" />
-            {rows.length} vaga(s)
-          </span>
-        }
-      />
+      <label className="mb-3 flex min-h-11 items-center gap-2 text-sm text-[#1d1d1b]">
+        <input
+          type="checkbox"
+          className="h-4 w-4 accent-[#1d1d1b]"
+          checked={onlyEmpty}
+          onChange={(e) => setOnlyEmpty(e.target.checked)}
+        />
+        Só vagas abertas sem candidato
+      </label>
+      {onlyEmpty ? (
+        <WithoutCandidates columns={columns} consultantId={table.filters.consultantId || undefined} />
+      ) : (
+        <ServerDataTable
+          table={table}
+          columns={pagedColumns}
+          noun={{ one: "vaga", many: "vagas", gender: "f", the: "as vagas" }}
+          caption="Vagas fixas, das mais novas para as mais antigas"
+          search={{ placeholder: "Título, cargo ou empresa" }}
+          filters={filters}
+          empty={{ title: "Nenhuma vaga fixa ainda." }}
+        />
+      )}
       <CreateFixedJobDialog open={createOpen} onOpenChange={setCreateOpen} />
     </div>
+  );
+}
+
+export default function VagasFixasPage() {
+  const { isChecking, allowed } = useAreaGuard("FIXED_JOBS");
+  const spinner = (
+    <div className="flex items-center justify-center h-[60vh]">
+      <Loader2 className="h-10 w-10 animate-spin text-[#eca826]" />
+    </div>
+  );
+  if (isChecking || !allowed) return spinner;
+  return (
+    <Suspense fallback={spinner}>
+      <VagasFixasScreen />
+    </Suspense>
   );
 }
