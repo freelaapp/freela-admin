@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ExternalLink, Lock } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { WithdrawalNotSentCheck } from "@/app/(auth)/financeiro/_components/withdrawal-not-sent-check";
 import {
   legendOf,
   momentLabel,
@@ -28,6 +29,12 @@ import { cn } from "@/lib/utils";
 
 import { DecisionProblem, FOCUS, LINK_BUTTON, TOUCH } from "../../_components/case-states";
 import { TodayLink } from "./case-stage";
+import {
+  ConversationThread,
+  PhotoHint,
+  withThread,
+  type Conversation,
+} from "./conversation";
 import { EffectList } from "./effect-list";
 import { NoteField } from "./note-field";
 import { PenaltyFields } from "./penalty-fields";
@@ -56,11 +63,14 @@ const maxOf = (choice: string) => (/^(NOT_ARRIVED|STAFFING)_/.test(choice) ? 500
 const RED = ["NO_SHOW", "NOT_ARRIVED_CONFIRMED", "SUSPEND"];
 const SIDE_SHORTCUTS = ["Falei com a empresa", "Falei com o freelancer", "Ninguém atendeu"];
 const CHECKS = ["EFFECT_REVIEWED", "TEAM_DONE"];
+const REPLY = "REQUEST_REPLY";
+const ERASED = "O texto foi apagado porque esta opção usa outro campo.";
 /** O nome do campo no erro da API e em `choice.fields`. */
 const FIELD_NAMES: Record<string, string> = {
   suspensionDays: "SUSPENSION_DAYS",
   contactResult: "CONTACT_RESULT",
   liftReason: "LIFT_REASON",
+  withdrawalNotSent: "WITHDRAWAL_NOT_SENT",
 };
 
 const keyOf = (o: { choice: string; signalId: string | null }) => `${o.choice}:${o.signalId}`;
@@ -95,7 +105,16 @@ export function DecisionPanel(props: DecisionPanelProps) {
               <span className="sr-only"> (abre em outra aba)</span>
             </Link>
           )}
-          {stage.canDecide && <Answers {...props} decision={decision} />}
+          {stage.canDecide &&
+            (stage.stage === "CONVERSATION" ? (
+              <ConversationThread stage={stage}>
+                {(conversation) => (
+                  <Answers {...props} decision={decision} conversation={conversation} />
+                )}
+              </ConversationThread>
+            ) : (
+              <Answers {...props} decision={decision} />
+            ))}
           {stage.lastDecision && <LastDecision last={stage.lastDecision} />}
         </>
       )}
@@ -175,11 +194,14 @@ function Done(props: { decision: CaseDecision; nextHref: string | null; listHref
 }
 
 /** O formulário, as opções travadas, ou só o que a pessoa já tinha escrito. */
-function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
-  const { caseId, version, stage, pending, nextHref, listHref, decision } = props;
+function Answers(
+  props: DecisionPanelProps & { decision: CaseDecision; conversation?: Conversation },
+) {
+  const { caseId, version, stage, pending, nextHref, listHref, decision, conversation } = props;
   const { model } = decision;
-  const { state, picked, note, details } = model;
-  const options = stage.choices.filter((c) => c.choice !== "REOPEN" && c.choice !== "UNDO_PENALTY");
+  const { state, picked, note, message, details } = model;
+  const answers = stage.choices.filter((c) => c.choice !== "REOPEN" && c.choice !== "UNDO_PENALTY");
+  const options = withThread(answers, conversation);
   const mode = stageModeOf(stage);
   const inFlight = state.kind === "sending" || state.kind === "unknown";
   const [error, setError] = useState<string | null>(null);
@@ -201,7 +223,27 @@ function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
   const form = mode === "decide" || (inFlight && !!picked);
   const needsNote = option?.needsNote ?? false;
   // Opção que fecha sem texto não tem campo; o que já foi escrito fica guardado para as outras.
-  const showNote = form && option ? needsNote : needsNote || !!note;
+  // A resposta à pessoa e o texto interno são campos separados: nunca um no lugar do outro.
+  const isReply = picked?.choice === REPLY;
+  const showNote = !isReply && (form && option ? needsNote : needsNote || !!note);
+  const showMessage = picked ? isReply && (form || !!message) : !!message;
+  const unconfirmed =
+    !!option?.fields.includes("WITHDRAWAL_NOT_SENT") && !details.withdrawalNotSentConfirmed;
+  // A opção do outro campo da conversa, para quem tinha escrito lá.
+  const erased =
+    form && !inFlight && option && (isReply ? !message && !!note : !note && !!message)
+      ? options.find((o) => o.enabled && o.choice === (isReply ? "REQUEST_CLOSE" : REPLY))
+      : undefined;
+  const finance =
+    !pending && !inFlight
+      ? stage.signals.filter(
+          (s) =>
+            s.source === "WITHDRAWAL" &&
+            s.state === "OPEN" &&
+            s.today &&
+            s.today.warning !== undefined,
+        )
+      : [];
   // Conta anonimizada chega como "Conta excluída": não é nome de ninguém.
   const firstName =
     props.personName && props.personName !== "Conta excluída"
@@ -222,12 +264,17 @@ function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
       return;
     }
     if (option.needsNote) {
-      const length = note.trim().length;
+      const reply = option.choice === REPLY;
+      const length = (reply ? message : note).trim().length;
+      // A resposta é uma mensagem: uma letra basta.
+      const min = reply ? 1 : MIN;
       const max = maxOf(option.choice);
-      if (length < MIN || length > max) {
+      if (length < min || length > max) {
         setError(
-          length < MIN
-            ? `Escreva o que você conferiu, com pelo menos ${MIN} letras.`
+          reply && length < min
+            ? "Escreva a mensagem."
+            : length < min
+              ? `Escreva o que você conferiu, com pelo menos ${MIN} letras.`
             : `Aqui o texto vai até ${max} letras. Encurte.`,
         );
         field.current?.focus();
@@ -283,6 +330,43 @@ function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
       }}
     />
   );
+  const person = conversation?.name ?? "a pessoa";
+  const messageField = showMessage && (
+    <div className="space-y-2">
+      <NoteField
+        ref={field}
+        id={`mensagem-${stage.stage}`}
+        label={`Mensagem para ${person}`}
+        hint={`${conversation?.name ?? "A pessoa"} vai ler esta mensagem no Freela.`}
+        value={message}
+        min={1}
+        max={1000}
+        shortcuts={[]}
+        error={problem?.field === "note" ? problem.text : error}
+        disabled={!form || inFlight}
+        onChange={(value) => {
+          setError(null);
+          decision.write(value, true);
+        }}
+      />
+      {form && <PhotoHint conversation={conversation} />}
+    </div>
+  );
+  const financeNote = finance.map((signal) => (
+    <p key={signal.id}>
+      A chave Pix mudou, o saque já saiu ou você pagou por fora?{" "}
+      <Link
+        href={signal.today!.path}
+        target="_blank"
+        rel="noopener"
+        className="inline-flex min-h-11 items-center underline lg:min-h-0"
+      >
+        Resolva no Financeiro
+        <span className="sr-only"> (abre em outra aba)</span>
+      </Link>
+      .
+    </p>
+  ));
   const alert = shown && (
     <DecisionProblem
       problem={shown}
@@ -303,7 +387,9 @@ function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
           </p>
         )}
         {noteField}
+        {messageField}
         {alert}
+        {financeNote}
       </>
     );
   }
@@ -338,7 +424,7 @@ function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
           <legend className="mb-2 font-semibold">{legendOf(group)}</legend>
           {groups.length > 1 && (
             <p className="text-[#525252]">
-              {stage.signals.find((s) => s.id === group[0].signalId)?.label}
+              {groupLabel(stage.signals.find((s) => s.id === group[0].signalId))}
             </p>
           )}
           {group.map((o) => (
@@ -361,6 +447,7 @@ function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
           </fieldset>
         </Fragment>
       ))}
+      {conversation?.locked && conversation.link}
       {option && (
         <PenaltyFields
           id={fieldsId}
@@ -386,7 +473,40 @@ function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
           </p>
         </div>
       )}
+      {option?.fields.includes("WITHDRAWAL_NOT_SENT") && (
+        <fieldset disabled={!option.enabled || inFlight || !!stale} className="space-y-2">
+          <WithdrawalNotSentCheck
+            checked={!!details.withdrawalNotSentConfirmed}
+            onChange={(checked) => {
+              setMissing(null);
+              decision.fill(option, { ...details, withdrawalNotSentConfirmed: checked });
+            }}
+          />
+          {fieldProblem?.field === "withdrawalNotSent" && (
+            <p role="alert" className="text-[#b91c1c]">
+              {fieldProblem.text}
+            </p>
+          )}
+        </fieldset>
+      )}
+      {erased && (
+        <p className="flex flex-wrap items-center gap-2 rounded-lg bg-[#fffbeb] p-3">
+          {ERASED}
+          <Button
+            type="button"
+            variant="outline"
+            className={TOUCH}
+            onClick={() => {
+              setError(null);
+              decision.pick(erased);
+            }}
+          >
+            Trazer de volta para lá
+          </Button>
+        </p>
+      )}
       {noteField}
+      {messageField}
       {alert}
       {state.kind !== "unknown" && (
         <div
@@ -399,7 +519,9 @@ function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
             type="submit"
             variant={option && RED.includes(option.choice) ? "destructive" : "secondary"}
             className={cn("h-auto w-full whitespace-normal py-2 sm:w-auto", TOUCH)}
-            disabled={!option?.enabled || !!stale || inFlight || (needsDays && !term)}
+            disabled={
+              !option?.enabled || !!stale || inFlight || (needsDays && !term) || unconfirmed
+            }
           >
             {state.kind === "sending"
               ? "Registrando…"
@@ -407,12 +529,21 @@ function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
                 ? "Escolha uma resposta"
                 : needsDays
                   ? (term?.confirmLabel ?? "Escolha por quanto tempo")
-                  : option.confirmLabel}
+                  : unconfirmed
+                    ? "Confirme que o saque não saiu"
+                    : option.confirmLabel}
           </Button>
         </div>
       )}
+      {financeNote}
     </form>
   );
+}
+
+/** Várias notas recusadas têm o mesmo nome: a data separa uma da outra. */
+function groupLabel(signal: CaseSignal | undefined) {
+  if (signal?.source !== "FISCAL_NOTE") return signal?.label;
+  return `${signal.label} · ${momentLabel(signal.openedAt, new Date())}`;
 }
 
 /** As duas linhas do que acontece; o texto é o da API. `dated` = a frase do prazo escolhido. */
