@@ -6,6 +6,7 @@ import {
   formatAverage,
   formatReviewCount,
   summarizeReceivedRatings,
+  type ReceivedRatings,
 } from "../_lib/rating-summary";
 
 interface RatingAveragesProps {
@@ -16,17 +17,34 @@ interface RatingAveragesProps {
 }
 
 /**
- * Nota média recebida por cada lado, no módulo selecionado. Sai da mesma lista
- * da tabela (a API devolve todas as avaliações do módulo), então o número bate
- * com as linhas que estão na tela. O Dashboard mostra outra fatia: Bares + Casa
- * juntos, só desde o lançamento — por isso o cartão diz de onde veio.
+ * Nota média recebida por cada lado, no módulo selecionado, somada da lista
+ * inteira (Freela em Casa, em que a API ainda devolve todas as avaliações). O
+ * Dashboard mostra outra fatia: Bares + Casa juntos, só desde o lançamento —
+ * por isso o cartão diz de onde veio.
  */
 export function RatingAverages({ feedbacks, moduleLabel }: RatingAveragesProps) {
-  const resumo = summarizeReceivedRatings(feedbacks);
+  return (
+    <ReceivedRatingCards
+      resumo={summarizeReceivedRatings(feedbacks)}
+      moduleLabel={moduleLabel}
+      origem="as mesmas da lista abaixo"
+    />
+  );
+}
 
+/** Os dois cartões. `origem` diz de onde a soma veio. */
+export function ReceivedRatingCards({
+  resumo,
+  moduleLabel,
+  origem,
+}: {
+  resumo: ReceivedRatings;
+  moduleLabel: string;
+  origem: string;
+}) {
   const fonte = (autores: string) =>
     `todas as avaliações de ${moduleLabel} escritas por ${autores}, sem recorte de data ` +
-    `(as mesmas da lista abaixo). Não muda com a busca nem com o filtro de nota.`;
+    `(${origem}). Não muda com a busca nem com o filtro de nota.`;
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">

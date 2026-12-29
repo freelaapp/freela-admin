@@ -1820,11 +1820,6 @@ export interface FeedbackItem {
   targetJobTitle?: string | null;
 }
 
-export async function getAdminFeedbacks(): Promise<FeedbackItem[]> {
-  const res = await adminApi.get("/feedbacks");
-  return res.data.data;
-}
-
 // ─── Financials ─────────────────────────────────────────────────────────────
 
 // ─── Dashboard financeiro (saldo ao vivo + fluxo) ────────────────────────────

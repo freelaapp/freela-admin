@@ -1,7 +1,7 @@
 /**
  * As rotas leves das listas do Admin (contrato das listas, 5.1 a 5.3): sino, relatórios de
  * freelancers, seletor de empresa, contatos por lote e o detalhe de uma empresa; e as listas em
- * páginas de Pagamentos e de Todos os repasses (5.4).
+ * páginas de Pagamentos e de Todos os repasses (5.4) e de Avaliações (5.5).
  */
 import { z } from "zod";
 
@@ -195,4 +195,74 @@ export async function getRepassesPage(
 ): Promise<AdminListPage<RepasseRow>> {
   const res = await api.get(`${BR}/lists/repasses`, { params, signal });
   return adminListPageSchema(repasseRowSchema).parse(res.data);
+}
+
+// ─── Avaliações ─────────────────────────────────────────────────────────────
+
+const feedbackSideSchema = z.object({
+  name: z.string().nullable(),
+  avatarUrl: z.string().nullable(),
+  companyName: z.string().nullable(),
+  jobTitle: z.string().nullable(),
+  city: z.string().nullable(),
+  uf: z.string().nullable(),
+});
+const feedbackRowSchema = z.object({
+  id: z.string(),
+  jobId: z.string(),
+  createdAt: z.string(),
+  /** Quem ESCREVEU: `PROVIDER` (freelancer) ou `CONTRACTOR` (empresa). */
+  role: z.string(),
+  rating: z.number(),
+  comment: z.string().nullable(),
+  authorId: z.string(),
+  vacancyTitle: z.string().nullable(),
+  author: feedbackSideSchema,
+  target: feedbackSideSchema.nullable(),
+  scores: z.object({
+    punctuality: z.number().nullable(),
+    instructions: z.number().nullable(),
+    courtesy: z.number().nullable(),
+    rehire: z.number().nullable(),
+    system: z.number().nullable(),
+  }),
+});
+export type FeedbackRow = z.infer<typeof feedbackRowSchema>;
+
+const contact = { email: z.string().nullable(), phone: z.string().nullable() };
+const feedbackDetailSchema = feedbackRowSchema.extend({
+  author: feedbackSideSchema.extend(contact),
+  target: feedbackSideSchema.extend(contact).nullable(),
+});
+export type FeedbackDetail = z.infer<typeof feedbackDetailSchema>;
+
+const receivedSchema = z.object({ count: z.number(), sum: z.number(), average: z.number().nullable() });
+const feedbackCountersSchema = z.object({
+  total: z.number(),
+  byRating: z.array(z.object({ rating: z.number(), count: z.number() })),
+  /** Nota RECEBIDA por cada lado, sempre da base inteira. */
+  received: z.object({ freelancers: receivedSchema, contractors: receivedSchema }),
+});
+export type FeedbackCounters = z.infer<typeof feedbackCountersSchema>;
+
+export async function getFeedbacksPage(
+  params: { limit: number; cursor?: string; q?: string; sort?: string; rating?: string; role?: string },
+  signal?: AbortSignal,
+): Promise<AdminListPage<FeedbackRow>> {
+  const res = await api.get(`${BR}/lists/feedbacks`, { params, signal });
+  return adminListPageSchema(feedbackRowSchema).parse(res.data);
+}
+
+export async function getFeedbackCounters(
+  params: { role?: string; q?: string },
+  signal?: AbortSignal,
+): Promise<FeedbackCounters> {
+  const res = await api.get(`${BR}/lists/feedbacks/counters`, { params, signal });
+  return feedbackCountersSchema.parse(res.data.data);
+}
+
+/** A avaliação com o contato dos dois lados, lido só ao abrir. */
+export async function getFeedbackDetail(id: string, signal?: AbortSignal): Promise<FeedbackDetail> {
+  const res = await api.get(`${BR}/feedbacks/${encodeURIComponent(id)}`, { signal });
+  return feedbackDetailSchema.parse(res.data.data);
 }
