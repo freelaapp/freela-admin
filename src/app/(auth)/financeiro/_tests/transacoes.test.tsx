@@ -92,7 +92,11 @@ beforeEach(() => {
     return pageOf(h.rows);
   });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.innerWidth = 1024;
+});
 
 describe("Transações: lista e somas do banco", () => {
   it("lista e somas pedem o mesmo período (o dia inteiro de Brasília)", async () => {
@@ -216,6 +220,20 @@ describe("Transações: lista e somas do banco", () => {
     renderTab();
     expect(await screen.findByText("Esta lista ainda não está disponível neste ambiente.")).toBeInTheDocument();
     expect(screen.queryByText("Nenhuma transação neste período.")).not.toBeInTheDocument();
+    // Sem linhas na tela, nada de somas nem de "as linhas abaixo estão certas".
+    await waitFor(() => expect(paramsOf(TOTALS)).toHaveLength(1));
+    expect(screen.queryByText(/As linhas abaixo estão certas/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Somando…")).not.toBeInTheDocument();
+  });
+
+  it("no celular, o cartão tem a descrição e os botões da vaga à vista", async () => {
+    window.innerWidth = 360;
+    vi.stubGlobal("matchMedia", () => ({ addEventListener: () => {}, removeEventListener: () => {} }));
+    renderTab();
+    expect(await screen.findByTitle("Abrir os detalhes da vaga")).toHaveClass("min-h-11");
+    expect(screen.getByTitle("Filtrar o fluxo desta vaga")).toHaveClass("min-h-11");
+    expect(screen.getByText("Cobrança", { ignore: "option" })).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 });
 

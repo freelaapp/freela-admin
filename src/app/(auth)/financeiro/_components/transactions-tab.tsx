@@ -82,9 +82,9 @@ const PARTY_LABEL: Record<FinanceTransaction["type"], string> = {
 
 function TypeBadge({ type }: { type: FinanceTransaction["type"] }) {
   const map = {
-    entrada: { label: "Entrada", cls: "bg-green-500/10 text-green-600" },
-    saida: { label: "Saída", cls: "bg-red-500/10 text-red-600" },
-    estorno: { label: "Estorno", cls: "bg-[#eca826]/10 text-[#eca826]" },
+    entrada: { label: "Entrada", cls: "bg-green-500/10 text-green-800" },
+    saida: { label: "Saída", cls: "bg-red-500/10 text-red-700" },
+    estorno: { label: "Estorno", cls: "bg-[#eca826]/10 text-[#8a5300]" },
   } as const;
   const { label, cls } = map[type];
   return (
@@ -417,7 +417,8 @@ export function TransactionsTab({
           title: fixedType === "estorno" ? "Nenhum estorno neste período." : "Nenhuma transação neste período.",
           text: "Mude o período no topo da página.",
         }}
-        summary={<TotalsSummary totals={totals} wholeVacancy={!!vacancyId} />}
+        // Lista que não carregou: sem somas, que diriam "as linhas abaixo" sem linha nenhuma.
+        summary={table.error === "first" ? undefined : <TotalsSummary totals={totals} wholeVacancy={!!vacancyId} />}
       />
       <TransacaoVagaDialog
         tx={detalhe}
