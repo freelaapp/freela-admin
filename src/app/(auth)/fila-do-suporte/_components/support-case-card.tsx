@@ -37,7 +37,7 @@ import {
   statusLabel,
   whenLabel,
 } from "@/modules/admin/application/support-queue-presentation";
-import { notArrivedCallTarget } from "@/modules/admin/application/not-arrived-review-presentation";
+import { absenceAlreadyConfirmed, notArrivedCallTarget } from "@/modules/admin/application/not-arrived-review-presentation";
 import { NotArrivedReviewSection } from "./not-arrived-review-section";
 
 export type SupportCaseDialog =
@@ -120,7 +120,7 @@ export function SupportCaseCard({
             {reasonLabel(item, cutoffLabel)}
           </span>
           <span className="rounded bg-[#f7f7f7] px-2 py-0.5 text-xs font-semibold text-[#1d1d1b]">
-            {status}
+            {absenceAlreadyConfirmed(item) === "closed" ? "Falta já confirmada" : status}
           </span>
         </div>
       </div>
@@ -130,7 +130,7 @@ export function SupportCaseCard({
         {place ? ` · ${place}` : ""}
       </p>
 
-      {active && (
+      {active && !absenceAlreadyConfirmed(item) && (
         <p className="mt-0.5 text-xs text-[#737373]">
           Ação sugerida: {actionLabel(item.reason)}
         </p>

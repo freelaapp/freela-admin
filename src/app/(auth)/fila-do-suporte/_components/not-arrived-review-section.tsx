@@ -4,6 +4,8 @@ import { CalendarClock } from "lucide-react";
 import type { SupportCaseItem } from "@/modules/admin/infrastructure/support-cases-api";
 import { useNotArrivedVacancyOperations } from "@/modules/admin/application/use-support-cases";
 import {
+  absenceAlreadyConfirmed,
+  alreadyConfirmedText,
   notArrivedDueLabel,
   notArrivedFacts,
   notArrivedOutcomeText,
@@ -36,9 +38,18 @@ export function NotArrivedReviewSection({
 }) {
   const review = item.notArrivedReview ?? null;
   const active = isActive(item);
+  const confirmed = absenceAlreadyConfirmed(item);
   const pending = active && review?.state === "PENDING";
   // O detalhe da vaga (suplente chamado, sinal de chegada) só enquanto há o que decidir.
   const operations = useNotArrivedVacancyOperations(item.vacancyId, pending);
+
+  if (confirmed === "closed") {
+    return (
+      <p className="mt-1 text-xs text-[#1d1d1b]" data-testid="nao-chegou-desfecho">
+        {alreadyConfirmedText(confirmed, review)}
+      </p>
+    );
+  }
 
   if (!review) {
     if (!active) return null;
@@ -60,9 +71,15 @@ export function NotArrivedReviewSection({
   }
 
   const facts = notArrivedFacts(review, pending ? operations.data : null, now, item.tzShiftMinutes);
-  const due = notArrivedDueLabel(review, now, item.tzShiftMinutes);
+  // Com a falta já confirmada não há "se ninguém decidir, a falta não é registrada".
+  const due = confirmed ? null : notArrivedDueLabel(review, now, item.tzShiftMinutes);
   return (
     <div className="mt-2 space-y-1" data-testid="nao-chegou-fatos">
+      {confirmed && (
+        <p className="text-xs font-semibold text-[#8a5a00]" data-testid="nao-chegou-ja-confirmada">
+          {alreadyConfirmedText(confirmed, review)}
+        </p>
+      )}
       <ul className="space-y-0.5 text-xs">
         {facts.map((f) => (
           <li key={f.key} className={TONE[f.tone]}>

@@ -321,6 +321,45 @@ export function notArrivedDecisionResultText(
   }
 }
 
+const BOTH_SIDES_NOTE = "Falta confirmada: a empresa e o freelancer disseram que ele não foi";
+
+/**
+ * "Não chegou" de vaga com a falta já confirmada (cartão ddc518f7).
+ *  - `closed`: a API fechou o caso porque a empresa e o freelancer disseram que ele não foi (chave
+ *    ligada): a conferência segue `PENDING`, sem botões.
+ *  - `open`: o caso continua aberto e a falta da resposta do fim do turno já existe (chave
+ *    desligada, ou o sistema ainda não passou): só sai da fila com a decisão.
+ */
+export function absenceAlreadyConfirmed(
+  item: Pick<SupportCaseItem, "reason" | "status" | "closeNote" | "notArrivedReview">,
+): "open" | "closed" | null {
+  if (item.reason !== "NOT_ARRIVED_REVIEW") return null;
+  const review = item.notArrivedReview ?? null;
+  if (item.status !== "OPEN" && item.status !== "IN_PROGRESS") {
+    if (review && review.state !== "PENDING") return null;
+    return item.closeNote?.startsWith(BOTH_SIDES_NOTE) ? "closed" : null;
+  }
+  const fi = review?.infraction;
+  return review?.state === "PENDING" &&
+    fi &&
+    !fi.fromThisReport &&
+    fi.createdBy === "attendance_v2" &&
+    fi.status !== "ANNULLED"
+    ? "open"
+    : null;
+}
+
+export function alreadyConfirmedText(
+  kind: "open" | "closed",
+  review: SupportCaseNotArrivedReview | null | undefined,
+): string {
+  if (kind === "open") {
+    return "Falta já confirmada pela resposta do fim do turno. Para tirar o caso da fila, toque em “Falta confirmada”: não soma outra falta.";
+  }
+  const first = firstName(review?.freelancer.name);
+  return `A empresa e o freelancer disseram que ${first} não foi. Não há o que decidir. A falta aparece em Ocorrências.`;
+}
+
 const CLOSED_BY_SYSTEM: Record<string, string> = {
   STARTED: "a pessoa iniciou o serviço depois do aviso",
   KEPT: "a empresa manteve a pessoa na vaga",
@@ -347,6 +386,14 @@ export function notArrivedDecisionError(err: unknown): {
   }
   switch (e.code) {
     case "NOT_ARRIVED_REVIEW_CLOSED": {
+      // Fechado porque os dois lados disseram que não foi: a API manda só a mensagem, sem `source`.
+      if (e.message?.startsWith(BOTH_SIDES_NOTE)) {
+        return {
+          text: "Falta já confirmada: a empresa e o freelancer disseram que a pessoa não foi. O caso já foi fechado; nada a fazer.",
+          stop: true,
+          field: null,
+        };
+      }
       const source = typeof e.extra.source === "string" ? CLOSED_BY_SYSTEM[e.extra.source] : undefined;
       return {
         text: source
