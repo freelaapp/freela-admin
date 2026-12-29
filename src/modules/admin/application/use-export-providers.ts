@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { toast } from "sonner";
 import type { GetAdminProvidersParams } from "../infrastructure/admin-api";
 import {
@@ -8,8 +8,7 @@ import {
   providerSignupDate,
   type ProviderExportItem,
 } from "../infrastructure/providers-export-api";
-import { getAxiosErrorMessage } from "./use-admin-cancel-vacancy";
-import { downloadCsv } from "@/lib/csv";
+import { buildCsvBlob } from "@/lib/csv";
 import { formatInstantDate } from "@/lib/date.utils";
 import { formatPhoneBr } from "@/lib/utils";
 import { ACCOUNT_LABEL } from "./freelancers-status-presentation";
@@ -23,14 +22,8 @@ export function formatCargo(value: string): string {
     .join(" ");
 }
 
-/** Filtro de prioridade — client-side: a API não tem esse parâmetro. */
-export type PriorityFilter = "" | "low" | "normal";
-
-export interface ExportProvidersOptions {
-  /** Mesmos filtros mandados para a listagem (sem page/limit). */
-  filters: Omit<GetAdminProvidersParams, "page" | "limit">;
-  priority?: PriorityFilter;
-}
+/** Os filtros mandados para a listagem (sem page/limit). */
+export type ExportProvidersFilters = Omit<GetAdminProvidersParams, "page" | "limit">;
 
 const CSV_HEADER = [
   "Nome",
@@ -78,45 +71,27 @@ function toCsvRow(p: ProviderExportItem): (string | number)[] {
   ];
 }
 
-function applyPriority(rows: ProviderExportItem[], priority: PriorityFilter): ProviderExportItem[] {
-  if (priority === "low") return rows.filter((r) => r.lowPriority === true);
-  if (priority === "normal") return rows.filter((r) => r.lowPriority !== true);
-  return rows;
-}
+const count = (n: number) => n.toLocaleString("pt-BR");
 
 /**
- * Exporta a listagem de freelancers para CSV **respeitando os filtros da
- * tela** e varrendo todas as páginas — não só a página visível.
+ * A planilha de freelancers **respeitando os filtros da tela** e varrendo todas as páginas, no
+ * formato que o `ExportButton` salva. Até a exportação sair pela API, para em 100 mil linhas e diz.
  */
 export function useExportProviders() {
-  const [isExporting, setIsExporting] = useState(false);
+  const download = useCallback(async (filters: ExportProvidersFilters, signal: AbortSignal) => {
+    const { rows, total, truncated } = await fetchAllAdminProviders(filters, signal);
+    if (truncated && !signal.aborted) {
+      toast.warning(
+        `A planilha saiu cortada: ${count(rows.length)} de ${count(total)} freelancers. Filtre e baixe em partes.`,
+        { duration: 15_000 },
+      );
+    }
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+    return {
+      blob: buildCsvBlob(CSV_HEADER, rows.map(toCsvRow)),
+      filename: `freelancers-${today}.csv`,
+    };
+  }, []);
 
-  const exportCsv = useCallback(
-    async ({ filters, priority = "" }: ExportProvidersOptions) => {
-      if (isExporting) return;
-      setIsExporting(true);
-      try {
-        const all = await fetchAllAdminProviders(filters);
-        const rows = applyPriority(all, priority);
-
-        if (rows.length === 0) {
-          toast.info("Nenhum freelancer para exportar com os filtros atuais.");
-          return;
-        }
-
-        const today = new Date().toLocaleDateString("en-CA", {
-          timeZone: "America/Sao_Paulo",
-        });
-        downloadCsv(`freelancers-${today}.csv`, CSV_HEADER, rows.map(toCsvRow));
-        toast.success(`${rows.length.toLocaleString("pt-BR")} freelancer(s) exportado(s).`);
-      } catch (err) {
-        toast.error(getAxiosErrorMessage(err, "Não foi possível exportar os freelancers."));
-      } finally {
-        setIsExporting(false);
-      }
-    },
-    [isExporting],
-  );
-
-  return { exportCsv, isExporting };
+  return { download };
 }

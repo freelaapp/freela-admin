@@ -546,6 +546,8 @@ export interface GetAdminProvidersParams {
   status?: ProviderStatusFilter;
   /** Situação na aula obrigatória (filtro no servidor). */
   orientation?: OrientationStatus;
+  /** Prioridade na busca de vagas (filtro no banco, entra no total). */
+  priority?: "low" | "normal";
 }
 
 export interface PagedProviders {
@@ -557,8 +559,9 @@ export interface PagedProviders {
 
 export async function getAdminProviders(
   params: GetAdminProvidersParams = {},
+  signal?: AbortSignal,
 ): Promise<PagedProviders> {
-  const res = await adminApi.get("/providers", { params });
+  const res = await adminApi.get("/providers", { params, signal });
   const total = res.data.meta?.total ?? res.data.data?.length ?? 0;
   const page = res.data.meta?.page ?? params.page ?? 1;
   const limit = res.data.meta?.limit ?? params.limit ?? 100;

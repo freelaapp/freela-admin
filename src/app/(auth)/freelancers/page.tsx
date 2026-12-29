@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Eye, Pencil, Ban, History, Star, Briefcase, MapPin, Phone, User, Award, ShieldAlert, Loader2, ChevronLeft, ChevronRight, Trash2, ArrowUpCircle, Download, CalendarDays } from "lucide-react";
+import { Eye, Pencil, Ban, History, Star, Briefcase, MapPin, Phone, User, Award, ShieldAlert, Loader2, ChevronLeft, ChevronRight, Trash2, ArrowUpCircle, CalendarDays } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
 import { OrientationStatusBadge } from "@/components/admin/orientation/orientation-status-badge";
@@ -54,14 +54,16 @@ import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-canc
 import {
   useExportProviders,
   formatCargo,
-  type PriorityFilter,
+  type ExportProvidersFilters,
 } from "@/modules/admin/application/use-export-providers";
 import type { ProviderHistoryItem } from "@/modules/admin/infrastructure/admin-api";
 import { getProviderHistory } from "@/modules/admin/infrastructure/admin-api";
 import {
   providerSignupDate,
   type ProviderExportItem,
+  EXPORT_MAX_ROWS,
 } from "@/modules/admin/infrastructure/providers-export-api";
+import { ExportButton } from "@/components/shared/export-button";
 import {
   AuthorProfileDialog,
   AuthorAvatar,
@@ -202,7 +204,7 @@ export default function FreelancersPage() {
   const [cidadeFilter, setCidadeFilter] = useState("");
   const [cargoFilter, setCargoFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [prioridadeFilter, setPrioridadeFilter] = useState<PriorityFilter>("");
+  const [prioridadeFilter, setPrioridadeFilter] = useState<"" | "low" | "normal">("");
   const [orientationFilter, setOrientationFilter] = useState("");
 
   useEffect(() => {
@@ -217,9 +219,10 @@ export default function FreelancersPage() {
     service: cargoFilter || undefined,
     status: (statusFilter as ProviderStatusFilter) || undefined,
     orientation: (orientationFilter as OrientationStatus) || undefined,
-  };
+    priority: prioridadeFilter || undefined,
+  } satisfies ExportProvidersFilters;
 
-  const { data, isLoading, isError, isFetching } = useAdminProviders({
+  const { data, isLoading, isError, isFetching, isPlaceholderData } = useAdminProviders({
     page,
     limit: PAGE_SIZE,
     ...serverFilters,
@@ -245,7 +248,7 @@ export default function FreelancersPage() {
     return map;
   }, [catalogRoles]);
   const cargoLabel = (slug: string) => roleNameBySlug.get(slug) ?? formatCargo(slug);
-  const { exportCsv, isExporting } = useExportProviders();
+  const { download: downloadProviders } = useExportProviders();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [modalType, setModalType] = useState<ModalType>(null);
@@ -267,16 +270,7 @@ export default function FreelancersPage() {
   const [banError, setBanError] = useState<string | null>(null);
   const clearLowPriority = useClearLowPriority();
 
-  // Prioridade filtra client-side (a API não tem esse parâmetro na listagem).
-  const rows: Row[] = (data?.data ?? [])
-    .map(mapProviderToRow)
-    .filter((row) =>
-      prioridadeFilter === ""
-        ? true
-        : prioridadeFilter === "low"
-          ? row.lowPriority
-          : !row.lowPriority,
-    );
+  const rows: Row[] = (data?.data ?? []).map(mapProviderToRow);
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const fromIndex = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
@@ -288,6 +282,16 @@ export default function FreelancersPage() {
     value,
     label: cargoLabel(value),
   }));
+  // O que o diálogo da planilha escreve: os mesmos filtros que vão para a API.
+  const exportFilterLabels = [
+    { label: "Busca", value: debouncedSearch },
+    { label: "Estado", value: estadoFilter },
+    { label: "Cidade", value: cidadeFilter },
+    { label: "Cargo", value: cargoFilter && cargoLabel(cargoFilter) },
+    { label: newStatusApi ? "Situação" : "Status", value: statusFilterOptions(newStatusApi).find((o) => o.value === statusFilter)?.label ?? "" },
+    { label: "Prioridade", value: prioridadeFilter && (prioridadeFilter === "low" ? "Baixa" : "Normal") },
+    { label: "Orientação", value: orientationFilter && ({ PENDING: "Pendente", APPROVED: "Liberado", REJECTED: "Não liberado" }[orientationFilter] ?? orientationFilter) },
+  ].filter((f) => f.value);
 
   // Catálogo IBGE agrupado por UF — é o que trava a cidade do formulário de
   // edição a um valor oficial em vez de texto livre (fonte dos typos).
@@ -428,10 +432,6 @@ export default function FreelancersPage() {
     if (!confirm("Restaurar a prioridade normal deste freelancer?")) return;
     clearLowPriority.mutate({ userId });
   };
-
-  // Exporta o conjunto FILTRADO INTEIRO (todas as páginas), não só a visível.
-  const handleExport = () =>
-    exportCsv({ filters: serverFilters, priority: prioridadeFilter });
 
   if (isLoading) {
     return (
@@ -1080,24 +1080,21 @@ export default function FreelancersPage() {
         title="Freelancers"
         description="Freelancers do módulo Bares & Restaurantes (trabalhos/avaliações contam só este módulo)"
         action={
-          <Button
-            onClick={handleExport}
-            disabled={isExporting}
-            className="bg-[#eca826] text-white hover:bg-[#d4951e] font-medium disabled:opacity-60 disabled:cursor-not-allowed"
-            title="Exporta todos os freelancers que atendem aos filtros atuais (não só esta página)"
-          >
-            {isExporting ? (
-              <>
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                Exportando…
-              </>
-            ) : (
-              <>
-                <Download className="w-4 h-4 mr-2" />
-                Exportar CSV
-              </>
-            )}
-          </Button>
+          // A planilha leva os filtros da tela e todas as páginas, não só esta.
+          <ExportButton
+            download={(signal) => downloadProviders(serverFilters, signal)}
+            noun={{ one: "freelancer", many: "freelancers", gender: "m", the: "os freelancers" }}
+            total={data ? { value: total, approx: false } : null}
+            activeFilters={exportFilterLabels}
+            personalData="nome, telefone, e-mail e cidade"
+            warning={
+              total > EXPORT_MAX_ROWS
+                ? `A planilha de hoje para em ${EXPORT_MAX_ROWS.toLocaleString("pt-BR")} linhas. Use os filtros para baixar menos.`
+                : undefined
+            }
+            recorded={false}
+            updating={isPlaceholderData}
+          />
         }
       />
 
@@ -1138,7 +1135,7 @@ export default function FreelancersPage() {
             />
             <FilterSelect
               value={prioridadeFilter}
-              onChange={(v) => setPrioridadeFilter(v as PriorityFilter)}
+              onChange={(v) => setPrioridadeFilter(v as "" | "low" | "normal")}
               options={[
                 { value: "low", label: "Baixa" },
                 { value: "normal", label: "Normal" },

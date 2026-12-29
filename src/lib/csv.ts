@@ -22,20 +22,25 @@ export function sanitizeCsvValue(value: string): string {
   return `'${value}`;
 }
 
-export function downloadCsv(
-  filename: string,
-  header: string[],
-  rows: (string | number | null | undefined)[][],
-) {
+/** O arquivo, sem baixar: para quem salva por conta própria (ex.: `ExportButton`). */
+export function buildCsvBlob(header: string[], rows: (string | number | null | undefined)[][]): Blob {
   const escape = (v: string | number | null | undefined) => {
     // Números nativos nunca viram fórmula — só strings passam pelo sanitizador.
     const s = v == null ? "" : typeof v === "number" ? String(v) : sanitizeCsvValue(String(v));
     return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const lines = [header, ...rows].map((r) => r.map(escape).join(";"));
-  const blob = new Blob(["\uFEFF" + lines.join("\r\n")], {
+  return new Blob(["\uFEFF" + lines.join("\r\n")], {
     type: "text/csv;charset=utf-8",
   });
+}
+
+export function downloadCsv(
+  filename: string,
+  header: string[],
+  rows: (string | number | null | undefined)[][],
+) {
+  const blob = buildCsvBlob(header, rows);
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
