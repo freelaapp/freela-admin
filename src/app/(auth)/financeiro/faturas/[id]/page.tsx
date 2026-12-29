@@ -328,7 +328,7 @@ function InvoiceDetail({ detail }: { detail: AdminInvoiceDetail }) {
         <InvoiceNfseBlock
           nfse={detail.nfse ?? null}
           invoiceStatus={invoice.status}
-          reissueAvailable={!!detail.actions.nfseReissue}
+          reissueAvailable={!!detail.actions.nfseReissue?.enabled}
           hasPlanNotes={planNotes.length > 0}
           onlyPlan={
             planNotes.length > 0 &&

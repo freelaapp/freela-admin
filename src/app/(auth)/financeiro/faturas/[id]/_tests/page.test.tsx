@@ -1091,6 +1091,20 @@ describe("Detalhe da fatura — nota da mensalidade e nota cancelada", () => {
     expect(dialog).not.toHaveTextContent("Motivo da recusa da prefeitura");
   });
 
+  it("nota cancelada em fatura em aberto com o botão desabilitado: não promete o botão", async () => {
+    const reason = "A nota sai depois que a fatura é paga.";
+    const note = await show({
+      ...DETAIL,
+      nfse: CANCELLED_NOTE,
+      actions: { ...DETAIL.actions, nfseReissue: { enabled: false, reason } },
+    });
+
+    expect(note).toHaveTextContent("Ela não é reenviada sozinha.");
+    expect(note).not.toHaveTextContent(/Só o botão|o emite de novo|a emite de novo|Na reemissão/);
+    expect(within(note).getByRole("button", { name: "Reemitir nota" })).toBeDisabled();
+    expect(note).toHaveTextContent(`Reemitir nota: ${reason}`);
+  });
+
   it("nota cancelada sem número gravado", async () => {
     const note = await show({ ...PAID, nfse: { ...CANCELLED_NOTE, number: null } });
 

@@ -84,7 +84,7 @@ export function InvoiceNfseBlock({
 }: {
   nfse: AdminInvoiceNfse | null;
   invoiceStatus: InvoiceStatus;
-  /** A API manda `actions.nfseReissue` (há o botão "Reemitir nota"). */
+  /** `actions.nfseReissue.enabled`: o botão "Reemitir nota" funciona agora. */
   reissueAvailable?: boolean;
   /** A fatura tem nota da mensalidade (bloco próprio): os textos não podem negar isso. */
   hasPlanNotes?: boolean;
