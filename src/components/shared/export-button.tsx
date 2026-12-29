@@ -109,9 +109,11 @@ export function ExportButton({ download, noun, total, activeFilters, personalDat
           onKeyDown={(e) => {
             if (e.key !== "Escape") return;
             e.stopPropagation();
-            close();
+            // Planilha sendo gerada: só o botão "Cancelar" interrompe.
+            if (status === "running") e.preventDefault();
+            else close();
           }}
-          >
+        >
           <h2 ref={title} id={titleId} tabIndex={-1} className="text-lg font-bold text-[#1d1d1b]" style={{ fontFamily: "var(--font-display)" }}>
             Baixar planilha
           </h2>

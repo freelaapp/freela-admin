@@ -120,6 +120,21 @@ describe("ExportButton", () => {
     expect(downloadBlob).not.toHaveBeenCalled();
   });
 
+  it("Esc durante a geração não cancela nem fecha", async () => {
+    let signal: AbortSignal | undefined;
+    mount({
+      download: vi.fn((s: AbortSignal) => {
+        signal = s;
+        return new Promise<ReturnType<typeof file>>(() => {});
+      }),
+    });
+    openDialog();
+    confirm();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.getByRole("dialog")).toHaveTextContent("Gerando o arquivo…");
+    expect(signal?.aborted).toBe(false);
+  });
+
   it("zero linhas desliga o botão e diz por quê", () => {
     mount({ total: { value: 0, approx: false } });
     expect(screen.getByRole("button", { name: "Baixar planilha" })).toBeDisabled();
