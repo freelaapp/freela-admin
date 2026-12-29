@@ -416,11 +416,13 @@ function useListAnnouncements<Row extends { id?: string | number }>(
   sectionRef: React.RefObject<HTMLElement | null>,
 ) {
   const [message, setMessage] = useState("");
-  const pendingFrom = useRef<number | null>(null);
+  // O clique em "Carregar mais" esperando resposta: de que linha partiu e de que consulta era.
+  const pending = useRef<{ from: number; query: string; started: boolean } | null>(null);
   const last = useRef<{ result: string; sort: string | undefined } | null>(null);
   const result = JSON.stringify([table.filters, table.search.applied?.term ?? null]);
   const { rows, sort, isLoading, isFetching, isLoadingMore, error } = table;
   const total = table.total?.value ?? null;
+  const query = JSON.stringify([result, sort]);
 
   useEffect(() => {
     if (isLoading || isFetching || error) return;
@@ -440,22 +442,34 @@ function useListAnnouncements<Row extends { id?: string | number }>(
 
   // Depois de "Carregar mais": foco na primeira linha nova (ou no "Tentar de novo").
   useEffect(() => {
-    const from = pendingFrom.current;
-    if (from === null || isLoadingMore) return;
+    const wait = pending.current;
+    if (!wait) return;
+    // Outro filtro, busca ou ordem: aquele clique não vale mais.
+    if (wait.query !== query) {
+      pending.current = null;
+      return;
+    }
+    if (isLoadingMore) {
+      wait.started = true;
+      return;
+    }
+    const { from } = wait;
     if (rows.length > from) {
-      pendingFrom.current = null;
+      pending.current = null;
       sectionRef.current?.querySelectorAll<HTMLElement>("[data-row-id]")[from]?.focus({ preventScroll: true });
       setMessage(announceMore(rows.length - from, rows.length, total));
     } else if (error === "more") {
-      pendingFrom.current = null;
+      pending.current = null;
       sectionRef.current?.querySelector<HTMLElement>("[data-list-retry]")?.focus();
+    } else if (wait.started) {
+      pending.current = null;
     }
-  }, [rows.length, isLoadingMore, error, total, sectionRef]);
+  }, [query, rows.length, isLoadingMore, error, total, sectionRef]);
 
   return {
     message,
     loadMore: () => {
-      pendingFrom.current = rows.length;
+      pending.current = { from: rows.length, query, started: false };
       if (table.error === "more") table.retry();
       else table.loadMore();
     },

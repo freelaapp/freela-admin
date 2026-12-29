@@ -226,6 +226,45 @@ describe("ServerDataTable — estados", () => {
   });
 });
 
+describe("ServerDataTable — o foco de 'Carregar mais' não sobra", () => {
+  it("filtro trocado antes da resposta: o foco fica onde a pessoa está", async () => {
+    fetchPage = vi.fn((p: Params) => {
+      if (p.cursor) return new Promise<AdminListPage<Row>>(() => {});
+      return Promise.resolve(p.status ? page(rows(100, 50), null, 50) : page(rows(0, 30), "c1"));
+    });
+    mount();
+    await screen.findByText("Bar 29");
+    fireEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
+    const chip = screen.getByRole("radio", { name: "Falhou (3)" });
+    chip.focus();
+    fireEvent.click(chip);
+    await screen.findByText("Bar 149");
+    expect(screen.getByRole("radio", { name: "Falhou (3)" })).toHaveFocus();
+    expect(screen.getByRole("status")).not.toHaveTextContent("Mais ");
+  });
+
+  it("resposta sem linhas novas: um 'Atualizar' depois não move o foco", async () => {
+    let grown = false;
+    let answer = () => {};
+    fetchPage = vi.fn((p: Params) => {
+      if (p.cursor) return new Promise<AdminListPage<Row>>((resolve) => (answer = () => resolve(page([], null, null))));
+      return Promise.resolve(grown ? page(rows(0, 50), null, 50) : page(rows(0, 30), "c1"));
+    });
+    mount();
+    await screen.findByText("Bar 29");
+    fireEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
+    await screen.findByRole("button", { name: "Carregando…" });
+    await act(async () => answer());
+    await screen.findByText("Mostrando todos os 30 pagamentos");
+    grown = true;
+    const refresh = screen.getByRole("button", { name: "Atualizar" });
+    refresh.focus();
+    fireEvent.click(refresh);
+    await screen.findByText("Bar 49");
+    expect(refresh).toHaveFocus();
+  });
+});
+
 describe("ServerDataTable — busca e filtros", () => {
   it("dica de busca curta, Enter busca na hora e Esc limpa", async () => {
     mount({ search: { placeholder: "Nome ou telefone", phone: true } });
