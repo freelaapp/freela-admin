@@ -73,7 +73,9 @@ describe("DataTable — ordem do servidor", () => {
     view.rerender(<DataTable columns={COLUMNS} data={[]} layout="cards" serverSort={serverSort} isFetching />);
     expect(view.container.querySelector(".animate-spin")).toHaveClass("text-[#8a5300]");
 
-    view.rerender(
+    // Montagem nova: o `defaultSort` só vale na primeira.
+    view.unmount();
+    const old = render(
       <DataTable
         columns={[{ header: "Data", accessor: "nome", sortable: true, sortAccessor: (r: Row) => r.nome }]}
         data={ROWS}
@@ -82,7 +84,7 @@ describe("DataTable — ordem do servidor", () => {
       />,
     );
     expect(icon()).toHaveClass("text-[#eca826]");
-    expect(view.container.querySelector(".animate-spin")).toHaveClass("text-[#eca826]");
+    expect(old.container.querySelector(".animate-spin")).toHaveClass("text-[#eca826]");
   });
 
   it("no celular a ordem aparece escrita", () => {
