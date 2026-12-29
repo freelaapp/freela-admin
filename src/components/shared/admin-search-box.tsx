@@ -27,9 +27,6 @@ const MAX_LENGTH = 80;
 /** O mínimo da API (`SEARCH_TOO_SHORT`). */
 const MIN = { letters: 3, digits: 4 };
 
-/** Como a API manda quando a pessoa não tem nome: não serve de busca. */
-const NO_NAME = "Sem nome";
-
 const listPath = (path: string, param: string) => (term: string) =>
   `${path}?${new URLSearchParams({ [param]: term })}`;
 
@@ -61,19 +58,30 @@ function failureText(error: unknown) {
   return "Não conseguimos buscar. Confira a conexão e toque em Tentar de novo.";
 }
 
+/**
+ * O que a lista procura ao abrir um resultado: o nome, quando foi pelo nome que ele foi achado.
+ * Achado por telefone, documento, e-mail ou outro campo, vale o que foi digitado: um nome comum
+ * traria centenas de linhas, sem garantia de a pessoa clicada estar na primeira página.
+ */
+function termFor(title: string, typed: string) {
+  const byName =
+    classifySearch(typed, MIN)?.kind === "letters" &&
+    title.toLocaleLowerCase("pt-BR").includes(typed.toLocaleLowerCase("pt-BR"));
+  return byName ? title.slice(0, MAX_LENGTH) : typed;
+}
+
 /** Os grupos com o endereço de cada linha. */
 function groupsOf(response: AdminSearchResponse, term: string, pathname: string, prefix: string) {
   return GROUPS.flatMap(({ key, label, list }) => {
     const hits: AdminSearchHit[] = response.data[key];
     if (!hits.length) return [];
     const options: Option[] = hits.map((hit) => {
-      const byName = hit.title !== NO_NAME && classifySearch(hit.title, MIN);
       return {
         id: `${prefix}-${key}-${hit.id}`,
         title: hit.title,
         subtitle: hit.subtitle,
         href: list
-          ? list(byName ? hit.title.slice(0, MAX_LENGTH) : term)
+          ? list(termFor(hit.title, term))
           : `/jobs?vaga=${encodeURIComponent(hit.id)}`,
         reload: !list && pathname === "/jobs",
       };

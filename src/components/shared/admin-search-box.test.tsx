@@ -130,16 +130,35 @@ describe("busca do topo: o que mostra", () => {
     for (const group of ["Empresas", "Freelancers", "Vagas", "Usuários"]) {
       expect(screen.getByRole("group", { name: group })).toBeInTheDocument();
     }
-    expect(option(/Bar Exemplo.*Jundiaí/)).toHaveAttribute("href", "/empresas?q=Bar+Exemplo");
+    // O nome não tem o que foi digitado (foi achada por outro campo): vale o digitado.
+    expect(option(/Bar Exemplo.*Jundiaí/)).toHaveAttribute("href", "/empresas?q=ana+mo");
     expect(option(/Ana Modelo.*Campinas/)).toHaveAttribute("href", "/freelancers?q=Ana+Modelo");
     expect(option(/Garçom/)).toHaveAttribute("href", "/jobs?vaga=v1");
-    // Sem nome: abre a lista com o que foi digitado.
+    // Sem nome: também.
     expect(option(/Sem nome/)).toHaveAttribute("href", "/usuarios?busca=ana+mo");
     expect(option(/Ver todos em Empresas/)).toHaveAttribute("href", "/empresas?q=ana+mo");
     expect(option(/Ver todos em Freelancers/)).toHaveAttribute("href", "/freelancers?q=ana+mo");
     expect(option(/Ver todos em Usuários/)).toHaveAttribute("href", "/usuarios?busca=ana+mo");
     expect(screen.queryByRole("option", { name: /Ver todos em Vagas/ })).not.toBeInTheDocument();
     expect(screen.getByText(/Mostra até 5 de cada grupo\./)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["11987", "Ana Modelo"],
+    ["ana@exemplo", "Ana Modelo"],
+    // Números procuram documento ou telefone, mesmo quando o nome também os tem.
+    ["1900", "Bar 1900"],
+  ])("achado por %s: o resultado abre a lista com o que foi digitado", async (typed, name) => {
+    api.getAdminSearch.mockResolvedValue(answer({ freelancers: [{ id: "p1", title: name, subtitle: null }] }));
+    mount();
+    type(typed);
+    fireEvent.keyDown(input(), { key: "Enter" });
+    await wait();
+
+    expect(option(new RegExp(`^${name}`))).toHaveAttribute(
+      "href",
+      `/freelancers?${new URLSearchParams({ q: typed })}`,
+    );
   });
 
   it("grupo sem acesso é dito; grupo vazio com acesso vira 'Nada em'", async () => {
