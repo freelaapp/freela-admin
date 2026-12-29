@@ -76,16 +76,14 @@ describe("Freelancers: prioridade e planilha", () => {
     expect(screen.getByText("Bia Lima")).toBeInTheDocument();
   });
 
-  it("a planilha diz os filtros e os dados pessoais; acima de 100 mil avisa antes", async () => {
+  it("a planilha diz os filtros e os dados pessoais; a base inteira sai, sem o teto de 100 mil", async () => {
     h.total = 232_394;
     renderPage();
     await screen.findByText("Ana Souza");
     fireEvent.click(screen.getByRole("button", { name: "Baixar planilha" }));
     expect(screen.getByText("O arquivo leva dados pessoais: nome, telefone, e-mail e cidade.")).toBeInTheDocument();
     expect(screen.getByText("Vão sair 232.394 freelancers.")).toBeInTheDocument();
-    expect(
-      screen.getByText("A planilha para em 100.000 linhas: saem 100.000 de 232.394. Use os filtros para baixar menos."),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/Fica registrado/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/A planilha para em/)).not.toBeInTheDocument();
+    expect(screen.getByText("Fica registrado quem baixou, quando e com quais filtros.")).toBeInTheDocument();
   });
 });
