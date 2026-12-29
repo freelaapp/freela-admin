@@ -29,6 +29,7 @@ export function buildGeneralReportPdf(title: string, report: GeneralReport, gene
     const { head, rows, widths, right } = report.table;
     w.table({ title: report.heading, head, rows: rows.map((r) => r.map(printable)) }, widths, right);
   }
+  for (const note of report.notes ?? []) w.paragraph(printable(note), 8);
   w.footer("Freela Admin — Relatório gerado automaticamente");
   return w.doc;
 }
