@@ -58,6 +58,11 @@ function CasesScreen({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timer);
   }, [search]);
 
+  // "Ver os casos desta empresa", dentro do caso: uma busca aberta esconderia o filtro.
+  useEffect(() => {
+    if (filters.companyUserId) setSearch("");
+  }, [filters.companyUserId]);
+
   const enabled = !isChecking && allowed;
   const menu = useCaseCounts(enabled);
   const list = useCaseList(filters, q, enabled);

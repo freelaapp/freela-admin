@@ -1,0 +1,108 @@
+"use client";
+
+import { useRef, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { hourLabel, type CaseProblem } from "@/modules/admin/application/cases-presentation";
+import type {
+  CaseContactBody,
+  CaseContactPhone,
+} from "@/modules/admin/infrastructure/cases-api";
+import { formatPhoneBr } from "@/lib/utils";
+
+import { LINK_BUTTON, ProblemNotice, TOUCH } from "../../_components/case-states";
+
+export interface ContactButtonsProps {
+  side: "COMPANY" | "PROVIDER";
+  /** `null` = esta pessoa não pode ver o telefone. Dá para registrar o contato assim mesmo. */
+  contact: CaseContactPhone;
+  name: string | null;
+  onContact: (body: CaseContactBody) => Promise<CaseProblem | null>;
+  onReload: () => void;
+  onWriteNote: (text: string) => void;
+}
+
+const CHOICES: { label: string; channel: CaseContactBody["channel"]; result: CaseContactBody["result"] }[] = [
+  { label: "Falei por telefone", channel: "CALL", result: "TALKED" },
+  { label: "Falei no WhatsApp", channel: "WHATSAPP", result: "TALKED" },
+  { label: "Não atendeu", channel: "CALL", result: "NO_ANSWER" },
+];
+
+const SIDES = {
+  COMPANY: { group: "Contato com a empresa", the: "a empresa", seed: "Falei com a empresa: " },
+  PROVIDER: { group: "Contato com o freelancer", the: "o freelancer", seed: "Falei com o freelancer: " },
+};
+
+/** `+55` na frente do que vier do cadastro, com ou sem o código do país. */
+function telHref(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  const local = digits.length >= 12 && digits.startsWith("55") ? digits.slice(2) : digits;
+  return `tel:+55${local}`;
+}
+
+function Phone({ contact, name }: { contact: CaseContactPhone; name: string | null }) {
+  const deleted = (contact?.name ?? name) === "Conta excluída";
+  if (deleted) return null;
+  if (!contact) return <p className="text-[#525252]">Seu acesso não mostra este telefone.</p>;
+  if (!contact.phone) return <p className="text-[#525252]">Sem telefone no cadastro.</p>;
+  return (
+    <a href={telHref(contact.phone)} className={LINK_BUTTON}>
+      Ligar {formatPhoneBr(contact.phone)}
+    </a>
+  );
+}
+
+/** Telefone e o registro do contato em um toque. */
+export function ContactButtons(props: ContactButtonsProps) {
+  const { side, contact, name, onContact, onReload, onWriteNote } = props;
+  const words = SIDES[side];
+  // Contato é linha na história e não tem volta: a trava segura o clique duplo.
+  const busy = useRef(false);
+  const [sending, setSending] = useState<string | null>(null);
+  const [done, setDone] = useState<{ talked: boolean; at: string } | null>(null);
+  const [problem, setProblem] = useState<CaseProblem | null>(null);
+
+  const register = async (choice: (typeof CHOICES)[number]) => {
+    if (busy.current) return;
+    busy.current = true;
+    setSending(choice.label);
+    setDone(null);
+    setProblem(null);
+    const failed = await onContact({ with: side, channel: choice.channel, result: choice.result });
+    busy.current = false;
+    setSending(null);
+    setProblem(failed);
+    if (!failed) setDone({ talked: choice.result === "TALKED", at: hourLabel(Date.now()) });
+  };
+
+  return (
+    <div role="group" aria-label={words.group} className="space-y-2">
+      <Phone contact={contact} name={name} />
+      <div className="grid grid-cols-2 gap-2">
+        {CHOICES.map((choice) => (
+          <Button
+            key={choice.label}
+            variant="outline"
+            className={`h-auto whitespace-normal ${TOUCH}`}
+            disabled={sending !== null}
+            onClick={() => register(choice)}
+          >
+            {sending === choice.label ? "Registrando…" : choice.label}
+          </Button>
+        ))}
+      </div>
+      <p role="status">
+        {done &&
+          (done.talked
+            ? `Registrado: você falou com ${words.the} às ${done.at}.`
+            : `Registrado: ${words.the} não atendeu às ${done.at}.`)}
+      </p>
+      {done?.talked && (
+        <button type="button" className={LINK_BUTTON} onClick={() => onWriteNote(words.seed)}>
+          Escrever o que foi dito
+        </button>
+      )}
+      <ProblemNotice problem={problem} onReload={onReload} />
+    </div>
+  );
+}
