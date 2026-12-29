@@ -1,10 +1,12 @@
 /**
  * As rotas leves das listas do Admin (contrato das listas, 5.1 a 5.3): sino, relatórios de
- * freelancers, seletor de empresa, contatos por lote e o detalhe de uma empresa.
+ * freelancers, seletor de empresa, contatos por lote e o detalhe de uma empresa; e as listas em
+ * páginas de Pagamentos e de Todos os repasses (5.4).
  */
 import { z } from "zod";
 
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
+import { adminListPageSchema, type AdminListPage } from "@/modules/shared/domain/server-list";
 import type { ContractorItem } from "./admin-api";
 
 const api = createAuthedClient("/v1");
@@ -126,4 +128,71 @@ export async function getContractorContacts(ids: readonly string[]): Promise<Con
 export async function getAdminContractor(id: string): Promise<ContractorItem> {
   const res = await api.get(`${BR}/contractors/${encodeURIComponent(id)}`);
   return res.data.data;
+}
+
+// ─── Pagamentos e repasses (uma página por vez) ─────────────────────────────
+
+const paymentRowSchema = z.object({
+  id: z.string(),
+  createdAt: z.string(),
+  status: z.string(),
+  method: z.string().nullable(),
+  provider: z.string().nullable(),
+  amountInCents: z.number(),
+  /** 0 ou nulo = sem separação entre serviço e taxa. */
+  serviceAmountInCents: z.number().nullable(),
+  correlationId: z.string(),
+  vacancyId: z.string().nullable(),
+  /** Empresa da vaga (Bares e Restaurantes). Nula sem vaga ou em vaga do Casa. */
+  companyName: z.string().nullable(),
+});
+export type PaymentRow = z.infer<typeof paymentRowSchema>;
+
+const repasseRowSchema = z.object({
+  id: z.string(),
+  createdAt: z.string(),
+  confirmedAt: z.string().nullable(),
+  /** "Pago por fora" segue `COMPLETED`; é o bloco `paidExternally` que troca o selo. */
+  status: z.string(),
+  amountInCents: z.number(),
+  vacancyId: z.string(),
+  vacancyTitle: z.string().nullable(),
+  providerGlobalId: z.string(),
+  freelancerName: z.string().nullable(),
+  failureReason: z.string().nullable(),
+  /** Falhou antes da conta por falta de chave Pix: R$ 0,00 na linha, mas o valor é devido. */
+  missingPixKey: z.boolean(),
+  paidExternally: z
+    .object({
+      at: z.string(),
+      amountPaidInCents: z.number(),
+      reason: z.string(),
+      proof: z.string().nullable(),
+      adminName: z.string().nullable(),
+    })
+    .nullable(),
+});
+export type RepasseRow = z.infer<typeof repasseRowSchema>;
+
+export interface FinanceListParams {
+  limit: number;
+  cursor?: string;
+  q?: string;
+  status?: string;
+}
+
+export async function getPaymentsPage(
+  params: FinanceListParams & { method?: string; from?: string; to?: string },
+  signal?: AbortSignal,
+): Promise<AdminListPage<PaymentRow>> {
+  const res = await api.get(`${BR}/lists/payments`, { params, signal });
+  return adminListPageSchema(paymentRowSchema).parse(res.data);
+}
+
+export async function getRepassesPage(
+  params: FinanceListParams,
+  signal?: AbortSignal,
+): Promise<AdminListPage<RepasseRow>> {
+  const res = await api.get(`${BR}/lists/repasses`, { params, signal });
+  return adminListPageSchema(repasseRowSchema).parse(res.data);
 }

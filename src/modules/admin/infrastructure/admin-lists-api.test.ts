@@ -11,6 +11,8 @@ import {
   getContractorOptions,
   getFreelancersReport,
   getOpenVacanciesBell,
+  getPaymentsPage,
+  getRepassesPage,
 } from "./admin-lists-api";
 
 describe("rotas leves das listas do Admin", () => {
@@ -61,5 +63,56 @@ describe("rotas leves das listas do Admin", () => {
     http.get.mockResolvedValue({ data: { data: { id: "c1" } } });
     await expect(getAdminContractor("c 1")).resolves.toEqual({ id: "c1" });
     expect(http.get).toHaveBeenLastCalledWith("/bars-restaurants/admin/contractors/c%201");
+  });
+
+  it("pagamentos: rota nova, parâmetros e sinal repassados, resposta conferida", async () => {
+    const row = {
+      id: "p1",
+      createdAt: "2026-12-29T12:00:00.000Z",
+      status: "COMPLETED",
+      method: "PIX",
+      provider: "openpix",
+      amountInCents: 18000,
+      serviceAmountInCents: 15000,
+      correlationId: "corr-1",
+      vacancyId: null,
+      companyName: null,
+    };
+    const answer = { data: [row], page: { limit: 50, nextCursor: null }, total: { value: 1, approx: false } };
+    http.get.mockResolvedValue({ data: answer });
+    const signal = new AbortController().signal;
+    await expect(getPaymentsPage({ limit: 50, status: "FAILED" }, signal)).resolves.toEqual(answer);
+    expect(http.get).toHaveBeenLastCalledWith("/bars-restaurants/admin/lists/payments", {
+      params: { limit: 50, status: "FAILED" },
+      signal,
+    });
+    http.get.mockResolvedValue({ data: { data: [] } });
+    await expect(getPaymentsPage({ limit: 50 })).rejects.toThrow();
+  });
+
+  it("repasses: rota nova, sem chave Pix no que sai da borda", async () => {
+    const row = {
+      id: "r1",
+      createdAt: "2026-12-29T12:00:00.000Z",
+      confirmedAt: null,
+      status: "FAILED",
+      amountInCents: 0,
+      vacancyId: "v1",
+      vacancyTitle: null,
+      providerGlobalId: "pg1",
+      freelancerName: "Ana",
+      failureReason: null,
+      missingPixKey: true,
+      paidExternally: null,
+    };
+    http.get.mockResolvedValue({
+      data: { data: [{ ...row, pixKey: "segredo" }], page: { limit: 50, nextCursor: "c" }, total: null },
+    });
+    const result = await getRepassesPage({ limit: 50, cursor: "c0" });
+    expect(result.data).toEqual([row]);
+    expect(http.get).toHaveBeenLastCalledWith("/bars-restaurants/admin/lists/repasses", {
+      params: { limit: 50, cursor: "c0" },
+      signal: undefined,
+    });
   });
 });
