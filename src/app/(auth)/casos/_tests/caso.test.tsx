@@ -189,7 +189,8 @@ describe("caso aberto (fatia 3c)", () => {
       result: "TALKED",
     });
     expect(screen.getByText(/Registrado: você falou com a empresa às/)).toBeInTheDocument();
-    expect(screen.getByText(/Com você/)).toBeInTheDocument();
+    // O cabeçalho vem do cache do React Query, que avisa a tela num passo depois.
+    expect(await screen.findByText(/Com você/)).toBeInTheDocument();
     expect(button).toHaveFocus();
     document.body.removeAttribute("tabindex");
     fireEvent.click(screen.getByRole("button", { name: "Escrever o que foi dito" }));
