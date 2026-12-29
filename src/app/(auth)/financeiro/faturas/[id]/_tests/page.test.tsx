@@ -661,6 +661,62 @@ describe("Detalhe da fatura — Reemitir nota", () => {
     expect(note).toHaveTextContent("Próxima tentativa automática: 26/10, 11:20 (Brasília)");
   });
 
+  // Contrato 07, 6.3: a frase do valor novo, pronta da API, embaixo do botão.
+  const NOTICE = "A nota vai sair com o valor de agora: R$ 64,00 (antes, R$ 32,00).";
+  const WITH_NOTICE: AdminInvoiceDetail = {
+    ...REISSUABLE,
+    actions: {
+      ...REISSUABLE.actions,
+      nfseReissue: { enabled: true, reason: null, notice: NOTICE },
+    },
+  };
+
+  it("valor novo: a frase da API aparece embaixo do botão e no diálogo", async () => {
+    vi.mocked(getAdminInvoice).mockResolvedValue(WITH_NOTICE);
+    renderPage();
+
+    const note = await noteSection();
+    const button = within(note).getByRole("button", { name: "Reemitir nota" });
+    expect(button).toHaveAccessibleDescription(NOTICE);
+    expect(within(note).getByText(NOTICE)).toBeInTheDocument();
+
+    fireEvent.click(button);
+    expect(within(reissueDialog()).getByText(NOTICE)).toBeInTheDocument();
+  });
+
+  it("sem a frase (API de hoje ou mesmo valor): o botão fica sem descrição", async () => {
+    vi.mocked(getAdminInvoice).mockResolvedValue(REISSUABLE);
+    renderPage();
+
+    const note = await noteSection();
+    expect(note).not.toHaveTextContent("A nota vai sair com o valor de agora");
+    expect(within(note).getByRole("button", { name: "Reemitir nota" })).not.toHaveAttribute(
+      "aria-describedby",
+    );
+  });
+
+  it.each([
+    [6400, 3200, { description: "Valor da nota: R$ 64,00 (antes, R$ 32,00)." }],
+    [3200, 3200, undefined],
+  ])("depois de reemitir, diz o valor quando mudou (%i, antes %i)", async (now, before, extra) => {
+    vi.mocked(getAdminInvoice).mockResolvedValue(WITH_NOTICE);
+    vi.mocked(reissueInvoiceNfse).mockResolvedValue({
+      status: "PENDING",
+      number: null,
+      failureReason: null,
+      amountInCents: now,
+      previousAmountInCents: before,
+    });
+    renderPage();
+    await openReissue();
+    fireEvent.click(within(reissueDialog()).getByRole("button", { name: "Reemitir nota" }));
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(vi.mocked(toast.success).mock.calls[0]).toEqual(
+      ["Nota enviada à prefeitura. A resposta chega em alguns minutos.", extra].filter(Boolean),
+    );
+  });
+
   it("motivo com menos de 5 caracteres: o botão do diálogo não envia", async () => {
     vi.mocked(getAdminInvoice).mockResolvedValue(REISSUABLE);
     renderPage();

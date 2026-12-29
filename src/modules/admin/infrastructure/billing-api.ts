@@ -417,7 +417,10 @@ export interface AdminInvoiceDetail {
      * "Reemitir nota" da NFS-e RECUSADA da fatura. Ausente = API anterior à
      * reemissão manual: a tela não mostra o botão.
      */
-    nfseReissue?: ActionState;
+    nfseReissue?: ActionState & {
+      /** Frase pronta da API quando a nota vai sair com outro valor (contrato 07, 6.3). */
+      notice?: string;
+    };
   };
   /**
    * A NFS-e da fatura (API-3g). `null` antes do pagamento, na cancelada, na
@@ -650,6 +653,9 @@ export interface InvoiceNfseReissueResult {
   status: InvoiceNfseReissueStatus | null;
   number: string | null;
   failureReason: string | null;
+  /** Só com o recálculo ligado na API: o valor enviado agora e o anterior. */
+  amountInCents?: number;
+  previousAmountInCents?: number;
 }
 
 const REISSUE_STATUSES: ReadonlySet<string> = new Set(["PENDING", "ISSUED", "FAILED"]);
@@ -842,7 +848,12 @@ export async function reissueInvoiceNfse(
     reason: input.reason.trim(),
   });
   const raw = (res.data?.data ?? {}) as Record<string, unknown>;
+  const amount = centsOrNull(raw.amountInCents);
+  const previous = centsOrNull(raw.previousAmountInCents);
   return {
+    ...(amount !== null && previous !== null
+      ? { amountInCents: amount, previousAmountInCents: previous }
+      : {}),
     status:
       typeof raw.status === "string" && REISSUE_STATUSES.has(raw.status)
         ? (raw.status as InvoiceNfseReissueStatus)

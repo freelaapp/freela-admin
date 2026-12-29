@@ -39,6 +39,7 @@ import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import type {
   ActionState,
   AdminInvoiceDetail,
+  InvoiceNfseReissueResult,
   ResendChannel,
 } from "@/modules/admin/infrastructure/billing-api";
 
@@ -802,6 +803,20 @@ function afterRefusalText(fresh: AdminInvoiceDetail | null): string {
     : "Sem nova tentativa automática.";
 }
 
+/** A frase do valor novo (contrato 07, 6.3): só com o botão habilitado, como veio da API. */
+function noticeOf(state: AdminInvoiceDetail["actions"]["nfseReissue"]): string | null {
+  return state?.enabled && typeof state.notice === "string" && state.notice ? state.notice : null;
+}
+
+/** "Valor da nota: …" quando a resposta traz um valor diferente do anterior. */
+function newValueOptions({ amountInCents, previousAmountInCents }: InvoiceNfseReissueResult) {
+  if (amountInCents === undefined || previousAmountInCents === undefined) return null;
+  if (amountInCents === previousAmountInCents) return null;
+  return {
+    description: `Valor da nota: ${formatBrl(amountInCents)} (antes, ${formatBrl(previousAmountInCents)}).`,
+  };
+}
+
 /**
  * "Reemitir nota" no quadro da NFS-e da fatura. Só aparece quando a API manda
  * `actions.nfseReissue` (API antiga não manda); desabilitado, mostra o porquê,
@@ -819,13 +834,14 @@ export function NfseReissueAction({ detail }: { detail: AdminInvoiceDetail }) {
   // fatura com nota emitida ou na prefeitura só polui o quadro.
   if (!state || (!state.enabled && detail.nfse?.status !== "FAILED")) return null;
   const why = !state.enabled && state.reason ? state.reason : null;
+  const notice = noticeOf(state);
 
   return (
     <div className="mt-3 space-y-1.5">
       <Button
         variant="outline"
         disabled={!state.enabled}
-        aria-describedby={why ? reasonId : undefined}
+        aria-describedby={why || notice ? reasonId : undefined}
         onClick={() => {
           setOpening((n) => n + 1);
           setOpen(true);
@@ -837,6 +853,11 @@ export function NfseReissueAction({ detail }: { detail: AdminInvoiceDetail }) {
       {why && (
         <p id={reasonId} className="text-xs text-[#737373]">
           {`Reemitir nota: ${why}`}
+        </p>
+      )}
+      {notice && (
+        <p id={reasonId} className="text-xs font-medium text-[#b45309]">
+          {notice}
         </p>
       )}
       {open && <NfseReissueDialog key={opening} detail={detail} onClose={() => setOpen(false)} />}
@@ -862,10 +883,12 @@ function NfseReissueDialog({ detail, onClose }: DialogProps) {
     setError(null);
     try {
       const result = await mutation.mutateAsync({ reason: reason.trim() });
+      const value = newValueOptions(result);
+      const success = (text: string) => (value ? toast.success(text, value) : toast.success(text));
       if (result.status === "PENDING") {
-        toast.success("Nota enviada à prefeitura. A resposta chega em alguns minutos.");
+        success("Nota enviada à prefeitura. A resposta chega em alguns minutos.");
       } else if (result.status === "ISSUED") {
-        toast.success(result.number ? `Nota emitida: nº ${result.number}.` : "Nota emitida.");
+        success(result.number ? `Nota emitida: nº ${result.number}.` : "Nota emitida.");
       } else if (result.status === "FAILED") {
         const fresh = await freshInvoice().catch(() => null);
         toast.error(
@@ -899,6 +922,9 @@ function NfseReissueDialog({ detail, onClose }: DialogProps) {
             </div>
           )}
           <p>{REISSUE_TEXT}</p>
+          {noticeOf(detail.actions.nfseReissue) && (
+            <p className="font-medium text-[#b45309]">{noticeOf(detail.actions.nfseReissue)}</p>
+          )}
         </div>
       }
       submitLabel="Reemitir nota"

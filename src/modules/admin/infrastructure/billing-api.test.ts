@@ -530,4 +530,24 @@ describe("Nota de Débito desatualizada e versões (contrato 07, T2)", () => {
       responseType: "blob",
     });
   });
+  it("reemissão da nota: os valores da resposta só entram quando a API os manda", async () => {
+    post.mockResolvedValueOnce({
+      data: { data: { status: "PENDING", amountInCents: 6400, previousAmountInCents: 3200 } },
+    });
+    await expect(reissueInvoiceNfse("inv-1", { reason: "valor novo" })).resolves.toStrictEqual({
+      status: "PENDING",
+      number: null,
+      failureReason: null,
+      amountInCents: 6400,
+      previousAmountInCents: 3200,
+    });
+
+    post.mockResolvedValueOnce({ data: { data: { status: "PENDING", amountInCents: "64" } } });
+    await expect(reissueInvoiceNfse("inv-1", { reason: "valor novo" })).resolves.toStrictEqual({
+      status: "PENDING",
+      number: null,
+      failureReason: null,
+    });
+  });
+
 });
