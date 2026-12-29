@@ -26,8 +26,11 @@ export interface UseServerTableOptions<Row, Filters extends Record<string, strin
   filterKeys: readonly (keyof Filters & string)[];
   defaultSort?: string;
   search?: boolean;
-  /** Valores aceitos por filtro. Fora disso, o valor do endereço é ignorado e entra em droppedFilters. */
-  filterValues?: Partial<Record<keyof Filters & string, readonly string[]>>;
+  /**
+   * Valores aceitos por filtro (lista, ou uma conferência para data e afins). Fora disso, o valor do
+   * endereço é ignorado e entra em droppedFilters.
+   */
+  filterValues?: Partial<Record<keyof Filters & string, readonly string[] | ((value: string) => boolean)>>;
   /** Ordens aceitas. Mesmo cuidado. */
   sortValues?: readonly string[];
   /** De onde ler a busca inicial. Padrão "q"; Usuários usa "busca". */
@@ -39,6 +42,8 @@ export interface UseServerTableOptions<Row, Filters extends Record<string, strin
   /** Padrão true. false = filtros só na memória da tela (lista dentro de diálogo). */
   syncUrl?: boolean;
   enabled?: boolean;
+  /** Padrão true. false = não guarda as linhas: abrir a lista de novo lê o banco (listas de dinheiro). */
+  remember?: boolean;
 }
 
 export interface ServerTable<Row> {
@@ -91,13 +96,16 @@ const SEARCH_MAX_LENGTH = 80;
 const MEMORY_MS = 5 * 60 * 1000;
 const SEGMENT = "server-table";
 
-/** A classificação da API (contrato 2.2): só números depois de tirar a pontuação de telefone. */
+/**
+ * A classificação da API (`parseAdminSearch`): só números depois de tirar a pontuação de telefone; o
+ * resto é texto, e o mínimo dele conta letras E números (o começo de um código tem de buscar).
+ */
 function classifySearch(raw: string, min: { letters: number; digits: number }) {
   const term = raw.trim();
   const digits = term.replace(/[\s()\-.+]/g, "");
   if (/^\d+$/.test(digits)) return digits.length >= min.digits ? { term, kind: "digits" as const } : null;
-  const letters = term.match(/\p{L}/gu)?.length ?? 0;
-  return letters >= min.letters ? { term, kind: "letters" as const } : null;
+  const characters = term.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
+  return characters >= min.letters ? { term, kind: "letters" as const } : null;
 }
 
 function failureKind(status: number | null): ListFailureKind {
@@ -129,6 +137,7 @@ export function useServerTable<Row, Filters extends Record<string, string | unde
     limit = 50,
     syncUrl = true,
     enabled = true,
+    remember = true,
   } = options;
   const searchable = !!options.search;
 
@@ -145,7 +154,8 @@ export function useServerTable<Row, Filters extends Record<string, string | unde
       const value = params.get(name);
       if (!value) continue;
       const accepted = filterValues?.[name];
-      if (accepted && !accepted.includes(value)) dropped.push(name);
+      const refused = typeof accepted === "function" ? !accepted(value) : !!accepted && !accepted.includes(value);
+      if (refused) dropped.push(name);
       else filters[name] = value;
     }
     let sort = params.get("sort") ?? undefined;
@@ -239,7 +249,7 @@ export function useServerTable<Row, Filters extends Record<string, string | unde
     getNextPageParam: (last) => last.page.page.nextCursor ?? undefined,
     placeholderData: keepPreviousData,
     staleTime: MEMORY_MS,
-    gcTime: MEMORY_MS,
+    gcTime: remember ? MEMORY_MS : 0,
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,

@@ -348,3 +348,47 @@ describe("useServerTable — busca", () => {
     expect(view.result.current.search.value).toBe("joana");
   });
 });
+
+describe("useServerTable — como a API conta e o que as listas de dinheiro pedem", () => {
+  beforeEach(() => {
+    nav.state.query = "";
+  });
+  afterEach(cleanup);
+
+  it("o começo de um código (\"02390e9e\") busca: o mínimo conta letras e números, como a API", async () => {
+    const view = setup();
+    await loaded(view, 50);
+    act(() => view.result.current.search.onChange("02390e9e"));
+    expect(view.result.current.search.tooShort).toBe(false);
+    act(() => view.result.current.submitSearch());
+    await waitFor(() => expect(view.lastParams().q).toBe("02390e9e"));
+  });
+
+  it("filtro conferido por função: valor do link que ela recusa cai fora e avisa", async () => {
+    nav.state.query = "status=ontem";
+    const view = setup(vi.fn(twoPages), { filterValues: { status: (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) } });
+    await loaded(view, 50);
+    expect(view.lastParams()).not.toHaveProperty("status");
+    expect(view.result.current.droppedFilters).toEqual(["status"]);
+  });
+
+  it("remember: false relê do banco quando a lista é aberta de novo", async () => {
+    const fetchPage = vi.fn(twoPages);
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const open = () =>
+      renderHook(
+        () => useServerTable<Row, Filters>({ key: ["dinheiro"], fetchPage, rowId: (row) => row.id, filterKeys: [], remember: false }),
+        { wrapper },
+      );
+    const first = open();
+    await waitFor(() => expect(first.result.current.rows).toHaveLength(50));
+    first.unmount();
+    await waitFor(() => expect(client.getQueryCache().getAll()).toHaveLength(0));
+    const second = open();
+    await waitFor(() => expect(second.result.current.rows).toHaveLength(50));
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+  });
+});
