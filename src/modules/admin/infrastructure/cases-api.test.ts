@@ -203,11 +203,33 @@ describe("cases-api: as opções de decisão (fatia 4b)", () => {
   });
 
   it("opção que pede campo que a tela ainda não tem fica travada", async () => {
-    const [option] = await choicesOf([caseChoice({ fields: ["CONTACT_RESULT"] })]);
+    const [option] = await choicesOf([caseChoice({ fields: ["WITHDRAWAL_NOT_SENT"] })]);
     expect(option).toMatchObject({
       enabled: false,
       disabledReason: "Esta resposta ainda não se decide por aqui.",
     });
+  });
+
+  it("os campos da Punição se decidem aqui, com os prazos que a API escreveu", async () => {
+    const suspend = caseChoice({
+      choice: "SUSPEND",
+      fields: ["SUSPENSION_DAYS", "CONTACT_RESULT", "PROVIDER_SAID"],
+      suspensionOptions: [
+        { days: 7, label: "7 dias, até 05/01", penalty: "P.", confirmLabel: "Suspender 7" },
+      ],
+    });
+    const lift = caseChoice({ choice: "LIFT_SUSPENSION", fields: ["LIFT_REASON"] });
+    expect(await choicesOf([suspend, lift])).toEqual([suspend, lift]);
+  });
+
+  it("suspender sem prazo legível fica travado", async () => {
+    for (const suspensionOptions of [[], [{ days: 7 }]]) {
+      const [option] = await choicesOf([
+        { ...caseChoice({ choice: "SUSPEND", fields: ["SUSPENSION_DAYS"] }), suspensionOptions },
+      ]);
+      expect(option).toMatchObject({ enabled: false, disabledPath: null });
+      expect(option.disabledReason).toContain("Não conseguimos calcular");
+    }
   });
 
   const body = {

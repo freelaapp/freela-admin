@@ -9,6 +9,7 @@ import {
   type CaseDecisionBody,
   type CaseDecisionOutcome,
   type CaseGroup,
+  type DecisionDetails,
 } from "../infrastructure/cases-api";
 import { caseProblemOf, type CaseProblem } from "./cases-presentation";
 import { CASE_COUNTS_KEY, CASE_DETAIL_KEY, showSavedCase } from "./use-cases";
@@ -33,6 +34,9 @@ export interface DecisionModel {
   state: DecisionState;
   picked: PickedChoice | null;
   note: string;
+  details: DecisionDetails;
+  /** O texto do botão do prazo marcado: se a data mudar, não se envia. */
+  daysLabel: string | null;
   decisionId: string | null;
   decisionKey: string | null;
 }
@@ -40,6 +44,7 @@ export interface DecisionModel {
 export type DecisionAction =
   | { type: "pick"; option: CaseChoiceView; version: number; newId: string }
   | { type: "note"; note: string }
+  | { type: "details"; details: DecisionDetails; option: CaseChoiceView }
   | { type: "send"; body: CaseDecisionBody }
   | { type: "failed"; problem: CaseProblem }
   | { type: "answered"; outcome: CaseDecisionOutcome | null }
@@ -52,12 +57,55 @@ export const INITIAL_DECISION: DecisionModel = {
   state: EDITING,
   picked: null,
   note: "",
+  details: {},
+  daysLabel: null,
   decisionId: null,
   decisionKey: null,
 };
 
 const STILL_UNKNOWN =
   "Não sabemos se a primeira tentativa valeu. Toque em Tentar de novo: se já valeu, mostramos o resultado e nada é repetido.";
+
+/** Desmarca o que é de marcar. O texto escrito fica. */
+const textOnly = ({ providerSaid }: DecisionDetails): DecisionDetails =>
+  providerSaid ? { providerSaid } : {};
+
+const has = (option: CaseChoiceView, field: string) => option.fields.includes(field);
+const talked = (result: DecisionDetails["contactResult"]) =>
+  result === "CALL" || result === "WHATSAPP";
+
+/** O que vai no envio: só o que a opção pede, e nunca um texto que ficou escondido. */
+export function detailsFor(
+  option: CaseChoiceView,
+  details: DecisionDetails,
+): DecisionDetails | undefined {
+  const sent: DecisionDetails = {};
+  if (has(option, "SUSPENSION_DAYS")) sent.suspensionDays = details.suspensionDays;
+  if (has(option, "CONTACT_RESULT")) sent.contactResult = details.contactResult;
+  const said = details.providerSaid?.trim();
+  if (has(option, "PROVIDER_SAID") && talked(details.contactResult) && said) {
+    sent.providerSaid = said;
+  }
+  if (has(option, "LIFT_REASON")) sent.liftReason = details.liftReason;
+  return Object.keys(sent).length > 0 ? sent : undefined;
+}
+
+/** O primeiro campo obrigatório sem resposta, com a mesma frase da API. */
+export function missingDetail(option: CaseChoiceView, details: DecisionDetails) {
+  if (
+    has(option, "SUSPENSION_DAYS") &&
+    !option.suspensionOptions.some((o) => o.days === details.suspensionDays)
+  ) {
+    return { field: "suspensionDays" as const, text: "Escolha por quanto tempo." };
+  }
+  if (has(option, "CONTACT_RESULT") && !details.contactResult) {
+    return { field: "contactResult" as const, text: "Diga se falou com a pessoa." };
+  }
+  if (has(option, "LIFT_REASON") && !details.liftReason) {
+    return { field: "liftReason" as const, text: "Diga por que tirar a suspensão." };
+  }
+  return null;
+}
 
 function failed(model: DecisionModel, problem: CaseProblem): DecisionModel {
   const { state } = model;
@@ -98,9 +146,11 @@ export function decisionReducer(model: DecisionModel, action: DecisionAction): D
       const { choice, signalId, amountInCents } = action.option;
       const key = `${choice}:${signalId}`;
       const same = key === model.decisionKey && model.decisionId !== null;
+      const other = !!model.picked && model.picked.signalId !== signalId;
       return {
         ...model,
         state: EDITING,
+        details: other ? textOnly(model.details) : model.details,
         // A versão é a da primeira marcação: versão nova só entra por "Ver como ficou".
         picked: {
           choice,
@@ -114,6 +164,18 @@ export function decisionReducer(model: DecisionModel, action: DecisionAction): D
     }
     case "note":
       return editing ? { ...model, note: action.note } : model;
+    case "details": {
+      if (!editing) return model;
+      const { details, option } = action;
+      const sameDays = details.suspensionDays === model.details.suspensionDays;
+      const picked = option.suspensionOptions.find((o) => o.days === details.suspensionDays);
+      return {
+        ...model,
+        state: EDITING,
+        details,
+        daysLabel: sameDays ? model.daysLabel : (picked?.confirmLabel ?? null),
+      };
+    }
     case "send":
       return {
         ...model,
@@ -127,10 +189,10 @@ export function decisionReducer(model: DecisionModel, action: DecisionAction): D
     case "settled":
       // Quem estava aplicando terminou: a escolha antiga não vale mais; o texto e o código ficam.
       return model.state.kind === "applying"
-        ? { ...model, state: EDITING, picked: null }
+        ? { ...model, state: EDITING, picked: null, details: textOnly(model.details) }
         : model;
     case "accept":
-      return { ...model, state: EDITING, picked: null };
+      return { ...model, state: EDITING, picked: null, details: textOnly(model.details) };
     case "reset":
       return INITIAL_DECISION;
   }
@@ -151,6 +213,11 @@ export function staleReason(
   );
   if (picked.version !== version || !option?.enabled) {
     return `Este caso mudou desde que você marcou a resposta. ${KEPT}`;
+  }
+  const days = has(option, "SUSPENSION_DAYS") ? model.details.suspensionDays : undefined;
+  const term = option.suspensionOptions.find((o) => o.days === days);
+  if (days !== undefined && term?.confirmLabel !== model.daysLabel) {
+    return `A data da suspensão mudou desde que você marcou. ${KEPT}`;
   }
   return option.amountInCents === picked.amountInCents
     ? null
@@ -211,9 +278,12 @@ export function useCaseDecision(input: {
     pick: (option: CaseChoiceView) =>
       dispatch({ type: "pick", option, version, newId: crypto.randomUUID() }),
     write: (note: string) => dispatch({ type: "note", note }),
+    fill: (option: CaseChoiceView, details: DecisionDetails) =>
+      dispatch({ type: "details", details, option }),
     submit: (option: CaseChoiceView) => {
       const picked = model.picked;
       if (!picked) return;
+      const details = detailsFor(option, model.details);
       void send({
         stage,
         choice: picked.choice,
@@ -222,6 +292,7 @@ export function useCaseDecision(input: {
         expectedVersion: picked.version,
         clientDecisionId: model.decisionId ?? crypto.randomUUID(),
         shownAmountInCents: picked.amountInCents,
+        ...(details ? { details } : {}),
       });
     },
     retry: () => {

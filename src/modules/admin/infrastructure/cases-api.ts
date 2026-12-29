@@ -2,6 +2,9 @@ import { z } from "zod";
 
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 
+import type { OccurrenceContactResult } from "./occurrences-api";
+import type { SuspensionLiftReason } from "./suspensions-api";
+
 /**
  * Central de casos: a lista (`GET /v1/bars-restaurants/admin/cases`), os números (`/cases/counts`),
  * o caso aberto (`/cases/:id`) e as gravações (pegar, contato, nota e decisão).
@@ -233,6 +236,17 @@ const choiceSchema = z.object({
   disabledPath: internalPath.nullable().catch(null),
   needsNote: z.boolean(),
   fields: z.array(z.string()),
+  /** Um por prazo permitido, com a data já escrita: a tela não faz conta de dia. */
+  suspensionOptions: z
+    .array(
+      z.object({
+        days: z.number().int().positive(),
+        label: z.string().min(1),
+        penalty: z.string().min(1),
+        confirmLabel: z.string().min(1),
+      }),
+    )
+    .catch([]),
   amountInCents: z.number().int().nullable(),
   effects: z.object({
     money: z.string(),
@@ -241,6 +255,9 @@ const choiceSchema = z.object({
     undo: z.string(),
   }),
 });
+
+/** Campos que a tela sabe perguntar. Qualquer outro trava a opção. */
+const KNOWN_FIELDS = ["SUSPENSION_DAYS", "CONTACT_RESULT", "PROVIDER_SAID", "LIFT_REASON"];
 
 const textOf = (raw: unknown, key: string): string | null => {
   const value = (raw as Record<string, unknown> | null)?.[key];
@@ -272,6 +289,7 @@ function readChoice(raw: unknown): z.infer<typeof choiceSchema> {
       disabledPath: null,
       needsNote: true,
       fields: [],
+      suspensionOptions: [],
       amountInCents: null,
       effects: { money: "", penalty: "", notice: "", undo: "" },
     };
@@ -282,7 +300,9 @@ function readChoice(raw: unknown): z.infer<typeof choiceSchema> {
   const valueMissing =
     option.amountInCents === null && [option.confirmLabel, ...texts].some((t) => t.includes("R$"));
   if (texts.some((t) => !t.trim()) || valueMissing) return lock(option, NO_CALC);
-  return option.fields.length > 0 ? lock(option, NOT_HERE) : option;
+  if (option.fields.some((f) => !KNOWN_FIELDS.includes(f))) return lock(option, NOT_HERE);
+  const noTerm = option.fields.includes("SUSPENSION_DAYS") && option.suspensionOptions.length === 0;
+  return noTerm ? lock(option, NO_CALC) : option;
 }
 
 const effectLineSchema = z.object({ ok: z.boolean(), text: z.string() });
@@ -378,6 +398,14 @@ export const registerCaseContact = (id: string, body: CaseContactBody) =>
   write(`${casePath(id)}/contacts`, body);
 export const addCaseNote = (id: string, note: string) => write(`${casePath(id)}/notes`, { note });
 
+/** O que a Punição pergunta além do texto. Só vai o que a opção pede. */
+export interface DecisionDetails {
+  suspensionDays?: number;
+  contactResult?: OccurrenceContactResult;
+  providerSaid?: string;
+  liftReason?: SuspensionLiftReason;
+}
+
 /** Só as chaves que a API aceita: campo a mais é recusado. */
 export interface CaseDecisionBody {
   stage: CaseGroup;
@@ -387,6 +415,7 @@ export interface CaseDecisionBody {
   expectedVersion: number;
   clientDecisionId: string;
   shownAmountInCents: number | null;
+  details?: DecisionDetails;
 }
 
 const outcomeSchema = z.object({

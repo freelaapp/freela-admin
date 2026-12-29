@@ -98,6 +98,7 @@ export function caseChoice(over: Partial<CaseChoice> = {}): CaseChoice {
     disabledPath: null,
     needsNote: true,
     fields: [],
+    suspensionOptions: [],
     amountInCents: 14915,
     effects: {
       money: "Voltam R$ 149,15 para a carteira da empresa. O freelancer não recebe.",
