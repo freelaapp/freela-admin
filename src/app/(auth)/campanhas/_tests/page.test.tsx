@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MarketingTemplateView } from "@/modules/admin/infrastructure/marketing-templates-api";
 import type { Campaign } from "@/modules/admin/infrastructure/referrals-api";
@@ -21,6 +21,7 @@ vi.mock("@/modules/auth/application/use-auth", () => ({
 }));
 const api = vi.hoisted(() => ({
   getCampaigns: vi.fn(),
+  pageParams: vi.fn(),
   getCampaign: vi.fn(),
   getCampaignRecipients: vi.fn(),
   getCampaignEstimate: vi.fn(),
@@ -31,6 +32,17 @@ const api = vi.hoisted(() => ({
 vi.mock("@/modules/admin/infrastructure/referrals-api", async (orig) => ({
   ...(await orig<object>()),
   ...api,
+  // A lista em páginas, montada a partir de `api.getCampaigns` (o que cada teste devolve).
+  getCampaignsPage: async (params: Record<string, unknown>) => {
+    api.pageParams(params);
+    const reply = await api.getCampaigns(params);
+    return {
+      data: reply.data,
+      page: { limit: 50, nextCursor: reply.nextCursor ?? null },
+      total: params.cursor ? null : { value: reply.total ?? reply.data.length, approx: false },
+      meta: { schedulerEnabled: reply.schedulerEnabled },
+    };
+  },
 }));
 const mkt = vi.hoisted(() => ({ listMarketingTemplates: vi.fn() }));
 vi.mock("@/modules/admin/infrastructure/marketing-templates-api", async (orig) => ({
@@ -335,5 +347,45 @@ describe("CampanhasPage — números na lista (spec 2026-10-01 parte 2 §8.4)", 
     expect(screen.getAllByTestId("campaign-delivered-camp-1")[0]).toHaveTextContent("—");
     expect(screen.getAllByTestId("campaign-cost-camp-1")[0]).toHaveTextContent("—");
     expect(screen.queryByText("R$ 0,00")).not.toBeInTheDocument();
+  });
+});
+
+describe("CampanhasPage — busca, situação e páginas vêm da API (L10)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    nav.search = "";
+    api.getCampaigns.mockResolvedValue({ data: [row()], schedulerEnabled: true });
+    mkt.listMarketingTemplates.mockResolvedValue([template()]);
+  });
+  afterEach(cleanup);
+
+  it("a busca da tela vai para a API (antes não filtrava nada)", async () => {
+    renderPage();
+    await screen.findByTestId("open-campaign-camp-1");
+    const field = screen.getByRole("textbox", { name: "Buscar" });
+    fireEvent.change(field, { target: { value: "rebeca" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(api.pageParams).toHaveBeenLastCalledWith(expect.objectContaining({ q: "rebeca" })));
+  });
+
+  it("o filtro de situação vai como status", async () => {
+    renderPage();
+    await screen.findByTestId("open-campaign-camp-1");
+    fireEvent.change(screen.getByRole("combobox", { name: "Situação" }), { target: { value: "PAUSED" } });
+    await waitFor(() =>
+      expect(api.pageParams).toHaveBeenLastCalledWith(expect.objectContaining({ status: "PAUSED" })),
+    );
+  });
+
+  it("'Carregar mais' pede a página seguinte com o cursor, sem perder a anterior", async () => {
+    api.getCampaigns.mockImplementation(async (params: { cursor?: string }) =>
+      params.cursor
+        ? { data: [row({ id: "camp-9", name: "Campanha antiga" })], schedulerEnabled: true }
+        : { data: [row()], nextCursor: "c1", total: 2, schedulerEnabled: true },
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Carregar mais" }));
+    await screen.findByTestId("open-campaign-camp-9");
+    expect(screen.getByTestId("open-campaign-camp-1")).toBeInTheDocument();
   });
 });

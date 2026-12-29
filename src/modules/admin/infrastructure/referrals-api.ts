@@ -1,3 +1,6 @@
+import { z } from "zod";
+
+import { adminListPageSchema, type AdminListPage } from "@/modules/shared/domain/server-list";
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 import type { MarketingTemplateStatus } from "./marketing-templates-api";
 
@@ -510,12 +513,24 @@ export interface CreateCampaignPayload {
   skipRegistered?: boolean;
 }
 
-export async function getCampaigns(): Promise<{
-  data: Campaign[];
-  schedulerEnabled: boolean;
-}> {
-  const res = await adminsRootApi.get("/activation-campaigns");
-  return { data: res.data.data, schedulerEnabled: Boolean(res.data.meta?.schedulerEnabled) };
+/** Só o que identifica a linha é conferido; os números seguem como a API manda. */
+const campaignRowSchema = z
+  .object({ id: z.string(), name: z.string(), status: z.string(), audience: z.string(), createdAt: z.string() })
+  .passthrough();
+const campaignsPageSchema = adminListPageSchema(campaignRowSchema).extend({
+  meta: z.object({ schedulerEnabled: z.boolean() }),
+});
+
+export type CampaignsPage = AdminListPage<Campaign> & { meta: { schedulerEnabled: boolean } };
+
+export async function getCampaignsPage(params: {
+  limit: number;
+  cursor?: string;
+  q?: string;
+  status?: string;
+}): Promise<CampaignsPage> {
+  const res = await adminsRootApi.get("/lists/activation-campaigns", { params });
+  return campaignsPageSchema.parse(res.data) as unknown as CampaignsPage;
 }
 
 export async function getCampaign(id: string): Promise<CampaignDetail> {

@@ -8,7 +8,6 @@ import {
   getCampaign,
   getCampaignRecipients,
   getCampaignResults,
-  getCampaigns,
   getReferralMetrics,
   getReferralRewards,
   getReferralSummary,
@@ -34,7 +33,8 @@ import {
 } from "../infrastructure/referrals-api";
 
 const REFERRALS_KEY = ["admin", "referrals"] as const;
-const CAMPAIGNS_KEY = ["admin", "activation-campaigns"] as const;
+/** A lista em páginas usa este começo de chave: criar, pausar ou encerrar a relê. */
+export const CAMPAIGNS_KEY = ["admin", "activation-campaigns"] as const;
 
 export function useReferralSummary() {
   return useQuery({
@@ -101,17 +101,6 @@ export function useCancelReward() {
   return useRewardMutation(({ id, reason }: { id: string; reason: string }) =>
     cancelReward(id, reason),
   );
-}
-
-export function useCampaigns() {
-  return useQuery({
-    queryKey: CAMPAIGNS_KEY,
-    queryFn: getCampaigns,
-    // Campanha RUNNING muda sozinha: sem refetch a tela envelhece na mão do
-    // operador que está justamente olhando o disparo acontecer.
-    refetchInterval: 60_000,
-    staleTime: 15_000,
-  });
 }
 
 export function useCampaign(id: string | null) {

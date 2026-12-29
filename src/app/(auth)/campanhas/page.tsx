@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
@@ -15,7 +15,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
-import { DataTable } from "@/components/shared/data-table";
+import type { Column } from "@/components/shared/data-table";
+import { ServerDataTable, type ServerFilter } from "@/components/shared/server-data-table";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatInstantDate, formatInstantDateTime } from "@/lib/date.utils";
@@ -23,15 +24,16 @@ import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
 import { useAuth } from "@/modules/auth/application/use-auth";
 import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-cancel-vacancy";
 import {
-  useCampaigns,
+  CAMPAIGNS_KEY,
   useSetCampaignState,
   useUnscheduleCampaign,
 } from "@/modules/admin/application/use-admin-referrals";
-import type { Campaign } from "@/modules/admin/infrastructure/referrals-api";
+import { getCampaignsPage, type Campaign, type CampaignStatus } from "@/modules/admin/infrastructure/referrals-api";
+import { useServerTable } from "@/modules/shared/application/use-server-table";
 import { PIPELINE_AUDIENCE, audienceLabel, type WizardAudience } from "./_lib/campaign-wizard";
 import { CampaignCancelDialog } from "./_components/campaign-cancel-dialog";
 import { CampaignDetailDialog } from "./_components/campaign-detail-dialog";
-import { CampaignStatusBadge } from "./_components/campaign-status-badge";
+import { CAMPAIGN_STATUS_LABEL, CampaignStatusBadge } from "./_components/campaign-status-badge";
 import { CampaignWizard } from "./_components/campaign-wizard";
 import { MarketingStatusBadge } from "./_components/marketing-status-badge";
 import { MarketingTemplatesTab } from "./_components/marketing-templates-tab";
@@ -45,6 +47,19 @@ interface WizardRequest {
   templateId?: string | null;
   resume?: Campaign | null;
 }
+
+const STATUSES = Object.keys(CAMPAIGN_STATUS_LABEL) as CampaignStatus[];
+const FILTERS: readonly ServerFilter[] = [
+  {
+    kind: "select",
+    key: "status",
+    label: "Situação",
+    allLabel: "Todas",
+    options: STATUSES.map((value) => ({ value, label: CAMPAIGN_STATUS_LABEL[value] })),
+  },
+];
+/** Campanha disparando muda sozinha: relê o que está aberto de tempos em tempos. */
+const RUNNING_REFRESH_MS = 60_000;
 
 function Spinner() {
   return (
@@ -76,7 +91,31 @@ function CampanhasScreen() {
   const router = useRouter();
   const pathname = usePathname();
   const { user } = useAuth();
-  const campaigns = useCampaigns();
+  const [schedulerEnabled, setSchedulerEnabled] = useState<boolean | null>(null);
+  const table = useServerTable<Campaign, { status?: string }>({
+    key: [...CAMPAIGNS_KEY, "paged"],
+    fetchPage: async (params) => {
+      const reply = await getCampaignsPage(params);
+      setSchedulerEnabled(reply.meta.schedulerEnabled);
+      return reply;
+    },
+    rowId: (row) => row.id,
+    filterKeys: ["status"],
+    filterValues: { status: STATUSES },
+    search: true,
+    // O aviso do agendador vem na resposta: sem lembrar as linhas, abrir a tela sempre pergunta.
+    remember: false,
+  });
+  const hasRunning = table.rows.some((row) => row.status === "RUNNING");
+  const refreshRef = useRef(table.refresh);
+  refreshRef.current = table.refresh;
+  useEffect(() => {
+    if (!hasRunning) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "hidden") void refreshRef.current("keep");
+    }, RUNNING_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [hasRunning]);
   const setState = useSetCampaignState();
   const unschedule = useUnscheduleCampaign();
 
@@ -97,7 +136,10 @@ function CampanhasScreen() {
   const closeDetail = () => {
     setSelectedId(null);
     // Tira o ?campanha= da URL: o F5 não reabre o detalhe.
-    if (campaignParam) router.replace(pathname, { scroll: false });
+    if (!campaignParam) return;
+    const rest = new URLSearchParams(searchParams.toString());
+    rest.delete("campanha");
+    router.replace(rest.size ? `${pathname}?${rest}` : pathname, { scroll: false });
   };
 
   const handleState = async (id: string, action: "start" | "pause" | "cancel") => {
@@ -125,7 +167,7 @@ function CampanhasScreen() {
     }
   };
 
-  const columns = [
+  const columns: Column<Campaign>[] = [
     {
       header: "Campanha",
       accessor: (row: Campaign) => (
@@ -151,7 +193,7 @@ function CampanhasScreen() {
       ),
     },
     {
-      header: "Status",
+      header: "Situação",
       accessor: (row: Campaign) => (
         <div className="flex flex-col items-start gap-1">
           <CampaignStatusBadge status={row.status} />
@@ -194,6 +236,7 @@ function CampanhasScreen() {
     // Resultados (spec 2026-10-01 parte 2 §8.4); API antiga sem os números → "—".
     {
       header: "Entregues",
+      mobile: "more",
       accessor: (row: Campaign) => (
         <span className="tabular-nums" data-testid={`campaign-delivered-${row.id}`}>
           {row.delivered ?? "—"}
@@ -202,14 +245,17 @@ function CampanhasScreen() {
     },
     {
       header: "Lidos",
+      mobile: "more",
       accessor: (row: Campaign) => <span className="tabular-nums">{row.read ?? "—"}</span>,
     },
     {
       header: "Cliques",
+      mobile: "more",
       accessor: (row: Campaign) => <span className="tabular-nums">{row.clicked ?? "—"}</span>,
     },
     {
       header: "Custo",
+      mobile: "more",
       accessor: (row: Campaign) => (
         <span
           className="tabular-nums"
@@ -222,6 +268,7 @@ function CampanhasScreen() {
     },
     {
       header: "Ritmo",
+      mobile: "more",
       accessor: (row: Campaign) =>
         // A campanha de sistema do Pipeline não tem ritmo: cada mensagem sai quando
         // alguém aperta enviar. Mostrar "20/h · 9h–18h" aqui seria inventar uma regra.
@@ -236,6 +283,7 @@ function CampanhasScreen() {
     },
     {
       header: "Próximo envio",
+      mobile: "more",
       accessor: (row: Campaign) => (row.nextSendAt ? formatInstantDate(row.nextSendAt) : "—"),
     },
     {
@@ -308,7 +356,7 @@ function CampanhasScreen() {
       />
 
       {/* Sem esse aviso, uma campanha "Disparando" sem nada saindo vira uma hora de investigação. */}
-      {campaigns.data && !campaigns.data.schedulerEnabled && (
+      {schedulerEnabled === false && (
         <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
@@ -329,11 +377,14 @@ function CampanhasScreen() {
           </TabsTrigger>
         </TabsList>
         <TabsContent value="campanhas">
-          <DataTable
+          <ServerDataTable
+            table={table}
             columns={columns}
-            data={campaigns.data?.data ?? []}
-            isFetching={campaigns.isFetching}
-            searchPlaceholder="Buscar campanha…"
+            noun={{ one: "campanha", many: "campanhas", gender: "f", the: "as campanhas" }}
+            caption="Campanhas, das mais novas para as mais antigas"
+            search={{ placeholder: "Nome da campanha" }}
+            filters={FILTERS}
+            empty={{ title: "Nenhuma campanha ainda.", text: "Toque em Nova campanha para criar a primeira." }}
           />
         </TabsContent>
         <TabsContent value="modelos">
