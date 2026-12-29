@@ -1059,6 +1059,28 @@ describe("Detalhe da fatura — nota da mensalidade e nota cancelada", () => {
     );
   });
 
+  it("cancelada com a nota ainda na prefeitura: avisa que, se sair, ela vale", async () => {
+    const note = await show({
+      ...CANCELLED_INVOICE,
+      nfse: { ...NOTE, status: "PENDING", number: null, pdfUrl: null, issuedAt: null },
+    });
+
+    expect(note).toHaveTextContent(
+      "Fatura cancelada, mas a nota continua sendo emitida na prefeitura. Se sair, ela vale.",
+    );
+  });
+
+  it("cancelada com a nota da mensalidade ainda na prefeitura: o mesmo aviso no bloco dela", async () => {
+    await show({
+      ...CANCELLED_INVOICE,
+      subscriptionNfse: [{ ...PLAN_NOTE, status: "PENDING", number: null, pdfUrl: null }],
+    });
+
+    expect(planSection()).toHaveTextContent(
+      "Fatura cancelada, mas a nota continua sendo emitida na prefeitura. Se sair, ela vale.",
+    );
+  });
+
   it("cancelada com a nota cancelada: diz o número, sem 'com problema' nem botão", async () => {
     const note = await show({ ...CANCELLED_INVOICE, nfse: CANCELLED_NOTE });
 

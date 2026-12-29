@@ -128,8 +128,12 @@ export function InvoiceNfseBlock({
 
   return (
     <div className="space-y-2 text-sm">
-      {invoiceCancelled && nfse.status === "ISSUED" && (
-        <StillValid number={nfse.number} amountInCents={nfse.amountInCents} />
+      {invoiceCancelled && (
+        <StillValid
+          status={nfse.status}
+          number={nfse.number}
+          amountInCents={nfse.amountInCents}
+        />
       )}
       <Badge {...badge} text={badgeText} />
 
@@ -213,14 +217,30 @@ function Badge({ tone, icon: Icon, text }: { tone: SituationTone; icon: LucideIc
   );
 }
 
-/** A nota emitida de uma fatura cancelada segue valendo até alguém cancelá-la lá. */
-function StillValid({ number, amountInCents }: { number: string | null; amountInCents: number | null }) {
+/**
+ * A nota emitida de uma fatura cancelada segue valendo até alguém cancelá-la lá;
+ * a que ainda está na prefeitura passa a valer se sair.
+ */
+function StillValid({
+  status,
+  number,
+  amountInCents,
+}: {
+  status: string;
+  number: string | null;
+  amountInCents: number | null;
+}) {
+  if (status !== "ISSUED" && status !== "PENDING") return null;
   const note = number ? `a nota nº ${number}` : "a nota";
   const value = amountInCents === null ? "" : ` (${formatBrl(amountInCents)})`;
+  const text =
+    status === "PENDING"
+      ? "Fatura cancelada, mas a nota continua sendo emitida na prefeitura. Se sair, ela vale."
+      : `Fatura cancelada, mas ${note}${value} continua valendo na prefeitura.`;
   return (
     <p className="flex items-start gap-2 rounded-lg border border-[#fecaca] bg-[#fef2f2] p-2.5 text-[#b91c1c]">
       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-      {`Fatura cancelada, mas ${note}${value} continua valendo na prefeitura.`}
+      {text}
     </p>
   );
 }
@@ -240,8 +260,12 @@ export function InvoiceSubscriptionNfseList({
     <ul className="divide-y divide-[#f2f2f2]">
       {notes.map((note) => (
         <li key={note.lineId} className="space-y-1 py-2.5 text-sm first:pt-0 last:pb-0">
-          {invoiceStatus === "CANCELLED" && note.status === "ISSUED" && (
-            <StillValid number={note.number} amountInCents={note.amountInCents} />
+          {invoiceStatus === "CANCELLED" && (
+            <StillValid
+              status={note.status}
+              number={note.number}
+              amountInCents={note.amountInCents}
+            />
           )}
           <div className="flex flex-wrap items-baseline justify-between gap-x-3">
             <p className="min-w-0 font-medium text-[#1d1d1b] [overflow-wrap:anywhere]">{note.label}</p>
