@@ -56,6 +56,13 @@ describe("ocorrências: textos do caso", () => {
     expect(systemRecordedText(occurrenceItem({ createdBy: "system" }))).toMatch(/não teve início/);
   });
 
+  it("sem cargo da API: 'Serviço não identificado' (cartão ddc518f7), com a data quando houver", () => {
+    const { vacancy } = occurrenceItem();
+    const sem = (over: object) => occurrenceItem({ vacancy: { ...vacancy, title: null, ...over } });
+    expect(vacancyLine(sem({ startTime: null, date: null }))).toBe("Serviço não identificado");
+    expect(vacancyLine(sem({}))).toBe("Serviço não identificado · qui 19/11, 18h");
+  });
+
   it('"O que o sistema aplicou": 7 dias + conversa · volta qui 26/11', () => {
     expect(appliedLabel(occurrenceItem())).toBe("7 dias + conversa · volta qui 26/11");
     expect(appliedLabel(occurrenceItem({ applied: null }))).toBe("Só os pontos");

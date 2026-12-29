@@ -130,7 +130,7 @@ export function firstName(item: Pick<OccurrenceItem, "person">): string {
 
 /** "Garçom · sáb 07/11, 18h" */
 export function vacancyLine(item: OccurrenceItem): string {
-  const title = item.vacancy.title ?? "Vaga";
+  const title = item.vacancy.title ?? "Serviço não identificado";
   // Como em Suspensões: `startTime` é o instante do início (dia e hora).
   if (item.vacancy.startTime) {
     return `${title} · ${dayLabel(item.vacancy.startTime)}, ${hourLabel(item.vacancy.startTime)}`;
