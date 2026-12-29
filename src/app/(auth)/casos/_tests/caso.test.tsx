@@ -198,6 +198,24 @@ describe("caso aberto (fatia 3c)", () => {
     expect(field).toHaveFocus();
   });
 
+  it("a hora do contato é a que a API gravou, e não a do aparelho", async () => {
+    const old = { ...lines(1)[0], id: "velho", at: "2026-12-29T12:00:00.000Z", text: "falou com a empresa por telefone" };
+    await show(caseDetail({ timeline: [old] }));
+    api.registerCaseContact.mockResolvedValue(
+      caseDetail({
+        timeline: [
+          { ...old, id: "novo", at: "2026-12-29T17:05:00.000Z", text: "ligou para a empresa e não atenderam" },
+          old,
+        ],
+      }),
+    );
+    const company = screen.getByRole("group", { name: "Contato com a empresa" });
+    fireEvent.click(within(company).getByRole("button", { name: "Não atendeu" }));
+    expect(
+      await within(company).findByText("Registrado: a empresa não atendeu às 14h05."),
+    ).toBeInTheDocument();
+  });
+
   it.each([
     ["Falei no WhatsApp", "WHATSAPP", "TALKED"],
     ["Não atendeu", "CALL", "NO_ANSWER"],

@@ -29,7 +29,7 @@ export function CaseFacts({ data, onContact, onReload, onWriteNote }: CaseFactsP
   const { facts } = data;
   const { contacts, person, company, kind } = data.case;
   const now = new Date();
-  const shared = { onContact, onReload, onWriteNote };
+  const shared = { timeline: data.timeline, onContact, onReload, onWriteNote };
 
   return (
     <section aria-labelledby="case-facts" className="space-y-3 border-t border-[#e5e5e5] p-4">

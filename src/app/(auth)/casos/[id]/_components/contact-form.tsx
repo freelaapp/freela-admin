@@ -7,6 +7,7 @@ import { hourLabel, type CaseProblem } from "@/modules/admin/application/cases-p
 import type {
   CaseContactBody,
   CaseContactPhone,
+  CaseTimelineItem,
 } from "@/modules/admin/infrastructure/cases-api";
 import { formatPhoneBr } from "@/lib/utils";
 
@@ -19,6 +20,8 @@ export interface ContactButtonsProps {
   name: string | null;
   /** Caso sem pessoa: não há telefone a mostrar, e não é falta de acesso. */
   unknown?: boolean;
+  /** O histórico do caso: a hora do contato registrado sai da linha que a API gravou. */
+  timeline: CaseTimelineItem[];
   onContact: (body: CaseContactBody) => Promise<CaseProblem | null>;
   onReload: () => void;
   onWriteNote: (text: string) => void;
@@ -56,12 +59,12 @@ function Phone({ contact, name }: { contact: CaseContactPhone; name: string | nu
 
 /** Telefone e o registro do contato em um toque. */
 export function ContactButtons(props: ContactButtonsProps) {
-  const { side, contact, name, unknown, onContact, onReload, onWriteNote } = props;
+  const { side, contact, name, unknown, timeline, onContact, onReload, onWriteNote } = props;
   const words = SIDES[side];
   // Contato é linha na história e não tem volta: a trava segura o clique duplo.
   const busy = useRef(false);
   const [sending, setSending] = useState<string | null>(null);
-  const [done, setDone] = useState<{ talked: boolean; at: string } | null>(null);
+  const [done, setDone] = useState<{ talked: boolean; clock: number; before: Set<string> } | null>(null);
   const [problem, setProblem] = useState<CaseProblem | null>(null);
 
   // O navegador tira o foco do botão desligado: ao terminar, ele volta (se a pessoa não saiu dali).
@@ -80,12 +83,25 @@ export function ContactButtons(props: ContactButtonsProps) {
     setSending(choice.label);
     setDone(null);
     setProblem(null);
+    const before = new Set(timeline.map((line) => line.id));
     const failed = await onContact({ with: side, channel: choice.channel, result: choice.result });
     busy.current = false;
     setSending(null);
     setProblem(failed);
-    if (!failed) setDone({ talked: choice.result === "TALKED", at: hourLabel(Date.now()) });
+    if (!failed) setDone({ talked: choice.result === "TALKED", clock: Date.now(), before });
   };
+
+  // A linha nova deste lado, a mais recente primeiro. Sem ela (resposta fora do formato), vale o
+  // relógio do aparelho até a releitura trazer o histórico.
+  const saved = done
+    ? timeline.find(
+        (line) =>
+          !done.before.has(line.id) &&
+          line.origin === "CASE" &&
+          (line.text.includes(`com ${words.the}`) || line.text.includes(`para ${words.the}`)),
+      )
+    : undefined;
+  const at = done ? hourLabel(saved?.at ?? done.clock) : "";
 
   return (
     <div role="group" aria-label={words.group} className="space-y-2">
@@ -106,8 +122,8 @@ export function ContactButtons(props: ContactButtonsProps) {
       <p role="status">
         {done &&
           (done.talked
-            ? `Registrado: você falou com ${words.the} às ${done.at}.`
-            : `Registrado: ${words.the} não atendeu às ${done.at}.`)}
+            ? `Registrado: você falou com ${words.the} às ${at}.`
+            : `Registrado: ${words.the} não atendeu às ${at}.`)}
       </p>
       {done?.talked && (
         <button type="button" className={LINK_BUTTON} onClick={() => onWriteNote(words.seed)}>
