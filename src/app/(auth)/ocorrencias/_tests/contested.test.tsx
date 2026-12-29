@@ -7,6 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/modules/auth/application/use-area-guard", () => ({
   useAreaGuard: () => ({ isChecking: false, allowed: true }),
 }));
+// Como no App Router, a busca é lida a cada renderização (fora dele o hook devolve null).
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 vi.mock("@/modules/admin/infrastructure/occurrences-api", () => ({
   listOccurrences: vi.fn(),
   getOccurrence: vi.fn(),
@@ -68,11 +72,18 @@ function renderPage() {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, retryDelay: 0 }, mutations: { retry: false } },
   });
-  return render(
+  const tree = () => (
     <QueryClientProvider client={qc}>
       <OcorrenciasPage />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(tree());
+  /** Link interno para a mesma rota: a URL muda e a página continua montada. */
+  const navigate = (url: string) => {
+    window.history.replaceState(null, "", url);
+    view.rerender(tree());
+  };
+  return { ...view, navigate };
 }
 const openTab = async (name: RegExp | string = /^Contestações/) =>
   fireEvent.click(await screen.findByRole("radio", { name }));
@@ -211,6 +222,26 @@ describe("Ocorrências: aba Contestações (fatia 1c), só a lista", () => {
     expect(line).toHaveAttribute("aria-current", "true");
     expect(screen.getByText("Freelancer Exemplo 01").closest("li")).not.toHaveAttribute("aria-current");
     expect(vi.mocked(listOccurrences)).not.toHaveBeenCalledWith("contested");
+  });
+
+  it("link para a mesma rota com a página já aberta: abre a aba, limpa a busca e marca a linha", async () => {
+    vi.mocked(listContestedInfractions).mockResolvedValue(
+      list([row(), row({ id: "inf-2", name: "Outra Pessoa" })]),
+    );
+    const { navigate } = renderPage();
+    await screen.findByRole("radio", { name: "Contestações 2" });
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "ninguém" } });
+
+    navigate("/ocorrencias?aba=contestacoes&item=inf-2");
+
+    const line = (await screen.findByText("Outra Pessoa")).closest("li") as HTMLElement;
+    await waitFor(() => expect(line).toHaveFocus());
+    expect(line).toHaveAttribute("aria-current", "true");
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+
+    // Outro link, agora sem item: a marca anterior sai.
+    navigate("/ocorrencias?aba=contestacoes");
+    await waitFor(() => expect(line).not.toHaveAttribute("aria-current"));
   });
 
   it("?item= de uma que não veio: avisa", async () => {

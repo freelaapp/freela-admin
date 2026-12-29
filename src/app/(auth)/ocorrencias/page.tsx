@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Loader2, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
@@ -47,19 +48,39 @@ const ITEM_ID = /^[A-Za-z0-9-]{1,64}$/;
  * erro; a aba "Contestações" continua.
  */
 export default function OcorrenciasPage() {
+  // `useSearchParams` pede um Suspense acima no App Router.
+  return (
+    <Suspense fallback={<Spinner />}>
+      <OcorrenciasScreen />
+    </Suspense>
+  );
+}
+
+function Spinner() {
+  return (
+    <div className="flex h-64 items-center justify-center">
+      <Loader2 className="h-6 w-6 animate-spin text-[#eca826]" />
+    </div>
+  );
+}
+
+function OcorrenciasScreen() {
   const { isChecking, allowed } = useAreaGuard("FREELANCERS");
   const [tab, setTab] = useState<PageTab>("open");
   const [q, setQ] = useState("");
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const contestedTab = tab === "contested";
-  // `?aba=contestacoes&item=<id>`: o link de uma contestação que está fora da fila.
+  const searchParams = useSearchParams();
+  const aba = searchParams?.get("aba") ?? null;
+  const item = searchParams?.get("item") ?? null;
+  // `?aba=contestacoes&item=<id>`: o link de uma contestação que está fora da fila. Reativo: o link
+  // pode chegar com a página já aberta (navegação na mesma rota).
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("aba") !== "contestacoes") return;
+    if (aba !== "contestacoes") return;
     setTab("contested");
-    const item = params.get("item");
-    if (item && ITEM_ID.test(item)) setHighlightId(item);
-  }, []);
+    setQ(""); // uma busca já digitada esconderia a linha marcada
+    setHighlightId(item && ITEM_ID.test(item) ? item : null);
+  }, [aba, item]);
   const list = useOccurrences(tab === "contested" ? "open" : tab, allowed);
   const contested = useContestedInfractions(allowed);
   const contestedTotal = contested.data?.total ?? null;
@@ -71,13 +92,7 @@ export default function OcorrenciasPage() {
     [list.data, q],
   );
 
-  if (isChecking || !allowed) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-[#eca826]" />
-      </div>
-    );
-  }
+  if (isChecking || !allowed) return <Spinner />;
 
   const disabled = list.isError && isOccurrencesDisabled(list.error);
   const since = list.data?.since ?? null;

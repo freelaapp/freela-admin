@@ -7,6 +7,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/modules/auth/application/use-area-guard", () => ({
   useAreaGuard: () => ({ isChecking: false, allowed: true }),
 }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("@/modules/admin/infrastructure/occurrences-api", () => ({
   listOccurrences: vi.fn(),
   getOccurrence: vi.fn(),
