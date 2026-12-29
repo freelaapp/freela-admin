@@ -48,6 +48,8 @@ const renderPage = () =>
 
 describe("Freelancers: prioridade e planilha", () => {
   beforeEach(() => {
+    // O executor roda os arquivos num processo só: tira da tela o que o anterior deixou.
+    cleanup();
     window.history.replaceState(null, "", "/freelancers");
     h.http.get.mockReset();
     // A API é quem filtra: a tela mostra o que vier, sem esconder linha.

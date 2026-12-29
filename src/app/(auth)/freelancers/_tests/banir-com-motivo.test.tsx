@@ -84,6 +84,8 @@ function renderPage() {
 }
 
 beforeEach(() => {
+  // O executor roda os arquivos num processo só: tira da tela o que o anterior deixou.
+  cleanup();
   window.history.replaceState(null, "", "/freelancers");
   http.get.mockReset();
   http.get.mockImplementation(async () => ({

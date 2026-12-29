@@ -73,6 +73,8 @@ const renderPage = () =>
 const lastParams = () => http.get.mock.calls.at(-1)?.[1].params;
 
 beforeEach(() => {
+  // O executor roda os arquivos num processo só: tira da tela o que o anterior deixou.
+  cleanup();
   window.history.replaceState(null, "", "/freelancers");
   http.get.mockReset();
   http.get.mockResolvedValue({

@@ -94,6 +94,8 @@ async function rowOf(name: string) {
 }
 
 beforeEach(() => {
+  // O executor roda os arquivos num processo só: tira da tela o que o anterior deixou.
+  cleanup();
   window.history.replaceState(null, "", "/freelancers");
   http.get.mockReset();
   http.get.mockImplementation(async (url: string) => {
@@ -123,7 +125,9 @@ describe("Freelancers: lista do banco", () => {
     await rowOf("Ana Souza");
     const headers = screen.getAllByRole("columnheader").map((th) => th.textContent?.trim());
     expect(headers).toEqual(["Nome", "Cidade/UF", "Cargos", "Nota e vagas", "Pontuação", "Origem", "Cadastro", "Situação", "Ações"]);
-    expect(within(screen.getByRole("table")).getAllByRole("button", { name: /Nome|Cidade|Cargos|Cadastro|Situação/ }).map((b) => b.textContent)).toContain("Cadastro");
+    // Só um cabeçalho tem o botão de ordenar.
+    const sortable = screen.getAllByRole("columnheader").filter((th) => within(th).queryByRole("button"));
+    expect(sortable.map((th) => th.textContent?.trim())).toEqual(["Cadastro"]);
     expect(lastParams()).toMatchObject({ limit: 50, sort: "-createdAt" });
     const header = screen.getByRole("columnheader", { name: /Cadastro/ });
     expect(header).toHaveAttribute("title", "Data em que a conta foi criada. A ordem segue a criação do perfil, que pode ser outra.");
