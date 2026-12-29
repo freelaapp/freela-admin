@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 
 import {
   getSupportChecklist,
@@ -11,6 +11,7 @@ import {
   type ChecklistTickDto,
   type VacancyModule,
 } from "../infrastructure/support-checklist-api";
+import { vacancyIdGroups } from "./vacancy-id-groups";
 
 /**
  * O checklist do suporte, agora compartilhado por TODO o time (era `localStorage`
@@ -52,11 +53,19 @@ export function useSupportChecklist(
   quemTicou?: string | null,
   /** Só Empresa liga a área de trabalho hoje; o default cobre esse caso. */
   module: VacancyModule = "bars-restaurants",
+  /** As vagas que estão na tela. Sem isto, vem a lista inteira. */
+  vacancyIds?: string[],
 ): SupportChecklist {
+  const wanted = vacancyIdGroups(vacancyIds);
   const qc = useQueryClient();
   const { data } = useQuery({
-    queryKey: QUERY_KEY,
-    queryFn: getSupportChecklist,
+    queryKey: wanted ? [...QUERY_KEY, wanted.ids] : QUERY_KEY,
+    queryFn: async () => {
+      if (!wanted) return getSupportChecklist();
+      return (await Promise.all(wanted.groups.map((group) => getSupportChecklist(group)))).flat();
+    },
+    enabled: !wanted || wanted.ids.length > 0,
+    placeholderData: keepPreviousData,
     staleTime: 30_000,
   });
 
@@ -78,16 +87,17 @@ export function useSupportChecklist(
   // `onSettled` reconcilia com o servidor (inclusive o "por quem/quando" real).
   const patch = useCallback(
     (fn: (linhas: ChecklistTickDto[]) => ChecklistTickDto[]) => {
-      const anterior = qc.getQueryData<ChecklistTickDto[]>(QUERY_KEY) ?? [];
-      qc.setQueryData<ChecklistTickDto[]>(QUERY_KEY, fn(anterior));
+      // O quadro e a gaveta pedem conjuntos de vagas diferentes: o tique entra em todos.
+      const anterior = qc.getQueriesData<ChecklistTickDto[]>({ queryKey: QUERY_KEY });
+      qc.setQueriesData<ChecklistTickDto[]>({ queryKey: QUERY_KEY }, (linhas) => linhas && fn(linhas));
       return anterior;
     },
     [qc],
   );
 
   const restaurar = useCallback(
-    (anterior?: ChecklistTickDto[]) => {
-      if (anterior) qc.setQueryData<ChecklistTickDto[]>(QUERY_KEY, anterior);
+    (anterior?: [QueryKey, ChecklistTickDto[] | undefined][]) => {
+      for (const [key, linhas] of anterior ?? []) qc.setQueryData(key, linhas);
     },
     [qc],
   );

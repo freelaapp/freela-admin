@@ -155,8 +155,6 @@ export default function VagasCasaPage() {
 
   // Avisos por etapa e disparo no grupo — o mesmo caminho do módulo Empresa: a
   // rota resolve a vaga nos dois schemas.
-  const { enviados: avisosEnviados, registros: registrosDisparo } =
-    useVacancyOutreach();
   const enviarAviso = useSendVacancyStageMessage();
   const [avisandoId, setAvisandoId] = useState<string | null>(null);
 
@@ -357,6 +355,13 @@ export default function VagasCasaPage() {
     }
   };
 
+  // Só os avisos das vagas da tela.
+  const {
+    enviados: avisosEnviados,
+    registros: registrosDisparo,
+    respondidas: avisosRespondidos,
+  } = useVacancyOutreach((vacancies ?? []).map((v) => v.id));
+
   if (isChecking || !allowed) {
     return (
       <div className="flex items-center justify-center h-[60vh]">
@@ -505,7 +510,7 @@ export default function VagasCasaPage() {
         <div className="flex items-start justify-end gap-2 md:justify-between">
           <div className="flex flex-wrap items-center gap-1">
             <StatusBadge status={row.statusExibido} />
-            {isRowNotBroadcast(registrosDisparo, row) && <NotBroadcastBadge />}
+            {isRowNotBroadcast(registrosDisparo, row, avisosRespondidos) && <NotBroadcastBadge />}
           </div>
           {/* Computador: "Ver" e cancelar junto do Status (a coluna Ações é só do celular). */}
           <div className="hidden md:flex shrink-0 items-center gap-1">
@@ -720,7 +725,7 @@ export default function VagasCasaPage() {
                 onResolved={() => setDetalhe(null)}
                 onRequestCancel={() => openCancelModal(detalhe)}
               />
-              {isRowNotBroadcast(registrosDisparo, detalhe) && (
+              {isRowNotBroadcast(registrosDisparo, detalhe, avisosRespondidos) && (
                 <VacancyNotBroadcastNotice
                   vacancyId={detalhe.id}
                   module="casa"

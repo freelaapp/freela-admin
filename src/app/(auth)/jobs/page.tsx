@@ -267,7 +267,6 @@ export default function JobsPage() {
   const [modoPainel, setModoPainel] = useState(true);
   const [autoSettingsOpen, setAutoSettingsOpen] = useState(false);
   // Avisos já enviados + disparo. Uma consulta para o painel inteiro.
-  const { enviados: avisosEnviados, registros: registrosDisparo } = useVacancyOutreach();
   const enviarAviso = useSendVacancyStageMessage();
   // Reenvio do anúncio no grupo da cidade — o atalho da primeira ação da etapa
   // "aberta sem candidato" na área de trabalho do suporte.
@@ -550,6 +549,12 @@ export default function JobsPage() {
     ultimaDoModal.current,
   );
   const modalDetalhes = linhaDoModal ?? (vagaAvulsa.data ? mapVacancyToRow(vagaAvulsa.data) : null);
+  // Só os avisos das vagas da tela (e da aberta no modal).
+  const {
+    enviados: avisosEnviados,
+    registros: registrosDisparo,
+    respondidas: avisosRespondidos,
+  } = useVacancyOutreach([...allRows.map((r) => r.id), ...(modalDetalhes ? [modalDetalhes.id] : [])]);
   // Contato e cobrança só das empresas das vagas que estão na tela (e da aberta no modal).
   const contatos = useContractorContacts([
     ...allRows.map((r) => r.raw.contractorId),
@@ -997,7 +1002,7 @@ export default function JobsPage() {
       className:
         "md:sticky md:right-0 md:z-[1] md:bg-white md:group-hover/row:bg-[#f7f7f7] md:shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)]",
       accessor: (row: Row) => {
-        const naoDivulgada = isRowNotBroadcast(registrosDisparo, row);
+        const naoDivulgada = isRowNotBroadcast(registrosDisparo, row, avisosRespondidos);
         return (
           <div className="flex items-start justify-end gap-2 md:justify-between">
             <div className="flex flex-col items-end gap-1 md:items-start">

@@ -26,8 +26,9 @@ export interface ChecklistTickDto {
   sentWhatsappAt: string | null;
 }
 
-export async function getSupportChecklist(): Promise<ChecklistTickDto[]> {
-  const res = await api.get("");
+/** Com `vacancyIds` (até 100), só os tiques destas vagas, sem a janela de dias. */
+export async function getSupportChecklist(vacancyIds?: string[]): Promise<ChecklistTickDto[]> {
+  const res = await api.get("", vacancyIds ? { params: { vacancyIds: vacancyIds.join(",") } } : undefined);
   return res.data.data ?? [];
 }
 

@@ -37,8 +37,9 @@ export interface OutreachRecord {
   groupBroadcast?: OutreachGroupBroadcast;
 }
 
-export async function getVacancyOutreach(): Promise<OutreachRecord[]> {
-  const res = await outreachApi.get("");
+/** Com `vacancyIds` (até 100), só os avisos destas vagas, sem a janela de dias. */
+export async function getVacancyOutreach(vacancyIds?: string[]): Promise<OutreachRecord[]> {
+  const res = await outreachApi.get("", vacancyIds ? { params: { vacancyIds: vacancyIds.join(",") } } : undefined);
   const records: OutreachRecord[] = res.data.data ?? [];
   return records.map((r) => ({
     ...r,

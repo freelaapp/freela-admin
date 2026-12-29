@@ -89,7 +89,7 @@ export function VacancyActionsBlock({
   contratanteTelefone: string | null;
   contexto: { cargo: string; empresa: string; data: string; turno: string; freelancer: string; contato: string };
 }) {
-  const checklist = useSupportChecklist(quemTicou);
+  const checklist = useSupportChecklist(quemTicou, undefined, [vacancy.id]);
   const revista = vagaRevistaDe(vacancy);
   if (!revista) return null;
   const agora = Date.now();

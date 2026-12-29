@@ -794,7 +794,7 @@ export function VacancyBoard({
   // Colunas abertas por inteiro (o "+ N nesta etapa" vira botão): sem isso a
   // coluna mostrava só as primeiras MAX_CARDS vagas e o resto ficava invisível.
   const [abertas, setAbertas] = useState<Set<VacancyBucket>>(() => new Set());
-  const checklist = useSupportChecklist(quemTicou, module);
+  const checklist = useSupportChecklist(quemTicou, module, recebidas.map((v) => v.id));
 
   /**
    * Envia a mensagem da ação pela plataforma (o backend resolve o telefone e

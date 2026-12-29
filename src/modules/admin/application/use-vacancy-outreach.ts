@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   getCompatibleFreelancers,
@@ -10,6 +10,7 @@ import {
   type OutreachRecord,
   type OutreachStage,
 } from "../infrastructure/vacancy-outreach-api";
+import { vacancyIdGroups } from "./vacancy-id-groups";
 
 /**
  * Avisos já enviados, indexados por (vaga, etapa).
@@ -17,25 +18,38 @@ import {
  * Uma consulta só para o painel inteiro, não uma por card: são dezenas de
  * vagas na tela, e o dado é o mesmo para todas.
  */
-export function useVacancyOutreach() {
+export function useVacancyOutreach(vacancyIds?: string[]) {
+  const wanted = vacancyIdGroups(vacancyIds);
   const query = useQuery({
-    queryKey: ["admin", "vacancy-outreach"],
-    queryFn: getVacancyOutreach,
+    queryKey: wanted ? ["admin", "vacancy-outreach", wanted.ids] : ["admin", "vacancy-outreach"],
+    queryFn: async () => {
+      if (!wanted) return { records: await getVacancyOutreach(), ids: null };
+      const replies = await Promise.all(wanted.groups.map((group) => getVacancyOutreach(group)));
+      return { records: replies.flat(), ids: wanted.ids };
+    },
+    // Sem vaga na tela não há o que perguntar (e um pedido vazio traria a janela inteira).
+    enabled: !wanted || wanted.ids.length > 0,
+    placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
+  /**
+   * Vagas cuja resposta já chegou. `undefined` = a lista não foi pedida por vaga. Sem registro e
+   * fora daqui quer dizer "ainda não sei", e não "nunca foi enviado".
+   */
+  const respondidas = wanted ? new Set(query.data?.ids ?? []) : undefined;
 
   // Guarda o registro INTEIRO, não só a data: a coluna Disparo precisa da
   // origem (automático x manual) para dizer o que de fato aconteceu.
   const enviados = new Map<string, string>();
   const registros = new Map<string, OutreachRecord>();
-  for (const r of query.data ?? []) {
+  for (const r of query.data?.records ?? []) {
     const key = outreachKey(r.vacancyId, r.stage);
     // Rodada que falhou inteira / ainda na fila vem com `lastSentAt: null`: não foi enviado.
     if (r.lastSentAt) enviados.set(key, r.lastSentAt);
     registros.set(key, r);
   }
 
-  return { ...query, enviados, registros };
+  return { ...query, enviados, registros, respondidas };
 }
 
 export function useSendVacancyStageMessage() {
