@@ -112,4 +112,17 @@ describe("Vagas fixas: empresa pelo seletor e contato depois", () => {
     expect(email()).toHaveValue("contato1@exemplo.com");
     expect(phone()).toHaveValue("11900000001");
   });
+
+  it("empresa sem nome: o campo da vaga fica em branco para a pessoa escrever", async () => {
+    h.options.mockResolvedValue({ data: [option("1"), { ...option("2"), name: "" }], hasMore: false });
+    const name = () => screen.getByLabelText("Nome da empresa na vaga *");
+    await openAndChoose("1");
+    expect(name()).toHaveValue("Bar 1");
+    const field = screen.getByRole("combobox", { name: "Empresa *" });
+    fireEvent.focus(field);
+    fireEvent.click(field);
+    fireEvent.click(await screen.findByRole("option", { name: /Empresa sem nome/ }));
+    // Nem o texto da lista, nem o nome da empresa anterior.
+    expect(name()).toHaveValue("");
+  });
 });

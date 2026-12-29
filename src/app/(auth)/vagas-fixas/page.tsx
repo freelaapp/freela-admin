@@ -25,7 +25,6 @@ import { useAdminFixedJobs, useCreateAdminFixedJob } from "@/modules/admin/appli
 import { useAdminConsultants } from "@/modules/admin/application/use-admin-consultants";
 import { ContractorPicker, type PickedContractor } from "@/components/shared/contractor-picker";
 import { useContractorContacts } from "@/modules/admin/application/use-contractor-contacts";
-import { contractorName } from "@/modules/admin/application/use-contractor-options";
 import { useAuth } from "@/modules/auth/application/use-auth";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
 import type { FixedJobItem, FixedJobWorkScheduleSlot } from "@/modules/admin/infrastructure/fixed-jobs-api";
@@ -247,7 +246,8 @@ function CreateFixedJobDialog({
     setForm((current) => ({
       ...current,
       contractorUserId: userId ?? "",
-      companyName: option ? contractorName(option) : current.companyName,
+      // "Empresa sem nome" é texto da lista: não vai para a vaga, que é pública.
+      companyName: option ? option.name.trim() : current.companyName,
       location: option ? [option.city, option.uf].filter(Boolean).join("/") : current.location,
       contactEmail: current.contactEmail === previous.contactEmail ? "" : current.contactEmail,
       contactPhone: current.contactPhone === previous.contactPhone ? "" : current.contactPhone,
