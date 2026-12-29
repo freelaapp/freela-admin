@@ -7,7 +7,7 @@ import { Eye, Pencil, Star, MapPin, Phone, User, Briefcase, TrendingUp, Loader2,
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
 import { type Column } from "@/components/shared/data-table";
-import { ServerDataTable, type ServerFilter } from "@/components/shared/server-data-table";
+import { describeActiveFilters, ServerDataTable, type ServerFilter } from "@/components/shared/server-data-table";
 import { ExportButton } from "@/components/shared/export-button";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
@@ -48,7 +48,7 @@ import {
 } from "@/modules/admin/infrastructure/blocked-providers-api";
 import { formatInstantDate } from "@/lib/date.utils";
 import {
-  getContractorsForExport,
+  exportContractors,
   type ContractorRow,
 } from "@/modules/admin/infrastructure/admin-lists-api";
 import type { ListNoun } from "@/modules/shared/domain/server-list-texts";
@@ -68,7 +68,6 @@ import {
 import { GrandesRedesBadge } from "@/components/shared/grandes-redes-badge";
 import { ContractorDetail } from "./_components/contractor-detail";
 import { OpenVacancy } from "./_components/open-vacancy";
-import { contractorsCsv } from "./_lib/contractors-csv";
 
 type ModalType =
   | "view"
@@ -721,14 +720,20 @@ function ContractorsTable({ columns }: { columns: Column<ContractorRow>[] }) {
         filters={filters}
         empty={{ title: "Nenhuma empresa ainda.", text: "Quando uma empresa se cadastrar, aparece aqui." }}
         actions={
+          // O arquivo sai da API com os filtros, a busca e a ordem da tela.
           <ExportButton
-            download={async (signal) => contractorsCsv(await getContractorsForExport(signal))}
+            download={(signal) =>
+              exportContractors({ ...table.filters, q: table.search.applied?.term, sort: table.sort }, signal)
+            }
             noun={NOUN}
-            total={data ? { value: data.total, approx: false } : null}
-            activeFilters={[]}
+            total={table.error === "first" ? null : table.total}
+            activeFilters={[
+              ...(table.search.applied ? [{ label: "Busca", value: table.search.applied.term }] : []),
+              ...describeActiveFilters(filters, table.filters),
+            ]}
             personalData={PERSONAL_DATA}
-            warning="O arquivo traz todas as empresas, sem os filtros da tela."
-            recorded={false}
+            recorded
+            updating={table.isFiltering}
           />
         }
       />

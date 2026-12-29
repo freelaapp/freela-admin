@@ -5,7 +5,7 @@ vi.mock("@/modules/shared/infrastructure/authed-client", () => ({
   createAuthedClient: () => ({ get, post: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn() }),
 }));
 
-import { getContractorCounters, getContractorsForExport, getContractorsPage } from "./admin-lists-api";
+import { getContractorCounters, getContractorsPage } from "./admin-lists-api";
 
 /** A linha como a API manda (`ContractorRow`): sem documento, e-mail nem endereço. */
 const row = {
@@ -57,12 +57,5 @@ describe("rotas de Empresas em páginas", () => {
     get.mockResolvedValue({ data: { data: counters } });
     await expect(getContractorCounters()).resolves.toEqual(counters);
     expect(get.mock.calls[0][0]).toBe("/bars-restaurants/admin/lists/contractors/counters");
-  });
-
-  it("planilha: a rota antiga, sem o limite de tempo do cliente e com o sinal de cancelar", async () => {
-    get.mockResolvedValue({ data: { data: [] } });
-    const signal = new AbortController().signal;
-    await expect(getContractorsForExport(signal)).resolves.toEqual([]);
-    expect(get).toHaveBeenCalledWith("/bars-restaurants/admin/contractors", { signal, timeout: 0 });
   });
 });

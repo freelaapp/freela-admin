@@ -53,11 +53,9 @@ import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-canc
 import {
   useExportProviders,
   formatCargo,
-  type ExportProvidersFilters,
 } from "@/modules/admin/application/use-export-providers";
 import type { ProviderHistoryItem } from "@/modules/admin/infrastructure/admin-api";
 import { getProviderHistory } from "@/modules/admin/infrastructure/admin-api";
-import { EXPORT_MAX_ROWS } from "@/modules/admin/infrastructure/providers-export-api";
 import type { FreelancerRow } from "@/modules/admin/infrastructure/admin-lists-api";
 import { ExportButton } from "@/components/shared/export-button";
 import {
@@ -258,24 +256,10 @@ function FreelancersContent() {
     select("priority", "Prioridade", "Todas", labelled(PRIORITY_LABELS)),
   ];
 
-  // A planilha ainda sai da rota antiga, que não procura por CPF e compara o telefone de outro
-  // jeito: com busca por número, o total da tela não vale para o arquivo.
+  // A planilha sai da mesma consulta da lista: filtros, busca aplicada e ordem da tela.
   const applied = table.search.applied;
-  const byNumber = applied?.kind === "digits";
-  const exportFilters = {
-    ...table.filters,
-    search: applied ? (byNumber ? applied.term.replace(/[\s()\-.+]/g, "") : applied.term) : undefined,
-  } as ExportProvidersFilters;
-  const exportTotal = byNumber || table.error === "first" ? null : table.total;
-  const exportWarning = [
-    byNumber &&
-      "A planilha não procura por CPF e compara o telefone de outro jeito: ela pode sair diferente da tela.",
-    exportTotal &&
-      exportTotal.value > EXPORT_MAX_ROWS &&
-      `A planilha para em ${EXPORT_MAX_ROWS.toLocaleString("pt-BR")} linhas: saem ${EXPORT_MAX_ROWS.toLocaleString("pt-BR")} de ${exportTotal.value.toLocaleString("pt-BR")}. Use os filtros para baixar menos.`,
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const exportFilters = { ...table.filters, q: applied?.term, sort: table.sort };
+  const exportTotal = table.error === "first" ? null : table.total;
 
   // Catálogo IBGE agrupado por UF — é o que trava a cidade do formulário de
   // edição a um valor oficial em vez de texto livre (fonte dos typos).
@@ -1041,7 +1025,7 @@ function FreelancersContent() {
         filters={filters}
         empty={{ title: "Nenhum freelancer ainda." }}
         actions={
-          // A planilha leva os filtros da tela e todas as páginas, não só a aberta.
+          // A planilha leva os filtros da tela e a base inteira, não só a página aberta.
           <ExportButton
             download={(signal) => downloadProviders(exportFilters, signal)}
             noun={NOUN}
@@ -1051,8 +1035,7 @@ function FreelancersContent() {
               ...describeActiveFilters(filters, table.filters),
             ]}
             personalData="nome, telefone, e-mail e cidade"
-            warning={exportWarning || undefined}
-            recorded={false}
+            recorded
             updating={table.isFiltering}
           />
         }

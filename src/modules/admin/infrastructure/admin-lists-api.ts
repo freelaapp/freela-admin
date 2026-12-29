@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 
+import { filenameFromDisposition } from "@/lib/download-blob";
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 import { adminListPageSchema, type AdminListPage } from "@/modules/shared/domain/server-list";
 import type { ContractorItem, ProviderItem, UserItem } from "./admin-api";
@@ -320,15 +321,6 @@ export async function getContractorCounters(signal?: AbortSignal): Promise<Contr
   return contractorCountersSchema.parse(res.data.data);
 }
 
-/**
- * A planilha ainda sai da rota antiga, que manda a base inteira de uma vez. Só no "Baixar" e sem o
- * limite de tempo do cliente.
- */
-export async function getContractorsForExport(signal: AbortSignal): Promise<ContractorItem[]> {
-  const res = await api.get(`${BR}/contractors`, { signal, timeout: 0 });
-  return res.data.data;
-}
-
 // ─── Freelancers e Usuários (uma página por vez) ────────────────────────────
 
 const freelancerRowSchema = z.object({
@@ -411,3 +403,44 @@ export async function getUsersPage(
   const res = await api.get(`${BR}/lists/users`, { params, signal });
   return adminListPageSchema(userRowSchema).parse(res.data);
 }
+
+// ─── Planilhas pela API (com registro de quem baixou) ───────────────────────
+
+const CONTRACTOR_EXPORT_PARAMS = ["uf", "termsPending", "q", "sort"] as const;
+const FREELANCER_EXPORT_PARAMS = ["uf", "city", "service", "status", "orientation", "priority", "q", "sort"] as const;
+
+export type ExportContractorsParams = Partial<Record<(typeof CONTRACTOR_EXPORT_PARAMS)[number], string>>;
+export type ExportFreelancersParams = Partial<Record<(typeof FREELANCER_EXPORT_PARAMS)[number], string>>;
+
+export interface ExportFile {
+  blob: Blob;
+  filename: string;
+}
+
+/**
+ * O arquivo sai da API, em fluxo e sem o limite de tempo do cliente. Vão só os parâmetros
+ * conhecidos: a rota recusa (400) qualquer outro, inclusive `limit` e `cursor`. O erro sobe como
+ * veio (o `ExportButton` lê o corpo em Blob).
+ */
+async function downloadExport(
+  list: "contractors" | "freelancers",
+  accepted: readonly string[],
+  filters: Record<string, unknown>,
+  fileBase: string,
+  signal: AbortSignal,
+): Promise<ExportFile> {
+  const params = Object.fromEntries(accepted.filter((name) => filters[name]).map((name) => [name, filters[name]]));
+  const res = await api.get(`${BR}/lists/${list}/export.csv`, { params, signal, timeout: 0, responseType: "blob" });
+  // O CORS da API não expõe o `Content-Disposition`: sem ele, o nome é o mesmo, dado aqui.
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  return {
+    blob: res.data as Blob,
+    filename: filenameFromDisposition(res.headers?.["content-disposition"], `${fileBase}-${today}.csv`),
+  };
+}
+
+export const exportContractors = (filters: ExportContractorsParams, signal: AbortSignal) =>
+  downloadExport("contractors", CONTRACTOR_EXPORT_PARAMS, filters, "empresas", signal);
+
+export const exportFreelancers = (filters: ExportFreelancersParams, signal: AbortSignal) =>
+  downloadExport("freelancers", FREELANCER_EXPORT_PARAMS, filters, "freelancers", signal);

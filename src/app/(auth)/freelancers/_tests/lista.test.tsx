@@ -193,7 +193,7 @@ describe("Freelancers: lista do banco", () => {
     expect(h.restore).toHaveBeenCalledWith({ userId: "user-1" }, expect.anything());
   });
 
-  it("sem filtro o total é 'cerca de'; a planilha leva filtros e busca para a rota antiga", async () => {
+  it("sem filtro o total é 'cerca de'; a planilha sai da API com os filtros da tela e fica registrada", async () => {
     http.get.mockImplementation(async () => answer([ana], 232_394, true));
     h.exported.mockResolvedValue({ blob: new Blob(["ok"]), filename: "f.csv" });
     window.history.replaceState(null, "", "/freelancers?uf=SP&q=maria");
@@ -203,24 +203,25 @@ describe("Freelancers: lista do banco", () => {
     expect(screen.getByText("Vão sair cerca de 232.394 freelancers.")).toBeInTheDocument();
     expect(screen.getByText("Filtros: Busca maria · Estado SP")).toBeInTheDocument();
     expect(screen.getByText("O arquivo leva dados pessoais: nome, telefone, e-mail e cidade.")).toBeInTheDocument();
-    expect(screen.getByText(/A planilha para em 100\.000 linhas/)).toBeInTheDocument();
-    expect(screen.queryByText(/Fica registrado/)).not.toBeInTheDocument();
+    expect(screen.getByText("Fica registrado quem baixou, quando e com quais filtros.")).toBeInTheDocument();
+    // Sem o teto de 100 mil da planilha do navegador.
+    expect(screen.queryByText(/A planilha para em/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Baixar" }));
     await waitFor(() => expect(h.exported).toHaveBeenCalled());
-    expect(h.exported.mock.calls[0][0]).toEqual({ uf: "SP", search: "maria" });
+    expect(h.exported.mock.calls[0][0]).toEqual({ uf: "SP", q: "maria", sort: "-createdAt" });
   });
 
-  it("busca por número: a planilha não promete a quantidade da tela", async () => {
+  it("busca por número: a API do arquivo é a mesma da lista, então o total vale", async () => {
     h.exported.mockResolvedValue({ blob: new Blob(["ok"]), filename: "f.csv" });
     window.history.replaceState(null, "", "/freelancers?q=" + encodeURIComponent("(32) 9999"));
     renderPage();
     await rowOf("Ana Souza");
     fireEvent.click(screen.getByRole("button", { name: "Baixar planilha" }));
-    expect(screen.queryByText(/Vão sair/)).not.toBeInTheDocument();
-    expect(screen.getByText(/não procura por CPF/)).toBeInTheDocument();
+    expect(screen.getByText("Vai sair 1 freelancer.")).toBeInTheDocument();
+    expect(screen.queryByText(/não procura por CPF/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Baixar" }));
     await waitFor(() => expect(h.exported).toHaveBeenCalled());
-    expect(h.exported.mock.calls[0][0]).toEqual({ search: "329999" });
+    expect(h.exported.mock.calls[0][0]).toEqual({ q: "(32) 9999", sort: "-createdAt" });
   });
 
   it("API antiga (sem a rota): diz que a lista ainda não está disponível", async () => {

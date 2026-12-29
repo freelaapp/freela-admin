@@ -63,15 +63,15 @@ vi.mock("@/modules/admin/infrastructure/admin-lists-api", async (importOriginal)
   getContractorsPage: vi.fn(),
   getContractorCounters: vi.fn(),
   getAdminContractor: vi.fn(),
-  getContractorsForExport: vi.fn(),
+  exportContractors: vi.fn(),
 }));
 
-import { downloadBlob, blobText } from "@/lib/download-blob";
+import { downloadBlob } from "@/lib/download-blob";
 import type { ContractorItem } from "@/modules/admin/infrastructure/admin-api";
 import {
   getAdminContractor,
   getContractorCounters,
-  getContractorsForExport,
+  exportContractors,
   getContractorsPage,
 } from "@/modules/admin/infrastructure/admin-lists-api";
 import { getCitiesCatalog } from "@/modules/admin/infrastructure/cities-catalog-api";
@@ -140,7 +140,9 @@ beforeEach(() => {
   vi.mocked(getContractorsPage).mockReset().mockResolvedValue(pageOf([ITEM], "c2", 493));
   vi.mocked(getContractorCounters).mockReset().mockResolvedValue(COUNTERS);
   vi.mocked(getAdminContractor).mockReset().mockResolvedValue(ITEM);
-  vi.mocked(getContractorsForExport).mockReset().mockResolvedValue([ITEM]);
+  vi.mocked(exportContractors)
+    .mockReset()
+    .mockResolvedValue({ blob: new Blob(["Empresa\r\n"]), filename: "empresas-2026-12-29.csv" });
   vi.mocked(getCitiesCatalog).mockReset().mockResolvedValue([
     { name: "Campinas", uf: "SP" },
     { name: "Jundiaí", uf: "SP" },
@@ -162,7 +164,7 @@ describe("/empresas: lista em páginas (L06)", () => {
     expect(screen.getByText(/Mostrando 1 de 493 empresas/)).toBeInTheDocument();
     expect(screen.getByText(/3 vagas/)).toHaveTextContent("R$");
     expect(getContractorsPage).toHaveBeenCalledWith({ limit: 50, sort: "-createdAt" }, expect.anything());
-    expect(getContractorsForExport).not.toHaveBeenCalled();
+    expect(exportContractors).not.toHaveBeenCalled();
     expect(getAdminContractor).not.toHaveBeenCalled();
     expect(getCitiesCatalog).not.toHaveBeenCalled();
   });
@@ -324,7 +326,7 @@ describe("/empresas: abrir vaga, excluir e planilha", () => {
     expect(vi.mocked(getContractorCounters).mock.calls.length).toBeGreaterThan(counted);
   });
 
-  it("planilha: avisa que vai tudo, sem os filtros, e só então baixa as 16 colunas", async () => {
+  it("planilha: diz os filtros da tela, avisa do registro e só então baixa o arquivo da API", async () => {
     window.history.replaceState(null, "", "/empresas?uf=SP");
     vi.mocked(getContractorsPage).mockResolvedValue(pageOf([ITEM], null, 1));
     renderPage();
@@ -332,19 +334,17 @@ describe("/empresas: abrir vaga, excluir e planilha", () => {
     await screen.findByRole("option", { name: "SP (400)" });
     click("Baixar planilha");
     const dialog = screen.getByRole("dialog", { name: "Baixar planilha" });
-    expect(within(dialog).getByText("Vão sair 493 empresas.")).toBeInTheDocument();
-    expect(within(dialog).getByText("O arquivo traz todas as empresas, sem os filtros da tela.")).toBeInTheDocument();
-    expect(within(dialog).queryByText(/Fica registrado/)).not.toBeInTheDocument();
-    expect(getContractorsForExport).not.toHaveBeenCalled();
+    // O total é o da lista filtrada, e não o da base inteira.
+    expect(within(dialog).getByText("Vai sair 1 empresa.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Filtros: Estado SP")).toBeInTheDocument();
+    expect(within(dialog).getByText("Fica registrado quem baixou, quando e com quais filtros.")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/sem os filtros da tela/)).not.toBeInTheDocument();
+    expect(exportContractors).not.toHaveBeenCalled();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Baixar" }));
     await waitFor(() => expect(downloadBlob).toHaveBeenCalled());
-    const [blob, filename] = vi.mocked(downloadBlob).mock.calls[0];
-    expect(filename).toMatch(/^empresas-\d{4}-\d{2}-\d{2}\.csv$/);
-    const [header, line] = (await blobText(blob)).replace("\uFEFF", "").split("\r\n");
-    expect(header.split(";")).toHaveLength(16);
-    expect(line).toContain("12.345.678/0001-90");
-    expect(line).toContain("150,00");
+    expect(exportContractors).toHaveBeenCalledWith({ uf: "SP", sort: "-createdAt" }, expect.anything());
+    expect(vi.mocked(downloadBlob).mock.calls[0][1]).toBe("empresas-2026-12-29.csv");
   });
 
   it("no celular, as oito ações aparecem com texto", async () => {
