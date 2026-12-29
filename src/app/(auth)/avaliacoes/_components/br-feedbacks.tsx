@@ -176,7 +176,13 @@ export function BrFeedbacks() {
         : { state: "error" as const, onRetry: () => void detail.refetch() }
       : { state: "loading" as const };
 
-  const countersFailed = all.isError || shown.isError;
+  const countersError = all.isError
+    ? "Não conseguimos carregar as médias e as contagens."
+    : shown.isError
+      ? all.data
+        ? "Não conseguimos carregar as contagens por nota. As médias estão certas."
+        : "Não conseguimos carregar as contagens por nota."
+      : null;
 
   return (
     <>
@@ -194,10 +200,10 @@ export function BrFeedbacks() {
           </div>
         )
       )}
-      {countersFailed && (
+      {countersError && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-3">
           <p role="alert" className="text-sm text-red-700">
-            Não conseguimos carregar as médias e as contagens.
+            {countersError}
           </p>
           <Button type="button" variant="outline" onClick={refreshCounters} className="h-11 md:h-9">
             Tentar de novo

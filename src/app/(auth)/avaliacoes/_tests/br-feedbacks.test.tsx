@@ -180,6 +180,23 @@ describe("/avaliacoes: Bares e Restaurantes em páginas (L05)", () => {
     expect(await screen.findByText("4,00")).toBeInTheDocument();
   });
 
+  it("se só a contagem filtrada falha, a tela diz que as médias estão certas", async () => {
+    vi.mocked(getFeedbackCounters).mockImplementation(async (params) => {
+      if (params.q) throw httpError(500);
+      return COUNTERS;
+    });
+    renderPage();
+    await screen.findByText("4,00");
+    fireEvent.change(screen.getByLabelText("Buscar"), { target: { value: "ana" } });
+    fireEvent.keyDown(screen.getByLabelText("Buscar"), { key: "Enter" });
+    expect(
+      await screen.findByText("Não conseguimos carregar as contagens por nota. As médias estão certas."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Não conseguimos carregar as médias e as contagens.")).not.toBeInTheDocument();
+    expect(screen.getByText("4,00")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+  });
+
   it("o contato é lido só ao abrir quem escreveu", async () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /Ver perfil de Bar Exemplo/ }));
