@@ -218,15 +218,21 @@ export function buildBusinessCards(ind: DashboardIndicators2): BusinessCard[] {
 
   const fc = ind.conversion.freelancer.current;
   const fp = ind.conversion.freelancer.previous;
+  // Cartão ddc518f7: com a aula fora de uso, "liberados" é sempre zero e sai da conta. Sem o campo
+  // (API anterior), fica como era.
+  const aulaEmUso = ind.conversion.freelancer.orientationInUse !== false;
+  const releasedStep = aulaEmUso ? ` → ${pctLine(fc.released)} liberados` : "";
+  const releasedCalc = aulaEmUso ? ` Liberados (aula/orientação aprovada): ${pctLine(fc.released)}.` : "";
+  const releasedSource = aulaEmUso ? ", status da orientação" : "";
   const convFreelancer: BusinessCard = {
     id: "B-CONV-FL",
     title: "Conversão do freelancer",
     value: formatPercent(fc.served.value),
-    caption: `${formatInteger(fc.registered)} cadastrados → ${pctLine(fc.released)} liberados → ${pctLine(fc.served)} com o 1º serviço`,
+    caption: `${formatInteger(fc.registered)} cadastrados${releasedStep} → ${pctLine(fc.served)} com o 1º serviço`,
     ...meta(formatPercent(fp.served.value)),
     details: {
-      calc: `Cadastrados em ${label}: ${formatInteger(fc.registered)}. Liberados (aula/orientação aprovada): ${pctLine(fc.released)}. Com o 1º serviço concluído: ${pctLine(fc.served)}. O número grande é o último degrau (cadastrado → 1º serviço).`,
-      source: `Cadastro global de freelancers, status da orientação e candidatura aceita em vaga com serviço concluído (Empresa + Casa); ${NOTE}. A safra recente ainda pode avançar.${started ? " Vaga que ainda vai acontecer nunca entra aqui: o 1º serviço só conta depois de concluído." : ""} ${PROPOSED}`,
+      calc: `Cadastrados em ${label}: ${formatInteger(fc.registered)}.${releasedCalc} Com o 1º serviço concluído: ${pctLine(fc.served)}. O número grande é o último degrau (cadastrado → 1º serviço).`,
+      source: `Cadastro global de freelancers${releasedSource} e candidatura aceita em vaga com serviço concluído (Empresa + Casa); ${NOTE}. A safra recente ainda pode avançar.${started ? " Vaga que ainda vai acontecer nunca entra aqui: o 1º serviço só conta depois de concluído." : ""} ${PROPOSED}`,
     },
   };
 

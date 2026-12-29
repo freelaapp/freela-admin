@@ -521,7 +521,10 @@ const indicatorsSchema = z.object({
     contractor: pair(ratioSchema),
     freelancer: pair(
       z.object({ registered: count, released: ratioSchema, served: ratioSchema }),
-    ),
+    ).extend({
+      /** A trava da aula está ligada? `false` = "liberados" não está em uso. API anterior não manda. */
+      orientationInUse: z.boolean().optional().catch(undefined),
+    }),
   }),
   margin: pair(grossMarginSchema),
   validVacancies: pair(validVacanciesSchema),
