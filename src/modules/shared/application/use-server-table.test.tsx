@@ -233,6 +233,16 @@ describe("useServerTable — filtros, ordem e endereço", () => {
     expect(view.result.current.droppedFilters).toEqual([]);
   });
 
+  it("ordem vazia (\"Padrão\") volta à ordem padrão e sai do endereço", async () => {
+    nav.state.query = "sort=name";
+    const view = setup(vi.fn(twoPages), { defaultSort: "-createdAt" });
+    await loaded(view, 50);
+    act(() => view.result.current.setSort(""));
+    await waitFor(() => expect(view.lastParams()).toEqual({ limit: 50, sort: "-createdAt" }));
+    expect(view.result.current.sort).toBe("-createdAt");
+    expect(nav.state.query).toBe("");
+  });
+
   it("syncUrl: false não toca no endereço", async () => {
     nav.state.query = "status=active";
     const view = setup(vi.fn(twoPages), { syncUrl: false });

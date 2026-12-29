@@ -95,6 +95,8 @@ describe("DataTable — ordem do servidor", () => {
     expect(within(select).getByRole("option", { name: "Data: maior primeiro" })).toHaveValue("-createdAt");
     fireEvent.change(select, { target: { value: "-createdAt" } });
     expect(onChange).toHaveBeenCalledWith("-createdAt");
+    fireEvent.change(select, { target: { value: "" } });
+    expect(onChange).toHaveBeenLastCalledWith("");
   });
 });
 

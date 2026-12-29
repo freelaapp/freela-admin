@@ -341,9 +341,9 @@ export function useServerTable<Row, Filters extends Record<string, string | unde
     sort,
     setSort: (value) => {
       setRestarted(false);
-      setState((s) => ({ ...s, sort: value }));
+      setState((s) => ({ ...s, sort: value || undefined }));
       writeUrl((params) => {
-        if (value === defaultSort) params.delete("sort");
+        if (!value || value === defaultSort) params.delete("sort");
         else params.set("sort", value);
       });
     },

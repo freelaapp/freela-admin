@@ -55,7 +55,10 @@ interface DataTableProps<T> {
   layout?: "both" | "table" | "cards";
   /** "none" = sem moldura, sem barra de busca e sem rodapé (quem envolve desenha). Padrão "card". */
   frame?: "card" | "none";
-  /** Ordem do servidor: "-createdAt" = do maior para o menor. Desliga a ordem do navegador. */
+  /**
+   * Ordem do servidor: "-createdAt" = do maior para o menor. Desliga a ordem do navegador.
+   * `onChange("")` = a pessoa escolheu "Padrão".
+   */
   serverSort?: { value: string | undefined; onChange: (sort: string) => void };
 }
 
@@ -388,7 +391,7 @@ export function DataTable<T extends { id?: string | number }>({
                 value={serverSort ? (serverSort.value ?? "") : sort ? `${sort.index}:${sort.direction}` : ""}
                 onChange={(e) => {
                   if (!serverSort) setSort(parseSortValue(e.target.value));
-                  else if (e.target.value) serverSort.onChange(e.target.value);
+                  else serverSort.onChange(e.target.value);
                 }}
                 className={`${single ? "h-11 md:h-10" : "h-10"} min-w-0 flex-1 rounded-lg border border-[#e5e5e5] bg-white px-3 text-sm text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-[#eca826]/30`}
               >
