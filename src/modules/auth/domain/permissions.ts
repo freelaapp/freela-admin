@@ -48,6 +48,9 @@ export const RECORDS_PERMISSION = "RECORDS" as const;
 
 export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number] | typeof RECORDS_PERMISSION;
 
+/** Central de casos: qualquer uma das três áreas abre a lista (a mesma regra da API). */
+export const CASES_PERMISSIONS: readonly AdminPermission[] = ["JOBS", "FREELANCERS", "FINANCE"];
+
 /** Rótulos em PT (fallback local do catálogo servido pela API). */
 export const ADMIN_PERMISSION_LABELS: Record<AdminPermission, string> = {
   FINANCE: "Financeiro",
