@@ -181,6 +181,11 @@ const validVacanciesSchema = z.object({
    */
   futureExcluded: count.optional().catch(undefined),
   /**
+   * Das futuras, quantas não foram canceladas (`futureExcluded` as inclui). Cartão ddc518f7: é o
+   * número que os cards mostram. API anterior não manda.
+   */
+  futureValid: count.optional().catch(undefined),
+  /**
    * Das concluídas, quantas a empresa ainda não avaliou (API de 14/12/2026). Só informação: a
    * avaliação vem depois da conclusão e não muda a conta. API antiga não manda.
    */

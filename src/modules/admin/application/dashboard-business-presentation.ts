@@ -280,7 +280,7 @@ export function buildBusinessCards(ind: DashboardIndicators2): BusinessCard[] {
     "Cancelada = a empresa cancelou depois de escolher, escolheu e não pagou, ou o suporte/sistema cancelou.";
   let valid: BusinessCard;
   if (started && v.notCompleted) {
-    valid = validByReasonCard(v, v.notCompleted, v.futureExcluded ?? cutoff.futureVacancies, {
+    valid = validByReasonCard(v, v.notCompleted, v.futureValid ?? v.futureExcluded ?? cutoff.futureVacancies, {
       cancelledText,
       cancelledDefinition,
       ...meta(formatPercent(vp.completedOfValid.value)),
@@ -292,7 +292,7 @@ export function buildBusinessCards(ind: DashboardIndicators2): BusinessCard[] {
     // aberta ou aguardando pagamento depois do início. Por isso a legenda usa "sem desfecho", que
     // não contradiz o nome que cada vaga tem na lista e no bloco Vagas.
     const unresolved = v.notYetDone;
-    const future = v.futureExcluded ?? cutoff.futureVacancies;
+    const future = v.futureValid ?? v.futureExcluded ?? cutoff.futureVacancies;
     const captionParts = [`${formatInteger(v.completed)} de ${formatInteger(v.valid)} vagas válidas`];
     if (unresolved > 0) captionParts.push(`${formatInteger(unresolved)} ainda sem desfecho`);
     if (future > 0)
@@ -305,7 +305,7 @@ export function buildBusinessCards(ind: DashboardIndicators2): BusinessCard[] {
         : "";
     const futureText =
       future > 0
-        ? ` ${formatInteger(future)} ${pluralize(future, "vaga oficial do período ainda não começou e fica", "vagas oficiais do período ainda não começaram e ficam")} fora da conta até a hora do serviço.`
+        ? ` ${formatInteger(future)} ${pluralize(future, "vaga oficial do período ainda não começou e fica", "vagas oficiais do período ainda não começaram e ficam")} fora da conta até a hora do serviço.${cancelledFutureText(v)}`
         : "";
     valid = {
       id: "B-VALID",
@@ -341,6 +341,14 @@ export function buildBusinessCards(ind: DashboardIndicators2): BusinessCard[] {
 
 type ValidVacancies = DashboardIndicators2["validVacancies"]["current"];
 type NotCompleted = NonNullable<ValidVacancies["notCompleted"]>;
+
+/** As futuras que já nasceram fora da conta por estarem canceladas: a diferença para o número antigo. */
+function cancelledFutureText(v: ValidVacancies): string {
+  const n = v.futureValid === undefined ? 0 : (v.futureExcluded ?? v.futureValid) - v.futureValid;
+  return n > 0
+    ? ` ${pluralize(n, "Outra", "Outras")} ${formatInteger(n)} ${pluralize(n, "futura já foi cancelada e não entra", "futuras já foram canceladas e não entram")} nesse número.`
+    : "";
+}
 
 /** O que é "concluída" (regra pedida pelo Diego em 14/12/2026). */
 const COMPLETED_DEFINITION =
@@ -406,7 +414,7 @@ function validByReasonCard(
       : "";
   const futureText =
     future > 0
-      ? ` ${n(future)} ${pluralize(future, "vaga oficial do período ainda não começou e fica", "vagas oficiais do período ainda não começaram e ficam")} fora da conta até a hora do serviço.`
+      ? ` ${n(future)} ${pluralize(future, "vaga oficial do período ainda não começou e fica", "vagas oficiais do período ainda não começaram e ficam")} fora da conta até a hora do serviço.${cancelledFutureText(v)}`
       : "";
 
   return {

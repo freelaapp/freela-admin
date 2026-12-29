@@ -510,7 +510,7 @@ function buildServiceDateCards(
       return `${formatInteger(n)} ${n === 1 ? one : many}`;
     });
   const validText = v
-    ? ` Vagas válidas, a base das porcentagens: ${validSum(v)} (a mesma conta do card “Concluídas sobre vagas válidas”).${validParts.length > 0 ? ` ${formatInteger(v.valid)} = ${validParts.join(" + ")}.` : ""}${v.futureExcluded ? ` ${formatInteger(v.futureExcluded)} oficiais ainda não começaram e ficam fora da base até a hora do serviço.` : ""}`
+    ? ` Vagas válidas, a base das porcentagens: ${validSum(v)} (a mesma conta do card “Concluídas sobre vagas válidas”).${validParts.length > 0 ? ` ${formatInteger(v.valid)} = ${validParts.join(" + ")}.` : ""}${v.futureValid ? ` ${formatInteger(v.futureValid)} oficiais ainda não começaram (fora as já canceladas) e ficam fora da base até a hora do serviço.` : v.futureValid === undefined && v.futureExcluded ? ` ${formatInteger(v.futureExcluded)} oficiais ainda não começaram e ficam fora da base até a hora do serviço.` : ""}`
     : "";
 
   const totalCard: DashboardCardModel = {
@@ -541,9 +541,16 @@ function buildServiceDateCards(
     }
     const n = g.inValid.current;
     if (!g.shareOfValid) {
+      // Cartão ddc518f7: a futura já dada como "sem freelancer" conta nas futuras das válidas e não aqui.
+      const notStarted = g.current - n;
+      const elsewhere = (cur.futureValid ?? notStarted) - notStarted;
+      const elsewhereText =
+        cur.futureValid !== undefined && elsewhere > 0
+          ? ` O card “Concluídas sobre vagas válidas” conta ${formatInteger(cur.futureValid)} futuras sem as canceladas: as outras ${formatInteger(elsewhere)} ainda não chegaram na hora e já aparecem em outro grupo (como “sem freelancer”).`
+          : "";
       return {
         caption: untilStartText(n, cur.valid),
-        calc: `${formatInteger(g.current)} ${pluralize(g.current, "vaga", "vagas")} com serviço em ${label} ainda por acontecer. A vaga só entra nas válidas quando chega a hora do serviço.${n > 0 ? ` ${formatInteger(n)} já ${pluralize(n, "passou", "passaram")} da hora de início (${NOT_STARTED_YET}) e ${pluralize(n, "conta", "contam")}: ${formatInteger(n)} ÷ ${formatInteger(cur.valid)} vagas válidas = ${formatPercent(n / cur.valid)}.` : ""}`,
+        calc: `${formatInteger(g.current)} ${pluralize(g.current, "vaga", "vagas")} com serviço em ${label} ainda por acontecer. A vaga só entra nas válidas quando chega a hora do serviço.${n > 0 && notStarted > 0 ? ` ${formatInteger(notStarted)} ainda não começaram.` : ""}${n > 0 ? ` ${formatInteger(n)} já ${pluralize(n, "passou", "passaram")} da hora de início (${NOT_STARTED_YET}) e ${pluralize(n, "conta", "contam")}: ${formatInteger(n)} ÷ ${formatInteger(cur.valid)} vagas válidas = ${formatPercent(n / cur.valid)}.` : ""}${elsewhereText}`,
         previous: `Em ${prevLabel}: ${formatInteger(g.previous)}.`,
       };
     }
