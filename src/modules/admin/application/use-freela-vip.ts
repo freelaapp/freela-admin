@@ -25,7 +25,6 @@ import {
   getActiveVips,
   getVipApplication,
   getVipBackgroundDocuments,
-  getVipContractors,
   getVipCycle,
   getVipCycles,
   getVipDocumentDownload,
@@ -77,9 +76,7 @@ export const VIP_KEYS = {
   standby: ["admin", "vip", "standby"] as const,
   standbyConfig: ["admin", "vip", "standby-config"] as const,
   memberActivity: (contractorUserId: string) => ["admin", "vip", "member-activity", contractorUserId] as const,
-  /** Redes do seletor VIP (`GET /v1/vip/admin/contractors`, permissão any-of VIP). */
-  contractors: ["admin", "vip", "contractors"] as const,
-  /** @deprecated Compat apenas — nenhuma tela VIP usa mais isto (ver `useVipContractors`). */
+  /** @deprecated Compat apenas — as telas VIP procuram a loja no seletor de empresa. */
   adminContractors: ["admin", "contractors", "all"] as const,
 };
 
@@ -93,16 +90,10 @@ export function useVipRole(): VipRole {
 
 /**
  * @deprecated Compat apenas. Dependia da permissão `COMPANIES` (Empresas), que
- * um admin só-VIP não tem — por isso nenhuma tela VIP usa mais isto. Ver
- * `useVipContractors`.
+ * um admin só-VIP não tem — as telas VIP procuram a loja no seletor de empresa.
  */
 export function useAdminContractorsList() {
   return useQuery({ queryKey: VIP_KEYS.adminContractors, queryFn: getAdminContractors, staleTime: 5 * 60_000 });
-}
-
-/** Redes (contratantes) do seletor VIP, via `/v1/vip/admin/contractors` — permissão any-of VIP, sem depender de `COMPANIES`. */
-export function useVipContractors() {
-  return useQuery({ queryKey: VIP_KEYS.contractors, queryFn: getVipContractors, staleTime: 5 * 60_000 });
 }
 
 // ─── Ciclos ──────────────────────────────────────────────────────────────────

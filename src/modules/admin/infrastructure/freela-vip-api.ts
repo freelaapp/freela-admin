@@ -532,28 +532,6 @@ export async function getActiveVips(contractorUserId: string, status?: "VIP_ACTI
   return res.data.data ?? [];
 }
 
-// ─── Redes (seletor do painel VIP) ──────────────────────────────────────────
-/**
- * A tabela de contratantes é do módulo `bars-restaurants` (não do `vip`) — por
- * isso este cliente usa o prefixo do admin de empresas, igual a `getAdminContractors`
- * em `admin-api.ts`, em vez do `api` (`/v1/vip/admin`) usado no resto deste arquivo.
- */
-const barsAdminApi = createAuthedClient("/v1/bars-restaurants/admin");
-
-/** Item do seletor de rede — só os campos que o painel VIP precisa (permissão any-of COMPANIES|VIP_ADMIN|VIP_READONLY|VIP_BACKGROUND). */
-export interface VipContractorItem {
-  userId: string;
-  companyName: string | null;
-  contactName: string | null;
-  city: string | null;
-  uf: string | null;
-}
-
-export async function getVipContractors(): Promise<VipContractorItem[]> {
-  const res = await barsAdminApi.get("/contractors/summary");
-  return res.data.data ?? [];
-}
-
 // ─── Stand-by e aviso de inatividade (chave VIP_STANDBY_FLOW na API) ───────────
 
 export interface VipStandbyFact {

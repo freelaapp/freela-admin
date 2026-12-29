@@ -8,11 +8,12 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useVipContractors, useVipCycle, useVipKanban, useVipRole } from "@/modules/admin/application/use-freela-vip";
+import { useVipCycle, useVipKanban, useVipRole } from "@/modules/admin/application/use-freela-vip";
 import { cycleInviteBudget, formatDate } from "@/modules/admin/application/freela-vip-presentation";
 import { buildVipCycleLink } from "@/modules/admin/infrastructure/referral-link";
 import { VipGuard } from "../_components/vip-guard";
-import { redesLabel } from "../_components/rede-select";
+import { cycleStoreIds, redesLabel } from "../_components/rede-select";
+import { useContractorNames } from "@/modules/admin/application/use-contractor-options";
 import { PreselectedTab } from "../_components/preselected-tab";
 import { FunnelBoard } from "../_components/funnel-board";
 import { IndicatorsTab } from "../_components/indicators-tab";
@@ -34,7 +35,7 @@ function CycleScreen() {
   const router = useRouter();
   const role = useVipRole();
   const { data: cycle, isLoading, isError, refetch } = useVipCycle(cycleId);
-  const { data: contractors } = useVipContractors();
+  const names = useContractorNames(cycle ? cycleStoreIds(cycle) : []);
   const { data: board } = useVipKanban(cycleId);
   const [tab, setTab] = useState<CycleTab>(role.canAdmin ? "convidar" : "funil");
 
@@ -69,7 +70,7 @@ function CycleScreen() {
     <div className="flex flex-col gap-4 px-4 pb-8 sm:px-6">
       <PageHeader
         title={cycle.name}
-        description={`${redesLabel(contractors, cycle)} · ${cycle.cities.join(", ")} · ${cycle.roles.join(", ")} · ${cycle.targetVacancies} vagas · ${cycleInviteBudget(cycle)} convites · ${formatDate(cycle.startsAt)} – ${formatDate(cycle.endsAt)}`}
+        description={`${redesLabel(names.labelOf, cycle)} · ${cycle.cities.join(", ")} · ${cycle.roles.join(", ")} · ${cycle.targetVacancies} vagas · ${cycleInviteBudget(cycle)} convites · ${formatDate(cycle.startsAt)} – ${formatDate(cycle.endsAt)}`}
         action={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => router.push("/freela-vip/avancado")}><ArrowLeft className="mr-1 h-4 w-4" aria-hidden />Ciclos</Button>

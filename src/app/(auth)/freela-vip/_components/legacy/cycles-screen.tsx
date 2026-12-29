@@ -7,12 +7,13 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useVipContractors, useVipCycles, useVipCycleMutations, useVipRole, useVipStandby } from "@/modules/admin/application/use-freela-vip";
+import { useVipCycles, useVipCycleMutations, useVipRole, useVipStandby } from "@/modules/admin/application/use-freela-vip";
 import { cycleInviteBudget, formatDate } from "@/modules/admin/application/freela-vip-presentation";
 import type { VipCycle } from "@/modules/admin/infrastructure/freela-vip-api";
 import { CycleDialog } from "../cycle-dialog";
 import { HowItWorks } from "../how-it-works";
-import { redesLabel } from "../rede-select";
+import { cycleStoreIds, redesLabel } from "../rede-select";
+import { useContractorNames } from "@/modules/admin/application/use-contractor-options";
 import { QueryError } from "../query-error";
 
 /** Funil por ciclos (antigo /freela-vip), agora em Avançado. */
@@ -21,8 +22,8 @@ export function CyclesScreen() {
   const role = useVipRole();
   const [activeFilter, setActiveFilter] = useState<"all" | "true" | "false">("true");
   const { data: cycles = [], isLoading, isError, refetch } = useVipCycles(activeFilter === "all" ? undefined : activeFilter === "true");
-  const { data: contractors } = useVipContractors();
   const { update } = useVipCycleMutations();
+  const names = useContractorNames(cycles.flatMap(cycleStoreIds));
   // O botão do stand-by só existe com a chave VIP_STANDBY_FLOW ligada (a fila diz `enabled`); desligada, nada novo aparece.
   const { data: standby } = useVipStandby(role.canAdmin || role.canApprove);
   const standbyOn = standby?.enabled === true;
@@ -110,7 +111,7 @@ export function CyclesScreen() {
                     <td className="px-3 py-2 font-medium text-[#0F172A]">
                       <span className="flex items-center gap-2"><Users className="h-4 w-4 text-[#94A3B8]" aria-hidden />{c.name}</span>
                     </td>
-                    <td className="px-3 py-2">{redesLabel(contractors, c)}</td>
+                    <td className="px-3 py-2">{redesLabel(names.labelOf, c)}</td>
                     <td className="px-3 py-2 text-[#475569]">{c.cities.join(", ")} · {c.roles.join(", ")}</td>
                     <td className="px-3 py-2 tabular-nums">{c.targetVacancies} · {cycleInviteBudget(c)}</td>
                     <td className="px-3 py-2 text-[#475569]">{formatDate(c.startsAt)} – {formatDate(c.endsAt)}</td>
@@ -139,7 +140,7 @@ export function CyclesScreen() {
               >
                 <p className="flex items-center gap-2 font-medium text-[#0F172A]"><Users className="h-4 w-4 text-[#94A3B8]" aria-hidden />{c.name}</p>
                 <div className="mt-1 space-y-0.5 text-[#64748B]">
-                  <p>{redesLabel(contractors, c)}</p>
+                  <p>{redesLabel(names.labelOf, c)}</p>
                   <p>{c.cities.join(", ")} · {c.roles.join(", ")}</p>
                   <p>{c.targetVacancies} vagas · {cycleInviteBudget(c)} convites</p>
                   <p>{formatDate(c.startsAt)} – {formatDate(c.endsAt)}</p>

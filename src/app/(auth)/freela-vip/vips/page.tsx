@@ -8,7 +8,6 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Label } from "@/components/ui/label";
 import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-cancel-vacancy";
 import { useActiveVips, useVipRole, VIP_KEYS } from "@/modules/admin/application/use-freela-vip";
 import { formatDate, VIP_STATUS_LABELS } from "@/modules/admin/application/freela-vip-presentation";
@@ -45,7 +44,6 @@ function VipsScreen() {
         action={<Button variant="outline" onClick={() => router.push("/freela-vip/avancado")}><ArrowLeft className="mr-1 h-4 w-4" aria-hidden />Ciclos</Button>}
       />
       <div className="max-w-md">
-        <Label htmlFor="rede">Rede</Label>
         <RedeSelect value={rede} onChange={setRede} />
       </div>
 
