@@ -88,7 +88,7 @@ describe("o que vai junto da decisão de Punição", () => {
 
   it("trocar de pendência desmarca as respostas e guarda o texto", () => {
     expect(pick(filled(), lift).details).toEqual({ providerSaid: " Avisou a gerente. " });
-    expect(pick(filled(), keep).details.contactResult).toBe("CALL");
+    expect(pick(filled(), keep).details).toEqual({ providerSaid: " Avisou a gerente. " });
   });
 
   it("'Ver como ficou' e o fim da decisão de outra pessoa desmarcam tudo", () => {
@@ -121,5 +121,20 @@ describe("o que vai junto da decisão de Punição", () => {
     const later = { ...suspend, suspensionOptions: [days("Suspender por 7 dias, até 06/01")] };
     expect(staleReason(filled(), 1, [suspend])).toBeNull();
     expect(staleReason(filled(), 1, [later])).toContain("A data da suspensão mudou");
+  });
+});
+
+describe("trocar de opção na mesma falta", () => {
+  it("nada do que foi marcado na outra opção volta marcado", () => {
+    const model = pick(pick(filled(), keep), suspend);
+    expect(model.details).toEqual({ providerSaid: " Avisou a gerente. " });
+    expect(model.daysLabel).toBeNull();
+  });
+
+  it("marcar de novo a mesma opção não limpa nada", () => {
+    const model = filled();
+    const again = pick(model);
+    expect(again.details).toEqual(model.details);
+    expect(again.daysLabel).toBe(model.daysLabel);
   });
 });

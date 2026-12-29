@@ -145,11 +145,14 @@ export function decisionReducer(model: DecisionModel, action: DecisionAction): D
       const { choice, signalId, amountInCents } = action.option;
       const key = `${choice}:${signalId}`;
       const same = key === model.decisionKey && model.decisionId !== null;
-      const other = !!model.picked && model.picked.signalId !== signalId;
+      // Outra falta ou outra opção: o que foi marcado não vale como resposta desta.
+      const changed =
+        !!model.picked && (model.picked.signalId !== signalId || model.picked.choice !== choice);
       return {
         ...model,
         state: EDITING,
-        details: other ? textOnly(model.details) : model.details,
+        details: changed ? textOnly(model.details) : model.details,
+        daysLabel: changed ? null : model.daysLabel,
         // A versão é a da primeira marcação: versão nova só entra por "Ver como ficou".
         picked: {
           choice,
