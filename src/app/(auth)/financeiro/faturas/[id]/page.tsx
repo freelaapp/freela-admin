@@ -107,12 +107,13 @@ export default function InvoiceDetailPage() {
       </Link>
       {invoice.isLoading ? (
         <DetailSkeleton />
-      ) : !invoice.data ? (
+      ) : !invoice.data || (invoice.isError && !invoice.data.operation) ? (
         <DetailError error={invoice.error} onRetry={() => invoice.refetch()} />
       ) : (
         <>
           {invoice.isError && (
-            // Uma releitura que falhou não apaga o que já está na tela.
+            // Com operação (a tela se relê sozinha), uma falha não apaga o que já está
+            // na tela. Sem ela, é o erro de sempre.
             <div
               role="status"
               className="flex flex-wrap items-center gap-2 rounded-xl border border-[#fde68a] bg-[#fffbeb] p-3 text-sm text-[#b45309]"

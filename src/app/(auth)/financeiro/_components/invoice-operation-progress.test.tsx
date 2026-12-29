@@ -570,6 +570,25 @@ describe("desistir depois que o Pix já foi mexido", () => {
   });
 });
 
+describe("releitura que falha em fatura sem operação", () => {
+  it("é a tela de erro de hoje, sem o aviso de última leitura", async () => {
+    vi.mocked(getAdminInvoice).mockResolvedValue(DETAIL);
+    vi.mocked(resendInvoice).mockResolvedValue({ channels: {} } as never);
+    renderPage();
+    fireEvent.click(
+      within(await screen.findByRole("region", { name: "Ações" })).getByRole("button", {
+        name: "Reenviar cobrança",
+      }),
+    );
+    typeReason();
+    vi.mocked(getAdminInvoice).mockRejectedValue(apiError(403, "FORBIDDEN"));
+    fireEvent.click(inDialog("Reenviar por push e e-mail"));
+
+    expect(await screen.findByText("Não conseguimos carregar a fatura.")).toBeInTheDocument();
+    expect(screen.queryByText(/Não deu para atualizar agora/)).not.toBeInTheDocument();
+  });
+});
+
 describe("outros botões recusados durante a operação", () => {
   const message =
     "Já existe uma operação em andamento nesta empresa, pedida por Fulana às 14h32. Espere terminar.";
