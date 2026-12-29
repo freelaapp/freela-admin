@@ -515,7 +515,7 @@ export default function ParceriasPage() {
         open={!!leadsPartner}
         onOpenChange={(open) => !open && setLeadsPartner(null)}
       >
-        <DialogContent className="max-h-[88vh] max-w-4xl overflow-y-auto">
+        <DialogContent className="max-w-4xl">
           <DialogClose onClick={() => setLeadsPartner(null)} />
           <DialogHeader>
             <DialogTitle>Quem clicou no anúncio</DialogTitle>
@@ -527,9 +527,11 @@ export default function ParceriasPage() {
           </DialogHeader>
 
           {leadsPartner && (
-            <Suspense fallback={<p className="py-6 text-center text-sm text-[#737373]">Carregando contatos…</p>}>
-              <AdLeadsList key={leadsPartner.id} partnershipId={leadsPartner.id} />
-            </Suspense>
+            <div className="max-h-[55vh] overflow-y-auto pr-1">
+              <Suspense fallback={<p className="py-6 text-center text-sm text-[#737373]">Carregando contatos…</p>}>
+                <AdLeadsList key={leadsPartner.id} partnershipId={leadsPartner.id} />
+              </Suspense>
+            </div>
           )}
 
           <DialogFooter>
