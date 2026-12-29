@@ -100,7 +100,7 @@ const SEGMENT = "server-table";
  * A classificação da API (`parseAdminSearch`): só números depois de tirar a pontuação de telefone; o
  * resto é texto, e o mínimo dele conta letras E números (o começo de um código tem de buscar).
  */
-function classifySearch(raw: string, min: { letters: number; digits: number }) {
+export function classifySearch(raw: string, min: { letters: number; digits: number }) {
   const term = raw.trim();
   const digits = term.replace(/[\s()\-.+]/g, "");
   if (/^\d+$/.test(digits)) return digits.length >= min.digits ? { term, kind: "digits" as const } : null;

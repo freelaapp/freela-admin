@@ -2,7 +2,7 @@
  * As rotas leves das listas do Admin (contrato das listas, 5.1 a 5.3): sino, relatórios de
  * freelancers, seletor de empresa, contatos por lote e o detalhe de uma empresa; e as listas em
  * páginas de Pagamentos e de Todos os repasses (5.4), de Avaliações (5.5), de Freelancers e Usuários (5.8)
- * e do extrato do Financeiro com as somas (5.9); e as planilhas que saem da API (2.7).
+ * e do extrato do Financeiro com as somas (5.9); as planilhas que saem da API (2.7); e a busca do topo (5.12).
  */
 import { z } from "zod";
 
@@ -536,4 +536,22 @@ export async function getVacancyTransactions(vacancyId: string, signal?: AbortSi
     cursor = page.page.nextCursor;
   } while (cursor);
   return all;
+}
+
+// ─── Busca do topo (5.12) ───────────────────────────────────────────────────
+
+const searchHits = z.array(z.object({ id: z.string(), title: z.string(), subtitle: z.string().nullable() }));
+const searchGroup = z.enum(["contractors", "freelancers", "vacancies", "users"]);
+const searchSchema = z.object({
+  data: z.object({ contractors: searchHits, freelancers: searchHits, vacancies: searchHits, users: searchHits }),
+  /** Grupos que este admin não pode ver. */
+  hidden: z.array(searchGroup),
+});
+export type AdminSearchResponse = z.infer<typeof searchSchema>;
+export type AdminSearchGroup = z.infer<typeof searchGroup>;
+export type AdminSearchHit = z.infer<typeof searchHits>[number];
+
+export async function getAdminSearch(q: string, signal?: AbortSignal): Promise<AdminSearchResponse> {
+  const res = await api.get(`${BR}/search`, { params: { q }, signal });
+  return searchSchema.parse(res.data);
 }
