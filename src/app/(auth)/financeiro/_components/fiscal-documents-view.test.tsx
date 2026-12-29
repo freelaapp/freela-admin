@@ -2,7 +2,7 @@ import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AxiosError, AxiosHeaders } from "axios";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("sonner", () => ({
@@ -17,6 +17,8 @@ vi.mock("@/modules/admin/infrastructure/billing-api", () => ({
 vi.mock("@/modules/admin/infrastructure/vacancy-documents-api", () => ({
   reissueVacancyNfse: vi.fn(),
 }));
+const counts = vi.hoisted(() => ({ getPendingCounts: vi.fn() }));
+vi.mock("@/modules/admin/infrastructure/pending-counts-api", () => counts);
 
 import { toast } from "sonner";
 import { reissueInvoiceNfse } from "@/modules/admin/infrastructure/billing-api";
@@ -141,6 +143,7 @@ const rowOf = (text: string) => table().getByText(text).closest("tr") as HTMLEle
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(listAdminFiscalDocuments).mockResolvedValue(LIST([doc(), VACANCY_FAILED, ISSUED]));
+  counts.getPendingCounts.mockResolvedValue({ finance: null });
 });
 
 describe("FiscalDocumentsView — Financeiro > Notas fiscais", () => {
@@ -310,5 +313,66 @@ describe("sinceKey", () => {
     expect(sinceKey(14, new Date("2026-11-03T04:00:00.000Z"))).toBe("2026-10-20");
     // 02/11 23:30 em Brasília (03/11 02:30 UTC): ainda dia 02.
     expect(sinceKey(1, new Date("2026-11-03T02:30:00.000Z"))).toBe("2026-11-01");
+  });
+});
+
+describe("Notas fiscais: recusadas de qualquer data (fatia 1c)", () => {
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  const OLD = doc({ id: "fd-old", company: { contractorUserId: "u-9", name: "Nota de 100 dias" } });
+  const lastCall = () => vi.mocked(listAdminFiscalDocuments).mock.calls.at(-1)?.[0];
+
+  it("a quarta opção manda since e status, esconde o filtro de situação e mostra a nota antiga", async () => {
+    renderView();
+    await screen.findAllByText("Coco Bambu Jundiaí");
+    vi.mocked(listAdminFiscalDocuments).mockResolvedValue(LIST([OLD], { since: "2020-01-01" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Recusadas, de qualquer data" }));
+
+    await screen.findAllByText("Nota de 100 dias");
+    expect(lastCall()).toEqual({ since: "2020-01-01", status: "FAILED", type: undefined, page: 1 });
+    expect(screen.getByText("Mostrando todas as notas recusadas, de qualquer data.")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Status da nota" })).not.toBeInTheDocument();
+    // Os cartões seguem o mesmo recorte: só o das recusadas (a API soma as outras no período).
+    expect(screen.getByTestId("fiscal-kpi-FAILED")).toBeInTheDocument();
+    expect(screen.queryByTestId("fiscal-kpi-total")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("fiscal-kpi-ISSUED")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Últimos 14 dias" }));
+    expect(screen.getByRole("group", { name: "Status da nota" })).toBeInTheDocument();
+  });
+
+  it("?recusadas=todas já abre assim, sem pedir os 14 dias antes", async () => {
+    window.history.replaceState(null, "", "/financeiro?aba=notas-fiscais&recusadas=todas");
+    renderView();
+
+    await screen.findAllByText("Coco Bambu Jundiaí");
+    expect(listAdminFiscalDocuments).toHaveBeenCalledTimes(1);
+    expect(lastCall()).toMatchObject({ since: "2020-01-01", status: "FAILED" });
+    expect(screen.getByRole("button", { name: "Recusadas, de qualquer data" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("vazio: Nenhuma nota recusada.", async () => {
+    window.history.replaceState(null, "", "/financeiro?recusadas=todas");
+    vi.mocked(listAdminFiscalDocuments).mockResolvedValue(LIST([]));
+    renderView();
+
+    expect(await screen.findByText("Nenhuma nota recusada.")).toBeInTheDocument();
+  });
+
+  it("nos 14 dias, diz que o número da aba conta todas e leva até elas", async () => {
+    counts.getPendingCounts.mockResolvedValue({
+      finance: { count: 25, withdrawals: 10, refusedNotes: 15, label: "x" },
+    });
+    renderView();
+
+    expect(
+      await screen.findByText(/O número da aba conta as recusadas de qualquer data \(15\)\./),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ver todas" }));
+    expect(await screen.findByText("Mostrando todas as notas recusadas, de qualquer data.")).toBeInTheDocument();
   });
 });

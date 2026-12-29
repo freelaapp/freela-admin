@@ -18,6 +18,9 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { CountPill } from "@/components/shared/nav-count";
+import { WhenQueryClient } from "@/components/shared/when-query-client";
+import { usePendingCounts } from "@/modules/admin/application/use-pending-counts";
 import { useAdminPayments } from "@/modules/admin/application/use-admin-payments";
 import { useFinanceSummary, useFinanceTransactions } from "@/modules/admin/application/use-admin-finance";
 import { REPASSE_STATUS_BADGES } from "@/modules/admin/application/repasse-status-presentation";
@@ -71,6 +74,24 @@ const TAB_BY_QUERY: Record<string, Tab> = {
   // Nome antigo da aba (links e favoritos de antes).
   repasses: "Pagamentos aos freelancers",
 };
+
+/** O número do menu "Financeiro" aberto nas duas abas, para a soma nunca ficar sem a conta. */
+function FinanceTabCount({ tab, active }: { tab: Tab; active: boolean }) {
+  const query = usePendingCounts(true);
+  const finance = query.isError ? null : query.data?.finance;
+  if (!finance) return null;
+  if (tab === "Pagamentos aos freelancers") {
+    const n = finance.withdrawals;
+    const label = `${n} ${n === 1 ? "saque com falha" : "saques com falha"}. Fonte: Financeiro.`;
+    return <CountPill count={n} label={label} active={active} className="ml-2 inline-block" />;
+  }
+  if (tab === "Notas fiscais") {
+    const n = finance.refusedNotes;
+    const label = `${n} ${n === 1 ? "nota recusada" : "notas recusadas"}, de qualquer data. Fonte: Financeiro.`;
+    return <CountPill count={n} label={label} active={active} className="ml-2 inline-block" />;
+  }
+  return null;
+}
 
 const INVOICED_LABEL = "Faturado (não é entrada de caixa)";
 
@@ -1089,6 +1110,9 @@ export default function FinanceiroPage() {
             }`}
           >
             {t}
+            <WhenQueryClient>
+              <FinanceTabCount tab={t} active={tab === t} />
+            </WhenQueryClient>
           </button>
         ))}
       </div>

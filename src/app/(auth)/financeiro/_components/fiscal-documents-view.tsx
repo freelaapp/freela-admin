@@ -6,6 +6,7 @@ import { AlertTriangle, CheckCircle2, Clock, ExternalLink, FileText, Info } from
 import { toast } from "sonner";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { KpiCard } from "@/components/shared/kpi-card";
+import { WhenQueryClient } from "@/components/shared/when-query-client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -14,6 +15,7 @@ import {
   useAdminFiscalDocuments,
   useReissueFiscalDocument,
 } from "@/modules/admin/application/use-admin-fiscal-documents";
+import { usePendingCounts } from "@/modules/admin/application/use-pending-counts";
 import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import type {
   FiscalDocumentItem,
@@ -28,6 +30,17 @@ const PERIODS = [
   { days: 30, label: "Últimos 30 dias" },
   { days: 90, label: "Últimos 90 dias" },
 ] as const;
+
+/** "Recusadas, de qualquer data": a API aceita um `since` antigo junto com `status=FAILED`. */
+const ANY_DATE_SINCE = "2020-01-01";
+type Period = (typeof PERIODS)[number]["days"] | "refused";
+
+/** `?recusadas=todas` (o link do contador) já abre nas recusadas de qualquer data. */
+function initialPeriod(): Period {
+  if (typeof window === "undefined") return PERIODS[0].days;
+  const all = new URLSearchParams(window.location.search).get("recusadas") === "todas";
+  return all ? "refused" : PERIODS[0].days;
+}
 
 const STATUS_CHIPS: ReadonlyArray<{ code: FiscalDocumentStatus | null; label: string }> = [
   { code: null, label: "Todas" },
@@ -70,19 +83,20 @@ function ddmmyyyy(key: string): string {
 /**
  * Aba "Notas fiscais" do Financeiro: a situação das NFS-e da fatura, da vaga e
  * da mensalidade numa lista só (número, empresa, valor com a conta, status,
- * motivo da recusa, PDF e a reemissão que vale). Abre nos últimos 14 dias: as
- * recusadas de ago–out são ruído.
+ * motivo da recusa, PDF e a reemissão que vale). Abre nos últimos 14 dias; as
+ * recusadas antigas ficam em "Recusadas, de qualquer data".
  */
 export function FiscalDocumentsView() {
-  const [days, setDays] = useState<number>(PERIODS[0].days);
+  const [period, setPeriod] = useState<Period>(initialPeriod);
   const [status, setStatus] = useState<FiscalDocumentStatus | null>(null);
   const [kind, setKind] = useState<FiscalDocumentKind | "">("");
   const [page, setPage] = useState(1);
   const [reissueOf, setReissueOf] = useState<FiscalDocumentItem | null>(null);
-  const since = sinceKey(days);
+  const refusedOnly = period === "refused";
+  const since = period === "refused" ? ANY_DATE_SINCE : sinceKey(period);
   const list = useAdminFiscalDocuments({
     since,
-    status: status ?? undefined,
+    status: refusedOnly ? "FAILED" : (status ?? undefined),
     type: kind || undefined,
     page,
   });
@@ -107,6 +121,10 @@ export function FiscalDocumentsView() {
 
   const data = list.data;
   const periodText = `com mudança (pedido, emissão, recusa ou reemissão) desde ${ddmmyyyy(data?.since || since)}`;
+
+  const listTitle = refusedOnly ? "Notas recusadas de qualquer data" : `Notas fiscais ${periodText}`;
+  // A API conta todos os status no período: nas recusadas, só o cartão delas é o mesmo recorte.
+  const figures = (data?.summary.byStatus ?? []).filter((s) => !refusedOnly || s.status === "FAILED");
 
   const columns: Column<FiscalDocumentItem>[] = [
     {
@@ -220,17 +238,27 @@ export function FiscalDocumentsView() {
           {PERIODS.map((p) => (
             <Chip
               key={p.days}
-              active={days === p.days}
+              active={period === p.days}
               onClick={() => {
-                setDays(p.days);
+                setPeriod(p.days);
                 setPage(1);
               }}
             >
               {p.label}
             </Chip>
           ))}
+          <Chip
+            active={refusedOnly}
+            onClick={() => {
+              setPeriod("refused");
+              setPage(1);
+            }}
+          >
+            Recusadas, de qualquer data
+          </Chip>
         </div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          {!refusedOnly && (
           <div role="group" aria-label="Status da nota" className="flex flex-wrap gap-2">
             {STATUS_CHIPS.map((c) => (
               <Chip
@@ -245,6 +273,7 @@ export function FiscalDocumentsView() {
               </Chip>
             ))}
           </div>
+          )}
           <label className="flex items-center gap-2 text-xs text-[#737373] sm:ml-auto">
             De onde é a nota
             <select
@@ -263,7 +292,21 @@ export function FiscalDocumentsView() {
             </select>
           </label>
         </div>
-        <p className="text-xs text-[#737373]">{`Mostrando as notas ${periodText}.`}</p>
+        <p className="text-xs text-[#737373]">
+          {refusedOnly
+            ? "Mostrando todas as notas recusadas, de qualquer data."
+            : `Mostrando as notas ${periodText}.`}
+        </p>
+        {!refusedOnly && (
+          <WhenQueryClient>
+            <RefusedAnyDateHint
+              onShow={() => {
+                setPeriod("refused");
+                setPage(1);
+              }}
+            />
+          </WhenQueryClient>
+        )}
       </div>
 
       {list.isLoading && !data ? (
@@ -288,16 +331,18 @@ export function FiscalDocumentsView() {
             aria-label="Notas por status no período"
             className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
           >
-            <div data-testid="fiscal-kpi-total">
-              <KpiCard
-                className="h-full"
-                title={data.summary.total.label}
-                value={String(data.summary.total.count)}
-                icon={FileText}
-                details={{ calc: data.summary.total.calc, source: data.summary.total.source }}
-              />
-            </div>
-            {data.summary.byStatus.map((s) => (
+            {!refusedOnly && (
+              <div data-testid="fiscal-kpi-total">
+                <KpiCard
+                  className="h-full"
+                  title={data.summary.total.label}
+                  value={String(data.summary.total.count)}
+                  icon={FileText}
+                  details={{ calc: data.summary.total.calc, source: data.summary.total.source }}
+                />
+              </div>
+            )}
+            {figures.map((s) => (
               <div key={s.status} data-testid={`fiscal-kpi-${s.status}`}>
                 <KpiCard
                   className="h-full"
@@ -313,13 +358,17 @@ export function FiscalDocumentsView() {
 
           {data.items.length === 0 ? (
             <div className="rounded-xl border border-dashed border-[#e5e5e5] p-6 text-center text-sm text-[#525252]">
-              {`Nenhuma nota ${periodText} com estes filtros.`}
+              {refusedOnly
+                ? kind
+                  ? "Nenhuma nota recusada deste tipo."
+                  : "Nenhuma nota recusada."
+                : `Nenhuma nota ${periodText} com estes filtros.`}
             </div>
           ) : (
             <DataTable
               columns={columns}
               data={data.items}
-              caption={`Notas fiscais ${periodText}, da mudança mais recente para a mais antiga`}
+              caption={`${listTitle}, da mudança mais recente para a mais antiga`}
               isFetching={list.isFetching}
               footer={
                 <div className="flex flex-wrap items-center gap-2 text-xs text-[#737373]">
@@ -410,6 +459,21 @@ function ReissueDialog({ doc, onClose }: { doc: FiscalDocumentItem; onClose: () 
     >
       {needsReason ? <ReasonField value={reason} onChange={setReason} /> : null}
     </ActionDialog>
+  );
+}
+
+/** O número da aba conta as recusadas de qualquer data: com o período curto, a tela diz isso. */
+function RefusedAnyDateHint({ onShow }: { onShow: () => void }) {
+  const query = usePendingCounts(true);
+  const refused = query.isError ? 0 : (query.data?.finance?.refusedNotes ?? 0);
+  if (refused === 0) return null;
+  return (
+    <p className="text-xs text-[#525252]">
+      {`O número da aba conta as recusadas de qualquer data (${refused}). `}
+      <button type="button" onClick={onShow} className="min-h-9 font-semibold underline">
+        Ver todas
+      </button>
+    </p>
   );
 }
 

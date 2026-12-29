@@ -56,6 +56,8 @@ vi.mock("@/modules/admin/infrastructure/held-repasses-api", async (importOrigina
     totals: null,
   }),
 }));
+const counts = vi.hoisted(() => ({ getPendingCounts: vi.fn() }));
+vi.mock("@/modules/admin/infrastructure/pending-counts-api", () => counts);
 
 import {
   COMPANIES,
@@ -113,6 +115,7 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  counts.getPendingCounts.mockResolvedValue({ finance: null });
   finance.summary = FINANCE_SUMMARY;
   finance.summaryError = false;
   finance.payments = [];
@@ -635,5 +638,32 @@ describe("Financeiro — números do faturado e estados de erro", () => {
     expect(within(table).getByRole("columnheader", { name: "Meio" })).toBeInTheDocument();
     const row = within(table).getByText("Chopp e Espeto Valinhos").closest("tr") as HTMLElement;
     expect(within(row).getByText("Fatura")).toBeInTheDocument();
+  });
+});
+
+describe("Financeiro: número nas duas abas (fatia 1c)", () => {
+  it("cada aba com o seu, para a soma do menu nunca ficar sem a conta", async () => {
+    counts.getPendingCounts.mockResolvedValue({
+      finance: { count: 11, withdrawals: 10, refusedNotes: 1, label: "x" },
+    });
+    renderPage();
+
+    const sections = screen.getByRole("group", { name: "Seções do Financeiro" });
+    expect(
+      await within(sections).findByRole("button", {
+        name: /^Pagamentos aos freelancers ?, 10 pendências\. 10 saques com falha\. Fonte: Financeiro\.$/,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(sections).getByRole("button", {
+        name: /^Notas fiscais ?, 1 pendência\. 1 nota recusada, de qualquer data\. Fonte: Financeiro\.$/,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("sem dado, as abas ficam só com o nome", async () => {
+    renderPage();
+
+    expect(await section("Notas fiscais")).toHaveTextContent(/^Notas fiscais$/);
   });
 });
