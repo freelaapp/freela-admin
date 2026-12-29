@@ -387,6 +387,17 @@ describe("caso aberto (fatia 3c)", () => {
     expect(field).toHaveValue("");
   });
 
+  it("o botão da nota, desligado, diz o que falta", async () => {
+    await show(caseDetail());
+    const button = screen.getByRole("button", { name: "Guardar nota" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription("Escreva a nota para guardar.");
+    fireEvent.change(screen.getByRole("textbox", { name: "Anotar" }), { target: { value: "oi" } });
+    expect(button).toBeEnabled();
+    expect(button).not.toHaveAccessibleDescription();
+    expect(screen.queryByText("Escreva a nota para guardar.")).toBeNull();
+  });
+
   it("releitura não rouba o foco nem apaga a nota, e avisa o que se resolveu", async () => {
     qc.setQueryData([...CASE_LIST_KEY, { tab: "TO_DO" }], {
       pages: [casePage([caseItem(), caseItem({ id: "caso-2" })])],

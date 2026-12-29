@@ -82,9 +82,22 @@ export function NoteForm({ onSubmit, onReload, seed }: NoteFormProps) {
           {text.length} de {MAX}
         </p>
       )}
-      <Button type="submit" variant="outline" className={TOUCH} disabled={!text.trim() || saving}>
-        {saving ? "Registrando…" : "Guardar nota"}
-      </Button>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Button
+          type="submit"
+          variant="outline"
+          className={TOUCH}
+          disabled={!text.trim() || saving}
+          aria-describedby={text.trim() ? undefined : "case-note-empty"}
+        >
+          {saving ? "Registrando…" : "Guardar nota"}
+        </Button>
+        {!text.trim() && (
+          <p id="case-note-empty" className="text-[#525252]">
+            Escreva a nota para guardar.
+          </p>
+        )}
+      </div>
       <p role="status">{saved ? "Nota guardada." : ""}</p>
       <ProblemNotice problem={problem} onReload={onReload} />
     </form>
