@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { getAxiosErrorMessage } from "./use-admin-cancel-vacancy";
 import {
@@ -68,6 +68,8 @@ export function useCrmPipeline(params?: PipelinePeriodParams) {
     queryKey: [...ROOT, "pipeline", params ?? {}],
     queryFn: () => getCrmPipeline(params),
     staleTime: 30_000,
+    // Trocar a busca não apaga o quadro (nem o campo em que se está digitando).
+    placeholderData: keepPreviousData,
   });
 }
 

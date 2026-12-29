@@ -7,6 +7,7 @@ import type { PipelineBoard, PipelineCard } from "@/modules/admin/infrastructure
 
 const api = vi.hoisted(() => ({
   getCrmPipeline: vi.fn(),
+  getCrmStageCards: vi.fn(),
   getCrmPipelineSettings: vi.fn(),
   sendPipelineWhatsApp: vi.fn(),
 }));
@@ -131,5 +132,40 @@ describe("Funil: situação da mensagem no cartão", () => {
 
     expect(confirmar.mock.calls[0][0]).toContain("PODE ter chegado");
     await waitFor(() => expect(api.sendPipelineWhatsApp).toHaveBeenCalledWith("u4", "FUNNEL"));
+  });
+});
+
+describe("FunnelBoard — etapas em páginas", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    api.getCrmPipelineSettings.mockRejectedValue(new Error("sem configuração"));
+    api.getCrmPipeline.mockResolvedValue({
+      totalContractors: 120,
+      columns: BOARD.columns.map((c, i) =>
+        i === 0 ? { ...c, count: 120, cards: [card({ userId: "u1", name: "Bar do Zé" })], nextCursor: "c1" } : c,
+      ),
+    });
+    api.getCrmStageCards.mockResolvedValue({
+      data: [card({ userId: "u9", name: "Bar Novo" })],
+      page: { limit: 50, nextCursor: null },
+    });
+  });
+
+  it("o número da coluna é o total, e 'Carregar mais' traz o resto", async () => {
+    const view = renderBoard();
+    await screen.findByText("Bar do Zé");
+    expect(screen.getByText("120")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
+    expect(await screen.findByText("Bar Novo")).toBeInTheDocument();
+    expect(api.getCrmStageCards).toHaveBeenCalledWith("CADASTRO_NOVO", "c1", expect.anything());
+    view.unmount();
+  });
+
+  it("a busca vai para a API", async () => {
+    const view = renderBoard();
+    await screen.findByText("Bar do Zé");
+    fireEvent.change(screen.getByPlaceholderText(/Buscar nome/), { target: { value: "zé" } });
+    await waitFor(() => expect(api.getCrmPipeline).toHaveBeenLastCalledWith(expect.objectContaining({ q: "zé" })));
+    view.unmount();
   });
 });

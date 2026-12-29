@@ -32,12 +32,13 @@ interface Extra<Card> {
 
 const NONE: Record<string, never> = {};
 
-export function useColumnPages<Card extends { id: string }, Col extends PagedColumn<Card>>({
+export function useColumnPages<Card extends object, Col extends PagedColumn<Card>>({
   boardKey,
   columns,
   updatedAt,
   fetchCards,
   onStale,
+  idOf = (card) => (card as { id: string }).id,
 }: {
   /** Muda quando o quadro é outro (outra vaga, outro filtro): o que foi carregado é esquecido. */
   boardKey: readonly unknown[];
@@ -47,6 +48,8 @@ export function useColumnPages<Card extends { id: string }, Col extends PagedCol
   fetchCards: (stage: Col["stage"], cursor: string) => Promise<CardsPage<Card>>;
   /** O cursor deixou de valer: reler o quadro. */
   onStale: () => void;
+  /** Identidade do cartão, quando ele não tem `id`. */
+  idOf?: (card: Card) => string;
 }) {
   const key = JSON.stringify(boardKey);
   const [state, setState] = useState<{ key: string; byStage: Record<string, Extra<Card>> }>({ key, byStage: {} });
@@ -119,14 +122,20 @@ export function useColumnPages<Card extends { id: string }, Col extends PagedCol
   }, [updatedAt]);
 
   const merged = useMemo(() => {
-    const onBoard = new Set(columns.flatMap((c) => c.cards.map((card) => card.id)));
+    const onBoard = new Set(columns.flatMap((c) => c.cards.map(idOf)));
     return columns.map((column) => {
       const extra = byStage[column.stage];
       if (!extra?.cards.length) return column;
       const added = new Set<string>();
-      const more = extra.cards.filter((card) => !onBoard.has(card.id) && !added.has(card.id) && added.add(card.id));
+      const more = extra.cards.filter((card) => {
+        const id = idOf(card);
+        if (onBoard.has(id) || added.has(id)) return false;
+        added.add(id);
+        return true;
+      });
       return { ...column, cards: [...column.cards, ...more] };
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `idOf` não muda o resultado
   }, [columns, byStage]);
 
   function more(stage: Col["stage"]) {
