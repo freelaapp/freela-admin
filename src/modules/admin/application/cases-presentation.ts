@@ -193,6 +193,8 @@ export function stageModeOf(stage: CaseStageView): StageMode {
   if (stage.state === "DONE") return "done";
   if (!stage.canDecide) return "forbidden";
   if (!stage.signals.some((s) => s.state === "OPEN")) return "nothing";
+  // A API manda as respostas mesmo assim; com o sistema procurando, não há o que perguntar.
+  if (stage.stage === "STAFFING" && stage.state === "WATCHING") return "today";
   const choices = stage.choices.filter(
     (c) => c.choice !== "REOPEN" && c.choice !== "UNDO_PENALTY",
   );

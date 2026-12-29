@@ -19,6 +19,7 @@ import {
 } from "@/modules/admin/application/use-case-decision";
 import type {
   CaseChoiceView,
+  CaseDetail,
   CaseFact,
   CaseSignal,
   CaseStageView,
@@ -42,6 +43,8 @@ export interface DecisionPanelProps {
   personName: string | null;
   /** O que cada lado disse: a contestação aparece de novo, junto da pergunta. */
   facts: CaseFact[];
+  /** Os links do caso: o da vaga aparece na falta de gente, para chamar suplente. */
+  links: CaseDetail["links"];
   nextHref: string | null;
   listHref: string;
   onDecided: () => void;
@@ -68,6 +71,11 @@ export function DecisionPanel(props: DecisionPanelProps) {
   const decision = useCaseDecision({ caseId, stage: stage.stage, version, onDecided });
   const done = decision.model.state.kind === "done" ? decision.model.state : null;
   const reopen = stage.choices.find((c) => c.choice === "REOPEN") ?? null;
+  // A chamada continua na tela da vaga, com o OK da empresa. O endereço é o que a API mandou.
+  const vacancy =
+    stage.stage === "STAFFING" && !props.pending && stage.signals.some((s) => s.state === "OPEN")
+      ? props.links.find((l) => l.path.startsWith("/jobs?vaga="))
+      : undefined;
 
   return (
     <>
@@ -75,6 +83,18 @@ export function DecisionPanel(props: DecisionPanelProps) {
         <Done decision={decision} nextHref={nextHref} listHref={listHref} />
       ) : (
         <>
+          {vacancy && (
+            <Link
+              href={vacancy.path}
+              target="_blank"
+              rel="noopener"
+              className={`${LINK_BUTTON} gap-1`}
+            >
+              Abrir a vaga para chamar suplente
+              <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              <span className="sr-only"> (abre em outra aba)</span>
+            </Link>
+          )}
           {stage.canDecide && <Answers {...props} decision={decision} />}
           {stage.lastDecision && <LastDecision last={stage.lastDecision} />}
         </>
@@ -180,7 +200,8 @@ function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
   const problem = state.kind === "editing" || state.kind === "unknown" ? state.problem : null;
   const form = mode === "decide" || (inFlight && !!picked);
   const needsNote = option?.needsNote ?? false;
-  const showNote = needsNote || !!note;
+  // Opção que fecha sem texto não tem campo; o que já foi escrito fica guardado para as outras.
+  const showNote = form && option ? needsNote : needsNote || !!note;
   // Conta anonimizada chega como "Conta excluída": não é nome de ninguém.
   const firstName =
     props.personName && props.personName !== "Conta excluída"

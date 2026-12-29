@@ -136,6 +136,15 @@ describe("o que a etapa mostra (stageModeOf)", () => {
     expect(stageModeOf(stage)).toBe(mode);
   });
 
+  it("falta de gente com o sistema cuidando não mostra formulário, mesmo com as respostas", () => {
+    const solved = caseChoice({ choice: "STAFFING_SOLVED" });
+    const watching = caseStage({ stage: "STAFFING", state: "WATCHING", choices: [solved] });
+    expect(stageModeOf(watching)).toBe("today");
+    expect(stageModeOf({ ...watching, state: "OPEN" })).toBe("decide");
+    // A regra é só da falta de gente.
+    expect(stageModeOf(caseStage({ state: "WATCHING", choices: [on] }))).toBe("decide");
+  });
+
   it("Reabrir e Desfazer têm lugar próprio e não contam", () => {
     const choices = [
       caseChoice({ choice: "REOPEN" }),

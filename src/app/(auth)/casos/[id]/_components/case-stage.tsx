@@ -99,12 +99,19 @@ export function CaseStage({ stage, isCurrent, deciding, children }: CaseStagePro
   const back = useCameBack(clicked !== null);
   const headingId = `etapa-${stage.stage}`;
   // A pendência que nenhuma resposta daqui resolve continua com o link da tela de hoje.
-  const answers = stage.choices.filter((c) => c.choice !== "REOPEN" && c.choice !== "UNDO_PENALTY");
+  // Sem formulário, nenhuma resposta cobre pendência nenhuma: o link de hoje fica.
+  const answers =
+    mode === "today"
+      ? []
+      : stage.choices.filter((c) => c.choice !== "REOPEN" && c.choice !== "UNDO_PENALTY");
+  // A resposta de falta de gente vem presa ao alarme mais antigo, mas fecha todos os da vaga.
+  const staffing = answers.some((c) => c.choice.startsWith("STAFFING_"));
   const presence = answers.some((c) => PRESENCE_ANSWER.test(c.choice));
   const direct = open.filter(
     (s) =>
       answers.some((c) => (c.signalId ? c.signalId === s.id : open.length === 1)) ||
-      (presence && SAME_QUESTION.includes(s.source)),
+      (presence && SAME_QUESTION.includes(s.source)) ||
+      (staffing && s.source === "QUEUE_STAFFING"),
   );
   const faults = new Set(direct.filter((s) => FAULT.includes(s.source)).map((s) => s.sourceId));
   const covered = new Set(
@@ -150,6 +157,12 @@ export function CaseStage({ stage, isCurrent, deciding, children }: CaseStagePro
       ) : (
         <>
           {stage.nextStep && <p className="font-medium">Próximo passo: {stage.nextStep}</p>}
+          {stage.stage === "STAFFING" && stage.state === "WATCHING" && (
+            <p>
+              O sistema está procurando alguém. O caso volta para você se faltar pouco para começar e
+              a vaga continuar vazia.
+            </p>
+          )}
           {mode === "nothing" && <p>Nada para decidir nesta parte agora.</p>}
           <ul className="space-y-3">
             {open.map((s) => (
