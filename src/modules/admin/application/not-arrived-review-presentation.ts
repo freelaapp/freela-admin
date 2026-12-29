@@ -356,8 +356,10 @@ export function alreadyConfirmedText(
   if (kind === "open") {
     return "Falta já confirmada pela resposta do fim do turno. Para tirar o caso da fila, toque em “Falta confirmada”: não soma outra falta.";
   }
-  const first = firstName(review?.freelancer.name);
-  return `A empresa e o freelancer disseram que ${first} não foi. Não há o que decidir. A falta aparece em Ocorrências.`;
+  // Sem o nome, "a pessoa": o "o freelancer" de `firstName` repetiria o papel na mesma frase.
+  const name = review?.freelancer.name?.trim();
+  const who = name ? firstName(name) : "a pessoa";
+  return `A empresa e o freelancer disseram que ${who} não foi. Não há o que decidir. A falta aparece em Ocorrências.`;
 }
 
 const CLOSED_BY_SYSTEM: Record<string, string> = {

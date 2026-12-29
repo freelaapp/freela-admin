@@ -2,6 +2,7 @@ import { AxiosError, AxiosHeaders } from "axios";
 import { describe, expect, it } from "vitest";
 
 import {
+  alreadyConfirmedText,
   NO_SHOW_SCORE_LOSS,
   notArrivedCallTarget,
   notArrivedDecisionCopy,
@@ -463,5 +464,25 @@ describe("Ligar para o freelancer", () => {
         }),
       }),
     ).toBeNull();
+  });
+});
+
+describe("caso fechado porque os dois lados disseram que não foi", () => {
+  const tail = " não foi. Não há o que decidir. A falta aparece em Ocorrências.";
+
+  it("com o nome: o primeiro nome", () => {
+    expect(alreadyConfirmedText("closed", notArrivedReview())).toBe(
+      `A empresa e o freelancer disseram que Ana${tail}`,
+    );
+  });
+
+  it("sem o bloco ou sem o nome: “a pessoa”, sem repetir “o freelancer”", () => {
+    const noName = (name: string | null) =>
+      notArrivedReview({ freelancer: { candidacyId: "c", name, phone: null, stillChosen: true } });
+    for (const review of [null, undefined, noName(null), noName("  ")]) {
+      expect(alreadyConfirmedText("closed", review)).toBe(
+        `A empresa e o freelancer disseram que a pessoa${tail}`,
+      );
+    }
   });
 });
