@@ -17,7 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ExportRecordsDialog } from "@/components/admin/records/export-records-dialog";
 import { useInvitations } from "@/modules/admin/application/use-invitations";
 import { useRecordsAccess } from "@/modules/admin/application/use-records-access";
-import { useContractorOptions } from "@/modules/admin/application/use-contractor-options";
+import { ContractorPicker } from "@/components/shared/contractor-picker";
 import {
   INVITATIONS_DISABLED_TEXT,
   INVITATIONS_EMPTY_TEXT,
@@ -68,18 +68,16 @@ export function InvitationsDialog({ open, onOpenChange, subject, subjectName }: 
   const invitations = useInvitations(open ? subject : null, query);
   const result = invitations.data;
   const list = result && !result.disabled ? result.list : null;
-  // No freelancer, o filtro "Empresa" lista as empresas de Empresas (as opções não podem sair só da
-  // página já filtrada, senão viram uma só). Na empresa, os freelancers que aparecem nas linhas.
-  const companies = useContractorOptions(open && subject.kind === "provider");
-  const derived = useMemo(() => filterOptionsOf(list?.items ?? [], "provider"), [list?.items]);
-  const options = subject.kind === "provider" ? (companies.data ?? []) : derived;
+  // No freelancer, a empresa é procurada no banco (as opções não podem sair só da página já
+  // filtrada, senão viram uma só). Na empresa, os freelancers que aparecem nas linhas.
+  const options = useMemo(() => filterOptionsOf(list?.items ?? [], "provider"), [list?.items]);
   const totalPages = list ? Math.max(1, Math.ceil(list.total / (list.pageSize || PAGE_SIZE))) : 1;
   const title = `Convites e respostas · ${subjectName}`;
 
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange} className="max-w-2xl">
-        <DialogContent role="dialog" aria-modal="true" aria-label={title}>
+        <DialogContent role="dialog" aria-modal="true" aria-label={title} className="max-h-[92vh] overflow-y-auto">
           <DialogClose onClick={() => onOpenChange(false)} />
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
@@ -89,7 +87,7 @@ export function InvitationsDialog({ open, onOpenChange, subject, subjectName }: 
             <p className="text-sm text-[#737373]">{INVITATIONS_DISABLED_TEXT}</p>
           ) : (
             <div className="space-y-3 text-sm">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
                 <div className="space-y-1 sm:w-44">
                   <Label htmlFor={periodId}>Período</Label>
                   <NativeSelect
@@ -108,25 +106,41 @@ export function InvitationsDialog({ open, onOpenChange, subject, subjectName }: 
                   </NativeSelect>
                 </div>
                 <div className="space-y-1 sm:flex-1">
-                  <Label htmlFor={filterId}>{subject.kind === "provider" ? "Empresa" : "Freelancer"}</Label>
-                  <NativeSelect
-                    id={filterId}
-                    value={filter}
-                    onChange={(e) => {
-                      setFilter(e.target.value);
-                      setPage(1);
-                    }}
-                  >
-                    <option value="">{subject.kind === "provider" ? "Todas" : "Todos"}</option>
-                    {options.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.name}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  {subject.kind === "provider" ? (
+                    <ContractorPicker
+                      id={filterId}
+                      label="Empresa"
+                      valueKey="id"
+                      value={filter || null}
+                      onChange={(value) => {
+                        setFilter(value ?? "");
+                        setPage(1);
+                      }}
+                      clearLabel="Todas as empresas"
+                    />
+                  ) : (
+                    <>
+                      <Label htmlFor={filterId}>Freelancer</Label>
+                      <NativeSelect
+                        id={filterId}
+                        value={filter}
+                        onChange={(e) => {
+                          setFilter(e.target.value);
+                          setPage(1);
+                        }}
+                      >
+                        <option value="">Todos</option>
+                        {options.map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {o.name}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </>
+                  )}
                 </div>
                 {canExport && (
-                  <Button variant="outline" className="min-h-11" onClick={() => setExportOpen(true)}>
+                  <Button variant="outline" className="min-h-11 sm:mt-6" onClick={() => setExportOpen(true)}>
                     <Download className="mr-2 h-4 w-4" aria-hidden />
                     Baixar CSV
                   </Button>
@@ -219,7 +233,7 @@ export function InvitationsDialog({ open, onOpenChange, subject, subjectName }: 
           target="invitations"
           initialFrom={period.from}
           initialTo={period.to}
-          filterOptions={options}
+          filterOptions={subject.kind === "provider" ? undefined : options}
           initialFilterId={filter || null}
         />
       )}

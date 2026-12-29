@@ -14,7 +14,9 @@ import {
 } from "./admin-lists-api";
 
 describe("rotas leves das listas do Admin", () => {
-  beforeEach(() => http.get.mockReset());
+  beforeEach(() => {
+    http.get.mockReset();
+  });
 
   it("sino: lê a rota nova, sem parâmetro", async () => {
     http.get.mockResolvedValue({ data: { data: [{ id: "v1", company: null, title: "Garçom" }], truncated: false } });
