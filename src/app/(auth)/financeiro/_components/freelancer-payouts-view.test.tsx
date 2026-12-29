@@ -269,7 +269,6 @@ describe("Pagamentos aos freelancers — aguardando fatura", () => {
         createdAt: "2026-11-17T23:00:00.000Z",
         freelancerName: "Maria Vithorya",
         vacancyTitle: "Garçom",
-        providerGlobalId: "pg-1",
         failureReason: null,
         missingPixKey: false,
         paidExternally: {
@@ -467,7 +466,7 @@ describe("Todos os repasses — página no banco", () => {
     repasses.data = [FAILED];
     vi.mocked(retryRepasse).mockImplementation(async () => {
       repasses.data = [{ ...FAILED, status: "PROCESSING" }];
-      return { status: "PROCESSING", retried: true, failureReason: null };
+      return { vacancyId: FAILED.vacancyId, status: "PROCESSING", retried: true, failureReason: null };
     });
     renderView();
     const table = await screen.findByTestId("data-table-desktop");

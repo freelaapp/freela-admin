@@ -91,8 +91,6 @@ function formatInstant(iso: string) {
   return `${formatInstantDate(iso)} ${formatVacancyTime(iso)}`;
 }
 
-const formatDate = formatInstantDate;
-
 // ─── Período (filtro de data) ────────────────────────────────────────────────
 
 /** Formata um Date nos limites locais como YYYY-MM-DD (dia de Brasília do usuário). */

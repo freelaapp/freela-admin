@@ -8,7 +8,7 @@ import { vi } from "vitest";
 
 const listeners = new Set<() => void>();
 
-export const replace = vi.fn((href: string, _options?: { scroll: boolean }) => {
+export const replace = vi.fn((href: string) => {
   window.history.replaceState(null, "", href);
   listeners.forEach((fn) => fn());
 });
