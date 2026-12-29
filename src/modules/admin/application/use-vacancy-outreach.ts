@@ -10,7 +10,7 @@ import {
   type OutreachRecord,
   type OutreachStage,
 } from "../infrastructure/vacancy-outreach-api";
-import { vacancyIdGroups } from "./vacancy-id-groups";
+import { readByGroups, useKnownRows, vacancyIdGroups, type GroupedRows } from "./vacancy-id-groups";
 
 /**
  * Avisos já enviados, indexados por (vaga, etapa).
@@ -22,34 +22,37 @@ export function useVacancyOutreach(vacancyIds?: string[]) {
   const wanted = vacancyIdGroups(vacancyIds);
   const query = useQuery({
     queryKey: wanted ? ["admin", "vacancy-outreach", wanted.ids] : ["admin", "vacancy-outreach"],
-    queryFn: async () => {
-      if (!wanted) return { records: await getVacancyOutreach(), ids: null };
-      const replies = await Promise.all(wanted.groups.map((group) => getVacancyOutreach(group)));
-      return { records: replies.flat(), ids: wanted.ids };
+    queryFn: async (): Promise<GroupedRows<OutreachRecord>> => {
+      if (!wanted) return { rows: await getVacancyOutreach(), ids: null, failedIds: [] };
+      return readByGroups(wanted.groups, async (group) => {
+        const rows = await getVacancyOutreach(group);
+        return { rows, ids: group };
+      });
     },
     // Sem vaga na tela não há o que perguntar (e um pedido vazio traria a janela inteira).
     enabled: !wanted || wanted.ids.length > 0,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
+  const { current, failed: falhou } = useKnownRows(query);
   /**
    * Vagas cuja resposta já chegou. `undefined` = a lista não foi pedida por vaga. Sem registro e
    * fora daqui quer dizer "ainda não sei", e não "nunca foi enviado".
    */
-  const respondidas = wanted ? new Set(query.data?.ids ?? []) : undefined;
+  const respondidas = wanted || (falhou && !current) ? new Set(current?.ids ?? []) : undefined;
 
   // Guarda o registro INTEIRO, não só a data: a coluna Disparo precisa da
   // origem (automático x manual) para dizer o que de fato aconteceu.
   const enviados = new Map<string, string>();
   const registros = new Map<string, OutreachRecord>();
-  for (const r of query.data?.records ?? []) {
+  for (const r of current?.rows ?? []) {
     const key = outreachKey(r.vacancyId, r.stage);
     // Rodada que falhou inteira / ainda na fila vem com `lastSentAt: null`: não foi enviado.
     if (r.lastSentAt) enviados.set(key, r.lastSentAt);
     registros.set(key, r);
   }
 
-  return { ...query, enviados, registros, respondidas };
+  return { ...query, enviados, registros, respondidas, falhou };
 }
 
 export function useSendVacancyStageMessage() {

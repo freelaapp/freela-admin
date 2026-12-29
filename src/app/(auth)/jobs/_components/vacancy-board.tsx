@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import type { VacancyItem } from "@/modules/admin/infrastructure/admin-api";
+import { CHECKLIST_FAILED, ReadFailure } from "./read-failure";
 import { useSupportChecklist } from "@/modules/admin/application/use-support-checklist";
 import type { OutreachStage } from "@/modules/admin/infrastructure/vacancy-outreach-api";
 import {
@@ -1119,6 +1120,11 @@ export function VacancyBoard({
 
   return (
     <div className="rounded-xl bg-[#F8FAFC] p-4 text-[#0F172A]">
+      {areaDeTrabalho && checklist.falhou && (
+        <div className="mb-3">
+          <ReadFailure text={CHECKLIST_FAILED} onRetry={checklist.tentarDeNovo} />
+        </div>
+      )}
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-[22px] font-bold leading-none tracking-tight">

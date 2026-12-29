@@ -17,6 +17,8 @@ const state = vi.hoisted(() => ({
   contactError: false,
   contactLoading: false,
   retryContacts: vi.fn(),
+  outreachFalhou: false,
+  retryOutreach: vi.fn(),
   boardRows: [] as { contratanteTelefone?: string | null; contratanteTelefoneEstado?: string | null }[],
 }));
 const { mutation } = vi.hoisted(() => ({
@@ -73,7 +75,12 @@ vi.mock("@/modules/admin/application/use-admin-cancel-vacancy", () => ({
 }));
 vi.mock("@/modules/admin/application/use-admin-remove-candidacy", () => ({ useAdminRemoveCandidacy: mutation }));
 vi.mock("@/modules/admin/application/use-vacancy-outreach", () => ({
-  useVacancyOutreach: () => ({ enviados: new Map(), registros: new Map() }),
+  useVacancyOutreach: () => ({
+    enviados: new Map(),
+    registros: new Map(),
+    falhou: state.outreachFalhou,
+    refetch: state.retryOutreach,
+  }),
   useSendVacancyStageMessage: mutation,
   useResendVacancyGroupMessage: mutation,
 }));
@@ -161,6 +168,23 @@ beforeEach(() => {
   state.contactError = false;
   state.contactLoading = false;
   state.retryContacts.mockReset();
+  state.outreachFalhou = false;
+  state.retryOutreach.mockReset();
+});
+
+describe("Vagas Empresa — leitura dos avisos que falhou", () => {
+  it("diz que não conseguiu ler e deixa tentar de novo", () => {
+    state.outreachFalhou = true;
+    render(ui());
+    expect(screen.getByText(/Não conseguimos ler os avisos destas vagas/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(state.retryOutreach).toHaveBeenCalled();
+  });
+
+  it("sem falha, não há aviso", () => {
+    render(ui());
+    expect(screen.queryByText(/Não conseguimos ler os avisos/)).not.toBeInTheDocument();
+  });
 });
 
 describe("Vagas Empresa — modal 'Detalhes da vaga'", () => {

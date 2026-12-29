@@ -66,4 +66,45 @@ describe("avisos e checklist só das vagas da tela", () => {
     act(() => result.current.gaveta.alternar("v1", "ligar"));
     await waitFor(() => expect(result.current.quadro.feitasDaVaga("v1").has("ligar")).toBe(true));
   });
+
+  it("grupo que falha não derruba os outros: as vagas dele ficam sem resposta e a tela é avisada", async () => {
+    h.outreach.mockImplementation(async (group: string[]) => {
+      if (group[0] === "v100") throw new Error("rede");
+      return [{ vacancyId: "v000", stage: "awaitingSelection", lastSentAt: "2026-12-01T12:00:00Z", sendCount: 1 }];
+    });
+    h.ticks.mockImplementation(async (group: string[]) => {
+      if (group[0] === "v100") throw new Error("rede");
+      return [{ vacancyId: "v000", actionId: "ligar", checkedAt: "2026-12-01T12:00:00Z", by: "eu" }];
+    });
+    const { result } = renderHook(
+      () => ({ a: useVacancyOutreach(ids(150)), c: useSupportChecklist(null, undefined, ids(150)) }),
+      { wrapper: wrapper() },
+    );
+    await waitFor(() => expect(result.current.a.respondidas?.size).toBe(100));
+    expect(result.current.a.respondidas?.has("v100")).toBe(false);
+    expect(result.current.a.enviados.size).toBe(1);
+    expect(result.current.a.falhou).toBe(true);
+    await waitFor(() => expect(result.current.c.falhou).toBe(true));
+    expect(result.current.c.feitasDaVaga("v000").has("ligar")).toBe(true);
+  });
+
+  it("falha depois de uma leitura boa mantém o que já se sabia", async () => {
+    h.outreach.mockResolvedValue([{ vacancyId: "v1", stage: "groupBroadcast", lastSentAt: null, sendCount: 0 }]);
+    h.ticks.mockResolvedValue([{ vacancyId: "v1", actionId: "ligar", checkedAt: "2026-12-01T12:00:00Z", by: "eu" }]);
+    const { result, rerender } = renderHook(
+      (list: string[]) => ({ a: useVacancyOutreach(list), c: useSupportChecklist(null, undefined, list) }),
+      { wrapper: wrapper(), initialProps: ["v1"] },
+    );
+    await waitFor(() => expect(result.current.a.respondidas?.has("v1")).toBe(true));
+    await waitFor(() => expect(result.current.c.feitasDaVaga("v1").has("ligar")).toBe(true));
+    h.outreach.mockRejectedValue(new Error("rede"));
+    h.ticks.mockRejectedValue(new Error("rede"));
+    rerender(["v1", "v2"]);
+    await waitFor(() => expect(result.current.a.falhou).toBe(true));
+    await waitFor(() => expect(result.current.c.falhou).toBe(true));
+    expect(result.current.a.respondidas?.has("v1")).toBe(true);
+    expect(result.current.a.respondidas?.has("v2")).toBe(false);
+    expect(result.current.a.registros.size).toBe(1);
+    expect(result.current.c.feitasDaVaga("v1").has("ligar")).toBe(true);
+  });
 });

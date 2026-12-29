@@ -11,7 +11,7 @@ import {
   type ChecklistTickDto,
   type VacancyModule,
 } from "../infrastructure/support-checklist-api";
-import { vacancyIdGroups } from "./vacancy-id-groups";
+import { readByGroups, useKnownRows, vacancyIdGroups, type GroupedRows } from "./vacancy-id-groups";
 
 /**
  * O checklist do suporte, agora compartilhado por TODO o time (era `localStorage`
@@ -46,6 +46,9 @@ export interface SupportChecklist {
    * tique antigo (de outro titular), apagados antes para o tique novo levar a hora de agora.
    */
   ticarTodas: (vacancyId: string, actionIds: string[], substituir?: string[]) => void;
+  /** A leitura falhou (toda ou em parte): "falta" pode não ser verdade. */
+  falhou?: boolean;
+  tentarDeNovo?: () => void;
 }
 
 const QUERY_KEY = ["admin", "support-checklist"] as const;
@@ -60,16 +63,18 @@ export function useSupportChecklist(
 ): SupportChecklist {
   const wanted = vacancyIdGroups(vacancyIds);
   const qc = useQueryClient();
-  const { data } = useQuery({
+  const query = useQuery({
     queryKey: wanted ? [...QUERY_KEY, wanted.ids] : QUERY_KEY,
-    queryFn: async () => {
-      if (!wanted) return getSupportChecklist();
-      return (await Promise.all(wanted.groups.map((group) => getSupportChecklist(group)))).flat();
+    queryFn: async (): Promise<GroupedRows<ChecklistTickDto>> => {
+      if (!wanted) return { rows: await getSupportChecklist(), ids: null, failedIds: [] };
+      return readByGroups(wanted.groups, async (group) => ({ rows: await getSupportChecklist(group), ids: group }));
     },
     enabled: !wanted || wanted.ids.length > 0,
     placeholderData: keepPreviousData,
     staleTime: 30_000,
   });
+  const { current, known, failed: falhou } = useKnownRows(query);
+  const data = current?.rows;
 
   const { porVaga, porChave } = useMemo(() => {
     const porVaga = new Map<string, Set<string>>();
@@ -90,16 +95,21 @@ export function useSupportChecklist(
   const patch = useCallback(
     (fn: (linhas: ChecklistTickDto[]) => ChecklistTickDto[]) => {
       // O quadro e a gaveta pedem conjuntos de vagas diferentes: o tique entra em todos.
-      const anterior = qc.getQueriesData<ChecklistTickDto[]>({ queryKey: QUERY_KEY });
-      qc.setQueriesData<ChecklistTickDto[]>({ queryKey: QUERY_KEY }, (linhas) => linhas && fn(linhas));
+      const anterior = qc.getQueriesData<GroupedRows<ChecklistTickDto>>({ queryKey: QUERY_KEY });
+      qc.setQueriesData<GroupedRows<ChecklistTickDto>>(
+        { queryKey: QUERY_KEY },
+        (lido) => lido && { ...lido, rows: fn(lido.rows) },
+      );
+      // O que ficou de uma leitura boa também muda: senão o tique desfeito voltaria numa falha.
+      if (known.current) known.current = { ...known.current, rows: fn(known.current.rows) };
       return anterior;
     },
-    [qc],
+    [qc, known],
   );
 
   const restaurar = useCallback(
-    (anterior?: [QueryKey, ChecklistTickDto[] | undefined][]) => {
-      for (const [key, linhas] of anterior ?? []) qc.setQueryData(key, linhas);
+    (anterior?: [QueryKey, GroupedRows<ChecklistTickDto> | undefined][]) => {
+      for (const [key, lido] of anterior ?? []) qc.setQueryData(key, lido);
     },
     [qc],
   );
@@ -228,5 +238,5 @@ export function useSupportChecklist(
     [bulkMut],
   );
 
-  return { feitasDaVaga, tique, alternar, reticar, ticarTodas };
+  return { feitasDaVaga, tique, alternar, reticar, ticarTodas, falhou, tentarDeNovo: () => void query.refetch() };
 }

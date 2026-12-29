@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
 import { DataTable } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { OUTREACH_FAILED, ReadFailure } from "../jobs/_components/read-failure";
 import { VacancyBoard } from "../jobs/_components/vacancy-board";
 import { formatCents } from "@/lib/money";
 import { IssueReportQueue } from "@/components/admin/vacancy/issue-report-queue";
@@ -360,6 +361,8 @@ export default function VagasCasaPage() {
     enviados: avisosEnviados,
     registros: registrosDisparo,
     respondidas: avisosRespondidos,
+    falhou: avisosFalharam,
+    refetch: relerAvisos,
   } = useVacancyOutreach((vacancies ?? []).map((v) => v.id));
 
   if (isChecking || !allowed) {
@@ -590,6 +593,8 @@ export default function VagasCasaPage() {
           {modoPainel ? "Ver tabela" : "Modo painel"}
         </button>
       </div>
+
+      {avisosFalharam && <ReadFailure text={OUTREACH_FAILED} onRetry={() => void relerAvisos()} />}
 
       <IssueReportQueue
         reports={openReports?.filter((r) => r.module === "FREELA_EM_CASA")}

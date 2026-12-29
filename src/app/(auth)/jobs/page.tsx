@@ -81,6 +81,7 @@ import {
   DialogFooter,
   DialogClose,
 } from "@/components/ui/dialog";
+import { OUTREACH_FAILED, ReadFailure } from "./_components/read-failure";
 import { useAdminVacancies } from "@/modules/admin/application/use-admin-vacancies";
 import { useAdminVacancyById, useFindAdminVacancy } from "@/modules/admin/application/use-admin-vacancy-by-id";
 import {
@@ -554,6 +555,8 @@ export default function JobsPage() {
     enviados: avisosEnviados,
     registros: registrosDisparo,
     respondidas: avisosRespondidos,
+    falhou: avisosFalharam,
+    refetch: relerAvisos,
   } = useVacancyOutreach([...allRows.map((r) => r.id), ...(modalDetalhes ? [modalDetalhes.id] : [])]);
   // Contato e cobrança só das empresas das vagas que estão na tela (e da aberta no modal).
   const contatos = useContractorContacts([
@@ -1403,6 +1406,8 @@ export default function JobsPage() {
           </Button>
         </div>
       )}
+
+      {avisosFalharam && <ReadFailure text={OUTREACH_FAILED} onRetry={() => void relerAvisos()} />}
 
       {/* Data do SERVIÇO (não a de publicação): é por ela que se pergunta "o que tem amanhã". */}
       <ServiceDayBar
