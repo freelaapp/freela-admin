@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Loader2, MoonStar, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ import {
   useAssumeSupportCase,
   useSupportCases,
 } from "@/modules/admin/application/use-support-cases";
+import { idFromSearch } from "@/modules/admin/application/cases-presentation";
 import {
   assumedToast,
   countSupportCasesByDay,
@@ -96,6 +97,28 @@ export default function FilaDoSuportePage() {
   const cases = useSupportCases(filter, allowed);
   const assume = useAssumeSupportCase();
   const now = useNow(30_000);
+
+  // `?caso=<id>` (Central de casos): abre em "Abertos" e em "Todos", e marca o cartão. Sem o
+  // parâmetro, nada muda. Mexer em qualquer filtro desliga a marca.
+  const [wanted, setWanted] = useState<string | null>(null);
+  useEffect(() => {
+    const id = idFromSearch(window.location.search, "caso");
+    if (!id) return;
+    setWanted(id);
+    setDayFilter("all");
+  }, []);
+  // "Já saiu" só depois de uma leitura terminada; uma releitura em andamento não apaga o aviso.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (wanted && cases.data && !cases.isFetching) setSettled(true);
+  }, [wanted, cases.data, cases.isFetching]);
+  const focused = useRef(false);
+  const focusWanted = (node: HTMLDivElement | null) => {
+    if (!node || focused.current) return;
+    focused.current = true;
+    node.scrollIntoView?.({ block: "center" });
+    node.focus({ preventScroll: true });
+  };
 
   async function handleAssume(item: SupportCaseItem) {
     try {
@@ -183,7 +206,10 @@ export default function FilaDoSuportePage() {
             key={value}
             role="tab"
             aria-selected={filter === value}
-            onClick={() => setFilter(value)}
+            onClick={() => {
+              setWanted(null);
+              setFilter(value);
+            }}
             className={`rounded px-3 py-1 text-xs font-semibold transition-colors ${
               filter === value
                 ? "bg-[#1d1d1b] text-white"
@@ -207,7 +233,10 @@ export default function FilaDoSuportePage() {
               key={value}
               type="button"
               aria-pressed={dayFilter === value}
-              onClick={() => setDayFilter(value)}
+              onClick={() => {
+                setWanted(null);
+                setDayFilter(value);
+              }}
               className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
                 dayFilter === value
                   ? "border-[#1d1d1b] bg-[#1d1d1b] text-white"
@@ -247,6 +276,29 @@ export default function FilaDoSuportePage() {
               Ver próximos dias
             </button>
           )}
+        </p>
+      )}
+
+      {data && wanted && settled && !items.some((i) => i.id === wanted) && (
+        <p
+          role="status"
+          className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-[#eca826]/50 bg-[#fffaf0] p-3 text-sm text-[#1d1d1b]"
+        >
+          <span>
+            {items.length >= API_LIST_LIMIT
+              ? "Este caso não está entre os que a lista mostra."
+              : "Este caso já saiu da Fila."}
+          </span>
+          <button
+            type="button"
+            className="min-h-11 font-semibold text-[#8a5300] hover:underline lg:min-h-0"
+            onClick={() => {
+              setWanted(null);
+              setDayFilter("today");
+            }}
+          >
+            Ver a fila de hoje
+          </button>
         </p>
       )}
 
@@ -325,18 +377,33 @@ export default function FilaDoSuportePage() {
       {data && visible.length > 0 && (
         <div className="grid gap-3">
           {groupSupportCases(visible).map((group) => {
-            const cards = group.items.map((item) => (
-              <SupportCaseCard
-                key={item.id}
-                item={item}
-                now={now}
-                cutoffLabel={data.cutoffLabel}
-                myAdminId={user?.id ?? null}
-                assuming={assume.isPending && assume.variables === item.id}
-                onAssume={() => handleAssume(item)}
-                onOpenDialog={(kind) => setDialog({ kind, item })}
-              />
-            ));
+            const cards = group.items.map((item) => {
+              const card = (
+                <SupportCaseCard
+                  key={item.id}
+                  item={item}
+                  now={now}
+                  cutoffLabel={data.cutoffLabel}
+                  myAdminId={user?.id ?? null}
+                  assuming={assume.isPending && assume.variables === item.id}
+                  onAssume={() => handleAssume(item)}
+                  onOpenDialog={(kind) => setDialog({ kind, item })}
+                />
+              );
+              // Só o cartão procurado ganha o contorno; os outros ficam como eram.
+              if (item.id !== wanted) return card;
+              return (
+                <div
+                  key={item.id}
+                  ref={focusWanted}
+                  tabIndex={-1}
+                  data-marked-case
+                  className="rounded-lg outline outline-2 outline-offset-2 outline-[#8a5300]"
+                >
+                  {card}
+                </div>
+              );
+            });
             if (!group.lot) return cards;
             return (
               <section

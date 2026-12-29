@@ -1,8 +1,8 @@
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AxiosError, AxiosHeaders } from "axios";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/modules/auth/application/use-area-guard", () => ({
   useAreaGuard: () => ({ isChecking: false, allowed: true }),
@@ -43,6 +43,8 @@ const ITEM = {
     contactPhone: "11999990000",
   },
 };
+
+afterEach(cleanup);
 
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -108,5 +110,41 @@ describe("Contestações da empresa (B6, D1)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Abrir" }));
     fireEvent.click(await screen.findByRole("button", { name: "Assumir" }));
     await waitFor(() => expect(api.assumeContestation).toHaveBeenCalledWith("c1"));
+  });
+});
+
+describe("Contestações, ?contestacao= (Central de casos, fatia 3c)", () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => window.history.replaceState({}, "", "/"));
+  const at = (search: string) => {
+    window.history.replaceState({}, "", `/contestacoes${search}`);
+    renderPage();
+  };
+
+  it("abre a janela daquela contestação, e fechada não reabre", async () => {
+    vi.mocked(api.listContestations).mockResolvedValue([ITEM]);
+    at("?contestacao=c1");
+    const dialog = await screen.findByRole("dialog", { name: "Contestação da empresa" });
+    expect(dialog).toHaveTextContent("Saiu duas horas antes do combinado.");
+    expect(api.listContestations).toHaveBeenCalledWith("open");
+    fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("a que não está nas abertas: diz que já foi fechada", async () => {
+    vi.mocked(api.listContestations).mockResolvedValue([ITEM]);
+    at("?contestacao=c-outra");
+    expect(await screen.findByText("Esta contestação já foi fechada.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Todas" }));
+    expect(screen.queryByText("Esta contestação já foi fechada.")).toBeNull();
+  });
+
+  it("sem o parâmetro, nenhuma janela e nenhum aviso", async () => {
+    vi.mocked(api.listContestations).mockResolvedValue([ITEM]);
+    at("");
+    expect(await screen.findByText("Garçom, Casa do Zé")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText("Esta contestação já foi fechada.")).toBeNull();
   });
 });

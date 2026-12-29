@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
+import { idFromSearch } from "@/modules/admin/application/cases-presentation";
 import { useContestations } from "@/modules/admin/application/use-vacancy-contestations";
 import {
   CONTESTATION_DISABLED_TEXT,
@@ -32,6 +33,25 @@ export default function ContestacoesPage() {
   const [filter, setFilter] = useState<ContestationFilter>("open");
   const [selected, setSelected] = useState<ContestationItem | null>(null);
   const list = useContestations(filter, allowed);
+
+  // `?contestacao=<id>` (Central de casos): abre a janela dela, uma vez. Sem o parâmetro, nada muda.
+  const [wanted, setWanted] = useState<string | null>(null);
+  const [missing, setMissing] = useState<string | null>(null);
+  useEffect(() => setWanted(idFromSearch(window.location.search, "contestacao")), []);
+  useEffect(() => {
+    if (!wanted || !list.data || list.isFetching) return;
+    const found = list.data.find((item) => item.id === wanted);
+    if (found) setSelected(found);
+    else {
+      // A API corta em 200: acima disso não dá para afirmar que foi fechada.
+      setMissing(
+        list.data.length >= 200
+          ? "Esta contestação não está entre as que a lista mostra."
+          : "Esta contestação já foi fechada.",
+      );
+    }
+    setWanted(null);
+  }, [wanted, list.data, list.isFetching]);
 
   if (isChecking || !allowed) {
     return (
@@ -84,7 +104,11 @@ export default function ContestacoesPage() {
             key={value}
             role="tab"
             aria-selected={filter === value}
-            onClick={() => setFilter(value)}
+            onClick={() => {
+              setWanted(null);
+              setMissing(null);
+              setFilter(value);
+            }}
             className={`rounded px-3 py-1 text-xs font-semibold transition-colors ${
               filter === value ? "bg-[#1d1d1b] text-white" : "text-[#737373] hover:text-[#1d1d1b]"
             }`}
@@ -93,6 +117,15 @@ export default function ContestacoesPage() {
           </button>
         ))}
       </div>
+
+      {missing && (
+        <p
+          role="status"
+          className="mb-4 rounded-lg border border-[#eca826]/50 bg-[#fffaf0] p-3 text-sm text-[#1d1d1b]"
+        >
+          {missing}
+        </p>
+      )}
 
       {list.isLoading && <Skeleton className="h-24 w-full" />}
       {list.isError && !list.isLoading && (
