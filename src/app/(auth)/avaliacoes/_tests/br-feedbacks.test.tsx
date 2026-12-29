@@ -74,13 +74,13 @@ const pageOf = (data: FeedbackRow[], nextCursor: string | null = null, total = d
   total: { value: total, approx: false },
 });
 
-const httpError = (status: number) =>
+const httpError = (status: number, code?: string) =>
   new AxiosError("x", "ERR", undefined, undefined, {
     status,
     statusText: "",
     headers: {},
     config: { headers: new AxiosHeaders() },
-    data: {},
+    data: code ? { error: { code, message: "x" } } : {},
   });
 
 function renderPage() {
@@ -205,11 +205,20 @@ describe("/avaliacoes: Bares e Restaurantes em páginas (L05)", () => {
   });
 
   it("avaliação que não existe mais (404)", async () => {
-    vi.mocked(getFeedbackDetail).mockRejectedValue(httpError(404));
+    vi.mocked(getFeedbackDetail).mockRejectedValue(httpError(404, "FEEDBACK_NOT_FOUND"));
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /Ver perfil de Bar Exemplo/ }));
     expect(await screen.findByText("Esta avaliação não existe mais.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+  });
+
+  it("404 sem o código (rota ausente, proxy) é erro, com Tentar de novo", async () => {
+    vi.mocked(getFeedbackDetail).mockRejectedValue(httpError(404));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Ver perfil de Bar Exemplo/ }));
+    expect(await screen.findByText("Não conseguimos carregar o contato.")).toBeInTheDocument();
+    expect(screen.queryByText("Esta avaliação não existe mais.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
   });
 
   it("sem nome vira Sem nome, sem código; sem o outro lado, travessão", async () => {

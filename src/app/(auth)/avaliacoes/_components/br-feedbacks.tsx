@@ -171,7 +171,7 @@ export function BrFeedbacks() {
   const contact = detail.data
     ? undefined
     : detail.isError && !detail.isFetching
-      ? apiErrorOf(detail.error).status === 404
+      ? apiErrorOf(detail.error).code === "FEEDBACK_NOT_FOUND"
         ? { state: "missing" as const }
         : { state: "error" as const, onRetry: () => void detail.refetch() }
       : { state: "loading" as const };
