@@ -321,6 +321,11 @@ export function notArrivedDecisionResultText(
   }
 }
 
+/**
+ * Cópia exata de `NOT_ARRIVED_REVIEW_BOTH_SIDES_NOTE` da API (`arrival-check-policy.ts`): é por este
+ * texto que se reconhece o caso fechado. Mudou lá, muda aqui. A API no ar (662cf36b1)
+ * ainda não grava a nota: o caso fechado só é reconhecido depois do deploy da API que a grava.
+ */
 const BOTH_SIDES_NOTE = "Falta confirmada: a empresa e o freelancer disseram que ele não foi";
 
 /**
