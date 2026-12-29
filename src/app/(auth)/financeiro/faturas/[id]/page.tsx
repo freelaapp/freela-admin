@@ -27,6 +27,7 @@ import {
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
 import { InvoiceDebitNoteBlock } from "../../_components/invoice-debit-note-block";
 import { InvoiceActions, NfseReissueAction } from "../../_components/invoice-action-dialogs";
+import { InvoiceOperationActions } from "../../_components/invoice-operation-dialog";
 import { InvoiceNfseBlock, InvoiceSubscriptionNfseList } from "../../_components/invoice-nfse-block";
 import { InvoiceSituationBadge } from "../../_components/invoice-situation-badge";
 
@@ -350,6 +351,7 @@ function InvoiceDetail({ detail }: { detail: AdminInvoiceDetail }) {
 
       <Section title="Ações">
         <InvoiceActions detail={detail} />
+        <InvoiceOperationActions detail={detail} />
       </Section>
 
       <Section title="Cobranças Pix">

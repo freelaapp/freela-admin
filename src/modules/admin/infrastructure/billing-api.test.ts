@@ -8,6 +8,9 @@ vi.mock("@/modules/shared/infrastructure/authed-client", () => ({
 }));
 
 import {
+  cancelInvoice,
+  mergeInvoice,
+  previewInvoiceOperation,
   billingErrorOf,
   closeInvoiceNow,
   createBillingAdjustment,
@@ -547,6 +550,96 @@ describe("Nota de Débito desatualizada e versões (contrato 07, T2)", () => {
       status: "PENDING",
       number: null,
       failureReason: null,
+    });
+  });
+
+  const SIDE = {
+    id: "a",
+    number: "FAT-1",
+    status: "ISSUED",
+    periodStart: "2026-10-09",
+    periodEnd: "2026-10-15",
+    dueDate: "2026-10-19",
+    lineCount: 3,
+    serviceCount: 2,
+    totalInCents: 45000,
+  };
+  const PREVIEW = {
+    kind: "CANCEL",
+    allowed: true,
+    blockers: [],
+    source: { before: SIDE, after: SIDE },
+    target: null,
+    totalCalc: "conta",
+    effects: ["efeito"],
+    expected: {
+      sourceTotalInCents: 45000,
+      sourceLineCount: 3,
+      targetTotalInCents: null,
+      targetLineCount: null,
+    },
+  };
+
+  it("detalhe: juntar e cancelar só entram quando a API manda; candidata quebrada sai", async () => {
+    get.mockResolvedValueOnce({ data: { data: { actions: { resend: { enabled: true } } } } });
+    expect((await getAdminInvoice("inv-1")).actions).toStrictEqual({ resend: { enabled: true } });
+
+    const good = { id: "b", number: "FAT-2", totalInCents: 100, dueDate: "2026-10-19" };
+    get.mockResolvedValueOnce({
+      data: {
+        data: {
+          actions: {
+            merge: { enabled: true, reason: null, candidates: [good, { id: "c" }] },
+            cancel: { enabled: "sim" },
+          },
+        },
+      },
+    });
+    expect((await getAdminInvoice("inv-1")).actions).toStrictEqual({
+      merge: { enabled: true, reason: null, candidates: [good] },
+    });
+  });
+
+  it("prévia: manda só o que a rota aceita e devolve o expected com as quatro chaves", async () => {
+    get.mockResolvedValueOnce({
+      data: { data: { ...PREVIEW, expected: { ...PREVIEW.expected, extra: 1 } } },
+    });
+    await expect(previewInvoiceOperation("inv 1", { kind: "CANCEL" })).resolves.toStrictEqual(PREVIEW);
+    expect(get).toHaveBeenLastCalledWith("/billing/invoices/inv%201/operation-preview", {
+      params: { kind: "CANCEL" },
+    });
+
+    get.mockResolvedValueOnce({ data: { data: { ...PREVIEW, expected: { sourceTotalInCents: 1 } } } });
+    await expect(previewInvoiceOperation("inv-1", { kind: "CANCEL" })).rejects.toThrow();
+    // Juntar sem o lado do destino não é prévia.
+    get.mockResolvedValueOnce({ data: { data: { ...PREVIEW, kind: "MERGE" } } });
+    await expect(
+      previewInvoiceOperation("inv-1", { kind: "MERGE", targetInvoiceId: "b" }),
+    ).rejects.toThrow();
+  });
+
+  it("juntar e cancelar: corpos exatos e resposta lida campo a campo", async () => {
+    const input = { requestId: "r-1", reason: "  motivo ok  ", expected: PREVIEW.expected };
+    post.mockResolvedValueOnce({ data: { data: { status: "OUTRA" } } });
+    await expect(mergeInvoice("inv-1", { ...input, targetInvoiceId: "b" })).resolves.toStrictEqual({
+      status: null,
+      steps: [],
+      sourceInvoice: null,
+      targetInvoice: null,
+    });
+    expect(post).toHaveBeenLastCalledWith("/billing/invoices/inv-1/merge", {
+      requestId: "r-1",
+      targetInvoiceId: "b",
+      reason: "motivo ok",
+      expected: PREVIEW.expected,
+    });
+
+    post.mockResolvedValueOnce({ data: { data: { status: "DONE" } } });
+    await cancelInvoice("inv-1", input);
+    expect(post).toHaveBeenLastCalledWith("/billing/invoices/inv-1/cancel", {
+      requestId: "r-1",
+      reason: "motivo ok",
+      expected: PREVIEW.expected,
     });
   });
 

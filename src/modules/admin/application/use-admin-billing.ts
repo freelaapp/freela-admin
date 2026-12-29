@@ -9,6 +9,11 @@ import {
 } from "@tanstack/react-query";
 import { apiErrorOf } from "../infrastructure/api-error";
 import {
+  cancelInvoice,
+  mergeInvoice,
+  previewInvoiceOperation,
+  type InvoiceOperationKind,
+  type InvoiceOperationRequest,
   closeInvoiceNow,
   createBillingAdjustment,
   getAdminInvoice,
@@ -124,6 +129,8 @@ const STALE_CODES = new Set([
   "DEBIT_NOTE_NOT_FOUND",
   "INVOICE_CANCELLED",
   "INVOICE_CHANGED",
+  "INVOICE_ALREADY_PAID",
+  "INVOICE_OPERATION_IN_PROGRESS",
 ]);
 
 function refreshIfStale(qc: QueryClient, error: unknown) {
@@ -218,4 +225,45 @@ export function useRefreshDebitNote(id: string) {
     onSuccess: () => invalidateAfterAction(qc),
     onError: (error) => refreshIfStale(qc, error),
   });
+}
+
+/**
+ * A prévia de juntar ou cancelar. Fora do prefixo `admin/billing` e sem
+ * recarregar sozinha: a confirmação leva o `expected` do que está na tela. Só
+ * muda quando a pessoa troca de fatura ou pede de novo.
+ */
+export function useInvoiceOperationPreview(
+  id: string,
+  input: { kind: InvoiceOperationKind; targetInvoiceId?: string },
+  options: { enabled: boolean },
+) {
+  return useQuery({
+    queryKey: ["admin", "billing-operation-preview", id, input],
+    queryFn: () => previewInvoiceOperation(id, input),
+    enabled: options.enabled,
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+  });
+}
+
+/** Confirma a operação: juntar (com `targetInvoiceId`) ou cancelar. */
+export function useStartInvoiceOperation(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: InvoiceOperationRequest & { targetInvoiceId?: string }) =>
+      input.targetInvoiceId
+        ? mergeInvoice(id, { ...input, targetInvoiceId: input.targetInvoiceId })
+        : cancelInvoice(id, input),
+    onSuccess: () => invalidateAfterAction(qc),
+    onError: (error) => refreshIfStale(qc, error),
+  });
+}
+
+/** Relê o que depende da fatura (pedido que ficou sem resposta). */
+export function useRefreshBilling() {
+  const qc = useQueryClient();
+  return () => invalidateAfterAction(qc);
 }

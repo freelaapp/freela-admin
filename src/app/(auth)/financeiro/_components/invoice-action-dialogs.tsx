@@ -81,8 +81,8 @@ export function actionErrorMessage(err: unknown): string {
   return message ?? "Não foi possível concluir. Tente de novo.";
 }
 
-/** Id do pedido do ajuste (uuid v4), gerado uma vez por abertura do diálogo. */
-function newRequestId(): string {
+/** Id do pedido (uuid v4) do ajuste e da operação de fatura;, gerado uma vez por abertura do diálogo. */
+export function newRequestId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }
@@ -220,6 +220,7 @@ export function ActionDialog({
   onSubmit,
   onClose,
   submitTone = "primary",
+  closeLabel = "Cancelar",
 }: {
   title: string;
   description?: React.ReactNode;
@@ -237,6 +238,8 @@ export function ActionDialog({
   error: string | null;
   onSubmit: () => void;
   onClose: () => void;
+  /** O botão que só fecha. Muda onde "Cancelar" é a própria ação (cancelar fatura). */
+  closeLabel?: string;
 }) {
   const titleId = useId();
   return (
@@ -278,7 +281,7 @@ export function ActionDialog({
             disabled={pending}
             className="w-full border-[#e5e5e5] text-[#737373] hover:bg-[#f7f7f7] sm:w-auto"
           >
-            Cancelar
+            {closeLabel}
           </Button>
           <Button
             onClick={onSubmit}

@@ -171,6 +171,18 @@ export interface ActionState {
   reason: string | null;
 }
 
+/** Outra fatura em aberto, com o mesmo CNPJ e vencimento, que pode receber esta. */
+export interface MergeCandidate {
+  id: string;
+  number: string;
+  totalInCents: number;
+  dueDate: DateKey;
+}
+
+export interface InvoiceMergeAction extends ActionState {
+  candidates: MergeCandidate[];
+}
+
 export interface TakerSnapshot {
   name: string | null;
   document: string | null;
@@ -421,6 +433,12 @@ export interface AdminInvoiceDetail {
       /** Frase pronta da API quando a nota vai sair com outro valor (contrato 07, 6.3). */
       notice?: string;
     };
+    /**
+     * Juntar e cancelar (contrato 07, 9.7): só com `INVOICE_OPERATIONS_ENABLED`
+     * na API. Ausente = a tela não mostra o botão.
+     */
+    merge?: InvoiceMergeAction;
+    cancel?: ActionState;
   };
   /**
    * A NFS-e da fatura (API-3g). `null` antes do pagamento, na cancelada, na
@@ -706,6 +724,33 @@ export async function listAdminInvoices(params: AdminInvoiceListParams = {}): Pr
   };
 }
 
+function actionStateOf(raw: unknown): ActionState | undefined {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return typeof r.enabled === "boolean" ? { enabled: r.enabled, reason: textOrNull(r.reason) } : undefined;
+}
+
+/** `actions.merge`/`cancel` conferidos; o que vier quebrado sai, com os outros botões intactos. */
+function operationActionsOf(actions: Record<string, unknown>): Record<string, unknown> {
+  const { merge: rawMerge, cancel: rawCancel, ...rest } = actions;
+  const merge = actionStateOf(rawMerge);
+  const cancel = actionStateOf(rawCancel);
+  const list = (rawMerge as { candidates?: unknown } | undefined)?.candidates;
+  const candidates = (Array.isArray(list) ? list : []).flatMap((item: unknown) => {
+    const c = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+    const id = textOrNull(c.id);
+    const number = textOrNull(c.number);
+    const totalInCents = centsOrNull(c.totalInCents);
+    const dueDate = dateKeyOrNull(c.dueDate);
+    if (!id || !number || totalInCents === null || !dueDate) return [];
+    return [{ id, number, totalInCents, dueDate }];
+  });
+  return {
+    ...rest,
+    ...(merge ? { merge: { ...merge, candidates } } : {}),
+    ...(cancel ? { cancel } : {}),
+  };
+}
+
 export async function getAdminInvoice(id: string): Promise<AdminInvoiceDetail> {
   const res = await billingApi.get(invoicePath(id));
   const detail = res.data.data;
@@ -716,6 +761,9 @@ export async function getAdminInvoice(id: string): Promise<AdminInvoiceDetail> {
       ? {}
       : { subscriptionNfse: adminSubscriptionNfseOf(detail.subscriptionNfse) }),
     ...(detail?.debitNote === undefined ? {} : { debitNote: adminDebitNoteOf(detail.debitNote) }),
+    ...(detail?.actions?.merge === undefined && detail?.actions?.cancel === undefined
+      ? {}
+      : { actions: operationActionsOf(detail.actions) }),
   };
 }
 
@@ -861,6 +909,198 @@ export async function reissueInvoiceNfse(
     number: textOrNull(raw.number),
     failureReason: textOrNull(raw.failureReason),
   };
+}
+
+// ─── Juntar e cancelar fatura (contrato 07, 9.7) ──────────────────────────────
+
+export type InvoiceOperationKind = "MERGE" | "CANCEL";
+
+/** Uma fatura como está ou como ficaria, na prévia. */
+export interface InvoiceSide {
+  id: string;
+  number: string;
+  status: string;
+  periodStart: DateKey;
+  periodEnd: DateKey;
+  dueDate: DateKey;
+  lineCount: number;
+  serviceCount: number;
+  totalInCents: number;
+}
+
+/** Os números que a pessoa viu: voltam para a API junto com a confirmação. */
+export interface InvoiceOperationExpected {
+  sourceTotalInCents: number;
+  sourceLineCount: number;
+  targetTotalInCents: number | null;
+  targetLineCount: number | null;
+}
+
+/** A parte da prévia que a tela mostra. Os textos vêm prontos da API. */
+export interface InvoiceOperationPreview {
+  kind: InvoiceOperationKind;
+  allowed: boolean;
+  blockers: Array<{ code: string; message: string }>;
+  source: { before: InvoiceSide; after: InvoiceSide };
+  /** Só ao juntar. */
+  target: { before: InvoiceSide; after: InvoiceSide } | null;
+  totalCalc: string;
+  effects: string[];
+  expected: InvoiceOperationExpected;
+}
+
+export type InvoiceOperationStatus = "RUNNING" | "ATTENTION" | "DONE" | "ABORTED" | "CLOSED";
+
+/** A resposta do pedido: só o que o aviso de depois precisa. */
+export interface InvoiceOperationResult {
+  /** `null` = a API mandou outra coisa (a tela não afirma o resultado). */
+  status: InvoiceOperationStatus | null;
+  steps: Array<{ key: string; label: string; state: string; detail: string | null }>;
+  sourceInvoice: { id: string; number: string } | null;
+  targetInvoice: { id: string; number: string } | null;
+}
+
+const OPERATION_STATUSES: ReadonlySet<string> = new Set([
+  "RUNNING",
+  "ATTENTION",
+  "DONE",
+  "ABORTED",
+  "CLOSED",
+]);
+
+const recordOf = (value: unknown): Record<string, unknown> =>
+  (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+
+/**
+ * A prévia é o que a pessoa confirma: qualquer pedaço quebrado derruba a
+ * leitura inteira (a tela mostra erro, nunca uma prévia pela metade).
+ */
+function previewOf(raw: unknown): InvoiceOperationPreview {
+  const broken = () => new Error("Prévia fora do formato.");
+  const text = (value: unknown): string => {
+    if (typeof value !== "string" || value === "") throw broken();
+    return value;
+  };
+  const cents = (value: unknown): number => {
+    const read = centsOrNull(value);
+    // Total negativo não existe em fatura; contagem também não.
+    if (read === null) throw broken();
+    return read;
+  };
+  const side = (value: unknown): InvoiceSide => {
+    const s = recordOf(value);
+    return {
+      id: text(s.id),
+      number: text(s.number),
+      status: text(s.status),
+      periodStart: text(s.periodStart),
+      periodEnd: text(s.periodEnd),
+      dueDate: text(s.dueDate),
+      lineCount: cents(s.lineCount),
+      serviceCount: cents(s.serviceCount),
+      totalInCents: cents(s.totalInCents),
+    };
+  };
+  const pair = (value: unknown) => {
+    const p = recordOf(value);
+    return { before: side(p.before), after: side(p.after) };
+  };
+
+  const r = recordOf(raw);
+  if (r.kind !== "MERGE" && r.kind !== "CANCEL") throw broken();
+  if (typeof r.allowed !== "boolean" || !Array.isArray(r.blockers) || !Array.isArray(r.effects)) {
+    throw broken();
+  }
+  const merge = r.kind === "MERGE";
+  const e = recordOf(r.expected);
+  return {
+    kind: r.kind,
+    allowed: r.allowed,
+    blockers: r.blockers.map((item: unknown) => ({
+      code: text(recordOf(item).code),
+      message: text(recordOf(item).message),
+    })),
+    source: pair(r.source),
+    target: merge ? pair(r.target) : null,
+    totalCalc: text(r.totalCalc),
+    effects: r.effects.map(text),
+    expected: {
+      sourceTotalInCents: cents(e.sourceTotalInCents),
+      sourceLineCount: cents(e.sourceLineCount),
+      targetTotalInCents: merge ? cents(e.targetTotalInCents) : null,
+      targetLineCount: merge ? cents(e.targetLineCount) : null,
+    },
+  };
+}
+
+function operationResultOf(raw: unknown): InvoiceOperationResult {
+  const r = recordOf(raw);
+  const invoice = (value: unknown) => {
+    const id = textOrNull(recordOf(value).id);
+    const number = textOrNull(recordOf(value).number);
+    return id && number ? { id, number } : null;
+  };
+  return {
+    status:
+      typeof r.status === "string" && OPERATION_STATUSES.has(r.status)
+        ? (r.status as InvoiceOperationStatus)
+        : null,
+    steps: (Array.isArray(r.steps) ? r.steps : []).map((item: unknown) => {
+      const s = recordOf(item);
+      return {
+        key: textOrNull(s.key) ?? "",
+        label: textOrNull(s.label) ?? "",
+        state: textOrNull(s.state) ?? "",
+        detail: textOrNull(s.detail),
+      };
+    }),
+    sourceInvoice: invoice(r.sourceInvoice),
+    targetInvoice: invoice(r.targetInvoice),
+  };
+}
+
+/** O que aconteceria. Não grava nada. */
+export async function previewInvoiceOperation(
+  id: string,
+  input: { kind: InvoiceOperationKind; targetInvoiceId?: string },
+): Promise<InvoiceOperationPreview> {
+  const res = await billingApi.get(`${invoicePath(id)}/operation-preview`, {
+    params: compact({ kind: input.kind, targetInvoiceId: input.targetInvoiceId }),
+  });
+  return previewOf(res.data?.data);
+}
+
+export interface InvoiceOperationRequest {
+  /** O mesmo pedido repetido (clique duplo, queda de rede) não cria outra operação. */
+  requestId: string;
+  reason: string;
+  expected: InvoiceOperationExpected;
+}
+
+/** A fatura `id` entra na `targetInvoiceId` e deixa de existir. */
+export async function mergeInvoice(
+  id: string,
+  input: InvoiceOperationRequest & { targetInvoiceId: string },
+): Promise<InvoiceOperationResult> {
+  const res = await billingApi.post(`${invoicePath(id)}/merge`, {
+    requestId: input.requestId,
+    targetInvoiceId: input.targetInvoiceId,
+    reason: input.reason.trim(),
+    expected: input.expected,
+  });
+  return operationResultOf(res.data?.data);
+}
+
+export async function cancelInvoice(
+  id: string,
+  input: InvoiceOperationRequest,
+): Promise<InvoiceOperationResult> {
+  const res = await billingApi.post(`${invoicePath(id)}/cancel`, {
+    requestId: input.requestId,
+    reason: input.reason.trim(),
+    expected: input.expected,
+  });
+  return operationResultOf(res.data?.data);
 }
 
 /** Fecha agora uma fatura extraordinária com o que está aberto. */
