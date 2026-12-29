@@ -22,6 +22,11 @@ export interface ExportButtonProps {
   warning?: string;
   /** false enquanto a rota não grava o registro: esconde a frase "Fica registrado". */
   recorded: boolean;
+  /**
+   * A lista está trocando de filtro: o total na mão ainda é o anterior. Toda tela ligada ao
+   * `useServerTable` passa `updating={table.isFiltering}`.
+   */
+  updating?: boolean;
 }
 
 /** A última linha que a API escreve quando a exportação falha no meio. */
@@ -36,7 +41,7 @@ const TEXTS = {
   failed: "Não conseguimos gerar a planilha. Confira a conexão e tente de novo.",
 };
 
-export function ExportButton({ download, noun, total, activeFilters, personalData, warning, recorded }: ExportButtonProps) {
+export function ExportButton({ download, noun, total, activeFilters, personalData, warning, recorded, updating = false }: ExportButtonProps) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<"idle" | "running" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +49,7 @@ export function ExportButton({ download, noun, total, activeFilters, personalDat
   const trigger = useRef<HTMLButtonElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
-  const nothing = total?.value === 0;
+  const nothing = !updating && total?.value === 0;
 
   useEffect(() => {
     if (open) title.current?.focus();
@@ -91,7 +96,7 @@ export function ExportButton({ download, noun, total, activeFilters, personalDat
         ref={trigger}
         type="button"
         variant="outline"
-        disabled={nothing}
+        disabled={nothing || (updating && !open)}
         onClick={() => setOpen(true)}
         className={`h-11 md:h-9 ${BUTTON_FOCUS}`}
       >
@@ -118,7 +123,8 @@ export function ExportButton({ download, noun, total, activeFilters, personalDat
             Baixar planilha
           </h2>
           <div className="mt-3 max-h-[55vh] space-y-2 overflow-y-auto text-sm text-[#525252]">
-            {total && (
+            {updating && <p>Atualizando a lista…</p>}
+            {!updating && total && (
               <p>
                 Vão sair {total.approx ? "cerca de " : ""}
                 {formatCount(total.value)} {total.value === 1 ? noun.one : noun.many}.
@@ -152,7 +158,7 @@ export function ExportButton({ download, noun, total, activeFilters, personalDat
               {status === "done" ? "Fechar" : "Cancelar"}
             </Button>
             {status !== "done" && (
-              <Button type="button" variant="secondary" onClick={() => void start()} disabled={status === "running"} className={`h-11 md:h-9 ${BUTTON_FOCUS}`}>
+              <Button type="button" variant="secondary" onClick={() => void start()} disabled={status === "running" || updating} className={`h-11 md:h-9 ${BUTTON_FOCUS}`}>
                 Baixar
               </Button>
             )}

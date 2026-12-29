@@ -135,6 +135,32 @@ describe("ExportButton", () => {
     expect(signal?.aborted).toBe(false);
   });
 
+  it("com a lista atualizando não mostra o total antigo nem deixa baixar", () => {
+    const props: ExportButtonProps = {
+      download: vi.fn(async () => file("nome\n")),
+      noun: NOUN,
+      total: { value: 120, approx: false },
+      activeFilters: [],
+      personalData: "nome",
+      recorded: false,
+    };
+    const view = render(<ExportButton {...props} updating />);
+    expect(screen.getByRole("button", { name: "Baixar planilha" })).toBeDisabled();
+
+    // O filtro pode trocar com o diálogo já aberto.
+    view.rerender(<ExportButton {...props} />);
+    openDialog();
+    view.rerender(<ExportButton {...props} updating />);
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("120");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Atualizando a lista…");
+    expect(screen.getByRole("button", { name: "Baixar" })).toBeDisabled();
+  });
+
+  it("atualizando, um zero antigo não diz que não há linhas", () => {
+    mount({ total: { value: 0, approx: false }, updating: true });
+    expect(screen.queryByText("Não há linhas para baixar com esses filtros.")).not.toBeInTheDocument();
+  });
+
   it("zero linhas desliga o botão e diz por quê", () => {
     mount({ total: { value: 0, approx: false } });
     expect(screen.getByRole("button", { name: "Baixar planilha" })).toBeDisabled();
