@@ -7,8 +7,8 @@ import { Download, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { blobText, downloadBlob, rethrowBlobError } from "@/lib/download-blob";
-import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
-import { formatCount, type ListNoun } from "@/modules/shared/domain/server-list-texts";
+import { apiErrorOf, type ApiError } from "@/modules/admin/infrastructure/api-error";
+import { failureText, formatCount, type ListNoun } from "@/modules/shared/domain/server-list-texts";
 
 export interface ExportButtonProps {
   /** Baixa o arquivo. Passar `timeout: 0` e o `signal` no pedido (e `responseType: "blob"`). */
@@ -38,8 +38,18 @@ const BUTTON_FOCUS = "focus-visible:ring-[#1d1d1b] focus-visible:ring-offset-2";
 const TEXTS = {
   incomplete: "O arquivo saiu incompleto e não foi salvo. Tente de novo.",
   running: "Já há uma exportação em andamento. Tente de novo em um minuto.",
-  failed: "Não conseguimos gerar a planilha. Confira a conexão e tente de novo.",
+  offline: "Não conseguimos gerar a planilha. Confira a conexão e tente de novo.",
+  server: "O servidor não conseguiu gerar a planilha. Tente de novo em alguns minutos.",
+  failed: "Não conseguimos gerar a planilha. Tente de novo em alguns minutos.",
 };
+
+/** Só a falha sem resposta manda olhar a conexão. */
+function exportFailureText({ status, code }: ApiError, noun: ListNoun) {
+  if (code === "EXPORT_RUNNING") return TEXTS.running;
+  if (status === null) return TEXTS.offline;
+  if (status === 403) return failureText("forbidden", noun);
+  return status >= 500 ? TEXTS.server : TEXTS.failed;
+}
 
 export function ExportButton({ download, noun, total, activeFilters, personalData, warning, recorded, updating = false }: ExportButtonProps) {
   const [open, setOpen] = useState(false);
@@ -85,7 +95,7 @@ export function ExportButton({ download, noun, total, activeFilters, personalDat
       // Pedido em Blob: o corpo do erro também chega como Blob.
       const read = await rethrowBlobError(failure).catch(apiErrorOf);
       if (controller.signal.aborted) return;
-      setError(read.code === "EXPORT_RUNNING" ? TEXTS.running : TEXTS.failed);
+      setError(exportFailureText(read, noun));
       setStatus("idle");
     }
   };

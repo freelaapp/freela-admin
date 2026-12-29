@@ -99,7 +99,28 @@ describe("ExportButton", () => {
     mount({ download: vi.fn(async () => Promise.reject(new Error("caiu"))) });
     openDialog();
     confirm();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não conseguimos gerar a planilha.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não conseguimos gerar a planilha. Confira a conexão e tente de novo.");
+  });
+
+  const httpFailure = (status: number, body: string) =>
+    vi.fn(async () => {
+      throw Object.assign(new Error(String(status)), {
+        isAxiosError: true,
+        response: { status, data: new Blob([body]) },
+      });
+    });
+
+  it.each([
+    [403, JSON.stringify({ error: { code: "FORBIDDEN" } }), "Seu acesso não inclui esta lista. Peça a liberação a quem cuida dos usuários do painel."],
+    [500, JSON.stringify({ error: { code: "INTERNAL" } }), "O servidor não conseguiu gerar a planilha. Tente de novo em alguns minutos."],
+    [502, "<html>Bad Gateway</html>", "O servidor não conseguiu gerar a planilha. Tente de novo em alguns minutos."],
+    [429, JSON.stringify({ error: { code: "TOO_MANY_REQUESTS" } }), "Não conseguimos gerar a planilha. Tente de novo em alguns minutos."],
+  ])("falha %i não manda conferir a conexão", async (status, body, text) => {
+    mount({ download: httpFailure(status, body) });
+    openDialog();
+    confirm();
+    expect((await screen.findByRole("alert")).textContent).toBe(text);
+    expect(downloadBlob).not.toHaveBeenCalled();
   });
 
   it("Cancelar interrompe e não salva o que chegar depois", async () => {
