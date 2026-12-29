@@ -338,18 +338,18 @@ describe("Conversas (fatia 7b)", () => {
     ).toHaveAttribute("href", "/fila-do-suporte/solicitacoes/sol-1");
   });
 
-  it("trocar de opção limpa o campo, avisa e deixa voltar", async () => {
+  it("trocar de opção mostra o outro campo vazio, avisa que o texto ficou guardado e deixa voltar", async () => {
     await show(detail(chatStage()));
-    const gone = "O texto foi apagado porque esta opção usa outro campo.";
+    const kept = "O que você escreveu ficou guardado na outra opção.";
     fireEvent.click(radio("Encerrar a conversa"));
     write(noteBox()!, "Texto só da equipe.");
     fireEvent.click(radio("Responder"));
     expect(messageBox()).toHaveValue("");
-    expect(screen.getByText(gone)).toBeInTheDocument();
+    expect(screen.getByText(kept)).toBeInTheDocument();
     click("Trazer de volta para lá");
     expect(radio("Encerrar a conversa")).toBeChecked();
     expect(noteBox()).toHaveValue("Texto só da equipe.");
-    expect(screen.queryByText(gone)).toBeNull();
+    expect(screen.queryByText(kept)).toBeNull();
     expect(api.decideCase).not.toHaveBeenCalled();
   });
 

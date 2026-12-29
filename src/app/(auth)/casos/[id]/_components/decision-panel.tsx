@@ -64,7 +64,7 @@ const RED = ["NO_SHOW", "NOT_ARRIVED_CONFIRMED", "SUSPEND"];
 const SIDE_SHORTCUTS = ["Falei com a empresa", "Falei com o freelancer", "Ninguém atendeu"];
 const CHECKS = ["EFFECT_REVIEWED", "TEAM_DONE"];
 const REPLY = "REQUEST_REPLY";
-const ERASED = "O texto foi apagado porque esta opção usa outro campo.";
+const KEPT_ELSEWHERE = "O que você escreveu ficou guardado na outra opção.";
 /** O nome do campo no erro da API e em `choice.fields`. */
 const FIELD_NAMES: Record<string, string> = {
   suspensionDays: "SUSPENSION_DAYS",
@@ -230,7 +230,7 @@ function Answers(
   const unconfirmed =
     !!option?.fields.includes("WITHDRAWAL_NOT_SENT") && !details.withdrawalNotSentConfirmed;
   // A opção do outro campo da conversa, para quem tinha escrito lá.
-  const erased =
+  const otherField =
     form && !inFlight && option && (isReply ? !message && !!note : !note && !!message)
       ? options.find((o) => o.enabled && o.choice === (isReply ? "REQUEST_CLOSE" : REPLY))
       : undefined;
@@ -488,16 +488,16 @@ function Answers(
           )}
         </fieldset>
       )}
-      {erased && (
+      {otherField && (
         <p className="flex flex-wrap items-center gap-2 rounded-lg bg-[#fffbeb] p-3">
-          {ERASED}
+          {KEPT_ELSEWHERE}
           <Button
             type="button"
             variant="outline"
             className={TOUCH}
             onClick={() => {
               setError(null);
-              decision.pick(erased);
+              decision.pick(otherField);
             }}
           >
             Trazer de volta para lá
