@@ -6,14 +6,26 @@ import {
   updateAdminContractor,
   type UpdateAdminContractorPayload,
 } from "../infrastructure/admin-api";
+import { getAdminContractor } from "../infrastructure/admin-lists-api";
 
-/** `enabled = false` não consulta (ex.: "Endereços a conferir" só pede ao abrir o "Editar"). */
+/** `enabled = false` não consulta (ex.: Relatórios só pede no relatório que usa a lista). */
 export function useAdminContractors(enabled: boolean = true) {
   return useQuery({
     queryKey: ["admin", "contractors"],
     queryFn: getAdminContractors,
     staleTime: 30000,
     enabled,
+  });
+}
+
+/** Uma empresa inteira, para editar. Sem memória: o formulário abre com o que está no banco. */
+export function useAdminContractor(id: string) {
+  return useQuery({
+    queryKey: ["admin", "contractors", "detail", id],
+    queryFn: () => getAdminContractor(id),
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
   });
 }
 

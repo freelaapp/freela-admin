@@ -25,6 +25,7 @@ const h = vi.hoisted(() => ({
   refetch: vi.fn(),
   mutateAsync: vi.fn(),
   contractors: [] as ContractorItem[],
+  detailError: null as unknown,
 }));
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
@@ -43,7 +44,11 @@ vi.mock("@/modules/admin/application/use-address-review", () => ({
   usePinContractorLocation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 vi.mock("@/modules/admin/application/use-admin-contractors", () => ({
-  useAdminContractors: () => ({ data: h.contractors, isLoading: false, isError: false }),
+  useAdminContractor: (id: string) => {
+    const data = h.contractors.find((c) => c.id === id);
+    const error = data ? null : (h.detailError ?? axiosError(404, { error: { code: "CONTRACTOR_NOT_FOUND" } }));
+    return { data, isError: !data, error, refetch: h.refetch };
+  },
   useAdminUpdateContractor: () => ({ mutateAsync: h.mutateAsync, isPending: false }),
 }));
 // Sonda: prova com que empresa e local o "Fixar no mapa" abriu (o mapa tem teste próprio).
@@ -152,6 +157,8 @@ describe("Endereços a conferir", () => {
     h.listCalls = [];
     h.mutateAsync.mockReset();
     h.contractors = [fullContractor];
+    h.detailError = null;
+    h.refetch.mockReset();
     h.listFor = () => ({ data: view([empresa({})]) });
   });
 
@@ -306,10 +313,21 @@ describe("Endereços a conferir", () => {
     expect(within(result).queryByRole("button", { name: "Fixar no mapa" })).not.toBeInTheDocument();
   });
 
-  it("empresa que sumiu da lista de Empresas: aviso no lugar do formulário", () => {
+  it("empresa que não existe mais (404): aviso no lugar do formulário", () => {
     h.contractors = [];
     render(<EnderecosAConferirPage />);
     fireEvent.click(screen.getByRole("button", { name: "Corrigir endereço" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Não achamos esta empresa na lista de Empresas.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Esta empresa não existe mais.");
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+  });
+
+  it("outro erro ao ler a empresa: diz que não carregou e oferece tentar de novo", () => {
+    h.contractors = [];
+    h.detailError = axiosError(500, {});
+    render(<EnderecosAConferirPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Corrigir endereço" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Não conseguimos carregar os dados da empresa.");
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(h.refetch).toHaveBeenCalled();
   });
 });
