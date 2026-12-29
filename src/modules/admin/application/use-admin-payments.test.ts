@@ -8,7 +8,7 @@ describe("isDay (datas do endereço de Pagamentos)", () => {
     expect(isDay("2028-02-29")).toBe(true);
   });
 
-  it("recusa o que a API recusa: dia que não existe e outro formato", () => {
+  it("recusa dia ou mês que não existe e outro formato", () => {
     for (const value of ["2026-02-30", "2026-02-29", "2026-04-31", "2026-13-01", "2026-00-10", "29/12/2026", ""]) {
       expect(isDay(value), value).toBe(false);
     }
