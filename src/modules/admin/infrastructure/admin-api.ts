@@ -1827,62 +1827,6 @@ export async function getAdminFeedbacks(): Promise<FeedbackItem[]> {
 
 // ─── Financials ─────────────────────────────────────────────────────────────
 
-export interface PaymentItem {
-  id: string;
-  status: string;
-  value: number;
-  serviceAmountInCents: number;
-  correlationId: string;
-  paymentLinkUrl: string | null;
-  createdAt: string;
-  /** Meio (API-3e): `PIX`, `WALLET`, `INVOICE` (faturado, não é caixa)… Ausente em API anterior. */
-  method?: string | null;
-  provider?: string | null;
-  vacancyId?: string | null;
-  /** Empresa da vaga (Bares e Restaurantes). Nula sem vaga, em vaga do Casa ou em API anterior. */
-  companyName?: string | null;
-  contractorUserId?: string | null;
-}
-
-export async function getAdminPayments(): Promise<PaymentItem[]> {
-  const res = await adminApi.get("/payments");
-  return res.data.data;
-}
-
-export interface RepasseItem {
-  id: string;
-  vacancyId: string;
-  jobId: string;
-  providerGlobalId: string;
-  pixKey: string;
-  pixKeyType: string;
-  amountInCents: number;
-  status: string;
-  confirmedAt: string | null;
-  createdAt: string;
-  /** Aditivos (23/11/2026). API de antes não manda: a tela cai no id. */
-  failureReason?: string | null;
-  freelancerName?: string | null;
-  vacancyTitle?: string | null;
-  /**
-   * "Pago por fora": o dono pagou do próprio bolso. O `status` segue `COMPLETED`;
-   * é este bloco que troca o selo para "Pago por fora".
-   */
-  paidExternally?: {
-    at: string;
-    amountPaidInCents: number;
-    reason: string;
-    proof: string | null;
-    adminId: string;
-    adminName: string | null;
-  } | null;
-}
-
-export async function getAdminRepasses(): Promise<RepasseItem[]> {
-  const res = await adminApi.get("/repasses");
-  return res.data.data;
-}
-
 // ─── Dashboard financeiro (saldo ao vivo + fluxo) ────────────────────────────
 
 /**
