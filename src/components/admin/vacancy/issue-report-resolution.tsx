@@ -94,17 +94,22 @@ function LinhaValor({
  *  - **Cancelar + estornar** (reaproveita o fluxo de cancelamento da página).
  *  - **Arquivar relato** (sem ação financeira).
  *
+ * Com a falta confirmada, só sobra arquivar: não houve serviço a pagar nem vaga a cancelar.
+ *
  * NÃO notifica o freelancer (decisão do dono). As decisões de dinheiro/fiscal
  * são todas do admin.
  */
 export function IssueReportResolution({
   vacancy,
   report,
+  faltaConfirmada = false,
   onResolved,
   onRequestCancel,
 }: {
   vacancy: ResolvableVacancy;
   report: AdminJobIssueReport | null;
+  /** O freelancer não foi e a presença já fechou como falta. Ausente = as ações de sempre. */
+  faltaConfirmada?: boolean;
   /** Fecha o modal de detalhes e refresca (após uma resolução que grava). */
   onResolved: () => void;
   /** Abre o fluxo de cancelar + estornar da página (opcional). */
@@ -373,7 +378,11 @@ export function IssueReportResolution({
             </div>
 
             {/* Encerrar mais cedo (parcial) — só vaga decomposta */}
-            {money.decomposed ? (
+            {faltaConfirmada ? (
+              <p className="rounded-lg bg-[#f7f7f7] p-3 text-sm text-[#525252]">
+                Falta confirmada: a vaga está encerrada. Aqui só dá para arquivar o relato.
+              </p>
+            ) : money.decomposed ? (
               <div className="rounded-lg border border-[#eca826]/40 bg-[#eca826]/5 p-3 space-y-2.5">
                 <p className="text-sm font-semibold text-[#c97b0e]">
                   Encerrar mais cedo + pagamento parcial
@@ -496,17 +505,19 @@ export function IssueReportResolution({
           </div>
 
           <DialogFooter className="flex-wrap">
-            <Button
-              variant="outline"
-              onClick={finalizarCheio}
-              disabled={busy}
-              className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-              title="Paga o freelancer 100% (deu tudo certo apesar do relato)"
-            >
-              <CheckCircle2 className="w-4 h-4 mr-2" />
-              Finalizar cheio
-            </Button>
-            {onRequestCancel && (
+            {!faltaConfirmada && (
+              <Button
+                variant="outline"
+                onClick={finalizarCheio}
+                disabled={busy}
+                className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                title="Paga o freelancer 100% (deu tudo certo apesar do relato)"
+              >
+                <CheckCircle2 className="w-4 h-4 mr-2" />
+                Finalizar cheio
+              </Button>
+            )}
+            {onRequestCancel && !faltaConfirmada && (
               <Button
                 variant="outline"
                 onClick={() => {

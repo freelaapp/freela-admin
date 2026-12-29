@@ -117,7 +117,13 @@ vi.mock("@/components/admin/vacancy/vacancy-candidacy-list", () => ({
 vi.mock("@/components/admin/vacancy/vacancy-feedbacks-section", () => ({ VacancyFeedbacksSection: () => null }));
 vi.mock("@/components/admin/vacancy/vacancy-price-history-section", () => ({ VacancyPriceHistorySection: () => null }));
 vi.mock("@/components/admin/vacancy/issue-report-queue", () => ({ IssueReportQueue: () => null }));
-vi.mock("@/components/admin/vacancy/issue-report-resolution", () => ({ IssueReportResolution: () => null }));
+const relato = vi.hoisted(() => ({ last: undefined as { faltaConfirmada?: boolean } | undefined }));
+vi.mock("@/components/admin/vacancy/issue-report-resolution", () => ({
+  IssueReportResolution: (props: { faltaConfirmada?: boolean }) => {
+    relato.last = props;
+    return null;
+  },
+}));
 vi.mock("../_components/vacancy-board", () => ({ VacancyBoard: () => null }));
 vi.mock("../_components/support-auto-settings-dialog", () => ({ SupportAutoSettingsDialog: () => null }));
 vi.mock("../_components/vacancy-dispatch-cell", () => ({ VacancyDispatchCell: () => null }));
@@ -304,6 +310,70 @@ describe("detalhe da vaga: modo operacional", () => {
     });
     expect(desvincular).toBeDisabled();
     expect(desvincular).toHaveAccessibleDescription("O serviço já terminou. Não dá para desvincular.");
+  });
+
+  // A falta confirmada deixa a vaga CLOSED e o serviço COMPLETED: "Finalizar e pagar" gravava um
+  // repasse que falhou, de valor zero, e não há vaga a cancelar.
+  describe("falta confirmada: sem 'Finalizar e pagar' nem 'Cancelar Vaga'", () => {
+    const FRASE = "Falta confirmada: a vaga está encerrada e não há o que finalizar nem cancelar.";
+    const comServico = (over: Partial<VacancyItem> = {}): VacancyItem => ({
+      ...vagaFechada(),
+      job: { id: "job-1", status: "COMPLETED" },
+      ...over,
+    });
+
+    it("some com os dois botões, diz por quê e avisa o relato de problema", () => {
+      state.vacancies = [
+        comServico({ ops: opsCom({ presence: presencaCom("NO_SHOW_CONFIRMED", "Falta confirmada") }) }),
+      ];
+      abrirModal();
+      expect(screen.queryByRole("button", { name: "Finalizar e pagar" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Cancelar Vaga" })).toBeNull();
+      expect(screen.getByText(FRASE)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Fechar" })).toBeInTheDocument();
+      expect(relato.last?.faltaConfirmada).toBe(true);
+    });
+
+    it("vale o detalhe relido (60 s) quando a lista ainda é a de antes da decisão", () => {
+      state.vacancies = [
+        comServico({ ops: opsCom({ presence: presencaCom("IN_SUPPORT_REVIEW", "Em verificação pelo suporte") }) }),
+      ];
+      ops.data = {
+        ...opsCom({ presence: presencaCom("NO_SHOW_CONFIRMED", "Falta confirmada") }),
+        vacancyId: "vac-1",
+        jobId: "job-1",
+        principal: null,
+        contractor: { name: null, contactPhone: null },
+        start: null,
+        reserves: [],
+      };
+      abrirModal();
+      expect(screen.queryByRole("button", { name: "Finalizar e pagar" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Cancelar Vaga" })).toBeNull();
+      expect(screen.getByText(FRASE)).toBeInTheDocument();
+    });
+
+    it.each([
+      ["sem o bloco", undefined],
+      ["bloco nulo", null],
+      ["presença nula", opsCom()],
+      ["compareceu", opsCom({ presence: presencaCom("ATTENDED", "Compareceu") })],
+      ["não chegou, ainda sem decisão", opsCom({ presence: presencaCom("NOT_ARRIVED_REPORTED", "Não chegou") })],
+    ])("%s: os dois botões continuam, sem a frase", (_nome, bloco) => {
+      state.vacancies = [comServico(bloco === undefined ? {} : { ops: bloco })];
+      abrirModal();
+      expect(screen.getByRole("button", { name: "Finalizar e pagar" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Cancelar Vaga" })).toBeInTheDocument();
+      expect(screen.queryByText(FRASE)).toBeNull();
+      expect(relato.last?.faltaConfirmada).not.toBe(true);
+    });
+
+    it("vaga cancelada: segue sem os botões e sem a frase", () => {
+      state.vacancies = [comServico({ status: "CANCELLED", ops: opsCom() })];
+      abrirModal();
+      expect(screen.queryByRole("button", { name: "Finalizar e pagar" })).toBeNull();
+      expect(screen.queryByText(FRASE)).toBeNull();
+    });
   });
 
   describe("'Cancelar Vaga': o aviso só aponta o 'Desvincular' quando ele vale", () => {

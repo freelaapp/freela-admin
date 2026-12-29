@@ -53,6 +53,17 @@ export const PRESENCE_TONE_CLASS: Record<PresenceTone, string> = {
   done: "border-emerald-200 bg-emerald-50 text-emerald-900",
 };
 
+/**
+ * O freelancer não foi e a presença fechou como falta. A vaga fica `CLOSED` e o serviço `COMPLETED`
+ * (só para sair de "Em andamento"): quem lê esses dois campos tem de olhar isto antes. Sem o bloco ou
+ * sem presença, `false`: a tela é a de sempre.
+ */
+export function faltaConfirmada(
+  ops: { presence?: { stage: string } | null } | null | undefined,
+): boolean {
+  return ops?.presence?.stage === "NO_SHOW_CONFIRMED";
+}
+
 export function presenceBadge(ops: VacancyOps | null | undefined): PresenceBadgeView | null {
   const p = ops?.presence;
   if (!p) return null;

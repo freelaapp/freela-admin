@@ -15,6 +15,7 @@ import {
   motivoSemDesvincular,
   type OpsContext,
 } from "@/modules/admin/application/vacancy-operations-presentation";
+import { faltaConfirmada } from "@/modules/admin/application/presence-presentation";
 import { attendanceReviewHref } from "@/modules/admin/application/support-queue-presentation";
 import { VacancyReservesSection } from "@/components/admin/vacancy/vacancy-reserves-section";
 import { VacancyPreSelectionTabs, type AbaDaVaga } from "@/components/admin/vacancy/vacancy-preselection-panel";
@@ -581,6 +582,10 @@ export default function JobsPage() {
             modalDetalhes.raw.status === "OPEN" && !titularAceito && !detalheOperacional?.principal,
         }
       : null;
+
+  // Falta confirmada, pela mesma leitura do bloco "Agora": não há o que finalizar (o "Finalizar e
+  // pagar" gravava um pagamento que falhou, de valor zero) nem vaga a cancelar.
+  const faltaNaVaga = faltaConfirmada(detalheOperacional ?? opsDaVaga);
 
   // "Cancelar Vaga" (aberto sempre com a vaga do modal): o aviso só manda usar o "Desvincular da
   // vaga" quando ele existe e vale, com a mesma regra do botão (titular aceito e a API não recusa).
@@ -1631,6 +1636,7 @@ export default function JobsPage() {
               <IssueReportResolution
                 vacancy={modalDetalhes.raw}
                 report={openReportForVacancy(modalDetalhes.raw.id)}
+                faltaConfirmada={faltaNaVaga}
                 onResolved={() => setModalDetalhesId(null)}
                 onRequestCancel={() => {
                   setCancelTarget(modalDetalhes);
@@ -2118,7 +2124,12 @@ export default function JobsPage() {
             </div>
           )}
           <DialogFooter>
-            {modalDetalhes && modalDetalhes.status !== "cancelled" && (
+            {modalDetalhes && modalDetalhes.status !== "cancelled" && faltaNaVaga && (
+              <p className="w-full text-sm text-[#525252] sm:w-auto sm:flex-1 sm:self-center">
+                Falta confirmada: a vaga está encerrada e não há o que finalizar nem cancelar.
+              </p>
+            )}
+            {modalDetalhes && modalDetalhes.status !== "cancelled" && !faltaNaVaga && (
               <Button
                 variant="outline"
                 onClick={handleFinalizeVacancy}
@@ -2130,7 +2141,7 @@ export default function JobsPage() {
                 Finalizar e pagar
               </Button>
             )}
-            {modalDetalhes && modalDetalhes.status !== "cancelled" && (
+            {modalDetalhes && modalDetalhes.status !== "cancelled" && !faltaNaVaga && (
               <Button
                 variant="outline"
                 onClick={() => {
