@@ -71,8 +71,8 @@ describe("o estado da decisão (tabela 9.4)", () => {
     expect(decisionReducer(model, { type: "note", note: "outro" })).toBe(model);
   });
 
-  it("depois de sem resposta, um erro que não é da Central continua sem saber", () => {
-    for (const err of [httpError(401), httpError(429), new AxiosError("caiu")]) {
+  it("depois de sem resposta, outra tentativa sem resposta continua sem saber", () => {
+    for (const err of [httpError(500), httpError(502), new AxiosError("caiu")]) {
       const model = sent(fail(new AxiosError("caiu")), { type: "send", body }, fail(err));
       expect(kind(model)).toBe("unknown");
     }
@@ -81,6 +81,27 @@ describe("o estado da decisão (tabela 9.4)", () => {
     expect(offline.state).toMatchObject({
       problem: { text: expect.stringContaining("Não sabemos se a primeira tentativa valeu") },
     });
+  });
+
+  it.each([
+    [401, undefined],
+    [429, undefined],
+    [404, "FEATURE_DISABLED"],
+    [400, "BAD_REQUEST"],
+  ])("depois de sem resposta, um %i %s é resposta: destrava e não fala em dúvida", (status, code) => {
+    const model = sent(
+      fail(new AxiosError("caiu")),
+      { type: "send", body },
+      fail(httpError(status, code)),
+    );
+    expect(model.state).toMatchObject({
+      kind: "editing",
+      problem: { actions: ["reload"], unknown: false },
+    });
+    expect(model.state).not.toMatchObject({
+      problem: { text: expect.stringContaining("Não sabemos se") },
+    });
+    expect(model.decisionId).toBe("id-1");
   });
 
   it("depois de sem resposta, a resposta da Central destrava", () => {

@@ -109,21 +109,20 @@ export function missingDetail(option: CaseChoiceView, details: DecisionDetails) 
 
 function failed(model: DecisionModel, problem: CaseProblem): DecisionModel {
   const { state } = model;
-  // Depois de uma tentativa sem resposta, só a Central sabe dizer se valeu.
-  if (state.kind === "unknown" || (state.kind === "sending" && state.retrying)) {
-    if (!problem.code?.startsWith("CASE_")) {
-      const lead = problem.code === null ? "Ainda sem resposta." : "Não deu para conferir agora.";
-      const offline = "Você está sem internet. Nada foi enviado agora.";
-      const text = `${state.kind === "unknown" ? offline : lead} ${STILL_UNKNOWN}`;
-      return {
-        ...model,
-        state: {
-          kind: "unknown",
-          body: state.body,
-          problem: { ...problem, text, actions: ["retry"], unknown: true },
-        },
-      };
-    }
+  // Depois de uma tentativa sem resposta, só outra falta de resposta (ou de internet) mantém a
+  // dúvida. Qualquer resposta da API destrava. Em "unknown" só chega a falha de quem nem enviou.
+  if (state.kind === "unknown" || (state.kind === "sending" && state.retrying && problem.unknown)) {
+    const lead = problem.code === null ? "Ainda sem resposta." : "Não deu para conferir agora.";
+    const offline = "Você está sem internet. Nada foi enviado agora.";
+    const text = `${state.kind === "unknown" ? offline : lead} ${STILL_UNKNOWN}`;
+    return {
+      ...model,
+      state: {
+        kind: "unknown",
+        body: state.body,
+        problem: { ...problem, text, actions: ["retry"], unknown: true },
+      },
+    };
   }
   if (problem.unknown && state.kind === "sending") {
     return { ...model, state: { kind: "unknown", problem, body: state.body } };
