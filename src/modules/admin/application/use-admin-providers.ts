@@ -16,6 +16,8 @@ import {
   type GetAdminProvidersParams,
 } from "../infrastructure/admin-api";
 import { getAxiosErrorMessage } from "./use-admin-cancel-vacancy";
+import { useServerTable } from "@/modules/shared/application/use-server-table";
+import { getFreelancersPage, type FreelancerRow } from "../infrastructure/admin-lists-api";
 
 export function useAdminProviders(params: GetAdminProvidersParams) {
   return useQuery({
@@ -23,6 +25,44 @@ export function useAdminProviders(params: GetAdminProvidersParams) {
     queryFn: () => getAdminProviders(params),
     staleTime: 30000,
     placeholderData: keepPreviousData,
+  });
+}
+
+type FreelancerFilters = {
+  uf: string | undefined;
+  city: string | undefined;
+  service: string | undefined;
+  status: string | undefined;
+  orientation: string | undefined;
+  priority: string | undefined;
+};
+
+/** Os valores que a API aceita; fora disso ela responde 400. */
+const FREELANCER_STATUS = ["active", "inactive", "banned", "deletion_requested", "profile_inactive", "suspended"];
+const FREE_TEXT = (value: string) => value.length <= 100;
+
+/**
+ * Freelancers, uma página por vez, direto do banco. A chave fica sob `["admin", "providers"]`:
+ * banir, editar, restaurar prioridade e orientação já relêem a lista por ela.
+ */
+export function useFreelancersPage(enabled: boolean) {
+  return useServerTable<FreelancerRow, FreelancerFilters>({
+    key: ["admin", "providers", "list"],
+    fetchPage: getFreelancersPage,
+    rowId: (row) => row.id,
+    filterKeys: ["uf", "city", "service", "status", "orientation", "priority"],
+    filterValues: {
+      uf: FREE_TEXT,
+      city: FREE_TEXT,
+      service: FREE_TEXT,
+      status: FREELANCER_STATUS,
+      orientation: ["PENDING", "APPROVED", "REJECTED"],
+      priority: ["low", "normal"],
+    },
+    defaultSort: "-createdAt",
+    sortValues: ["createdAt", "-createdAt"],
+    search: true,
+    enabled,
   });
 }
 

@@ -9,10 +9,12 @@ import {
   getAdminContractor,
   getContractorContacts,
   getContractorOptions,
+  getFreelancersPage,
   getFreelancersReport,
   getOpenVacanciesBell,
   getPaymentsPage,
   getRepassesPage,
+  getUsersPage,
 } from "./admin-lists-api";
 
 describe("rotas leves das listas do Admin", () => {
@@ -112,6 +114,81 @@ describe("rotas leves das listas do Admin", () => {
     expect(result.data).toEqual([row]);
     expect(http.get).toHaveBeenLastCalledWith("/bars-restaurants/admin/lists/repasses", {
       params: { limit: 50, cursor: "c0" },
+      signal: undefined,
+    });
+  });
+});
+
+describe("Freelancers e Usuários em páginas", () => {
+  beforeEach(() => {
+    http.get.mockReset();
+  });
+
+  const page = (data: unknown[]) => ({
+    data: { data, page: { limit: 50, nextCursor: null }, total: { value: data.length, approx: false } },
+  });
+
+  const freelancer = {
+    id: "p1",
+    userId: "u1",
+    name: null,
+    phone: null,
+    email: null,
+    jobTitle: null,
+    services: [],
+    bio: "Trabalho com eventos.",
+    city: null,
+    uf: null,
+    isActive: true,
+    banned: false,
+    accountStatus: "ACTIVE",
+    suspension: null,
+    providerGlobalId: null,
+    createdAt: "2026-09-02T12:00:00.000Z",
+    userCreatedAt: "2026-09-01T12:00:00.000Z",
+    trabalhos: 0,
+    avaliacao: null,
+    score: 50,
+    lowPriority: false,
+    lowPrioritySince: null,
+    signupOrigin: { social: "google" },
+    orientationStatus: null,
+  };
+
+  it("freelancers: rota nova, e a linha não perde campo (apresentação e as duas datas)", async () => {
+    http.get.mockResolvedValue(page([freelancer]));
+    const result = await getFreelancersPage({ limit: 50, status: "banned", sort: "createdAt" });
+    expect(result.data[0]).toEqual(freelancer);
+    expect(http.get).toHaveBeenCalledWith("/bars-restaurants/admin/lists/freelancers", {
+      params: { limit: 50, status: "banned", sort: "createdAt" },
+      signal: undefined,
+    });
+  });
+
+  it("usuários: rota nova; conta só com telefone (sem e-mail) não derruba a página", async () => {
+    const user = {
+      id: "u1",
+      email: null,
+      name: null,
+      phone: "+5511999990000",
+      isActive: true,
+      emailConfirmed: false,
+      status: "ACTIVE",
+      deletionFeedback: null,
+      deletionRequestedAt: null,
+      deletionScheduledAt: null,
+      deletedAt: null,
+      createdAt: "2026-09-01T12:00:00.000Z",
+      updatedAt: "2026-09-01T12:00:00.000Z",
+      referredByConsultant: null,
+      referredByPartnership: null,
+      signupOrigin: null,
+    };
+    http.get.mockResolvedValue(page([user]));
+    const result = await getUsersPage({ limit: 50, status: "DELETED", q: "ana" });
+    expect(result.data[0]).toEqual(user);
+    expect(http.get).toHaveBeenCalledWith("/bars-restaurants/admin/lists/users", {
+      params: { limit: 50, status: "DELETED", q: "ana" },
       signal: undefined,
     });
   });

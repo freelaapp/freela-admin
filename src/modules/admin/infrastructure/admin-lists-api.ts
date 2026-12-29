@@ -1,13 +1,13 @@
 /**
  * As rotas leves das listas do Admin (contrato das listas, 5.1 a 5.3): sino, relatórios de
  * freelancers, seletor de empresa, contatos por lote e o detalhe de uma empresa; e as listas em
- * páginas de Pagamentos e de Todos os repasses (5.4) e de Avaliações (5.5).
+ * páginas de Pagamentos e de Todos os repasses (5.4), de Avaliações (5.5) e de Freelancers e Usuários (5.8).
  */
 import { z } from "zod";
 
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 import { adminListPageSchema, type AdminListPage } from "@/modules/shared/domain/server-list";
-import type { ContractorItem } from "./admin-api";
+import type { ContractorItem, ProviderItem, UserItem } from "./admin-api";
 
 const api = createAuthedClient("/v1");
 const BR = "/bars-restaurants/admin";
@@ -327,4 +327,87 @@ export async function getContractorCounters(signal?: AbortSignal): Promise<Contr
 export async function getContractorsForExport(signal: AbortSignal): Promise<ContractorItem[]> {
   const res = await api.get(`${BR}/contractors`, { signal, timeout: 0 });
   return res.data.data;
+}
+
+// ─── Freelancers e Usuários (uma página por vez) ────────────────────────────
+
+const freelancerRowSchema = z.object({
+  id: z.string(),
+  userId: z.string(),
+  name: z.string().nullable(),
+  phone: z.string().nullable(),
+  email: z.string().nullable(),
+  jobTitle: z.string().nullable(),
+  services: z.array(z.string()),
+  /** A apresentação, mostrada em "Ver perfil". */
+  bio: z.string().nullable(),
+  city: z.string().nullable(),
+  uf: z.string().nullable(),
+  isActive: z.boolean(),
+  banned: z.boolean(),
+  accountStatus: z.enum(["ACTIVE", "BANNED", "DELETION_REQUESTED", "PROFILE_INACTIVE"]),
+  suspension: z.object({ endsAt: z.string().nullable(), requiresConversation: z.boolean() }).nullable(),
+  providerGlobalId: z.string().nullable(),
+  /** Criação do perfil de Bares e Restaurantes: é por ela que a lista ordena. */
+  createdAt: z.string(),
+  /** Criação da conta: é a data de "Cadastro" que a tela mostra. */
+  userCreatedAt: z.string(),
+  trabalhos: z.number(),
+  avaliacao: z.number().nullable(),
+  score: z.number(),
+  lowPriority: z.boolean(),
+  lowPrioritySince: z.string().nullable(),
+  // Blocos que a tela só repassa: o formato é o de `ProviderItem`.
+  signupOrigin: z.custom<ProviderItem["signupOrigin"]>(),
+  orientationStatus: z.custom<ProviderItem["orientationStatus"]>(),
+});
+export type FreelancerRow = z.infer<typeof freelancerRowSchema>;
+
+const userRowSchema = z.object({
+  id: z.string(),
+  /** Nulo em conta que só tem telefone. */
+  email: z.string().nullable(),
+  name: z.string().nullable(),
+  phone: z.string().nullable(),
+  isActive: z.boolean(),
+  emailConfirmed: z.boolean(),
+  status: z.string(),
+  deletionFeedback: z.string().nullable(),
+  deletionRequestedAt: z.string().nullable(),
+  deletionScheduledAt: z.string().nullable(),
+  deletedAt: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  referredByConsultant: z.custom<UserItem["referredByConsultant"]>(),
+  referredByPartnership: z.custom<UserItem["referredByPartnership"]>(),
+  signupOrigin: z.custom<UserItem["signupOrigin"]>(),
+});
+export type UserRow = z.infer<typeof userRowSchema>;
+
+export async function getFreelancersPage(
+  params: {
+    limit: number;
+    cursor?: string;
+    q?: string;
+    sort?: string;
+    uf?: string;
+    city?: string;
+    service?: string;
+    status?: string;
+    orientation?: string;
+    priority?: string;
+  },
+  signal?: AbortSignal,
+): Promise<AdminListPage<FreelancerRow>> {
+  const res = await api.get(`${BR}/lists/freelancers`, { params, signal });
+  return adminListPageSchema(freelancerRowSchema).parse(res.data);
+}
+
+/** `status` ausente = a base viva (tudo menos as excluídas). */
+export async function getUsersPage(
+  params: { limit: number; cursor?: string; q?: string; sort?: string; status?: string },
+  signal?: AbortSignal,
+): Promise<AdminListPage<UserRow>> {
+  const res = await api.get(`${BR}/lists/users`, { params, signal });
+  return adminListPageSchema(userRowSchema).parse(res.data);
 }
