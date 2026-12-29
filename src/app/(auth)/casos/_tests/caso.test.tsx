@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AxiosError, AxiosHeaders } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ZodError } from "zod";
 
 import {
   caseDetail,
@@ -637,6 +638,17 @@ describe("caso aberto (fatia 3c)", () => {
       await screen.findByText(/Não conseguimos atualizar\. Você está vendo o caso de/),
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Faltou ou não?");
+  });
+
+  it("resposta fora do formato não manda conferir a conexão", async () => {
+    api.getCase.mockRejectedValue(new ZodError([]));
+    renderPage();
+    expect(
+      await screen.findByText("Não conseguimos ler este caso. Avise quem cuida do sistema."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/conexão/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Voltar para a lista" })).toHaveAttribute("href", "/casos");
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
   });
 
   it("fonte parada aparece acima das etapas", async () => {

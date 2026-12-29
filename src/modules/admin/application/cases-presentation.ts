@@ -1,3 +1,5 @@
+import { ZodError } from "zod";
+
 import { apiErrorOf } from "../infrastructure/api-error";
 import type {
   CaseBand,
@@ -12,6 +14,9 @@ import type {
 } from "../infrastructure/cases-api";
 
 /** Textos e contas da lista e do caso aberto. Puro: sem React e sem rede. */
+
+/** A resposta veio, mas fora do formato: não é a internet, e tentar de novo não resolve. */
+export const isUnreadableCase = (err: unknown) => err instanceof ZodError;
 
 /** Central desligada (`FEATURE_DISABLED`) ou API de antes, sem a rota. */
 export function isCasesUnavailable(err: unknown): boolean {

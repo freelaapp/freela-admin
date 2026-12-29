@@ -11,6 +11,7 @@ import {
   hourLabel,
   isCaseId,
   isCasesUnavailable,
+  isUnreadableCase,
 } from "@/modules/admin/application/cases-presentation";
 import { useCase, useCaseWrites, useListedCase } from "@/modules/admin/application/use-cases";
 import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
@@ -69,6 +70,19 @@ function CaseScreen({ id }: { id: string }) {
       <div className="p-4">
         <CasesUnavailable />
       </div>
+    );
+  }
+  if (!query.data && isUnreadableCase(query.error)) {
+    return (
+      <>
+        <CasesError
+          text="Não conseguimos ler este caso. Avise quem cuida do sistema."
+          onRetry={() => void query.refetch()}
+        />
+        <Link href={backHref} className={`${LINK_BUTTON} px-4 text-sm`}>
+          Voltar para a lista
+        </Link>
+      </>
     );
   }
   if (!query.data) {

@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { AxiosError, AxiosHeaders } from "axios";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ZodError } from "zod";
 
 import { caseCounts, caseItem, casePage } from "@/modules/admin/application/cases.test-fixtures";
 
@@ -432,6 +433,17 @@ describe("estados da lista", () => {
     expect(screen.getByRole("button", { name: "Para resolver" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Antigos:/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Nada com pressa agora.")).not.toBeInTheDocument();
+  });
+
+  it("lista fora do formato não manda conferir a conexão", async () => {
+    api.listCases.mockRejectedValue(new ZodError([]));
+    renderScreen();
+    expect(
+      await screen.findByText(
+        "Não conseguimos ler os casos. Avise quem cuida do sistema. As telas de hoje continuam funcionando.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/conexão/)).toBeNull();
   });
 
   it("erro ao atualizar mantém a lista e diz de que hora ela é", async () => {

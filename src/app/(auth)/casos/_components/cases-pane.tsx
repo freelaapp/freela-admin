@@ -13,6 +13,7 @@ import {
   countsSummary,
   filtersToQuery,
   hourLabel,
+  isUnreadableCase,
   newCasesLabel,
   plural,
 } from "@/modules/admin/application/cases-presentation";
@@ -279,7 +280,11 @@ export function CasesPane(props: CasesPaneProps) {
       {!first ? (
         list.isError ? (
           <CasesError
-            text="Não conseguimos carregar os casos. Confira a conexão e toque em Tentar de novo. As telas de hoje continuam funcionando."
+            text={
+              isUnreadableCase(list.error)
+                ? "Não conseguimos ler os casos. Avise quem cuida do sistema. As telas de hoje continuam funcionando."
+                : "Não conseguimos carregar os casos. Confira a conexão e toque em Tentar de novo. As telas de hoje continuam funcionando."
+            }
             onRetry={refresh}
           />
         ) : (
