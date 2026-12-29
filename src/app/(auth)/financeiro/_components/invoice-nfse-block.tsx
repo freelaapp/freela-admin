@@ -57,8 +57,23 @@ const NO_RETRY_SOURCE =
  */
 const ONLY_PLAN_CALC = "Esta fatura só tem a mensalidade do plano";
 
+/**
+ * Começo do texto de situação da mensalidade cancelada de propósito, enquanto a API
+ * não manda `cancelled` nela (`SUBSCRIPTION_STATUS_LABELS` em `invoice-nfse-view.ts`).
+ */
+const CANCELLED_PLAN_STATUS = "Cancelada na prefeitura";
+
 const PDF_PENDING_TEXT =
   "O PDF fica pronto alguns instantes depois de a prefeitura autorizar. Tente de novo em alguns minutos.";
+
+const CANCELLED_BADGE = {
+  tone: "muted",
+  icon: MinusCircle,
+  text: "Cancelada na prefeitura",
+} as const;
+
+const cancelledSentence = (number: string | null) =>
+  `${number ? `A nota nº ${number}` : "A nota"} foi cancelada na prefeitura.`;
 
 const STATUS_BADGE: Record<InvoiceNfseStatus, { tone: SituationTone; icon: LucideIcon; text: string }> = {
   PENDING: { tone: "warning", icon: Clock, text: "Sendo emitida" },
@@ -107,7 +122,7 @@ export function InvoiceNfseBlock({
   const noteCancelled = nfse.cancelled === true;
   const onlyPlanNone = nfse.status === "NONE" && nfse.calc.startsWith(ONLY_PLAN_CALC);
   const badge = noteCancelled
-    ? ({ tone: "muted", icon: MinusCircle, text: "Cancelada na prefeitura" } as const)
+    ? CANCELLED_BADGE
     : onlyPlanNone
       ? { ...STATUS_BADGE.NONE, text: "Sem nota da taxa" }
       : STATUS_BADGE[nfse.status];
@@ -141,11 +156,7 @@ export function InvoiceNfseBlock({
         <p className="text-[#1d1d1b]">Taxa líquida zero: nada a emitir.</p>
       ) : (
         <>
-          {noteCancelled && (
-            <p className="text-[#1d1d1b]">
-              {`${nfse.number ? `A nota nº ${nfse.number}` : "A nota"} foi cancelada na prefeitura.`}
-            </p>
-          )}
+          {noteCancelled && <p className="text-[#1d1d1b]">{cancelledSentence(nfse.number)}</p>}
           {nfse.status === "PENDING" && (
             <p className="text-[#1d1d1b]">Enviada à prefeitura; aguardando autorização.</p>
           )}
@@ -247,7 +258,8 @@ function StillValid({
 
 /**
  * As notas da mensalidade do plano cobrada na fatura (contrato 07, 5.3): bloco
- * próprio, porque não são a nota da taxa. Rótulo, situação, conta e fonte vêm da API.
+ * próprio, porque não são a nota da taxa. Rótulo, situação, conta e fonte vêm da API,
+ * menos na cancelada e na que falhou: o texto de situação delas é o recado para a loja.
  */
 export function InvoiceSubscriptionNfseList({
   notes,
@@ -271,11 +283,18 @@ export function InvoiceSubscriptionNfseList({
             <p className="min-w-0 font-medium text-[#1d1d1b] [overflow-wrap:anywhere]">{note.label}</p>
             <span className="font-semibold text-[#1d1d1b]">{amountLabel(note.amountInCents)}</span>
           </div>
-          <p className="text-[#525252]">{note.statusLabel}</p>
+          <PlanNoteStatus note={note} />
           <p className="text-xs text-[#525252]">{`Conta: ${note.calc || "—"}`}</p>
           <p className="text-xs text-[#737373]">{`Fonte: ${note.source || "—"}`}</p>
           {note.failureReason && (
-            <p className="text-xs text-[#b91c1c]">{`Motivo: ${note.failureReason}`}</p>
+            <p
+              className={cn(
+                "text-xs",
+                isCancelledPlanNote(note) ? "text-[#525252]" : "text-[#b91c1c]",
+              )}
+            >
+              {`Motivo: ${note.failureReason}`}
+            </p>
           )}
           {note.pdfUrl ? (
             <a
@@ -294,6 +313,27 @@ export function InvoiceSubscriptionNfseList({
         </li>
       ))}
     </ul>
+  );
+}
+
+function isCancelledPlanNote(note: AdminInvoiceSubscriptionNfse): boolean {
+  if (note.status !== "FAILED") return false;
+  return note.cancelled === true || note.statusLabel.startsWith(CANCELLED_PLAN_STATUS);
+}
+
+function PlanNoteStatus({ note }: { note: AdminInvoiceSubscriptionNfse }) {
+  if (isCancelledPlanNote(note)) {
+    return (
+      <div className="space-y-1">
+        <Badge {...CANCELLED_BADGE} />
+        <p className="text-[#1d1d1b]">{cancelledSentence(note.number)}</p>
+      </div>
+    );
+  }
+  return (
+    <p className="text-[#525252]">
+      {note.status === "FAILED" ? "Ainda não saiu." : note.statusLabel}
+    </p>
   );
 }
 

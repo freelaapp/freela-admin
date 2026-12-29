@@ -240,6 +240,8 @@ export interface AdminInvoiceSubscriptionNfse {
   source: string;
   /** Só o painel recebe o motivo da falha. */
   failureReason: string | null;
+  /** Cancelada na prefeitura de propósito (a API ainda não manda na mensalidade). */
+  cancelled?: true;
 }
 
 const NFSE_STATUSES: ReadonlySet<string> = new Set(["PENDING", "ISSUED", "FAILED", "NONE"]);
@@ -320,6 +322,7 @@ function adminSubscriptionNfseOf(raw: unknown): AdminInvoiceSubscriptionNfse[] {
         calc: typeof r.calc === "string" ? r.calc : "",
         source: typeof r.source === "string" ? r.source : "",
         failureReason: textOrNull(r.failureReason),
+        ...(status === "FAILED" && r.cancelled === true ? { cancelled: true as const } : {}),
       },
     ];
   });

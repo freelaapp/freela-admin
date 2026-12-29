@@ -428,6 +428,22 @@ describe("detalhe da fatura: campos novos da nota (contrato 07, T1)", () => {
     ]);
   });
 
+  it("lê `cancelled` da nota da mensalidade só quando é `true` numa nota que falhou", async () => {
+    const detail = await detailWith({
+      subscriptionNfse: [
+        { ...PLAN, status: "FAILED", cancelled: true },
+        { ...PLAN, lineId: "l2", status: "ISSUED", cancelled: true },
+        { ...PLAN, lineId: "l3", status: "FAILED", cancelled: "true" },
+      ],
+    });
+
+    expect(detail.subscriptionNfse?.map((note) => note.cancelled)).toStrictEqual([
+      true,
+      undefined,
+      undefined,
+    ]);
+  });
+
   it("`subscriptionNfse` que não é lista vira lista vazia", async () => {
     expect((await detailWith({ subscriptionNfse: {} })).subscriptionNfse).toStrictEqual([]);
   });

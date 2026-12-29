@@ -1081,6 +1081,63 @@ describe("Detalhe da fatura — nota da mensalidade e nota cancelada", () => {
     );
   });
 
+  const STORE_CANCELLED =
+    "Cancelada na prefeitura. Se precisar de outra, fale com o suporte do Freela.";
+  const CANCELLED_PLAN_NOTE: AdminInvoiceSubscriptionNfse = {
+    ...PLAN_NOTE,
+    status: "FAILED",
+    statusLabel: STORE_CANCELLED,
+    pdfUrl: null,
+    failureReason: "Valor errado - NFS-e n. 154",
+  };
+
+  it.each([
+    ["pelo campo `cancelled`", { cancelled: true as const, statusLabel: "Outro texto da API" }],
+    ["sem o campo, pelo texto de situação da API", {}],
+  ])("mensalidade cancelada na prefeitura (%s): selo e frase do painel", async (_name, extra) => {
+    await show({ ...PAID, subscriptionNfse: [{ ...CANCELLED_PLAN_NOTE, ...extra }] });
+
+    const region = planSection();
+    expect(within(region).getByText("Cancelada na prefeitura")).toBeInTheDocument();
+    expect(region).toHaveTextContent("A nota nº 154 foi cancelada na prefeitura.");
+    expect(region).not.toHaveTextContent(/suporte do Freela|Outro texto da API/);
+    // Cancelar foi decisão nossa: o motivo não aparece como erro.
+    expect(within(region).getByText("Motivo: Valor errado - NFS-e n. 154")).not.toHaveClass(
+      "text-[#b91c1c]",
+    );
+  });
+
+  it("mensalidade cancelada sem número gravado", async () => {
+    await show({
+      ...PAID,
+      subscriptionNfse: [
+        { ...CANCELLED_PLAN_NOTE, number: null, label: "Nota fiscal da mensalidade" },
+      ],
+    });
+
+    expect(planSection()).toHaveTextContent("A nota foi cancelada na prefeitura.");
+  });
+
+  it("mensalidade que falhou: o painel não mostra o recado para a loja", async () => {
+    await show({
+      ...PAID,
+      subscriptionNfse: [
+        {
+          ...PLAN_NOTE,
+          status: "FAILED",
+          statusLabel: "Ainda não saiu. O suporte do Freela já está vendo.",
+          number: null,
+          pdfUrl: null,
+          failureReason: "Telefone inválido",
+        },
+      ],
+    });
+
+    const region = planSection();
+    expect(within(region).getByText("Ainda não saiu.")).toBeInTheDocument();
+    expect(region).not.toHaveTextContent(/suporte do Freela|cancelada na prefeitura/);
+  });
+
   it("cancelada com a nota cancelada: diz o número, sem 'com problema' nem botão", async () => {
     const note = await show({ ...CANCELLED_INVOICE, nfse: CANCELLED_NOTE });
 
