@@ -181,7 +181,11 @@ function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
   const form = mode === "decide" || (inFlight && !!picked);
   const needsNote = option?.needsNote ?? false;
   const showNote = needsNote || !!note;
-  const firstName = props.personName?.split(" ")[0] || "o freelancer";
+  // Conta anonimizada chega como "Conta excluída": não é nome de ninguém.
+  const firstName =
+    props.personName && props.personName !== "Conta excluída"
+      ? props.personName.split(" ")[0]
+      : "o freelancer";
   const fieldsId = `campos-${caseId}-${stage.stage}`;
   const needsDays = !!option?.fields.includes("SUSPENSION_DAYS");
   const term = needsDays
