@@ -57,7 +57,7 @@ function CaseScreen({ id }: { id: string }) {
   if (!valid || apiErrorOf(query.error).code === "CASE_NOT_FOUND") {
     return (
       <div className="space-y-2 p-4 text-sm text-[#1d1d1b]">
-        <p className="font-medium">Não achamos este caso.</p>
+        <NotFoundTitle />
         <Link href={backHref} className={LINK_BUTTON}>
           Voltar para a lista
         </Link>
@@ -90,6 +90,19 @@ function CaseScreen({ id }: { id: string }) {
       staleSince={query.isError ? query.dataUpdatedAt : null}
       onRetry={() => void query.refetch()}
     />
+  );
+}
+
+/** O título da tela de caso não achado: quem usa leitor de tela cai nele. */
+function NotFoundTitle() {
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    title.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <h1 ref={title} tabIndex={-1} className="font-medium focus:outline-none">
+      Não achamos este caso.
+    </h1>
   );
 }
 

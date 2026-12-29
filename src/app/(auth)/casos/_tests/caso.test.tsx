@@ -572,6 +572,14 @@ describe("caso aberto (fatia 3c)", () => {
     expect(api.getCase).not.toHaveBeenCalled();
   });
 
+  it("caso que não existe tem título, e ele recebe o foco", async () => {
+    api.getCase.mockRejectedValue(httpError(404, "CASE_NOT_FOUND"));
+    renderPage();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Não achamos este caso." }),
+    ).toHaveFocus();
+  });
+
   it("Central desligada mostra o aviso", async () => {
     api.getCase.mockRejectedValue(httpError(404, "FEATURE_DISABLED"));
     renderPage();
