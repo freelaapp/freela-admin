@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, RefreshCw, Scale } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
+import { WhenQueryClient } from "@/components/shared/when-query-client";
+import { usePendingCounts } from "@/modules/admin/application/use-pending-counts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -76,6 +78,26 @@ function writeDetailParam(id: string | null) {
   if (id) url.searchParams.set("s", id);
   else url.searchParams.delete("s");
   window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+}
+
+/**
+ * O número do menu "Suspensões" conta só quem espera a conversa, e a tela abre em "Valendo agora":
+ * a diferença fica escrita, com o atalho para o filtro.
+ */
+function PendingConversationLine({ filtered, onShow }: { filtered: boolean; onShow: () => void }) {
+  const query = usePendingCounts(true);
+  const pending = query.isError ? null : query.data?.suspensions;
+  if (!pending || pending.count === 0) return null;
+  return (
+    <p className="mb-3 flex flex-wrap items-center gap-x-3 text-sm text-[#1d1d1b]">
+      <span>{`No menu: ${pending.label}`}</span>
+      {!filtered && (
+        <button type="button" onClick={onShow} className="min-h-11 font-semibold underline lg:min-h-0">
+          Ver só essas
+        </button>
+      )}
+    </p>
+  );
 }
 
 /**
@@ -278,6 +300,13 @@ export default function SuspensoesPage() {
           </label>
         </div>
       )}
+
+      <WhenQueryClient>
+        <PendingConversationLine
+          filtered={filters.situation === "active_pending"}
+          onShow={() => set("situation", "active_pending")}
+        />
+      </WhenQueryClient>
 
       {data && (
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#737373]">

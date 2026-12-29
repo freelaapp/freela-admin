@@ -29,6 +29,9 @@ vi.mock("@/modules/admin/infrastructure/occurrences-api", () => ({
   revokeOccurrenceDecision: vi.fn(),
 }));
 
+const counts = vi.hoisted(() => ({ getPendingCounts: vi.fn() }));
+vi.mock("@/modules/admin/infrastructure/pending-counts-api", () => counts);
+
 import { toast } from "sonner";
 import {
   createSuspension,
@@ -72,6 +75,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   window.history.replaceState(null, "", "/suspensoes");
   vi.mocked(listOccurrences).mockRejectedValue(apiError(404, "FEATURE_DISABLED"));
+  counts.getPendingCounts.mockResolvedValue({ suspensions: null });
 });
 
 /** Fluxo v2, fatia G: a página "Suspensões" do admin (designer, lote 2 §5.5). */
@@ -475,5 +479,28 @@ describe("Suspensões (admin)", () => {
       // O pedido continua o mesmo: sem limit.
       expect(vi.mocked(listSuspensions).mock.calls.every((c) => c.length === 1)).toBe(true);
     });
+  });
+});
+
+describe("Suspensões: o número do menu escrito na tela (fatia 1c)", () => {
+  const LABEL = "3 suspensões esperam conversa. Fonte: Suspensões.";
+
+  it("a tela abre em 'Valendo agora': diz o que o menu conta e filtra num toque", async () => {
+    counts.getPendingCounts.mockResolvedValue({ suspensions: { count: 3, label: LABEL } });
+    vi.mocked(listSuspensions).mockResolvedValue(suspensionList());
+    renderPage();
+
+    expect(await screen.findByText(`No menu: ${LABEL}`)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ver só essas" }));
+    expect(screen.getByLabelText("Situação")).toHaveValue("active_pending");
+    expect(screen.queryByRole("button", { name: "Ver só essas" })).not.toBeInTheDocument();
+  });
+
+  it("sem dado, a linha não aparece", async () => {
+    vi.mocked(listSuspensions).mockResolvedValue(suspensionList());
+    renderPage();
+
+    await screen.findByText("Ana Souza");
+    expect(screen.queryByText(/^No menu:/)).not.toBeInTheDocument();
   });
 });
