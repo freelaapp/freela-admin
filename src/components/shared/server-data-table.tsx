@@ -69,6 +69,7 @@ export interface ServerDataTableProps<Row extends { id?: string | number }> {
   /** Resumo da base inteira acima da lista (somas, contadores). */
   summary?: React.ReactNode;
   newRows?: NewRowsNoticeProps;
+  /** Só no computador: o cartão do celular não é clicável. A coluna "Ações" precisa do botão de abrir. */
   onRowClick?: (row: Row) => void;
 }
 
