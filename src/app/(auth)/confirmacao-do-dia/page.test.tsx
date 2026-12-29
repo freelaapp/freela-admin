@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -100,6 +100,42 @@ describe("/confirmacao-do-dia: em páginas (L07)", () => {
     expect(await screen.findByText("Ana Souza")).toBeInTheDocument();
     expect(screen.getByTestId("prestart-count")).toHaveTextContent("1 freelancer");
     expect(screen.queryByRole("button", { name: "Carregar mais" })).not.toBeInTheDocument();
+  });
+
+  it("a releitura sozinha não passa de um pedido por minuto, em média, com 3 páginas abertas", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      getChecks.mockImplementation(async ({ cursor }: { cursor?: string }) =>
+        cursor === "c3" ? pageOf(["c"], null, null) : cursor === "c2" ? pageOf(["b"], "c3", null) : pageOf(["a"], "c2", 3),
+      );
+      renderPage();
+      fireEvent.click(await screen.findByRole("button", { name: "Carregar mais" }));
+      await screen.findByText("Pessoa b");
+      fireEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
+      await screen.findByText("Pessoa c");
+      getChecks.mockClear();
+
+      await act(() => vi.advanceTimersByTimeAsync(65_000));
+      expect(getChecks).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(120_000));
+      expect(getChecks).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("com uma página só, a releitura continua de minuto em minuto", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      getChecks.mockResolvedValue(pageOf(["a"], null, 1));
+      renderPage();
+      await screen.findByText("Pessoa a");
+      getChecks.mockClear();
+      await act(() => vi.advanceTimersByTimeAsync(65_000));
+      expect(getChecks).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("trocar o filtro volta à primeira página", async () => {

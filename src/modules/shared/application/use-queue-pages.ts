@@ -19,15 +19,21 @@ export function useQueuePages<Row, Page extends QueuePageEnvelope>(options: {
   enabled?: boolean;
   staleTime?: number;
   retry?: number;
+  /**
+   * Releitura sozinha, por página aberta: a consulta em páginas refaz todas elas, uma requisição
+   * cada. Com N páginas o intervalo vira N vezes este, e a média continua um pedido por intervalo.
+   */
   refetchInterval?: number;
 }) {
-  const { queryKey, fetchPage, rowsOf, rowId, ...rest } = options;
+  const { queryKey, fetchPage, rowsOf, rowId, refetchInterval, ...rest } = options;
   const client = useQueryClient();
   const query = useInfiniteQuery({
     queryKey,
     queryFn: async ({ pageParam }) => ({ body: await fetchPage(pageParam), at: Date.now() }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.body.page?.nextCursor ?? undefined,
+    refetchInterval:
+      refetchInterval && ((q) => refetchInterval * Math.max(1, q.state.data?.pages.length ?? 1)),
     ...rest,
   });
 
