@@ -7,7 +7,7 @@ vi.mock("@/modules/shared/infrastructure/authed-client", () => ({
   createAuthedClient: () => ({ get, post: vi.fn(), patch: vi.fn(), delete: vi.fn() }),
 }));
 
-import { findAdminVacancy, getAdminUpcomingOpenVacancies, getAdminVacancyWindow } from "./admin-api";
+import { findAdminVacancy, getAdminVacancyWindow } from "./admin-api";
 
 /** Erro como o axios entrega (o `isAxiosError` só olha a marca). */
 function axiosError(status: number) {
@@ -161,16 +161,5 @@ describe("findAdminVacancy — uma vaga por id ou código", () => {
     achadas(["0b1c2d3e-aaaa"]);
     expect(await findAdminVacancy("ffffffff")).toBeNull();
     expect(await findAdminVacancy("0b1c")).toBeNull();
-  });
-});
-
-describe("getAdminUpcomingOpenVacancies — o som de vaga nova", () => {
-  it("só abertas, de ontem em diante, sem as vencidas antigas", async () => {
-    respondWithPages({ "/open-vacancies": [{ ids: ["a1"], total: 1, historyTotal: 165 }] });
-    const vagas = await getAdminUpcomingOpenVacancies(new Date("2026-12-28T15:00:00.000Z"));
-    expect(vagas.map((v) => v.id)).toEqual(["a1"]);
-    expect(get.mock.calls).toEqual([
-      ["/open-vacancies", { params: { from: "2026-12-27", pending: "none", limit: 500 } }],
-    ]);
   });
 });

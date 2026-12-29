@@ -877,15 +877,6 @@ async function getVacancyList(
   return { items, outside };
 }
 
-/**
- * As abertas de ontem em diante, para o som de vaga nova. Ontem, e não hoje: em Manaus o dia vira
- * uma hora depois.
- */
-export async function getAdminUpcomingOpenVacancies(now: Date = new Date()): Promise<VacancyItem[]> {
-  const from = new Date(now.getTime() - 27 * 3_600_000).toISOString().slice(0, 10);
-  return (await getVacancyList("/open-vacancies", { from, pending: "none" })).items;
-}
-
 /** Quem aprovou o freelancer (autoria do aceite). Ausente em aceites antigos. */
 export interface VacancyCandidacyApprovedBy {
   userId: string;
