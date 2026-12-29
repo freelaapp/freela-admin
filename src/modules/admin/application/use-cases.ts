@@ -63,7 +63,11 @@ export function useCaseCounts(enabled: boolean) {
   });
 }
 
-/** Os números da lista, com os "casos novos" desde a leitura que está na tela. */
+/**
+ * Os números da lista, com os "casos novos" desde a leitura que está na tela. Com `/casos` aberto
+ * são duas leituras por minuto (esta e a do menu): a chave leva `since` e o assunto, que o menu não
+ * tem. Aceito de propósito.
+ */
 export function useCaseListCounts(since: string | null, group: CaseGroup | null, enabled: boolean) {
   return useQuery({
     ...COUNTS_RHYTHM,
