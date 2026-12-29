@@ -97,7 +97,7 @@ function ResolveDialog({ topup, onClose }: { topup: AsaasTopup; onClose: () => v
       onSubmit={submit}
       onClose={onClose}
     >
-      <div className="max-h-[55vh] space-y-4 overflow-y-auto">
+      <div className="space-y-4">
         <div className="rounded-lg bg-[#f7f7f7] p-3 text-sm text-[#525252]">
           <p className="font-medium text-[#1d1d1b]">Antes de resolver, confira:</p>
           <ul className="mt-1 list-disc space-y-1 pl-5">
