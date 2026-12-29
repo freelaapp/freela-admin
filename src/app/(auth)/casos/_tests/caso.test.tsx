@@ -453,10 +453,10 @@ describe("caso aberto (fatia 3c)", () => {
     expect(screen.getByText(/Com Fulana desde \d\dh\d\d/)).toBeInTheDocument();
     api.assumeCase.mockResolvedValue(caseDetail());
     fireEvent.click(screen.getByRole("button", { name: "Pegar de Fulana" }));
-    expect(screen.getByText(/Ela não recebe aviso/)).toBeInTheDocument();
+    expect(screen.getByText(/Quem está com o caso não recebe aviso/)).toBeInTheDocument();
     expect(api.assumeCase).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Deixar com ela" }));
-    expect(screen.queryByText(/Ela não recebe aviso/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Deixar como está" }));
+    expect(screen.queryByText(/Quem está com o caso não recebe aviso/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Pegar de Fulana" }));
     fireEvent.click(screen.getByRole("button", { name: "Pegar de Fulana" }));
     await waitFor(() => expect(api.assumeCase).toHaveBeenCalledWith("caso-1", true));
@@ -469,7 +469,7 @@ describe("caso aberto (fatia 3c)", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Pegar para mim" }));
     expect(
-      await screen.findByText(/Fulana já está com este caso desde 14h05\. Ela não recebe aviso/),
+      await screen.findByText(/Fulana já está com este caso desde 14h05\. Quem está com o caso não recebe aviso/),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pegar de Fulana" })).toBeInTheDocument();
   });

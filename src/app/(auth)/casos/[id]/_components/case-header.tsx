@@ -123,8 +123,8 @@ export function CaseHeader(props: CaseHeaderProps) {
       {!mine && (asking || conflict) && (
         <div className="space-y-2 rounded-lg bg-[#f7f7f7] p-3">
           <p>
-            {conflict?.text ?? `${takeName} está com este caso${sinceText}.`} Ela não recebe aviso. A
-            troca fica no histórico.
+            {conflict?.text ?? `${takeName} está com este caso${sinceText}.`} Quem está com o caso
+            não recebe aviso. A troca fica no histórico.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" className={TOUCH} disabled={assuming} onClick={(event) => assume(true, event.currentTarget)}>
@@ -138,7 +138,7 @@ export function CaseHeader(props: CaseHeaderProps) {
                 setProblem(null);
               }}
             >
-              Deixar com ela
+              Deixar como está
             </Button>
           </div>
         </div>
