@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Loader2, MessageCircle } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
@@ -20,15 +20,7 @@ import {
 import type { VipStoreSummary } from "@/modules/admin/infrastructure/vip-groups-api";
 import { QueryError } from "../query-error";
 import { vipDistinctGroupRows, vipGroupStoresLabel } from "@/modules/admin/application/vip-groups-presentation";
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(value), ms);
-    return () => clearTimeout(id);
-  }, [value, ms]);
-  return debounced;
-}
+import { useDebounced } from "@/modules/shared/application/use-debounced";
 
 /** "Criar grupo"/"Tentar criar de novo" de uma loja (só VIP_ADMIN vê). */
 function CreateGroupButton({ store }: { store: VipStoreSummary }) {

@@ -10,18 +10,10 @@ import { PLAN_LABEL } from "@/modules/admin/domain/assignable-plans";
 import { formatCnpj, waiverBadgeLabel } from "@/modules/admin/domain/network-setup";
 import type { PlanCode } from "@/modules/admin/infrastructure/subscriptions-api";
 import type { NetworkListItem } from "@/modules/admin/infrastructure/networks-api";
+import { useDebounced } from "@/modules/shared/application/use-debounced";
 
 const planLabel = (code: string) => PLAN_LABEL[code as PlanCode] ?? code;
 const SEARCH_DEBOUNCE_MS = 350;
-
-function useDebounced<T>(value: T, delayMs: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(value), delayMs);
-    return () => clearTimeout(t);
-  }, [value, delayMs]);
-  return debounced;
-}
 
 /**
  * Redes cadastradas: um cartão por rede (dono, plano, nº de lojas, semana sem taxa) que expande e mostra as

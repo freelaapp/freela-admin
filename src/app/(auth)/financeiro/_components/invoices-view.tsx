@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -51,6 +51,7 @@ import type {
   SummaryCard,
 } from "@/modules/admin/infrastructure/billing-api";
 import type { BillingMode } from "@/modules/admin/infrastructure/billing-mode-api";
+import { useDebounced } from "@/modules/shared/application/use-debounced";
 import type { InvoiceCompanyFilter } from "./billing-companies-view";
 import { InvoiceSituationBadge } from "./invoice-situation-badge";
 
@@ -80,15 +81,6 @@ const CARDS: Array<{ key: CardKey; icon: React.ElementType; iconColor: string; m
   { key: "unbilled", icon: FileClock, iconColor: "text-[#737373]", money: true },
   { key: "advanced", icon: HandCoins, iconColor: "text-[#b45309]", money: true },
 ];
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(value), ms);
-    return () => clearTimeout(id);
-  }, [value, ms]);
-  return debounced;
-}
 
 /**
  * Aba "Faturas" do Financeiro (UX 7.3–7.4, Fase 3). Indicadores com a conta e a

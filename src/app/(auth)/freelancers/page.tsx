@@ -71,6 +71,7 @@ import { formatVacancyDate, formatInstantDate } from "@/lib/date.utils";
 import { formatPhoneBr } from "@/lib/utils";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
 import { ExcluirUsuarioPanel } from "@/components/admin/excluir-usuario-dialog";
+import { useDebounced } from "@/modules/shared/application/use-debounced";
 
 type ModalType = "view" | "edit" | "ban" | "history" | "cargos" | "delete" | null;
 const PAGE_SIZE = 100;
@@ -189,15 +190,6 @@ function FilterSelect({
       ))}
     </select>
   );
-}
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(value), ms);
-    return () => clearTimeout(id);
-  }, [value, ms]);
-  return debounced;
 }
 
 export default function FreelancersPage() {

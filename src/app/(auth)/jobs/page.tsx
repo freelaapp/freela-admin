@@ -236,15 +236,6 @@ type Row = ReturnType<typeof mapVacancyToRow>;
 /** O período em que a tabela abre, e o quanto o "Carregar mais" recua. */
 const DIAS_POR_VEZ = 30;
 
-function useDebounced<T>(value: T, ms: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(value), ms);
-    return () => clearTimeout(id);
-  }, [value, ms]);
-  return debounced;
-}
-
 import { VacancyRoadmap, formatStepAt } from "./_components/vacancy-roadmap";
 import { VacancyPayoutBlock } from "./_components/vacancy-payout-block";
 import { CancellationSettlementPanel } from "./_components/cancellation-settlement-panel";
@@ -259,6 +250,7 @@ import {
   type CancelChoice,
 } from "@/modules/admin/infrastructure/cancellation-settlement-api";
 import { GrandesRedesBadge } from "@/components/shared/grandes-redes-badge";
+import { useDebounced } from "@/modules/shared/application/use-debounced";
 import { VacancyVipWindow } from "./_components/vacancy-vip-window";
 
 
