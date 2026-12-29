@@ -1,3 +1,6 @@
+import { z } from "zod";
+
+import { adminListPageSchema, type AdminListPage } from "@/modules/shared/domain/server-list";
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 
 /**
@@ -186,6 +189,8 @@ export interface VipKanbanColumn {
   title: string;
   count: number;
   cards: VipKanbanCard[];
+  /** Há mais cartões nesta coluna. Ausente no quadro inteiro. */
+  nextCursor?: string | null;
 }
 
 export interface VipKanbanBoard {
@@ -441,9 +446,29 @@ export async function resendVipInvites(id: string, applicationIds: string[]): Pr
   return merged;
 }
 
-export async function getVipKanban(id: string): Promise<VipKanbanBoard> {
-  const res = await api.get(`/cycles/${id}/kanban`);
+/** Cartões que cada coluna do funil traz de uma vez. */
+export const VIP_CARDS_PER_COLUMN = 50;
+
+const cardsPageSchema = z.object({
+  data: z.array(z.object({ id: z.string(), status: z.string() }).passthrough()),
+  page: z.object({ limit: z.number(), nextCursor: z.string().nullable() }),
+});
+
+/** Sem `cardsPerColumn` vem o quadro inteiro (o reenvio em lote precisa dele). */
+export async function getVipKanban(id: string, cardsPerColumn?: number): Promise<VipKanbanBoard> {
+  const res = await api.get(`/cycles/${id}/kanban`, cardsPerColumn ? { params: { cardsPerColumn } } : undefined);
   return res.data.data;
+}
+export async function getVipKanbanCards(
+  id: string,
+  stage: VipStatus,
+  cursor: string,
+): Promise<{ data: VipKanbanCard[]; page: { limit: number; nextCursor: string | null } }> {
+  const res = await api.get(`/cycles/${id}/kanban/${stage}/cards`, {
+    params: { cursor, limit: VIP_CARDS_PER_COLUMN },
+  });
+  const page = cardsPageSchema.parse(res.data);
+  return { ...page, data: page.data as unknown as VipKanbanCard[] };
 }
 export async function getVipIndicators(id: string): Promise<VipIndicators> {
   const res = await api.get(`/cycles/${id}/indicators`);
@@ -527,9 +552,17 @@ export async function putVipMessageTemplate(moment: string, text: string): Promi
 }
 
 // ─── VIPs ativos por rede ────────────────────────────────────────────────────
-export async function getActiveVips(contractorUserId: string, status?: "VIP_ACTIVE" | "VIP_SUSPENDED"): Promise<VipActiveVip[]> {
-  const res = await api.get("/vips", { params: { contractorUserId, ...(status ? { status } : {}) } });
-  return res.data.data ?? [];
+const activeVipsPageSchema = adminListPageSchema(
+  z.object({ id: z.string(), status: z.string(), cycleName: z.string() }).passthrough(),
+);
+export async function getActiveVipsPage(
+  contractorUserId: string,
+  cursor?: string,
+): Promise<AdminListPage<VipActiveVip>> {
+  const res = await api.get("/vips", {
+    params: { contractorUserId, paged: true, limit: 50, ...(cursor ? { cursor } : {}) },
+  });
+  return activeVipsPageSchema.parse(res.data) as unknown as AdminListPage<VipActiveVip>;
 }
 
 // ─── Stand-by e aviso de inatividade (chave VIP_STANDBY_FLOW na API) ───────────

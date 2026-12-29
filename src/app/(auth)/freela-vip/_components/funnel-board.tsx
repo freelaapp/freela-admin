@@ -4,16 +4,27 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, GripVertical, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { ColumnLoadMore } from "@/components/shared/column-load-more";
+import { useColumnPages } from "@/modules/shared/application/use-column-pages";
 import { useMoveVipStage, useVipKanban, useVipRole } from "@/modules/admin/application/use-freela-vip";
 import { filterKanbanCards, scoreBand, scoreBandClass, sortCardsByScore } from "@/modules/admin/application/freela-vip-presentation";
 import { groupColumnsByPhase, VIP_ACTOR_LABELS, vipNextStep } from "@/modules/admin/application/freela-vip-flow";
-import type { VipKanbanCard, VipKanbanColumn, VipStatus } from "@/modules/admin/infrastructure/freela-vip-api";
+import { getVipKanbanCards, type VipKanbanCard, type VipKanbanColumn, type VipStatus } from "@/modules/admin/infrastructure/freela-vip-api";
 import { QueryError } from "./query-error";
 
 export function FunnelBoard({ cycleId, cycleHasBackground = false }: { cycleId: string; cycleHasBackground?: boolean }) {
   const router = useRouter();
   const role = useVipRole();
-  const { data: board, isLoading, isError, refetch } = useVipKanban(cycleId);
+  const { data: board, isLoading, isError, refetch, dataUpdatedAt } = useVipKanban(cycleId);
+  const pages = useColumnPages<VipKanbanCard, VipKanbanColumn>({
+    boardKey: [cycleId],
+    columns: board?.columns ?? [],
+    updatedAt: dataUpdatedAt,
+    fetchCards: (stage, cursor) => getVipKanbanCards(cycleId, stage, cursor),
+    onStale: () => void refetch(),
+  });
+  const columns = pages.columns;
+  const cut = columns.some((c) => c.cards.length < c.count);
   const move = useMoveVipStage(cycleId);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [city, setCity] = useState("");
@@ -21,14 +32,14 @@ export function FunnelBoard({ cycleId, cycleHasBackground = false }: { cycleId: 
   const [search, setSearch] = useState("");
   const canMove = role.canAdmin;
 
-  const cities = useMemo(() => [...new Set((board?.columns ?? []).flatMap((c) => c.cards).map((k) => k.city).filter(Boolean) as string[])].sort(), [board]);
-  const roles = useMemo(() => [...new Set((board?.columns ?? []).flatMap((c) => c.cards).map((k) => k.role).filter(Boolean) as string[])].sort(), [board]);
+  const cities = useMemo(() => [...new Set(columns.flatMap((c) => c.cards).map((k) => k.city).filter(Boolean) as string[])].sort(), [columns]);
+  const roles = useMemo(() => [...new Set(columns.flatMap((c) => c.cards).map((k) => k.role).filter(Boolean) as string[])].sort(), [columns]);
 
   function onDrop(stage: VipStatus) {
     if (!canMove || !draggingId) return;
     const id = draggingId;
     setDraggingId(null);
-    const from = board?.columns.find((c) => c.cards.some((k) => k.id === id));
+    const from = columns.find((c) => c.cards.some((k) => k.id === id));
     if (!from || from.stage === stage) return;
     move.mutate({ applicationId: id, stage });
   }
@@ -61,7 +72,14 @@ export function FunnelBoard({ cycleId, cycleHasBackground = false }: { cycleId: 
         ajustes pontuais.
       </p>
 
-      {groupColumnsByPhase(board).map((phase) => (
+      {cut && (
+        <p role="status" className="text-[12.5px] text-[#8a5300]">
+          As listas de cidade e função, a busca e a ordem por nota olham só os candidatos já carregados. O número de cada
+          coluna é o total.
+        </p>
+      )}
+
+      {groupColumnsByPhase({ ...board, columns }).map((phase) => (
         <section key={phase.key} aria-label={phase.title} className="flex flex-col gap-2">
           <div className="flex flex-wrap items-baseline gap-x-2">
             <h3 className="text-[13.5px] font-semibold text-[#0F172A]">{phase.title}</h3>
@@ -80,6 +98,8 @@ export function FunnelBoard({ cycleId, cycleHasBackground = false }: { cycleId: 
                 setDraggingId={setDraggingId}
                 onDrop={onDrop}
                 onOpen={(id) => router.push(`/freela-vip/candidatos/${id}`)}
+                more={pages.more(col.stage)}
+                onLoadMore={() => pages.loadMore(col.stage)}
               />
             ))}
           </div>
@@ -89,7 +109,9 @@ export function FunnelBoard({ cycleId, cycleHasBackground = false }: { cycleId: 
   );
 }
 
-function Column({ col, cards, canMove, cycleHasBackground, draggingId, setDraggingId, onDrop, onOpen }: {
+function Column({ col, cards, canMove, cycleHasBackground, draggingId, setDraggingId, onDrop, onOpen, more, onLoadMore }: {
+  more: { hasMore: boolean; loading: boolean; failed: boolean };
+  onLoadMore: () => void;
   col: VipKanbanColumn;
   cards: VipKanbanCard[];
   canMove: boolean;
@@ -113,8 +135,11 @@ function Column({ col, cards, canMove, cycleHasBackground, draggingId, setDraggi
         <div className="min-h-[80px] space-y-2 p-2">
           {cards.map((k) => <Card key={k.id} card={k} canMove={canMove} cycleHasBackground={cycleHasBackground} dragging={draggingId === k.id} onDragStart={() => setDraggingId(k.id)} onDragEnd={() => setDraggingId(null)} onOpen={() => onOpen(k.id)} />)}
           {cards.length === 0 && (
-            <p className="py-3 text-center text-[11px] text-[#94A3B8]">Nenhum candidato nesta etapa</p>
+            <p className="py-3 text-center text-[11px] text-[#94A3B8]">
+              {col.count > 0 ? "Nenhum entre os carregados" : "Nenhum candidato nesta etapa"}
+            </p>
           )}
+          <ColumnLoadMore shown={col.cards.length} count={col.count} {...more} onLoadMore={onLoadMore} />
         </div>
       </div>
     </div>

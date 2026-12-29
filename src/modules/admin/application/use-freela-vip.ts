@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { getAxiosErrorMessage } from "./use-admin-cancel-vacancy";
 import { useAuth } from "@/modules/auth/application/use-auth";
@@ -22,7 +22,7 @@ import {
   decideVipApplication,
   decideVipBackground,
   deleteVipQuestion,
-  getActiveVips,
+  getActiveVipsPage,
   getVipApplication,
   getVipBackgroundDocuments,
   getVipCycle,
@@ -30,6 +30,7 @@ import {
   getVipDocumentDownload,
   getVipIndicators,
   getVipKanban,
+  VIP_CARDS_PER_COLUMN,
   getVipMessageTemplates,
   getVipPreselected,
   getVipQuestions,
@@ -150,8 +151,16 @@ export function useResendVipInvites(cycleId: string) {
 }
 
 // ─── Funil ───────────────────────────────────────────────────────────────────
+/** Funil com os primeiros cartões de cada coluna; `count` é sempre o total. */
 export function useVipKanban(cycleId: string) {
-  return useQuery({ queryKey: VIP_KEYS.kanban(cycleId), queryFn: () => getVipKanban(cycleId), enabled: !!cycleId, refetchInterval: 60_000 });
+  return useQuery({ queryKey: VIP_KEYS.kanban(cycleId), queryFn: () => getVipKanban(cycleId, VIP_CARDS_PER_COLUMN), enabled: !!cycleId, refetchInterval: 60_000 });
+}
+/**
+ * Funil inteiro, para quem precisa de TODOS os cartões (reenvio em lote). A chave começa pela do
+ * funil: mover ou reenviar relê os dois.
+ */
+export function useVipFullKanban(cycleId: string, enabled = true) {
+  return useQuery({ queryKey: [...VIP_KEYS.kanban(cycleId), "full"], queryFn: () => getVipKanban(cycleId), enabled: enabled && !!cycleId, refetchInterval: 60_000 });
 }
 /** Move otimista; 409 (transição inválida) devolve o card e mostra a mensagem do servidor. */
 export function useMoveVipStage(cycleId: string) {
@@ -305,7 +314,13 @@ export function useSaveVipMessageTemplate() {
 
 // ─── VIPs ativos ─────────────────────────────────────────────────────────────
 export function useActiveVips(contractorUserId: string) {
-  return useQuery({ queryKey: VIP_KEYS.vips(contractorUserId), queryFn: () => getActiveVips(contractorUserId), enabled: !!contractorUserId });
+  return useInfiniteQuery({
+    queryKey: VIP_KEYS.vips(contractorUserId),
+    queryFn: ({ pageParam }) => getActiveVipsPage(contractorUserId, pageParam ?? undefined),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.page.nextCursor ?? undefined,
+    enabled: !!contractorUserId,
+  });
 }
 
 // ─── Stand-by e aviso de inatividade (chave VIP_STANDBY_FLOW) ─────────────────

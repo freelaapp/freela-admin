@@ -6,7 +6,7 @@ import { Loader2, Send } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useResendVipInvites, useVipKanban } from "@/modules/admin/application/use-freela-vip";
+import { useResendVipInvites, useVipFullKanban } from "@/modules/admin/application/use-freela-vip";
 import { vipInviteSituation, type VipInviteSituation } from "@/modules/admin/application/freela-vip-flow";
 import type { VipKanbanCard, VipResendResult } from "@/modules/admin/infrastructure/freela-vip-api";
 import { QueryError } from "./query-error";
@@ -39,7 +39,7 @@ function when(iso: string | null | undefined): string {
 /** Convidados que ainda não enviaram o formulário: situação, datas e reenvio. */
 export function InvitesTab({ cycleId, canAdmin, cycleActive = true }: { cycleId: string; canAdmin: boolean; cycleActive?: boolean }) {
   const router = useRouter();
-  const { data: board, isLoading, isError, refetch } = useVipKanban(cycleId);
+  const { data: board, isLoading, isError, refetch } = useVipFullKanban(cycleId);
   const resend = useResendVipInvites(cycleId);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [result, setResult] = useState<VipResendResult | null>(null);

@@ -96,7 +96,8 @@ export function moveCardBetweenColumns(board: VipKanbanBoard, cardId: string, to
       if (c.id === cardId) { moved = { ...c, status: toStage }; return false; }
       return true;
     });
-    return { ...col, cards: remaining, count: remaining.length };
+    // `count` é o total da coluna (maior que `cards` quando há mais por carregar).
+    return { ...col, cards: remaining, count: col.count - (col.cards.length - remaining.length) };
   });
   if (!moved) return board;
   return {

@@ -29,7 +29,12 @@ function VipsScreen() {
   const role = useVipRole();
   const qc = useQueryClient();
   const [rede, setRede] = useState("");
-  const { data: vips = [], isLoading, isError, refetch } = useActiveVips(rede);
+  const list = useActiveVips(rede);
+  const { isLoading, refetch } = list;
+  // Falha ao buscar a página seguinte não apaga o que já veio.
+  const isError = list.isError && !list.data;
+  const vips = list.data?.pages.flatMap((page) => page.data) ?? [];
+  const total = list.data?.pages[0]?.total?.value ?? null;
   const suspend = useMutation({
     mutationFn: (applicationId: string) => moveVipStage(applicationId, "VIP_SUSPENDED"),
     onSuccess: () => { qc.invalidateQueries({ queryKey: VIP_KEYS.vips(rede) }); toast.success("VIP suspenso."); },
@@ -112,6 +117,19 @@ function VipsScreen() {
             ))}
             {vips.length === 0 && <p className="rounded-lg border border-[#E2E8F0] bg-white p-4 text-center text-[13px] text-[#94A3B8]">Nenhum VIP ativo nesta rede ainda.</p>}
           </div>
+
+          {(list.hasNextPage || (total ?? 0) > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-[#475569]">
+              <p>
+                {total === null ? `${vips.length} na tela` : `${vips.length} de ${total} VIPs desta rede (ativos e suspensos)`}
+              </p>
+              {list.hasNextPage && (
+                <Button variant="outline" className="h-11 w-full sm:w-auto" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
+                  {list.isFetchingNextPage ? "Carregando…" : list.isFetchNextPageError ? "Falhou. Tentar de novo" : "Carregar mais"}
+                </Button>
+              )}
+            </div>
+          )}
         </>
       )}
     </div>

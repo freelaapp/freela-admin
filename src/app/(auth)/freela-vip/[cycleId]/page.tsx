@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useVipCycle, useVipKanban, useVipRole } from "@/modules/admin/application/use-freela-vip";
+import { useVipCycle, useVipFullKanban, useVipKanban, useVipRole } from "@/modules/admin/application/use-freela-vip";
 import { cycleInviteBudget, formatDate } from "@/modules/admin/application/freela-vip-presentation";
 import { buildVipCycleLink } from "@/modules/admin/infrastructure/referral-link";
 import { VipGuard } from "../_components/vip-guard";
@@ -36,7 +36,12 @@ function CycleScreen() {
   const role = useVipRole();
   const { data: cycle, isLoading, isError, refetch } = useVipCycle(cycleId);
   const names = useContractorNames(cycle ? cycleStoreIds(cycle) : []);
-  const { data: board } = useVipKanban(cycleId);
+  const { data: paged } = useVipKanban(cycleId);
+  // "Convites sem resposta" olha cartão por cartão (só quem veio da base): com coluna cortada, lê o
+  // funil inteiro para o número continuar exato.
+  const cut = !!paged?.columns.some((c) => (c.stage === "INVITED" || c.stage === "FORM_STARTED") && c.cards.length < c.count);
+  const { data: full } = useVipFullKanban(cycleId, cut);
+  const board = cut ? full : paged;
   const [tab, setTab] = useState<CycleTab>(role.canAdmin ? "convidar" : "funil");
 
   if (isLoading) return <div className="flex justify-center py-12 text-[#94A3B8]"><Loader2 className="h-5 w-5 animate-spin" aria-hidden /></div>;

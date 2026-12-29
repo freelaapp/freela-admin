@@ -101,7 +101,7 @@ export function groupColumnsByPhase(board: VipKanbanBoard): VipPhaseGroup[] {
   const byStage = new Map(board.columns.map((c) => [c.stage, c]));
   return VIP_FUNNEL_PHASES.map((phase) => {
     const columns = phase.stages.map((s) => byStage.get(s)).filter((c): c is VipKanbanColumn => !!c);
-    return { ...phase, columns, count: columns.reduce((n, c) => n + c.cards.length, 0) };
+    return { ...phase, columns, count: columns.reduce((n, c) => n + c.count, 0) };
   });
 }
 
@@ -161,7 +161,8 @@ export interface VipTodoCounts {
 
 export function vipTodoCounts(board: VipKanbanBoard, ctx: { cycleHasBackground: boolean }): VipTodoCounts {
   const cardsOf = (stage: VipStatus) => board.columns.find((c) => c.stage === stage)?.cards ?? [];
-  const n = (stage: VipStatus) => cardsOf(stage).length;
+  // O total da coluna, mesmo quando só vieram os primeiros cartões.
+  const n = (stage: VipStatus) => board.columns.find((c) => c.stage === stage)?.count ?? 0;
   const fromBase = (stage: VipStatus) => cardsOf(stage).filter((c) => c.source === "BASE").length;
   const refsOk = n("REFERENCES_OK");
   return {
