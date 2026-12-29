@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/dialog";
 import {
   useAdminFixedJobs,
+  useFixedJobApplication,
   useFixedJobApplications,
   useFixedJobKanban,
   useMoveFixedJobApplication,
@@ -45,6 +46,7 @@ import {
 } from "@/modules/admin/application/use-admin-fixed-jobs";
 import type {
   FixedJobAdminApplication,
+  FixedJobApplicationRow,
   FixedJobApplicationStatus,
   FixedJobKanbanCard,
   FixedJobKanbanStage,
@@ -56,10 +58,14 @@ import { formatInstantDate } from "@/lib/date.utils";
 import { buildFixedJobLink } from "@/modules/admin/infrastructure/referral-link";
 import { PainelAlcance } from "./_components/painel-alcance";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
+import { useDebounced } from "@/modules/shared/application/use-debounced";
+
+/** O que a lista e o quadro têm em comum (a lista não traz currículo nem vídeo). */
+type AnyApplication = FixedJobAdminApplication | FixedJobKanbanCard | FixedJobApplicationRow;
 
 /** Um card do kanban tem os campos de score; uma candidatura da aba Lista não tem. */
 function isKanbanCard(
-  application: FixedJobAdminApplication | FixedJobKanbanCard,
+  application: AnyApplication,
 ): application is FixedJobKanbanCard {
   return "matchScore" in application;
 }
@@ -258,16 +264,23 @@ function ProfileDialog({
   onChangeStatus,
   isPending,
 }: {
-  application: FixedJobAdminApplication | FixedJobKanbanCard | null;
+  application: AnyApplication | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onChangeStatus: (application: FixedJobAdminApplication, status: FixedJobApplicationStatus) => void;
+  onChangeStatus: (application: AnyApplication, status: FixedJobApplicationStatus) => void;
   isPending: boolean;
 }) {
+  // A linha da lista só diz SE há currículo e vídeo: o conteúdo vem agora, ao abrir.
+  const fromList = !!application?.provider && "hasCurriculum" in application.provider;
+  const detail = useFixedJobApplication(fromList ? application.id : null);
   if (!application) return null;
+  const provider = fromList
+    ? (detail.data?.provider ?? null)
+    : (application.provider as FixedJobAdminApplication["provider"]);
+  const waiting = fromList && detail.isLoading;
   // Prefere o currículo do perfil global; cai para o snapshot da candidatura
   // quando o provider não está anexado (providerGlobalId nulo).
-  const curriculum = application.provider?.professionalCurriculum ?? application.curriculumSnapshot;
+  const curriculum = provider?.professionalCurriculum ?? application.curriculumSnapshot;
   const isRejected = application.status === "REJECTED";
   // Só um card aberto a partir do kanban tem score de compatibilidade — a aba
   // Lista usa `FixedJobAdminApplication`, que não passou pelo cálculo.
@@ -329,9 +342,23 @@ function ProfileDialog({
             </div>
           ) : null}
 
-          <PresentationVideo videoUrl={application.provider?.presentationVideoUrl} />
-
-          <CurriculumReadonly curriculum={curriculum} />
+          {waiting ? (
+            <p role="status" className="text-sm text-[#737373]">
+              Carregando currículo e vídeo…
+            </p>
+          ) : fromList && detail.isError ? (
+            <div role="alert" className="text-sm text-red-700">
+              <p>Não conseguimos trazer o currículo e o vídeo.</p>
+              <Button variant="outline" size="sm" className="mt-2" onClick={() => detail.refetch()}>
+                Tentar de novo
+              </Button>
+            </div>
+          ) : (
+            <>
+              <PresentationVideo videoUrl={provider?.presentationVideoUrl} />
+              <CurriculumReadonly curriculum={curriculum} />
+            </>
+          )}
 
           <div className="flex flex-wrap gap-2 border-t border-[#e5e5e5] pt-4">
             {application.curriculumPdfUrl ? (
@@ -382,9 +409,9 @@ function ApplicationCard({
   onChangeStatus,
   isPending,
 }: {
-  application: FixedJobAdminApplication;
-  onOpenProfile: (application: FixedJobAdminApplication) => void;
-  onChangeStatus: (application: FixedJobAdminApplication, status: FixedJobApplicationStatus) => void;
+  application: FixedJobApplicationRow;
+  onOpenProfile: (application: AnyApplication) => void;
+  onChangeStatus: (application: AnyApplication, status: FixedJobApplicationStatus) => void;
   isPending: boolean;
 }) {
   const isRejected = application.status === "REJECTED";
@@ -465,9 +492,6 @@ function ApplicationCard({
 // Página
 // ---------------------------------------------------------------------------
 
-/** Quantos candidatos mostrar por vez na aba Lista antes do "Ver mais". */
-const LISTA_PAGE_SIZE = 20;
-
 /** Filtro de status da aba Lista. */
 type ListaFiltro = "todos" | "ativos" | "negados";
 
@@ -484,11 +508,6 @@ export default function VagaFixaCandidatosPage() {
   const { data: posts } = useAdminFixedJobs();
   const post = useMemo(() => posts?.find((p) => p.id === postId) ?? null, [posts, postId]);
 
-  const {
-    data: applications,
-    isLoading,
-    isError,
-  } = useFixedJobApplications(postId);
   const statusMutation = useSetFixedJobApplicationStatus(postId);
 
   // Kanban de seleção (visão default): board por etapa + score de compatibilidade determinístico.
@@ -497,14 +516,20 @@ export default function VagaFixaCandidatosPage() {
   const moveMutation = useMoveFixedJobApplication(postId);
   const matchScoreMutation = useRunFixedJobMatchScore(postId);
 
-  const [profileApplication, setProfileApplication] = useState<
-    FixedJobAdminApplication | FixedJobKanbanCard | null
-  >(null);
+  const [profileApplication, setProfileApplication] = useState<AnyApplication | null>(null);
 
-  // Aba Lista: filtro por status + busca + "Ver mais" (paginação client-side).
+  // Aba Lista: a situação e a busca (só pelo nome) vão para o banco, em páginas.
   const [listaFiltro, setListaFiltro] = useState<ListaFiltro>("ativos");
   const [listaBusca, setListaBusca] = useState("");
-  const [listaVisiveis, setListaVisiveis] = useState(LISTA_PAGE_SIZE);
+  const listaTermo = useDebounced(listaBusca.trim(), 400);
+  const lista = useFixedJobApplications(
+    postId,
+    {
+      status: listaFiltro === "todos" ? undefined : listaFiltro === "ativos" ? "ACTIVE" : "REJECTED",
+      q: listaTermo || undefined,
+    },
+    modo === "lista",
+  );
 
   function moveCard(card: FixedJobKanbanCard, stage: FixedJobKanbanStage) {
     const destino = stageTitle(kanbanQuery.data, stage);
@@ -547,29 +572,15 @@ export default function VagaFixaCandidatosPage() {
     );
   }
 
-  const activeApplications = (applications ?? []).filter((a) => a.status !== "REJECTED");
-  const rejectedApplications = (applications ?? []).filter((a) => a.status === "REJECTED");
+  const listaMostrada = lista.data?.pages.flatMap((page) => page.data) ?? [];
+  const listaTotal = lista.data?.pages[0]?.total?.value ?? null;
+  // Os totais por situação vêm do quadro, que conta todas as candidaturas da vaga.
+  const contagem = kanbanQuery.data
+    ? { ativos: kanbanQuery.data.totalApplications, negados: kanbanQuery.data.rejectedCount }
+    : null;
+  const comTotal = (label: string, total: number | undefined) => (total === undefined ? label : `${label} (${total})`);
 
-  // Aba Lista filtrada por status + busca, paginada client-side pelo "Ver mais".
-  const listaBase =
-    listaFiltro === "ativos"
-      ? activeApplications
-      : listaFiltro === "negados"
-        ? rejectedApplications
-        : (applications ?? []);
-  const listaTermo = listaBusca.trim().toLowerCase();
-  const listaFiltrada = listaTermo
-    ? listaBase.filter(
-        (a) =>
-          (a.applicantName ?? "").toLowerCase().includes(listaTermo) ||
-          (a.applicantEmail ?? "").toLowerCase().includes(listaTermo) ||
-          (a.applicantPhone ?? "").toLowerCase().includes(listaTermo),
-      )
-    : listaBase;
-  const listaMostrada = listaFiltrada.slice(0, listaVisiveis);
-  const listaRestantes = listaFiltrada.length - listaMostrada.length;
-
-  function changeStatus(application: FixedJobAdminApplication, status: FixedJobApplicationStatus) {
+  function changeStatus(application: AnyApplication, status: FixedJobApplicationStatus) {
     statusMutation.mutate(
       { applicationId: application.id, status },
       {
@@ -706,6 +717,8 @@ export default function VagaFixaCandidatosPage() {
         ) : (
           <SelectionKanban
             board={kanbanQuery.data}
+            updatedAt={kanbanQuery.dataUpdatedAt}
+            onStale={() => kanbanQuery.refetch()}
             isFetching={kanbanQuery.isFetching}
             isMoving={moveMutation.isPending}
             isCalculating={matchScoreMutation.isPending}
@@ -714,22 +727,13 @@ export default function VagaFixaCandidatosPage() {
             onCalculateMatchScore={calculateMatchScore}
           />
         )
-      ) : isLoading ? (
-        <div className="flex items-center justify-center h-[40vh]">
-          <Loader2 className="h-10 w-10 animate-spin text-[#eca826]" />
-        </div>
-      ) : isError ? (
-        <div className="flex items-center justify-center h-[40vh]">
-          <p className="text-red-500">Erro ao carregar as candidaturas.</p>
-        </div>
-      ) : (applications?.length ?? 0) === 0 ? (
+      ) : contagem && contagem.ativos + contagem.negados === 0 ? (
         <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-[#e5e5e5] bg-white py-16 text-center">
           <Users className="h-10 w-10 text-[#d4d4d4]" />
           <p className="text-sm text-[#737373]">Nenhuma candidatura recebida nesta vaga.</p>
         </div>
       ) : (
         <div className="space-y-4">
-          {/* Busca + filtro de status (client-side sobre as candidaturas já carregadas). */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <div className="relative min-w-[220px] max-w-sm flex-1">
               <Search
@@ -739,31 +743,36 @@ export default function VagaFixaCandidatosPage() {
               />
               <Input
                 value={listaBusca}
-                onChange={(e) => {
-                  setListaBusca(e.target.value);
-                  setListaVisiveis(LISTA_PAGE_SIZE);
-                }}
-                placeholder="Buscar por nome, e-mail ou telefone…"
+                onChange={(e) => setListaBusca(e.target.value)}
+                placeholder="Buscar pelo nome…"
                 className="pl-8"
                 aria-label="Buscar candidato"
               />
             </div>
             <ChoicePills
-              aria-label="Filtrar candidatos por status"
+              aria-label="Filtrar candidatos por situação"
               options={[
-                { value: "ativos", label: `Ativos (${activeApplications.length})` },
-                { value: "negados", label: `Negados (${rejectedApplications.length})` },
-                { value: "todos", label: `Todos (${applications?.length ?? 0})` },
+                { value: "ativos", label: comTotal("Ativos", contagem?.ativos) },
+                { value: "negados", label: comTotal("Negados", contagem?.negados) },
+                { value: "todos", label: comTotal("Todos", contagem ? contagem.ativos + contagem.negados : undefined) },
               ]}
               value={listaFiltro}
-              onChange={(value) => {
-                setListaFiltro(value);
-                setListaVisiveis(LISTA_PAGE_SIZE);
-              }}
+              onChange={setListaFiltro}
             />
           </div>
 
-          {listaMostrada.length > 0 ? (
+          {lista.isLoading ? (
+            <div className="flex items-center justify-center h-[40vh]">
+              <Loader2 className="h-10 w-10 animate-spin text-[#eca826]" />
+            </div>
+          ) : lista.isError && !lista.data ? (
+            <div className="py-10 text-center">
+              <p className="mb-3 text-red-500">Erro ao carregar as candidaturas.</p>
+              <Button variant="outline" size="sm" onClick={() => lista.refetch()}>
+                Tentar de novo
+              </Button>
+            </div>
+          ) : listaMostrada.length > 0 ? (
             <div className="space-y-3">
               {listaMostrada.map((application) => (
                 <ApplicationCard
@@ -781,15 +790,21 @@ export default function VagaFixaCandidatosPage() {
             </p>
           )}
 
-          {listaRestantes > 0 ? (
-            <div className="flex justify-center">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setListaVisiveis((v) => v + LISTA_PAGE_SIZE)}
-              >
-                Ver mais {Math.min(LISTA_PAGE_SIZE, listaRestantes)} de {listaRestantes}
+          {lista.hasNextPage ? (
+            <div className="flex flex-col items-center gap-1">
+              {lista.isFetchNextPageError && (
+                <p role="alert" className="text-sm text-red-700">
+                  Não carregou. Toque de novo.
+                </p>
+              )}
+              <Button variant="outline" disabled={lista.isFetchingNextPage} onClick={() => lista.fetchNextPage()}>
+                {lista.isFetchingNextPage ? "Carregando…" : "Carregar mais"}
               </Button>
+              {listaTotal !== null && (
+                <p className="text-xs text-[#737373]">
+                  {listaMostrada.length} de {listaTotal} carregados
+                </p>
+              )}
             </div>
           ) : null}
         </div>

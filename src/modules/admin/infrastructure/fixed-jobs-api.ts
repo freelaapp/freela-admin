@@ -301,6 +301,8 @@ export interface FixedJobKanbanColumn {
   title: string;
   count: number;
   cards: FixedJobKanbanCard[];
+  /** Há mais cartões nesta coluna. Ausente na API antiga, que manda a coluna inteira. */
+  nextCursor?: string | null;
 }
 
 export interface FixedJobKanbanBoard {
@@ -322,9 +324,59 @@ export interface FixedJobKanbanBoard {
   needsManualReviewCount: number;
 }
 
+/** Cartões que cada coluna traz de uma vez. */
+export const KANBAN_CARDS_PER_COLUMN = 50;
+
+const cardsPageSchema = z.object({
+  data: z.array(z.object({ id: z.string(), applicantName: z.string() }).passthrough()),
+  page: z.object({ limit: z.number(), nextCursor: z.string().nullable() }),
+});
+
 export async function getFixedJobKanban(postId: string): Promise<FixedJobKanbanBoard> {
-  const res = await fixedJobsAdminApi.get(`/posts/${postId}/kanban`);
+  const res = await fixedJobsAdminApi.get(`/posts/${postId}/kanban`, {
+    params: { cardsPerColumn: KANBAN_CARDS_PER_COLUMN },
+  });
   return res.data.data;
+}
+
+export async function getFixedJobKanbanCards(
+  postId: string,
+  stage: FixedJobKanbanStage,
+  cursor: string,
+): Promise<{ data: FixedJobKanbanCard[]; page: { limit: number; nextCursor: string | null } }> {
+  const res = await fixedJobsAdminApi.get(`/posts/${postId}/kanban/${stage}/cards`, {
+    params: { cursor, limit: KANBAN_CARDS_PER_COLUMN },
+  });
+  const page = cardsPageSchema.parse(res.data);
+  return { ...page, data: page.data as unknown as FixedJobKanbanCard[] };
+}
+
+// ─── Candidaturas em páginas ────────────────────────────────────────────────
+
+/** A linha da lista não traz currículo nem vídeo: diz só se existem. */
+export type FixedJobApplicationRow = Omit<FixedJobAdminApplication, "provider"> & {
+  provider: { avatarUrl: string | null; hasCurriculum: boolean; hasVideo: boolean } | null;
+};
+
+const applicationsPageSchema = adminListPageSchema(
+  z.object({ id: z.string(), applicantName: z.string(), status: z.string(), createdAt: z.string() }).passthrough(),
+);
+
+export async function getFixedJobApplicationsPage(params: {
+  postId: string;
+  limit: number;
+  cursor?: string;
+  q?: string;
+  status?: FixedJobApplicationStatus;
+}): Promise<AdminListPage<FixedJobApplicationRow>> {
+  const res = await listsApi.get("/fixed-job-applications", { params });
+  return applicationsPageSchema.parse(res.data) as unknown as AdminListPage<FixedJobApplicationRow>;
+}
+
+/** O candidato inteiro, com currículo e vídeo: pedido só ao abrir o perfil. */
+export async function getFixedJobApplication(id: string): Promise<FixedJobAdminApplication> {
+  const res = await listsApi.get(`/fixed-job-applications/${id}`);
+  return z.object({ id: z.string() }).passthrough().parse(res.data.data) as unknown as FixedJobAdminApplication;
 }
 
 /** Move o card de coluna (seletor "mover para →"). Movimento livre entre estágios. */
