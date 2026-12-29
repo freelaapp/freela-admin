@@ -8,6 +8,7 @@ import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
+import axios from "axios";
 import { Search, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -55,7 +56,12 @@ function failureText(error: unknown) {
   const { status } = apiErrorOf(error);
   if (status === 429) return "Muitas buscas em pouco tempo. Espere um minuto e toque em Tentar de novo.";
   if (status === 404) return "A busca ainda não está disponível neste ambiente.";
-  return "Não conseguimos buscar. Confira a conexão e toque em Tentar de novo.";
+  if (status === 403) return "Seu acesso não permite esta busca.";
+  // Só a falha sem resposta manda olhar a conexão.
+  if (status === null && axios.isAxiosError(error)) {
+    return "Não conseguimos buscar. Confira a conexão e toque em Tentar de novo.";
+  }
+  return "O servidor não respondeu direito. Toque em Tentar de novo.";
 }
 
 /**

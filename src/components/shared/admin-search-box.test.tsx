@@ -208,7 +208,8 @@ describe("busca do topo: o que mostra", () => {
   it.each([
     [429, "Muitas buscas em pouco tempo. Espere um minuto e toque em Tentar de novo."],
     [404, "A busca ainda não está disponível neste ambiente."],
-    [500, "Não conseguimos buscar. Confira a conexão e toque em Tentar de novo."],
+    [403, "Seu acesso não permite esta busca."],
+    [500, "O servidor não respondeu direito. Toque em Tentar de novo."],
   ])("erro %i: diz o que houve e tenta de novo pelo botão", async (status, message) => {
     api.getAdminSearch.mockRejectedValueOnce(apiError(status));
     mount();
@@ -221,6 +222,18 @@ describe("busca do topo: o que mostra", () => {
     await wait(0);
     expect(api.getAdminSearch).toHaveBeenCalledTimes(2);
     expect(option(/Ana Modelo/)).toBeInTheDocument();
+  });
+});
+
+describe("busca do topo: falha sem status", () => {
+  it.each([
+    ["sem resposta", Object.assign(new Error("x"), { isAxiosError: true }), "Não conseguimos buscar. Confira a conexão e toque em Tentar de novo."],
+    ["resposta fora do formato", new Error("ZodError"), "O servidor não respondeu direito. Toque em Tentar de novo."],
+  ])("%s", async (_caso, error, message) => {
+    api.getAdminSearch.mockRejectedValueOnce(error);
+    mount();
+    await search("ana");
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
   });
 });
 
