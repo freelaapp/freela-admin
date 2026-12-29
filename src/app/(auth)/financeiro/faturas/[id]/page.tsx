@@ -28,6 +28,10 @@ import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
 import { InvoiceDebitNoteBlock } from "../../_components/invoice-debit-note-block";
 import { InvoiceActions, NfseReissueAction } from "../../_components/invoice-action-dialogs";
 import { InvoiceOperationActions } from "../../_components/invoice-operation-dialog";
+import {
+  InvoiceOperationProgress,
+  MergedIntoNotice,
+} from "../../_components/invoice-operation-progress";
 import { InvoiceNfseBlock, InvoiceSubscriptionNfseList } from "../../_components/invoice-nfse-block";
 import { InvoiceSituationBadge } from "../../_components/invoice-situation-badge";
 
@@ -96,10 +100,24 @@ export default function InvoiceDetailPage() {
       </Link>
       {invoice.isLoading ? (
         <DetailSkeleton />
-      ) : invoice.isError || !invoice.data ? (
+      ) : !invoice.data ? (
         <DetailError error={invoice.error} onRetry={() => invoice.refetch()} />
       ) : (
-        <InvoiceDetail detail={invoice.data} />
+        <>
+          {invoice.isError && (
+            // Uma releitura que falhou não apaga o que já está na tela.
+            <div
+              role="status"
+              className="flex flex-wrap items-center gap-2 rounded-xl border border-[#fde68a] bg-[#fffbeb] p-3 text-sm text-[#b45309]"
+            >
+              <p>Não deu para atualizar agora. Os dados abaixo são da última leitura.</p>
+              <Button variant="outline" size="sm" onClick={() => invoice.refetch()}>
+                Atualizar
+              </Button>
+            </div>
+          )}
+          <InvoiceDetail detail={invoice.data} />
+        </>
       )}
     </div>
   );
@@ -306,6 +324,14 @@ function InvoiceDetail({ detail }: { detail: AdminInvoiceDetail }) {
           </div>
         </div>
       ))}
+
+      {detail.mergedInto && <MergedIntoNotice invoice={detail.mergedInto} />}
+
+      {detail.operation && (
+        <Section title="Andamento da operação">
+          <InvoiceOperationProgress invoiceId={invoice.id} operation={detail.operation} />
+        </Section>
+      )}
 
       <Section title="Total">
         <p

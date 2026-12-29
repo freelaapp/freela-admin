@@ -10,6 +10,9 @@ vi.mock("@/modules/shared/infrastructure/authed-client", () => ({
 import {
   cancelInvoice,
   mergeInvoice,
+  retryInvoiceOperation,
+  abandonInvoiceOperation,
+  closeInvoiceOperation,
   previewInvoiceOperation,
   billingErrorOf,
   closeInvoiceNow,
@@ -643,4 +646,67 @@ describe("Nota de Débito desatualizada e versões (contrato 07, T2)", () => {
     });
   });
 
+});
+
+describe("andamento da operação (contrato 07, T4)", () => {
+  beforeEach(() => {
+    get.mockReset();
+    post.mockReset();
+  });
+
+  const view = {
+    id: "op-1",
+    kind: "MERGE",
+    status: "ATTENTION",
+    statusLabel: "Precisa de atenção",
+    steps: [{ key: "PIX", label: "Pix antigo cancelado", state: "FAILED", detail: "caiu" }],
+    sourceInvoice: { id: "a", number: "FAT-1" },
+    targetInvoice: { id: "b", number: "FAT-2" },
+    requestedBy: "Fulana",
+    reason: "motivo ok",
+    createdAt: "2026-10-16T17:32:00.000Z",
+    finishedAt: null,
+    canRetry: true,
+    canAbandon: true,
+    canClose: false,
+  };
+
+  it("o detalhe lê operation e mergedInto; ausentes continuam ausentes", async () => {
+    get.mockResolvedValueOnce({
+      data: { data: { operation: view, mergedInto: { id: "b", number: "FAT-2" } } },
+    });
+    const detail = await getAdminInvoice("a");
+    expect(detail.operation).toStrictEqual(view);
+    expect(detail.mergedInto).toStrictEqual({ id: "b", number: "FAT-2" });
+
+    get.mockResolvedValueOnce({ data: { data: {} } });
+    const old = await getAdminInvoice("a");
+    expect(old).not.toHaveProperty("operation");
+    expect(old).not.toHaveProperty("mergedInto");
+  });
+
+  it("operação quebrada vira null; situação desconhecida e botões que não são true ficam de fora", async () => {
+    get.mockResolvedValueOnce({ data: { data: { operation: { status: "RUNNING" }, mergedInto: null } } });
+    const broken = await getAdminInvoice("a");
+    expect(broken.operation).toBeNull();
+    expect(broken.mergedInto).toBeNull();
+
+    get.mockResolvedValueOnce({
+      data: { data: { operation: { id: "op-1", status: "OUTRA", canRetry: "sim" } } },
+    });
+    const odd = await getAdminInvoice("a");
+    expect(odd.operation).toMatchObject({ status: null, kind: null, steps: [], canRetry: false });
+  });
+
+  it.each([
+    ["retry", retryInvoiceOperation],
+    ["abandon", abandonInvoiceOperation],
+    ["close", closeInvoiceOperation],
+  ] as const)("%s manda só o motivo aparado", async (path, call) => {
+    post.mockResolvedValueOnce({ data: { data: view } });
+    await expect(call("op 1", { reason: "  motivo ok  " })).resolves.toStrictEqual(view);
+    expect(post).toHaveBeenLastCalledWith(`/billing/invoice-operations/op%201/${path}`, {
+      reason: "motivo ok",
+    });
+  });
 });

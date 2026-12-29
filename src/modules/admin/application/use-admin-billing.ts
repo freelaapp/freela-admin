@@ -7,9 +7,15 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { apiErrorOf } from "../infrastructure/api-error";
 import {
+  abandonInvoiceOperation,
   cancelInvoice,
+  closeInvoiceOperation,
+  retryInvoiceOperation,
+  type AdminInvoiceDetail,
+  type InvoiceOperationDecision,
   mergeInvoice,
   previewInvoiceOperation,
   type InvoiceOperationKind,
@@ -59,14 +65,41 @@ export function useAdminInvoices(params: AdminInvoiceListParams) {
   });
 }
 
+/** De quanto em quanto a fatura é relida com uma operação rodando (contrato 07, 10). */
+export const OPERATION_POLL_MS = 5000;
+
+const operationRunning = (detail: AdminInvoiceDetail | undefined) =>
+  detail?.operation?.status === "RUNNING";
+
+/**
+ * A fatura. Com uma operação `RUNNING`, relê sozinha enquanto a aba está visível
+ * e ao voltar para ela; em qualquer outra situação, não consulta.
+ */
 export function useAdminInvoice(id: string) {
-  return useQuery({
+  const qc = useQueryClient();
+  const query = useQuery({
     queryKey: billingKeys.detail(id),
     queryFn: () => getAdminInvoice(id),
     enabled: !!id,
     staleTime: 15000,
     retry: retryUnlessClientError,
+    refetchInterval: (q) => (operationRunning(q.state.data) ? OPERATION_POLL_MS : false),
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: (q) => (operationRunning(q.state.data) ? "always" : false),
   });
+
+  // A operação saiu de `RUNNING`: a lista, os indicadores e a outra fatura mudaram.
+  const status = query.data?.operation?.status;
+  const previous = useRef({ id, status });
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = { id, status };
+    if (before.id === id && before.status === "RUNNING" && status && status !== "RUNNING") {
+      void invalidateAfterAction(qc);
+    }
+  }, [qc, id, status]);
+
+  return query;
 }
 
 export function useBillingSummary(
@@ -259,6 +292,19 @@ export function useStartInvoiceOperation(id: string) {
         : cancelInvoice(id, input),
     onSuccess: () => invalidateAfterAction(qc),
     onError: (error) => refreshIfStale(qc, error),
+  });
+}
+
+/** Tentar de novo, desistir ou encerrar. Com erro ou sem, a fatura é lida de novo. */
+export function useInvoiceOperationDecision(operationId: string, decision: InvoiceOperationDecision) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { reason: string }) => {
+      if (decision === "retry") return retryInvoiceOperation(operationId, input);
+      if (decision === "abandon") return abandonInvoiceOperation(operationId, input);
+      return closeInvoiceOperation(operationId, input);
+    },
+    onSettled: () => invalidateAfterAction(qc),
   });
 }
 

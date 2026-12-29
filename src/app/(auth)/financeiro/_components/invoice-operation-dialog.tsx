@@ -21,6 +21,7 @@ import type {
   MergeCandidate,
 } from "@/modules/admin/infrastructure/billing-api";
 import { ActionDialog, newRequestId, ReasonField, useReason } from "./invoice-action-dialogs";
+import { WAITING_TEXT } from "./invoice-operation-progress";
 
 const MERGE_LABEL = "Juntar com outra fatura";
 const CANCEL_LABEL = "Cancelar fatura";
@@ -35,8 +36,6 @@ const FIXED_NOTICE: Record<InvoiceOperationKind, string> = {
 const UNANSWERED_TEXT =
   "Não veio resposta do servidor. O pedido pode ter chegado: confirme de novo sem mudar nada, que não vira duas operações.";
 
-const WAITING_TEXT =
-  "A prefeitura costuma levar alguns minutos por nota. Pode fechar esta tela: o sistema continua sozinho. As faturas seguem como estão até ela responder.";
 
 /**
  * "Juntar com outra fatura" e "Cancelar fatura" (contrato 07, 9.7). Só
