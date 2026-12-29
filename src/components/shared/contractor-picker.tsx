@@ -65,8 +65,13 @@ function Combobox({
   const [active, setActive] = useState(0);
   const typed = text.trim().slice(0, 80);
   const q = useDebounced(typed, SEARCH_DELAY_MS);
-  const search = useContractorSearch(q, source, open);
-  const rows: (PickedContractor | null)[] = [...(clearLabel ? [null] : []), ...search.options];
+  // Sem letra nem número a API responde 400, que pareceria falha de rede: não busca.
+  const onlyPunctuation = q !== "" && !/[\p{L}\p{N}]/u.test(q);
+  const search = useContractorSearch(onlyPunctuation ? "" : q, source, open && !onlyPunctuation);
+  const rows: (PickedContractor | null)[] = [
+    ...(clearLabel ? [null] : []),
+    ...(onlyPunctuation ? [] : search.options),
+  ];
   const current = Math.min(active, rows.length - 1);
   const optionId = (index: number) => `${listId}-${index}`;
 
@@ -177,27 +182,33 @@ function Combobox({
             ))}
           </ul>
           <div role="status" className="px-3 pb-2 text-xs text-[#525252] empty:pb-0">
-            {search.isSearching && <p>Procurando…</p>}
-            {search.error &&
-              (search.error.status === 403 ? (
-                <p>Seu acesso não inclui a lista de empresas.</p>
-              ) : (
-                <>
-                  <p>Não conseguimos buscar as empresas.</p>
-                  <Button type="button" variant="outline" size="sm" className="mt-1 min-h-11 md:min-h-0" onClick={search.retry}>
-                    Tentar de novo
-                  </Button>
-                </>
-              ))}
-            {!search.error && search.failed.length > 0 && (
-              <p>
-                Não conseguimos buscar {search.failed[0] === "casa" ? "no Freela em Casa" : "em Bares e Restaurantes"}.
-              </p>
+            {onlyPunctuation ? (
+              <p>Digite uma letra ou um número.</p>
+            ) : (
+              <>
+                {search.isSearching && <p>Procurando…</p>}
+                {search.error &&
+                  (search.error.status === 403 ? (
+                    <p>Seu acesso não inclui a lista de empresas.</p>
+                  ) : (
+                    <>
+                      <p>Não conseguimos buscar as empresas.</p>
+                      <Button type="button" variant="outline" size="sm" className="mt-1 min-h-11 md:min-h-0" onClick={search.retry}>
+                        Tentar de novo
+                      </Button>
+                    </>
+                  ))}
+                {!search.error && search.failed.length > 0 && (
+                  <p>
+                    Não conseguimos buscar {search.failed[0] === "casa" ? "no Freela em Casa" : "em Bares e Restaurantes"}.
+                  </p>
+                )}
+                {!search.error && !search.isSearching && search.options.length === 0 && (
+                  <p>{q ? `Nenhuma empresa com “${q}”. Confira os acentos.` : "Nenhuma empresa cadastrada."}</p>
+                )}
+                {search.hasMore && <p>Há mais empresas. Escreva mais letras.</p>}
+              </>
             )}
-            {!search.error && !search.isSearching && search.options.length === 0 && (
-              <p>{q ? `Nenhuma empresa com “${q}”. Confira os acentos.` : "Nenhuma empresa cadastrada."}</p>
-            )}
-            {search.hasMore && <p>Há mais empresas. Escreva mais letras.</p>}
           </div>
         </div>
       )}

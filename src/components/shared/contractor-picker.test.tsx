@@ -71,6 +71,22 @@ describe("ContractorPicker", () => {
   });
   afterEach(cleanup);
 
+  it("só pontuação não vai à API (ela responderia 400): pede uma letra ou um número", async () => {
+    serve([option("1")]);
+    wrap(<Controlled />);
+    fireEvent.focus(field());
+    await screen.findByRole("option", { name: /Bar 1/ });
+
+    fireEvent.change(field(), { target: { value: "--" } });
+    expect(await screen.findByText("Digite uma letra ou um número.")).toBeInTheDocument();
+    expect(api.options.mock.calls.map(([, params]) => params.q)).not.toContain("--");
+    expect(screen.queryByRole("option", { name: /Bar 1/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Nenhuma empresa/)).not.toBeInTheDocument();
+
+    fireEvent.change(field(), { target: { value: "-1" } });
+    await waitFor(() => expect(api.options.mock.calls.map(([, params]) => params.q)).toContain("-1"));
+  });
+
   it("fechado não busca; ao abrir mostra as primeiras, e 1 letra já procura", async () => {
     serve([option("1"), option("2")], [], true);
     wrap(<Controlled />);
