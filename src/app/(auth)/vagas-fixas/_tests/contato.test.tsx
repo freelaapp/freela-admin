@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ options: vi.fn(), contacts: vi.fn(), create: vi.fn() }));
+const h = vi.hoisted(() => ({ options: vi.fn(), contacts: vi.fn(), create: vi.fn(), companies: true }));
 vi.mock("@/modules/admin/infrastructure/admin-lists-api", () => ({
   getContractorOptions: h.options,
   getContractorContacts: h.contacts,
@@ -14,7 +14,8 @@ vi.mock("@/modules/admin/application/use-admin-fixed-jobs", () => ({
   useCreateAdminFixedJob: () => ({ mutate: h.create, isPending: false }),
 }));
 vi.mock("@/modules/admin/application/use-admin-consultants", () => ({ useAdminConsultants: () => ({ data: [] }) }));
-vi.mock("@/modules/auth/application/use-auth", () => ({ useAuth: () => ({ hasPermission: () => true }) }));
+vi.mock("@/modules/auth/application/use-auth", () => ({ useAuth: () => ({ hasPermission: (area: string) => area !== "COMPANIES" || h.companies }),
+}));
 vi.mock("@/modules/auth/application/use-area-guard", () => ({
   useAreaGuard: () => ({ isChecking: false, allowed: true }),
 }));
@@ -41,6 +42,7 @@ async function openAndChoose(n: string) {
 describe("Vagas fixas: empresa pelo seletor e contato depois", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    h.companies = true;
     h.options.mockResolvedValue({ data: [option("1"), option("2")], hasMore: false });
     h.contacts.mockImplementation(async (ids: string[]) => ids.map((id) => contact(id.slice(1))));
     render(
@@ -79,5 +81,27 @@ describe("Vagas fixas: empresa pelo seletor e contato depois", () => {
     h.contacts.mockRejectedValue(new Error("fora"));
     await openAndChoose("1");
     expect(await screen.findByText("Não conseguimos trazer o contato. Preencha à mão.")).toBeInTheDocument();
+  });
+
+  const semEmail = () =>
+    h.contacts.mockImplementation(async (ids: string[]) =>
+      ids.map((id) => contact(id.slice(1), { contactEmail: null })),
+    );
+
+  it("sem a área Empresas o e-mail não vem: diz por quê, e some quando a pessoa digita", async () => {
+    h.companies = false;
+    semEmail();
+    await openAndChoose("1");
+    const aviso = "E-mail não liberado para a sua área. Preencha à mão.";
+    expect(await screen.findByText(aviso)).toBeInTheDocument();
+    expect(phone()).toHaveValue("11900000001");
+    fireEvent.change(email(), { target: { value: "eu@digitei.com" } });
+    expect(screen.queryByText(aviso)).not.toBeInTheDocument();
+  });
+
+  it("com a área Empresas e sem e-mail no cadastro: diz que a empresa não tem", async () => {
+    semEmail();
+    await openAndChoose("1");
+    expect(await screen.findByText("Esta empresa não tem e-mail cadastrado. Preencha à mão.")).toBeInTheDocument();
   });
 });

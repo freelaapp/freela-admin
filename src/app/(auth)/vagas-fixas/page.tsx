@@ -209,6 +209,9 @@ function CreateFixedJobDialog({
   const filledFor = useRef<string | null>(null);
   const contacts = useContractorContacts([chosen?.id]);
   const contact = contacts.contactOf(chosen?.id);
+  // A API só manda o e-mail para a área Empresas: sem ela, o vazio não quer dizer "sem e-mail".
+  const { hasPermission } = useAuth();
+  const emailMissing = !!contact && !contact.contactEmail && !contact.registrationEmail && !form.contactEmail;
 
   useEffect(() => {
     if (!contact || filledFor.current === contact.id) return;
@@ -501,6 +504,14 @@ function CreateFixedJobDialog({
           {chosen && contacts.isError && (
             <p role="status" className="text-sm text-[#8a5300]">
               Não conseguimos trazer o contato. Preencha à mão.
+            </p>
+          )}
+
+          {emailMissing && (
+            <p role="status" className="text-sm text-[#8a5300]">
+              {hasPermission("COMPANIES")
+                ? "Esta empresa não tem e-mail cadastrado. Preencha à mão."
+                : "E-mail não liberado para a sua área. Preencha à mão."}
             </p>
           )}
 
