@@ -90,6 +90,7 @@ describe("DataTable — ordem do servidor", () => {
     render(<DataTable columns={COLUMNS} data={ROWS} layout="cards" serverSort={{ value: "name", onChange }} />);
     const select = cards().getByLabelText("Ordenar por");
     expect(select).toHaveValue("name");
+    expect(select).toHaveClass("h-11", "md:h-10");
     expect(within(select).getByRole("option", { name: "Z a A" })).toHaveValue("-name");
     expect(within(select).getByRole("option", { name: "Data: maior primeiro" })).toHaveValue("-createdAt");
     fireEvent.change(select, { target: { value: "-createdAt" } });

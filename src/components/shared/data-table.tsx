@@ -390,7 +390,7 @@ export function DataTable<T extends { id?: string | number }>({
                   if (!serverSort) setSort(parseSortValue(e.target.value));
                   else if (e.target.value) serverSort.onChange(e.target.value);
                 }}
-                className="h-10 min-w-0 flex-1 rounded-lg border border-[#e5e5e5] bg-white px-3 text-sm text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-[#eca826]/30"
+                className={`${single ? "h-11 md:h-10" : "h-10"} min-w-0 flex-1 rounded-lg border border-[#e5e5e5] bg-white px-3 text-sm text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-[#eca826]/30`}
               >
                 <option value="">Padrão</option>
                 {sortOptions.flatMap(({ col, index }) =>
