@@ -25,7 +25,7 @@ describe("painel: leitura do checklist que falhou", () => {
     h.ticks.mockRejectedValue(new Error("rede"));
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <VacancyBoard vacancies={[vaga as never]} areaDeTrabalho onSelect={vi.fn()} />
+        <VacancyBoard vacancies={[vaga as never]} areaDeTrabalho isFetching={false} onSelect={vi.fn()} />
       </QueryClientProvider>,
     );
     expect(await screen.findByText(/Não conseguimos ler o que a equipe já marcou/)).toBeInTheDocument();
