@@ -1,13 +1,13 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ProviderExportItem } from "@/modules/admin/infrastructure/providers-export-api";
+import type { FreelancerRow } from "@/modules/admin/infrastructure/admin-lists-api";
 
-const { mutation, useAdminProvidersMock } = vi.hoisted(() => ({
+const { mutation, http } = vi.hoisted(() => ({
   mutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useAdminProvidersMock: vi.fn(),
+  http: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }));
 
 const ana = {
@@ -23,25 +23,26 @@ const ana = {
   city: "Juiz de Fora",
   uf: "MG",
   isActive: true,
+  banned: false,
+  accountStatus: "ACTIVE",
+  suspension: null,
   createdAt: "2026-09-01T12:00:00.000Z",
+  userCreatedAt: "2026-09-01T12:00:00.000Z",
   trabalhos: 4,
   avaliacao: 4.8,
   score: 90,
-} as unknown as ProviderExportItem;
+  lowPriority: false,
+  lowPrioritySince: null,
+  orientationStatus: "APPROVED",
+} as unknown as FreelancerRow;
 
 vi.mock("@/modules/auth/application/use-area-guard", () => ({
   useAreaGuard: () => ({ isChecking: false, allowed: true }),
 }));
-vi.mock("@/modules/admin/application/use-admin-providers", () => ({
-  useAdminProviders: (params: unknown) => {
-    useAdminProvidersMock(params);
-    return {
-      data: { data: [{ ...ana, orientationStatus: "APPROVED" }, { ...ana, id: "prov-2", name: "Bia Lima" }], total: 2 },
-      isLoading: false,
-      isError: false,
-      isFetching: false,
-    };
-  },
+vi.mock("@/modules/shared/infrastructure/authed-client", () => ({ createAuthedClient: () => http }));
+vi.mock("next/navigation", () => import("@/modules/shared/application/fake-next-navigation"));
+vi.mock("@/modules/admin/application/use-admin-providers", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   useAdminBanFreelancer: mutation,
   useProvidersFilterOptions: () => ({ data: { ufs: [], cities: [], services: [] } }),
   useClearLowPriority: mutation,
@@ -53,10 +54,6 @@ vi.mock("@/modules/admin/application/use-providers-status-counts", () => ({
 }));
 vi.mock("@/modules/admin/application/use-cities-catalog", () => ({ useCitiesCatalog: () => ({ data: [] }) }));
 vi.mock("@/modules/admin/application/use-admin-catalog", () => ({ useCatalogRoles: () => ({ data: [] }) }));
-vi.mock("@/modules/admin/application/use-export-providers", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  useExportProviders: () => ({ exportCsv: vi.fn(), isExporting: false }),
-}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 // Peças com dados próprios: fora do escopo deste teste.
 vi.mock("../_components/completeness-card", () => ({ CompletenessCard: () => null }));
@@ -66,53 +63,59 @@ vi.mock("@/components/admin/excluir-usuario-dialog", () => ({ ExcluirUsuarioPane
 
 import FreelancersPage from "../page";
 
+const renderPage = () =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <FreelancersPage />
+    </QueryClientProvider>,
+  );
+
+const lastParams = () => http.get.mock.calls.at(-1)?.[1].params;
+
+beforeEach(() => {
+  window.history.replaceState(null, "", "/freelancers");
+  http.get.mockReset();
+  http.get.mockResolvedValue({
+    data: {
+      data: [ana, { ...ana, id: "prov-2", name: "Bia Lima", orientationStatus: "REJECTED" }],
+      page: { limit: 50, nextCursor: null },
+      total: { value: 2, approx: false },
+    },
+  });
+});
+afterEach(cleanup);
+
 describe("Freelancers — modal no celular", () => {
-  it("'Ver perfil' rola por dentro (o X e o 'Fechar' não somem)", () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <FreelancersPage />
-      </QueryClientProvider>,
-    );
-    fireEvent.click(screen.getAllByTitle("Ver perfil")[0]);
+  it("'Ver perfil' rola por dentro (o X e o 'Fechar' não somem)", async () => {
+    renderPage();
+    fireEvent.click((await screen.findAllByTitle("Ver perfil"))[0]);
 
     const bio = screen.getByText("Trabalho com eventos há 5 anos.");
     expect(bio.closest(".overflow-y-auto")).toHaveClass("max-h-[88vh]");
     expect(screen.getAllByRole("button", { name: "Fechar" }).length).toBeGreaterThan(0);
   });
 
-  it("coluna Onboarding entre Cadastro e Status: Aprovado e — quando a API não manda", () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <FreelancersPage />
-      </QueryClientProvider>,
-    );
-    const headers = screen.getAllByRole("columnheader").map((h) => h.textContent?.trim());
-    const i = headers.findIndex((h) => h?.startsWith("Orientação"));
-    expect(i).toBeGreaterThan(-1);
-    expect(headers[i - 1]).toMatch(/^Cadastro/);
-    expect(headers[i + 1]).toMatch(/^Status/);
-    const rows = screen.getAllByRole("row");
-    const cells = (r: HTMLElement) => within(r).getAllByRole("cell")[i].textContent;
-    expect(cells(rows.find((r) => r.textContent?.includes("Ana Souza"))!)).toBe("Liberado");
-    expect(cells(rows.find((r) => r.textContent?.includes("Bia Lima"))!)).toBe("—");
+  it("a orientação aparece na coluna Situação", async () => {
+    renderPage();
+    const rowOf = async (name: string) => (await screen.findByText(name)).closest("tr")!;
+    expect(within(await rowOf("Ana Souza")).getByText("Liberado")).toBeInTheDocument();
+    expect(within(await rowOf("Bia Lima")).getByText("Não liberado")).toBeInTheDocument();
   });
 
-  it("filtro Onboarding vai ao servidor e 'Limpar filtros' zera", () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <FreelancersPage />
-      </QueryClientProvider>,
-    );
-    const select = screen.getByDisplayValue("Orientação");
+  it("filtro Orientação vai ao servidor e 'Limpar filtros' zera", async () => {
+    renderPage();
+    await screen.findByText("Ana Souza");
+    const select = screen.getByLabelText("Orientação");
     expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "Orientação",
+      "Todas",
       "Pendente",
       "Liberado",
       "Não liberado",
     ]);
     fireEvent.change(select, { target: { value: "APPROVED" } });
-    expect(useAdminProvidersMock).toHaveBeenLastCalledWith(expect.objectContaining({ orientation: "APPROVED" }));
+    await waitFor(() => expect(lastParams()).toMatchObject({ orientation: "APPROVED" }));
     fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
-    expect(useAdminProvidersMock).toHaveBeenLastCalledWith(expect.objectContaining({ orientation: undefined }));
+    await waitFor(() => expect(screen.getByLabelText("Orientação")).toHaveValue(""));
+    expect(window.location.search).toBe("");
   });
 });

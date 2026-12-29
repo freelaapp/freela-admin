@@ -52,7 +52,7 @@ function statusLabel(p: ProviderExportItem): string {
 function toCsvRow(p: ProviderExportItem): (string | number)[] {
   const signup = providerSignupDate(p);
   return [
-    p.name || (p.jobTitle ? `Profissional (${p.jobTitle})` : "Sem nome"),
+    p.name || (p.jobTitle ? `Sem nome (${p.jobTitle})` : "Sem nome"),
     p.email ?? "",
     p.phone ? formatPhoneBr(p.phone) : "",
     p.city ?? "",

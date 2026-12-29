@@ -1,29 +1,21 @@
 import "@testing-library/jest-dom";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   mutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
-  list: vi.fn(),
+  http: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
   total: 2,
 }));
 
 vi.mock("@/modules/auth/application/use-area-guard", () => ({
   useAreaGuard: () => ({ isChecking: false, allowed: true }),
 }));
-vi.mock("@/modules/admin/application/use-admin-providers", () => ({
-  useAdminProviders: (params: unknown) => {
-    h.list(params);
-    // A API é quem filtra: a tela mostra o que vier, sem esconder linha.
-    const row = { id: "p1", userId: "u1", name: "Ana Souza", trabalhos: 0, isActive: true, services: [] };
-    return {
-      data: { data: [{ ...row, lowPriority: true }, { ...row, id: "p2", name: "Bia Lima" }], total: h.total },
-      isLoading: false,
-      isError: false,
-      isFetching: false,
-    };
-  },
+vi.mock("@/modules/shared/infrastructure/authed-client", () => ({ createAuthedClient: () => h.http }));
+vi.mock("next/navigation", () => import("@/modules/shared/application/fake-next-navigation"));
+vi.mock("@/modules/admin/application/use-admin-providers", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   useAdminBanFreelancer: h.mutation,
   useProvidersFilterOptions: () => ({ data: { ufs: [], cities: [], services: [] } }),
   useClearLowPriority: h.mutation,
@@ -39,6 +31,14 @@ vi.mock("../_components/completeness-card", () => ({ CompletenessCard: () => nul
 
 import FreelancersPage from "../page";
 
+const row = {
+  id: "p1", userId: "u1", providerGlobalId: null, name: "Ana Souza", phone: null, email: null,
+  jobTitle: null, services: [], bio: null, city: null, uf: null, isActive: true, banned: false,
+  accountStatus: "ACTIVE", suspension: null, createdAt: "2026-09-01T12:00:00.000Z",
+  userCreatedAt: "2026-09-01T12:00:00.000Z", trabalhos: 0, avaliacao: null, score: 50,
+  lowPriority: true, lowPrioritySince: null, orientationStatus: null,
+};
+
 const renderPage = () =>
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -47,22 +47,37 @@ const renderPage = () =>
   );
 
 describe("Freelancers: prioridade e planilha", () => {
+  beforeEach(() => {
+    window.history.replaceState(null, "", "/freelancers");
+    h.http.get.mockReset();
+    // A API é quem filtra: a tela mostra o que vier, sem esconder linha.
+    h.http.get.mockImplementation(async () => ({
+      data: {
+        data: [row, { ...row, id: "p2", name: "Bia Lima", lowPriority: false }],
+        page: { limit: 50, nextCursor: null },
+        total: { value: h.total, approx: false },
+      },
+    }));
+  });
   afterEach(() => {
     cleanup();
     h.total = 2;
   });
 
-  it("o filtro Prioridade vai para a API e as linhas dela ficam todas na tela", () => {
+  it("o filtro Prioridade vai para a API e as linhas dela ficam todas na tela", async () => {
     renderPage();
-    fireEvent.change(screen.getByDisplayValue("Prioridade"), { target: { value: "normal" } });
-    expect(h.list).toHaveBeenLastCalledWith(expect.objectContaining({ priority: "normal", page: 1 }));
-    expect(screen.getAllByText("Ana Souza").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Bia Lima").length).toBeGreaterThan(0);
+    await screen.findByText("Ana Souza");
+    fireEvent.change(screen.getByLabelText("Prioridade"), { target: { value: "normal" } });
+    await waitFor(() => expect(h.http.get.mock.calls.at(-1)?.[1].params).toMatchObject({ priority: "normal" }));
+    expect(h.http.get.mock.calls.at(-1)?.[1].params).not.toHaveProperty("cursor");
+    expect(screen.getByText("Ana Souza")).toBeInTheDocument();
+    expect(screen.getByText("Bia Lima")).toBeInTheDocument();
   });
 
-  it("a planilha diz os filtros e os dados pessoais; acima de 100 mil avisa antes", () => {
+  it("a planilha diz os filtros e os dados pessoais; acima de 100 mil avisa antes", async () => {
     h.total = 232_394;
     renderPage();
+    await screen.findByText("Ana Souza");
     fireEvent.click(screen.getByRole("button", { name: "Baixar planilha" }));
     expect(screen.getByText("O arquivo leva dados pessoais: nome, telefone, e-mail e cidade.")).toBeInTheDocument();
     expect(screen.getByText("Vão sair 232.394 freelancers.")).toBeInTheDocument();
