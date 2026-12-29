@@ -267,6 +267,34 @@ describe("useServerTable — filtros, ordem e endereço", () => {
     expect(view.result.current.sort).toBe("name");
   });
 
+  it("Atualizar que falha mantém todas as linhas abertas e avisa, mesmo tocado duas vezes", async () => {
+    let broken = false;
+    const view = setup(
+      vi.fn(async ({ cursor }: Params) => {
+        if (broken) throw fail();
+        if (!cursor) return page(rows(0, 50), "c1");
+        return cursor === "c1" ? page(rows(50, 50), "c2", null) : page(rows(100, 50), null, null);
+      }),
+    );
+    await loaded(view, 50);
+    act(() => view.result.current.loadMore());
+    await loaded(view, 100);
+    act(() => view.result.current.loadMore());
+    await loaded(view, 150);
+
+    broken = true;
+    await act(async () => {
+      await Promise.all([view.result.current.refresh("first"), view.result.current.refresh("first")]);
+    });
+    await waitFor(() => expect(view.result.current.refreshFailed).toBe(true));
+    expect(view.result.current.rows).toHaveLength(150);
+
+    broken = false;
+    await act(() => view.result.current.refresh("first"));
+    await waitFor(() => expect(view.result.current.refreshFailed).toBe(false));
+    expect(view.result.current.rows).toHaveLength(50);
+  });
+
   it("syncUrl: false não toca no endereço", async () => {
     nav.state.query = "status=active";
     const view = setup(vi.fn(twoPages), { syncUrl: false });

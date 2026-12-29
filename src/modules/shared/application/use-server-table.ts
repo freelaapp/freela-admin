@@ -272,14 +272,33 @@ export function useServerTable<Row, Filters extends Record<string, string | unde
     // eslint-disable-next-line react-hooks/exhaustive-deps -- rowId muda a cada render nas telas
   }, [query.data]);
 
-  const refresh = async (mode: "first" | "keep" = "first") => {
+  // O que estava aberto antes de "Atualizar" cortar para a 1ª página, para devolver se falhar.
+  const beforeRefresh = useRef<{ hash: string; data: InfiniteData<Loaded<Row>, string | null>; at: number } | null>(null);
+  // Falha já desfeita: o aviso vale enquanto as linhas devolvidas forem as da tela.
+  const [restored, setRestored] = useState<{ hash: string; at: number } | null>(null);
+
+  const reload = async (mode: "first" | "keep", restoreOnError: boolean) => {
+    setRestored(null);
     if (mode === "first") {
+      const held = client.getQueryState<InfiniteData<Loaded<Row>, string | null>>(queryKey);
+      // Segundo toque com o primeiro em andamento: vale o que foi guardado antes dele.
+      if (restoreOnError && beforeRefresh.current?.hash !== keyHash && held?.data) {
+        beforeRefresh.current = { hash: keyHash, data: held.data, at: held.dataUpdatedAt };
+      }
       client.setQueryData<InfiniteData<Loaded<Row>, string | null>>(queryKey, firstPageOnly);
     }
     // As outras combinações de filtro guardadas ficaram velhas.
     client.removeQueries({ queryKey: [...key, SEGMENT], type: "inactive" });
     await query.refetch();
+    const state = client.getQueryState(queryKey);
+    const before = beforeRefresh.current;
+    if (before?.hash !== keyHash || state?.fetchStatus === "fetching") return;
+    beforeRefresh.current = null;
+    if (state?.status !== "error") return;
+    client.setQueryData(queryKey, before.data, { updatedAt: before.at });
+    setRestored({ hash: keyHash, at: before.at });
   };
+  const refresh = (mode: "first" | "keep" = "first") => reload(mode, true);
 
   const apiError = query.error ? apiErrorOf(query.error) : null;
   const restartedFor = useRef<string | null>(null);
@@ -288,7 +307,7 @@ export function useServerTable<Row, Filters extends Record<string, string | unde
     if (restartedFor.current === keyHash) return;
     restartedFor.current = keyHash;
     setRestarted(true);
-    void refresh("first");
+    void reload("first", false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query.isFetchNextPageError, apiError?.code, keyHash]);
 
@@ -362,7 +381,7 @@ export function useServerTable<Row, Filters extends Record<string, string | unde
     isFiltering: query.isPlaceholderData && query.isFetching,
     isActive: !!q || Object.keys(filters).length > 0,
     error: query.isError && !query.data ? "first" : query.isFetchNextPageError ? "more" : null,
-    refreshFailed: query.isRefetchError,
+    refreshFailed: query.isRefetchError || (restored?.hash === keyHash && restored.at === query.dataUpdatedAt),
     failure: apiError
       ? {
           kind: failureKind(apiError.status),
