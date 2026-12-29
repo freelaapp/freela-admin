@@ -684,6 +684,8 @@ export interface VacancyItem {
   platformMarginInCents?: number | null;
   /** Quantidade de freelancers que se candidataram à vaga. */
   candidacyCount?: number;
+  /** Só as candidaturas `PENDING` (`candidacyCount` conta também quem saiu). API anterior não manda. */
+  pendingCandidacyCount?: number;
   /**
    * Job vinculado à vaga (presente apenas quando há job criado — pós-pagamento).
    * Vem no /closed-vacancies e, desde api #506, também no /open-vacancies —

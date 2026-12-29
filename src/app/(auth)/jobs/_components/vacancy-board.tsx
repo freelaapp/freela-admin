@@ -15,7 +15,7 @@ import {
   type SupportRecipient,
   type VacancyModule,
 } from "@/modules/admin/infrastructure/support-checklist-api";
-import { PRESENCA_SEM_DECISAO, type VacancyBucket } from "./vacancy-bucket";
+import { PRESENCA_SEM_DECISAO, textoSemPendente, type VacancyBucket } from "./vacancy-bucket";
 import {
   calcularJanela,
   compararUrgencia,
@@ -594,9 +594,10 @@ function CardVaga({
           </>
         ) : (
           <span className="italic text-[#94A3B8]">
-            {item.candidatos > 0
-              ? `${item.candidatos} candidato${item.candidatos > 1 ? "s" : ""}`
-              : "Nenhum candidato ainda"}
+            {textoSemPendente(item.raw) ??
+              (item.candidatos > 0
+                ? `${item.candidatos} candidato${item.candidatos > 1 ? "s" : ""}`
+                : "Nenhum candidato ainda")}
           </span>
         )}
       </div>
@@ -1485,6 +1486,7 @@ export function VacancyBoard({
             ...vagaEmFoco,
             titularDesde: vagaEmFoco.raw.timeline?.hiredAt ?? null,
             situacao: situacaoDaVaga(vagaEmFoco, agora),
+            semPendente: textoSemPendente(vagaEmFoco.raw),
           }}
           janela={contexto.get(vagaEmFoco.id)?.janela ?? calcularJanela(vagaEmFoco.raw, agora)}
           pendencias={(() => {

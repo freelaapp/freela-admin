@@ -56,7 +56,7 @@ import { GROUP_BROADCAST_STAGE } from "@/modules/admin/infrastructure/vacancy-ou
 import type { OutreachStage } from "@/modules/admin/infrastructure/vacancy-outreach-api";
 import { useQueryClient } from "@tanstack/react-query";
 import { tickSupportActions } from "@/modules/admin/infrastructure/support-checklist-api";
-import { resolveVacancyBucket, vagaNoFiltroDeEtapa, type VacancyBucket } from "./_components/vacancy-bucket";
+import { resolveVacancyBucket, vagaNoFiltroDeEtapa, type VacancyBucket, textoSemPendente } from "./_components/vacancy-bucket";
 import {
   displayVacancyStatus,
   findGroupBroadcastRecord,
@@ -210,6 +210,7 @@ function mapVacancyToRow(v: VacancyItem) {
     cargo: v.serviceType,
     qtd: 1,
     candidatos: v.candidacyCount ?? 0,
+    semPendente: textoSemPendente(v),
     preenchidas: v.status === "CLOSED" ? 1 : 0,
     // "Valor" = o que o contratante paga à plataforma (só o serviço; INSS é recolhido
     // à parte, fora da plataforma). Decomposta ou legado, é sempre o serviço (= base).
@@ -918,11 +919,17 @@ export default function JobsPage() {
       accessor: (row: Row) => (
         <span className="inline-flex items-center gap-1.5">
           <Users className="w-4 h-4 text-[#737373]" />
-          {row.candidatos}
+          {row.semPendente ? (
+            <span>
+              0 <span className="block text-xs text-[#737373]">{row.semPendente}</span>
+            </span>
+          ) : (
+            row.candidatos
+          )}
         </span>
       ),
       sortable: true,
-      sortAccessor: (r: Row) => r.candidatos,
+      sortAccessor: (r: Row) => (r.semPendente ? 0 : r.candidatos),
     },
     {
       header: "Valor/FL",

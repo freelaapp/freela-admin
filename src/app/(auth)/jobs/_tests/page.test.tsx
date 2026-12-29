@@ -530,6 +530,18 @@ describe("Vagas Empresa — ordenação inicial", () => {
   });
 });
 
+describe("Vagas Empresa — tabela: candidaturas que não estão mais pendentes", () => {
+  it("vaga aberta sem pendente: 0 candidatos e quantos saíram", () => {
+    state.vacancies = [vaga({ status: "OPEN", candidacyCount: 2, pendingCandidacyCount: 0, providerName: null })];
+    render(ui());
+    abrirTabela();
+
+    const tabela = within(screen.getByTestId("data-table-desktop"));
+    expect(tabela.getByText("2 desistiram ou foram recusados")).toBeInTheDocument();
+    expect(tabela.queryByText("2")).not.toBeInTheDocument();
+  });
+});
+
 describe("Vagas Empresa — lista: abrir a vaga pela linha", () => {
   it("clicar no nome da empresa (qualquer ponto da linha) abre os Detalhes da Vaga", () => {
     render(ui());

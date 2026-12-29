@@ -48,6 +48,8 @@ export interface WorkspaceVaga {
   turno: string;
   valor: string;
   candidatos: number;
+  /** "2 desistiram ou foram recusados": nenhuma candidatura pendente. Ausente = mostra o total. */
+  semPendente?: string | null;
   freelancer: string | null;
   /** Contatos dos atalhos. Opcionais: onde a listagem não traz telefone, a
    *  gaveta mostra "sem telefone" em vez de esconder o atalho. */
@@ -535,7 +537,7 @@ export function SupportWorkspace({
             <Dado rotulo="Valor" valor={vaga.valor} />
             <Dado
               rotulo={vaga.freelancer ? "Freelancer" : "Candidatos"}
-              valor={vaga.freelancer ?? `${vaga.candidatos}`}
+              valor={vaga.freelancer ?? (vaga.semPendente ? `0 (${vaga.semPendente})` : `${vaga.candidatos}`)}
             />
             <Dado rotulo="Contato do contratante" valor={vaga.contratanteContato ?? null} />
             <Dado rotulo="Telefone" valor={vaga.contratanteTelefone ?? null} />

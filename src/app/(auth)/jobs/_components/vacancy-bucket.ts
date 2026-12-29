@@ -14,6 +14,8 @@ export type ClassifiableVacancy = {
   /** Minutos que somados à parede de `startTime`/`endTime` dão o instante (Manaus 60). Ausente = 0. */
   tzShiftMinutes?: number;
   candidacyCount?: number;
+  /** Só as `PENDING`, na linha da lista (cartão ddc518f7). Vale sem o `ops`; API anterior não manda. */
+  pendingCandidacyCount?: number;
   job?: {
     status: string;
     hasContractorFeedback?: boolean;
@@ -34,6 +36,24 @@ export type ClassifiableVacancy = {
     feedback?: { contractor: boolean; provider: boolean } | null;
   } | null;
 };
+
+/** Candidaturas pendentes pelo `ops` ou pela linha da lista; `null` = a API não diz. */
+function pendentesDaVaga(v: Pick<ClassifiableVacancy, "ops" | "pendingCandidacyCount">): number | null {
+  if (typeof v.ops?.pendingCandidacyCount === "number") return v.ops.pendingCandidacyCount;
+  return v.pendingCandidacyCount ?? null;
+}
+
+/**
+ * Vaga aberta cujas candidaturas deixaram todas de estar pendentes: quantas, em frase (senão `null`).
+ * A API não separa a desistência da recusa, então a frase serve às duas.
+ */
+export function textoSemPendente(
+  v: Pick<ClassifiableVacancy, "status" | "candidacyCount" | "ops" | "pendingCandidacyCount">,
+): string | null {
+  const n = v.candidacyCount ?? 0;
+  if (v.status !== "OPEN" || n === 0 || pendentesDaVaga(v) !== 0) return null;
+  return n === 1 ? "1 desistiu ou foi recusado" : `${n} desistiram ou foram recusados`;
+}
 
 /**
  * Em que etapa do funil a vaga está.
@@ -141,8 +161,7 @@ export function resolveVacancyBucket(
   // sem candidato o problema é de alcance (divulgação, preço, cidade); com
   // candidato o problema é o contratante que não escolheu. São filas diferentes.
   // P3: com o bloco, só candidato PENDENTE conta (retirado, recusado e desvinculado não).
-  const candidatos =
-    ops && typeof ops.pendingCandidacyCount === "number" ? ops.pendingCandidacyCount : (v.candidacyCount ?? 0);
+  const candidatos = pendentesDaVaga(v) ?? v.candidacyCount ?? 0;
   return candidatos > 0 ? "awaitingSelection" : "open";
 }
 
