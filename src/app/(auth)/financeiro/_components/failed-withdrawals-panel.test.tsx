@@ -99,6 +99,27 @@ describe("FailedWithdrawalsPanel", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("a leitura falhou: o painel diz, não some, e tenta de novo", async () => {
+    vi.mocked(listFailedWithdrawals).mockRejectedValue(apiError(403, "FORBIDDEN"));
+    renderPanel();
+
+    expect(
+      await screen.findByText(
+        "Não conseguimos carregar os saques parados. Isso não quer dizer que não haja nenhum.",
+      ),
+    ).toBeInTheDocument();
+    vi.mocked(listFailedWithdrawals).mockResolvedValue(ITEMS);
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByRole("heading", { name: /2 saques parados/ })).toBeInTheDocument();
+  });
+
+  it("sem motivo gravado, diz que a Woovi não informou", async () => {
+    vi.mocked(listFailedWithdrawals).mockResolvedValue(ITEMS);
+    renderPanel();
+
+    expect(await screen.findByText(/motivo não informado pela Woovi/)).toBeInTheDocument();
+  });
+
   it("reenvia com o motivo: só habilita com 5+ caracteres e avisa que o Pix cai em minutos", async () => {
     vi.mocked(listFailedWithdrawals).mockResolvedValue(ITEMS);
     vi.mocked(retryWithdrawal).mockResolvedValue({

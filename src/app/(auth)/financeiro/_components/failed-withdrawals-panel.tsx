@@ -5,6 +5,7 @@ import { AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { retryWithdrawalErrorOf } from "@/modules/admin/application/held-repasses-presentation";
 import { formatBrl } from "@/modules/admin/application/invoice-presentation";
+import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import { useFailedWithdrawals, useRetryWithdrawal } from "@/modules/admin/application/use-held-repasses";
 import type { FailedWithdrawalItem } from "@/modules/admin/infrastructure/held-repasses-api";
 import { Button } from "@/components/ui/button";
@@ -112,6 +113,19 @@ export function FailedWithdrawalsPanel() {
   const [moving, setMoving] = useState<FailedWithdrawalItem | null>(null);
   const [confirming, setConfirming] = useState<FailedWithdrawalItem | null>(null);
   const items = query.data ?? [];
+  // Falha na leitura não pode esconder dinheiro parado. 404 = API sem a rota: aí o painel não existe.
+  if (query.isError && !query.data && apiErrorOf(query.error).status !== 404) {
+    return (
+      <section aria-label="Saques parados" className="rounded-lg border border-[#fcd34d] bg-[#fffbeb] p-4">
+        <p className="text-sm text-[#1d1d1b]">
+          Não conseguimos carregar os saques parados. Isso não quer dizer que não haja nenhum.
+        </p>
+        <Button variant="outline" className="mt-3 min-h-11" onClick={() => query.refetch()}>
+          Tentar de novo
+        </Button>
+      </section>
+    );
+  }
   if (items.length === 0) return null;
   const total = items.reduce((sum, item) => sum + item.amountInCents, 0);
 
@@ -142,7 +156,7 @@ export function FailedWithdrawalsPanel() {
               </p>
               <p className="truncate text-xs text-[#737373]" title={item.failureReason ?? undefined}>
                 {`Vaga #${item.vacancyId.slice(0, 8)}`}
-                {item.failureReason ? ` · ${item.failureReason}` : ""}
+                {` · ${item.failureReason || "motivo não informado pela Woovi"}`}
               </p>
             </div>
             <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
