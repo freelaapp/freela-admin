@@ -160,6 +160,7 @@ describe("/empresas: lista em páginas (L06)", () => {
     renderPage();
     await loaded();
     expect(await screen.findByRole("option", { name: "SP (400)" })).toBeInTheDocument();
+    expect(screen.getByText("Números contados na base inteira.")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Não aceitou os termos novos (108)" })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Buscar"), { target: { value: "bar" } });
@@ -205,7 +206,7 @@ describe("/empresas: lista em páginas (L06)", () => {
     vi.mocked(getContractorCounters).mockRejectedValue(httpError(500));
     renderPage();
     await loaded();
-    expect(await screen.findByText("Não conseguimos carregar as contagens por estado.")).toBeInTheDocument();
+    expect(await screen.findByText(/Não conseguimos carregar as contagens\./)).toBeInTheDocument();
     expect(screen.queryByText(/\(0\)/)).not.toBeInTheDocument();
   });
 

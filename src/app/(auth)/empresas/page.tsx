@@ -671,7 +671,16 @@ function ContractorsTable({ columns }: { columns: Column<ContractorRow>[] }) {
   }));
   if (uf && !states.some((s) => s.uf === uf)) options.push({ value: uf, label: uf, count: undefined });
 
-  const filters: ServerFilter[] = [{ kind: "select", key: "uf", label: "Estado", allLabel: "Todos", options }];
+  const filters: ServerFilter[] = [
+    {
+      kind: "select",
+      key: "uf",
+      label: "Estado",
+      allLabel: "Todos",
+      options,
+      hint: data && !searching && !termsPending ? "Números contados na base inteira." : undefined,
+    },
+  ];
   if (!termsOff && (data || termsPending)) {
     filters.push({
       kind: "toggle",
@@ -687,7 +696,7 @@ function ContractorsTable({ columns }: { columns: Column<ContractorRow>[] }) {
       {counters.isError && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-3">
           <p role="alert" className="text-sm text-red-700">
-            Não conseguimos carregar as contagens por estado.
+            Não conseguimos carregar as contagens. Sem elas, os filtros por estado e dos termos ficam de fora.
           </p>
           <Button type="button" variant="outline" onClick={refreshCounters} className="h-11 md:h-9">
             Tentar de novo
