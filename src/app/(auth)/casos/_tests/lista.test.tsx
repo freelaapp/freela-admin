@@ -257,6 +257,26 @@ describe("lista de casos (fatia 3b)", () => {
     expect(screen.queryByRole("button", { name: "Carregar mais" })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["com erro", () => api.listCases.mockRejectedValueOnce(httpError(500))],
+    ["sem caso novo", () => api.listCases.mockResolvedValueOnce(casePage([], { total: 1 }))],
+  ])("carregar mais %s não leva o foco depois, num Atualizar", async (_nome, answer) => {
+    api.listCases.mockResolvedValueOnce(casePage([caseItem()], { total: 2, nextCursor: "c2" }));
+    answer();
+    renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: "Carregar mais" }));
+    await waitFor(() => expect(api.listCases).toHaveBeenCalledTimes(2));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    api.listCases.mockResolvedValue(
+      casePage([caseItem(), caseItem({ id: "caso-2", title: "Segundo" })], { total: 2 }),
+    );
+    const refresh = screen.getByRole("button", { name: "Atualizar" });
+    refresh.focus();
+    fireEvent.click(refresh);
+    expect(await screen.findByRole("link", { name: /Segundo/ })).not.toHaveFocus();
+  });
+
   it("casos novos: mostra o botão, relê a lista e some com dono ligado", async () => {
     api.getCaseCounts.mockResolvedValue(caseCounts({ newSince: 3 }));
     renderScreen();

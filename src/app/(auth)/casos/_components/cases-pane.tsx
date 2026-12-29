@@ -104,14 +104,15 @@ export function CasesPane(props: CasesPaneProps) {
     previous.current = openId;
   }, [openId]);
 
-  // Depois de "Carregar mais", o foco vai para o primeiro caso novo.
+  // Depois de "Carregar mais", o foco vai para o primeiro caso novo. O pedido acaba junto com a
+  // busca: com erro ou sem caso novo, um "Atualizar" depois não leva o foco.
   const focusFrom = useRef<number | null>(null);
   useEffect(() => {
     const from = focusFrom.current;
-    if (from === null || items.length <= from) return;
+    if (from === null || list.isFetchingNextPage) return;
     focusFrom.current = null;
-    rowsOf(root.current)[from]?.focus({ preventScroll: true });
-  }, [items.length]);
+    if (items.length > from) rowsOf(root.current)[from]?.focus({ preventScroll: true });
+  }, [items.length, list.data, list.isFetchingNextPage, list.isFetchNextPageError]);
 
   const loadMore = () => {
     focusFrom.current = items.length;
@@ -128,6 +129,10 @@ export function CasesPane(props: CasesPaneProps) {
 
   // O leitor de tela ouve o total só depois de a pessoa filtrar ou buscar.
   const view = JSON.stringify([filters, q]);
+  // Filtro ou busca nova: o "Carregar mais" de antes não vale.
+  useEffect(() => {
+    focusFrom.current = null;
+  }, [view]);
   const [firstView] = useState(view);
   const announcement =
     newCount > 0
