@@ -255,18 +255,49 @@ describe("decidir Presença (fatia 4b)", () => {
     expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
   });
 
-  it("recusa do dono: a nova tentativa usa outro código", async () => {
+  it("recusa do dono: relê, e a nova tentativa usa outro código e a versão nova", async () => {
     await show();
     fill();
+    // O pedido recusado já subiu a versão do caso na API.
+    api.getCase.mockResolvedValue(detail({ case: { version: 3 } }));
     api.decideCase.mockRejectedValueOnce(httpError(409, "CASE_OWNER_REFUSED"));
     confirm();
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Frase da API. O que você escreveu continua aqui.",
     );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: faltou.confirmLabel })).toBeDisabled(),
+    );
+    click("Ver como ficou");
+    await waitFor(() => expect(radio("Faltou")).not.toBeChecked());
+    expect(note()).toHaveValue("Falei com a empresa.");
+    fireEvent.click(radio("Faltou"));
     api.decideCase.mockResolvedValue(answered());
     confirm();
     await waitFor(() => expect(api.decideCase).toHaveBeenCalledTimes(2));
     expect(sentBody(1).clientDecisionId).not.toBe(sentBody(0).clientDecisionId);
+    expect(sentBody(1).expectedVersion).toBe(3);
+  });
+
+  it("caminho lento: depois de 'em andamento', a etapa resolvida não diz que o caso mudou", async () => {
+    await show();
+    fill();
+    api.decideCase.mockRejectedValueOnce(new AxiosError("caiu"));
+    confirm();
+    await screen.findByRole("alert");
+    api.decideCase.mockRejectedValueOnce(httpError(409, "CASE_DECISION_IN_PROGRESS"));
+    click("Tentar de novo");
+    await waitFor(() => expect(radio("Faltou")).not.toBeChecked());
+    expect(note()).toHaveValue("Falei com a empresa.");
+    api.getCase.mockResolvedValue(
+      detail({
+        case: { version: 3 },
+        stages: [caseStage({ state: "DONE", signals: [caseSignal({ state: "CLOSED" })] })],
+      }),
+    );
+    await comeBack();
+    expect(await screen.findByText("Resolvida")).toBeInTheDocument();
+    expect(screen.queryByText(/Este caso mudou/)).toBeNull();
   });
 
   it("versão nova no meio do preenchimento bloqueia o envio até Ver como ficou", async () => {
@@ -514,6 +545,31 @@ describe("opções travadas", () => {
     );
     expect(screen.getByRole("link", { name: /Decidir em Fila do suporte/ })).toBeInTheDocument();
     expect(screen.queryByText(/ainda não tem tela/)).toBeNull();
+  });
+});
+
+describe("pendências sem resposta aqui", () => {
+  const report = caseSignal({
+    id: "sig-9",
+    source: "ISSUE_REPORT",
+    label: "A empresa relatou um problema",
+    today: { label: "Vagas Empresa", path: "/jobs?vaga=v-1", warning: null },
+  });
+  const queue = caseSignal({ id: "sig-2", source: "QUEUE_PRESENCE" });
+  const flow = caseSignal({ source: "ATTENDANCE_FLOW" });
+  const links = () => screen.queryAllByRole("link", { name: /Decidir em/ }).map((l) => l.textContent);
+  const at = (choices: ReturnType<typeof caseChoice>[]) =>
+    detail({ stages: [caseStage({ signals: [flow, queue, report], choices })] });
+
+  it("seguem com o link de hoje; a mesma pergunta de presença, não", async () => {
+    await show(at([compareceu, faltou]));
+    expect(links()).toEqual(["Decidir em Vagas Empresa (abre em outra aba)"]);
+  });
+
+  it("com uma trava sem saída, nenhum atalho", async () => {
+    const shift = { enabled: false, disabledReason: "O turno acaba às 23h.", disabledPath: null };
+    await show(at([caseChoice({ ...compareceu, ...shift }), caseChoice(shift)]));
+    expect(links()).toEqual([]);
   });
 });
 

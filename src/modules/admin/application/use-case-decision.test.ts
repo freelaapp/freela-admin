@@ -96,7 +96,10 @@ describe("o estado da decisão (tabela 9.4)", () => {
     const model = sent(fail(httpError(409, "CASE_DECISION_IN_PROGRESS")));
     expect(kind(model)).toBe("applying");
     expect(model.decisionId).toBe("id-1");
-    expect(kind(decisionReducer(model, { type: "settled" }))).toBe("editing");
+    const settled = decisionReducer(model, { type: "settled" });
+    expect(kind(settled)).toBe("editing");
+    expect(settled.picked).toBeNull();
+    expect(settled.decisionId).toBe("id-1");
   });
 
   it("o dono recusou: código novo, mesmo marcando a mesma opção", () => {
@@ -142,6 +145,21 @@ describe("o estado da decisão (tabela 9.4)", () => {
 
 describe("perguntas e recusas da decisão", () => {
   it.each([
+    [["CONTEST_DENIED", "CONTEST_ACCEPTED"], "O freelancer discorda. A punição fica?"],
+    [["KEEP_SUSPENSION"], "O que fazer com esta falta?"],
+    [["POINTS_ONLY"], "O que fazer com esta falta?"],
+    [["WARNING"], "O que fazer com esta falta?"],
+    [["SUSPEND"], "O que fazer com esta falta?"],
+    [["NOT_A_FAULT"], "O que fazer com esta falta?"],
+    [["TALK_DONE", "LIFT_SUSPENSION"], "Já conversou com o freelancer?"],
+    [["LIFT_SUSPENSION"], "Já conversou com o freelancer?"],
+    [["STAFFING_SOLVED"], "A vaga foi resolvida?"],
+    [["STAFFING_NOT_SOLVED"], "A vaga foi resolvida?"],
+    [["STAFFING_COMPANY_CANCELLED"], "A vaga foi resolvida?"],
+    [["RETRY_WITHDRAWAL"], "O que fazer com o saque?"],
+    [["REISSUE_NOTE"], "O que fazer com a nota?"],
+    [["REQUEST_REPLY", "REQUEST_CLOSE"], "O que fazer com este pedido?"],
+    [["REQUEST_CLOSE"], "O que fazer com este pedido?"],
     [["ATTENDED", "NO_SHOW"], "O freelancer foi?"],
     [["NOT_ARRIVED_CONFIRMED", "NOT_ARRIVED_DISMISSED"], "O freelancer foi?"],
     [["COMPANY_CONTEST_ANSWERED"], "Já respondeu a reclamação da empresa?"],

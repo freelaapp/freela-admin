@@ -125,7 +125,10 @@ export function decisionReducer(model: DecisionModel, action: DecisionAction): D
     case "answered":
       return { ...model, state: { kind: "done", outcome: action.outcome } };
     case "settled":
-      return model.state.kind === "applying" ? { ...model, state: EDITING } : model;
+      // Quem estava aplicando terminou: a escolha antiga não vale mais; o texto e o código ficam.
+      return model.state.kind === "applying"
+        ? { ...model, state: EDITING, picked: null }
+        : model;
     case "accept":
       return { ...model, state: EDITING, picked: null };
     case "reset":
@@ -190,7 +193,10 @@ export function useCaseDecision(input: {
     } catch (err) {
       const problem = caseProblemOf(err, true, "decision");
       dispatch({ type: "failed", problem });
-      if (problem.code === "CASE_NOT_FOUND") void reload();
+      // A recusa do dono já subiu a versão do caso: sem reler, o segundo clique daria "mudou".
+      if (problem.code === "CASE_NOT_FOUND" || problem.code === "CASE_OWNER_REFUSED") {
+        void reload();
+      }
       if (problem.code === "CASE_DECISION_IN_PROGRESS") {
         await reload();
         dispatch({ type: "settled" });

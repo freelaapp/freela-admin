@@ -208,6 +208,22 @@ const LEGENDS: Record<string, string> = {
   COMPANY_CONTEST_ANSWERED: "Já respondeu a reclamação da empresa?",
   EFFECT_REVIEWED: "Já conferiu?",
   TEAM_DONE: "Já conferiu?",
+  CONTEST_DENIED: "O freelancer discorda. A punição fica?",
+  CONTEST_ACCEPTED: "O freelancer discorda. A punição fica?",
+  KEEP_SUSPENSION: "O que fazer com esta falta?",
+  POINTS_ONLY: "O que fazer com esta falta?",
+  WARNING: "O que fazer com esta falta?",
+  SUSPEND: "O que fazer com esta falta?",
+  NOT_A_FAULT: "O que fazer com esta falta?",
+  TALK_DONE: "Já conversou com o freelancer?",
+  LIFT_SUSPENSION: "Já conversou com o freelancer?",
+  STAFFING_SOLVED: "A vaga foi resolvida?",
+  STAFFING_NOT_SOLVED: "A vaga foi resolvida?",
+  STAFFING_COMPANY_CANCELLED: "A vaga foi resolvida?",
+  RETRY_WITHDRAWAL: "O que fazer com o saque?",
+  REISSUE_NOTE: "O que fazer com a nota?",
+  REQUEST_REPLY: "O que fazer com este pedido?",
+  REQUEST_CLOSE: "O que fazer com este pedido?",
 };
 
 /** A pergunta de um conjunto de respostas. */

@@ -82,7 +82,9 @@ export function TodayLink({ signal, onOpen }: { signal: CaseSignal; onOpen: () =
   );
 }
 
-const CHECKS = ["EFFECT_REVIEWED", "TEAM_DONE"];
+const PRESENCE_ANSWER = /^(ATTENDED|NO_SHOW|NOT_ARRIVED_)/;
+/** Estas duas pendências perguntam o mesmo ("o freelancer foi?"), mesmo com a resposta presa a uma. */
+const SAME_QUESTION = ["QUEUE_PRESENCE", "ATTENDANCE_FLOW"];
 
 const signalLine = (s: CaseSignal) => `${s.label} · ${momentLabel(s.openedAt, new Date())}`;
 
@@ -93,12 +95,22 @@ export function CaseStage({ stage, isCurrent, deciding, children }: CaseStagePro
   const [clicked, setClicked] = useState<string | null>(null);
   const back = useCameBack(clicked !== null);
   const headingId = `etapa-${stage.stage}`;
-  // Quando as únicas respostas são conferências da Central, as outras pendências seguem por link.
+  // A pendência que nenhuma resposta daqui resolve continua com o link da tela de hoje.
   const answers = stage.choices.filter((c) => c.choice !== "REOPEN" && c.choice !== "UNDO_PENALTY");
-  const onlyChecks =
-    mode === "decide" && answers.every((c) => CHECKS.includes(c.choice));
-  const covered = new Set(onlyChecks ? answers.map((c) => c.signalId) : []);
-  const byLink = (mode === "today" || onlyChecks) && !deciding;
+  const presence = answers.some((c) => PRESENCE_ANSWER.test(c.choice));
+  const covered = new Set(
+    open
+      .filter(
+        (s) =>
+          answers.some((c) => (c.signalId ? c.signalId === s.id : open.length === 1)) ||
+          (presence && SAME_QUESTION.includes(s.source)),
+      )
+      .map((s) => s.id),
+  );
+  // Travada e sem saída para alguma resposta: nenhum atalho, que ele furaria a trava.
+  const sealed = mode === "locked" && answers.some((c) => !c.disabledPath);
+  const byLink =
+    !deciding && !sealed && (mode === "today" || mode === "locked" || mode === "decide");
 
   return (
     <section
