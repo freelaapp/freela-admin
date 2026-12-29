@@ -172,7 +172,7 @@ export function CasesPane(props: CasesPaneProps) {
         {first && <UpdatedAgo at={first.fetchedAt} />}
         {counts && summary && (
           <>
-            <p className="truncate text-sm text-[#1d1d1b] sm:whitespace-normal">
+            <p className="text-sm text-[#1d1d1b]">
               {summary.urgent.join(" · ")}
               {summary.urgent.length > 0 && summary.system && " · "}
               {summary.system && (

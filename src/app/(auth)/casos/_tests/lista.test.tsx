@@ -127,6 +127,8 @@ describe("lista de casos (fatia 3b)", () => {
     expect(screen.getByRole("button", { name: "Punição 7" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sem responsável 9" })).toBeInTheDocument();
     expect(screen.getByText(/Fonte: central de casos/)).toBeInTheDocument();
+    // No celular o resumo quebra a linha: cortado, o link sairia da tela.
+    expect(screen.getByText(/1 é para agora/)).not.toHaveClass("truncate");
     expect(open()).toHaveTextContent("Escolha um caso na lista.");
   });
 
