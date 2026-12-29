@@ -1,8 +1,8 @@
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AxiosError, AxiosHeaders } from "axios";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -147,6 +147,9 @@ async function readyToMerge() {
   await within(dialog()).findByText(MERGE_PREVIEW.effects[0]);
   typeReason();
 }
+
+// Os dois arquivos da operação rodam no mesmo processo: sem isto sobra tela do teste anterior.
+afterEach(cleanup);
 
 beforeEach(() => {
   vi.clearAllMocks();

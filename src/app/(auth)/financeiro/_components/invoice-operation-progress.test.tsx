@@ -106,6 +106,8 @@ const typeReason = () =>
   });
 const inDialog = (name: string) => within(dialog()).getByRole("button", { name });
 
+afterEach(cleanup);
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getAdminInvoice).mockResolvedValue(withOperation());
