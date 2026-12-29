@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Copy, Loader2, Plus, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -23,11 +23,12 @@ import {
 import { NativeSelect } from "@/components/ui/native-select";
 import { useAdminFixedJobs, useCreateAdminFixedJob } from "@/modules/admin/application/use-admin-fixed-jobs";
 import { useAdminConsultants } from "@/modules/admin/application/use-admin-consultants";
-import { useAdminContractors } from "@/modules/admin/application/use-admin-contractors";
+import { ContractorPicker, type PickedContractor } from "@/components/shared/contractor-picker";
+import { useContractorContacts } from "@/modules/admin/application/use-contractor-contacts";
+import { contractorName } from "@/modules/admin/application/use-contractor-options";
 import { useAuth } from "@/modules/auth/application/use-auth";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
 import type { FixedJobItem, FixedJobWorkScheduleSlot } from "@/modules/admin/infrastructure/fixed-jobs-api";
-import type { ContractorItem } from "@/modules/admin/infrastructure/admin-api";
 import { formatInstantDate } from "@/lib/date.utils";
 import { buildFixedJobLink } from "@/modules/admin/infrastructure/referral-link";
 
@@ -170,14 +171,6 @@ function toCents(value: string): number | undefined {
   return Number.isFinite(parsed) ? Math.round(parsed * 100) : undefined;
 }
 
-function contractorLabel(c: ContractorItem): string {
-  return c.companyName?.trim() || c.contactName || "(sem nome)";
-}
-
-function contractorLocation(c: ContractorItem): string {
-  return [c.city, c.uf].filter(Boolean).join("/");
-}
-
 function formatScheduleSlots(slots: FixedJobWorkScheduleSlot[]): string | undefined {
   if (!slots.length) return undefined;
   // Ordena por dia da semana — a ordem de clique nos checkboxes gerava
@@ -207,32 +200,52 @@ function CreateFixedJobDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { data: contractors } = useAdminContractors();
   const createMutation = useCreateAdminFixedJob();
   const [form, setForm] = useState<FixedJobFormState>(initialFixedJobForm);
   const [error, setError] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<PickedContractor | null>(null);
+  // O que a tela preencheu sozinha: só isto pode ser trocado. O que a pessoa digitou fica.
+  const filled = useRef({ contactEmail: "", contactPhone: "" });
+  const filledFor = useRef<string | null>(null);
+  const contacts = useContractorContacts([chosen?.id]);
+  const contact = contacts.contactOf(chosen?.id);
 
-  const contractorOptions = useMemo(
-    () =>
-      [...(contractors ?? [])].sort((a, b) =>
-        contractorLabel(a).localeCompare(contractorLabel(b), "pt-BR"),
-      ),
-    [contractors],
-  );
+  useEffect(() => {
+    if (!contact || filledFor.current === contact.id) return;
+    filledFor.current = contact.id;
+    const found = {
+      contactEmail: contact.contactEmail ?? contact.registrationEmail ?? "",
+      contactPhone: contact.contactPhone ?? "",
+    };
+    setForm((current) => {
+      const next = { ...current };
+      for (const field of ["contactEmail", "contactPhone"] as const) {
+        if (current[field] || !found[field]) continue;
+        next[field] = found[field];
+        filled.current[field] = found[field];
+      }
+      return next;
+    });
+  }, [contact]);
+
+  const contactPlaceholder = (fallback: string) => (contacts.isLoading ? "Buscando contato…" : fallback);
 
   function updateField(field: keyof FixedJobFormState, value: string) {
     setForm((current) => ({ ...current, [field]: value }));
   }
 
-  function handleContractorChange(userId: string) {
-    const contractor = contractorOptions.find((c) => c.userId === userId);
+  function handleContractorChange(userId: string | null, option: PickedContractor | null) {
+    setChosen(option);
+    filledFor.current = null;
+    const previous = { ...filled.current };
+    filled.current = { contactEmail: "", contactPhone: "" };
     setForm((current) => ({
       ...current,
-      contractorUserId: userId,
-      companyName: contractor ? contractorLabel(contractor) : current.companyName,
-      location: contractor ? contractorLocation(contractor) : current.location,
-      contactEmail: contractor?.contactEmail ?? contractor?.registrationEmail ?? current.contactEmail,
-      contactPhone: contractor?.contactPhone ?? current.contactPhone,
+      contractorUserId: userId ?? "",
+      companyName: option ? contractorName(option) : current.companyName,
+      location: option ? [option.city, option.uf].filter(Boolean).join("/") : current.location,
+      contactEmail: current.contactEmail === previous.contactEmail ? "" : current.contactEmail,
+      contactPhone: current.contactPhone === previous.contactPhone ? "" : current.contactPhone,
     }));
   }
 
@@ -259,6 +272,9 @@ function CreateFixedJobDialog({
 
   function close() {
     setForm(initialFixedJobForm);
+    setChosen(null);
+    filled.current = { contactEmail: "", contactPhone: "" };
+    filledFor.current = null;
     setError(null);
     onOpenChange(false);
   }
@@ -323,22 +339,13 @@ function CreateFixedJobDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="grid gap-3">
-          <div className="grid gap-1.5">
-            <Label htmlFor="fj-contractor">Contratante *</Label>
-            <NativeSelect
-              id="fj-contractor"
-              value={form.contractorUserId}
-              onChange={(e) => handleContractorChange(e.target.value)}
-            >
-              <option value="">Selecione o contratante</option>
-              {contractorOptions.map((c) => (
-                <option key={c.userId} value={c.userId}>
-                  {contractorLabel(c)}
-                  {contractorLocation(c) ? ` — ${contractorLocation(c)}` : ""}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
+          <ContractorPicker
+            id="fj-contractor"
+            label="Contratante *"
+            valueKey="userId"
+            value={form.contractorUserId || null}
+            onChange={handleContractorChange}
+          />
 
           <div className="grid gap-1.5">
             <Label htmlFor="fj-title">Título da vaga *</Label>
@@ -477,7 +484,7 @@ function CreateFixedJobDialog({
                 type="email"
                 value={form.contactEmail}
                 onChange={(e) => updateField("contactEmail", e.target.value)}
-                placeholder="contato@empresa.com"
+                placeholder={contactPlaceholder("contato@empresa.com")}
               />
             </div>
             <div className="grid gap-1.5">
@@ -486,10 +493,16 @@ function CreateFixedJobDialog({
                 id="fj-contact-phone"
                 value={form.contactPhone}
                 onChange={(e) => updateField("contactPhone", e.target.value)}
-                placeholder="(11) 90000-0000"
+                placeholder={contactPlaceholder("(11) 90000-0000")}
               />
             </div>
           </div>
+
+          {chosen && contacts.isError && (
+            <p role="status" className="text-sm text-[#8a5300]">
+              Não conseguimos trazer o contato. Preencha à mão.
+            </p>
+          )}
 
           <div className="grid gap-1.5">
             <Label htmlFor="fj-instructions">Instruções para o candidato</Label>
@@ -521,7 +534,7 @@ function CreateFixedJobDialog({
             <Button type="button" variant="outline" onClick={close}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={createMutation.isPending}>
+            <Button type="submit" disabled={createMutation.isPending || contacts.isLoading}>
               {createMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
               Criar vaga fixa
             </Button>
