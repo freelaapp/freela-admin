@@ -58,15 +58,22 @@ export function PhotoHint({ conversation }: { conversation: Conversation | undef
   );
 }
 
-/** As mensagens antes da resposta. A pendência diz qual é a solicitação. */
+/**
+ * As mensagens antes da resposta. A pendência diz qual é a solicitação. Só com o que responder
+ * aqui (`reading`): com as respostas travadas, a conversa é lida em Solicitações.
+ */
 export function ConversationThread({
   stage,
+  reading,
   children,
 }: {
   stage: CaseStageView;
+  reading: boolean;
   children: (conversation: Conversation) => React.ReactNode;
 }) {
-  const signal = stage.signals.find((s) => s.source === "SUPPORT_REQUEST" && s.state === "OPEN");
+  const signal = reading
+    ? stage.signals.find((s) => s.source === "SUPPORT_REQUEST" && s.state === "OPEN")
+    : undefined;
   const query = useSupportRequest(signal?.sourceId ?? "", !!signal);
   const now = useNow(30_000);
   const data = signal ? query.data : undefined;

@@ -423,3 +423,50 @@ describe("Conversas (fatia 7b)", () => {
     );
   });
 });
+
+/** Como vai ao ar: `CASES_DECIDE_MONEY` desligada. */
+describe("chave desligada", () => {
+  const off = (label: string, path: string | null) => ({
+    enabled: false,
+    disabledReason: `Por enquanto, decida em ${label}.`,
+    disabledPath: path,
+  });
+  const financeLinks = () =>
+    screen.queryAllByRole("link", { name: /(Decidir em Financeiro|Resolva no Financeiro|Decidir lá)/ });
+
+  it("saque travado: um link só para o Financeiro, e nada é enviado", async () => {
+    await show(detail(money({ choices: [retry(off("Financeiro", finance.path))] })));
+    expect(financeLinks()).toHaveLength(1);
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    expect(api.decideCase).not.toHaveBeenCalled();
+  });
+
+  it("conversa travada: o link para Solicitações, sem buscar as mensagens", async () => {
+    const path = "/fila-do-suporte/solicitacoes/sol-1";
+    const choices = talks.map((c) => ({ ...c, ...off("Solicitações", path) }));
+    await show(detail(chatStage({ choices })));
+    expect(screen.getByRole("link", { name: /Decidir em Solicitações/ })).toBeInTheDocument();
+    expect(screen.queryByText("Não recebi o meu pagamento.")).toBeNull();
+    expect(conversation.useSupportRequest).not.toHaveBeenCalledWith("sol-1", true);
+  });
+
+  // Regra 9.6 (fatia 4b): se alguma resposta não tem para onde ir, a etapa não oferece atalho
+  // nenhum. A nota de mensalidade vem da API sem caminho e leva junto o link das outras notas.
+  it("nota de mensalidade junto de outra: a etapa fica sem atalho", async () => {
+    await show(
+      detail(
+        money({
+          signals: [
+            noteSignal("n-1", "2026-12-20T12:00:00.000Z"),
+            noteSignal("n-2", "2026-12-21T12:00:00.000Z"),
+          ],
+          choices: [
+            reissue("n-1", "10,00", off("Financeiro", null)),
+            reissue("n-2", "20,00", off("Financeiro", "/financeiro?aba=notas-fiscais")),
+          ],
+        }),
+      ),
+    );
+    expect(financeLinks()).toHaveLength(0);
+  });
+});

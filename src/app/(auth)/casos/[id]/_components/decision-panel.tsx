@@ -107,7 +107,7 @@ export function DecisionPanel(props: DecisionPanelProps) {
           )}
           {stage.canDecide &&
             (stage.stage === "CONVERSATION" ? (
-              <ConversationThread stage={stage}>
+              <ConversationThread stage={stage} reading={stageModeOf(stage) === "decide"}>
                 {(conversation) => (
                   <Answers {...props} decision={decision} conversation={conversation} />
                 )}
@@ -389,7 +389,6 @@ function Answers(
         {noteField}
         {messageField}
         {alert}
-        {financeNote}
       </>
     );
   }
