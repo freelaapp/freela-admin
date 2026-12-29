@@ -64,7 +64,12 @@ export function ContactButtons(props: ContactButtonsProps) {
   // Contato é linha na história e não tem volta: a trava segura o clique duplo.
   const busy = useRef(false);
   const [sending, setSending] = useState<string | null>(null);
-  const [done, setDone] = useState<{ talked: boolean; clock: number; before: Set<string> } | null>(null);
+  const [done, setDone] = useState<{
+    talked: boolean;
+    clock: number;
+    before: Set<string>;
+    at?: string;
+  } | null>(null);
   const [problem, setProblem] = useState<CaseProblem | null>(null);
 
   // O navegador tira o foco do botão desligado: ao terminar, ele volta (se a pessoa não saiu dali).
@@ -92,8 +97,9 @@ export function ContactButtons(props: ContactButtonsProps) {
   };
 
   // A linha nova deste lado, a mais recente primeiro. Sem ela (resposta fora do formato), vale o
-  // relógio do aparelho até a releitura trazer o histórico.
-  const saved = done
+  // relógio do aparelho até a releitura trazer o histórico. Achada, a hora fica: outro contato que
+  // chegue depois não muda a frase.
+  const saved = done && !done.at
     ? timeline.find(
         (line) =>
           !done.before.has(line.id) &&
@@ -101,7 +107,10 @@ export function ContactButtons(props: ContactButtonsProps) {
           (line.text.includes(`com ${words.the}`) || line.text.includes(`para ${words.the}`)),
       )
     : undefined;
-  const at = done ? hourLabel(saved?.at ?? done.clock) : "";
+  useEffect(() => {
+    if (saved) setDone((old) => old && { ...old, at: saved.at });
+  }, [saved]);
+  const at = done ? hourLabel(done.at ?? saved?.at ?? done.clock) : "";
 
   return (
     <div role="group" aria-label={words.group} className="space-y-2">

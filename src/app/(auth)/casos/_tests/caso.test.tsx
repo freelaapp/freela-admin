@@ -216,6 +216,22 @@ describe("caso aberto (fatia 3c)", () => {
     ).toBeInTheDocument();
   });
 
+  it("a hora do contato não muda quando a releitura traz outro contato", async () => {
+    await show(caseDetail());
+    const mine = { ...lines(1)[0], id: "meu", at: "2026-12-29T17:05:00.000Z", text: "falou com a empresa por telefone" };
+    api.registerCaseContact.mockResolvedValue(caseDetail({ timeline: [mine] }));
+    const company = screen.getByRole("group", { name: "Contato com a empresa" });
+    fireEvent.click(within(company).getByRole("button", { name: "Falei por telefone" }));
+    const sentence = "Registrado: você falou com a empresa às 14h05.";
+    expect(await within(company).findByText(sentence)).toBeInTheDocument();
+
+    const later = { ...mine, id: "de-outra-pessoa", at: "2026-12-29T18:30:00.000Z", who: "Fulana" };
+    api.getCase.mockResolvedValue(caseDetail({ timeline: [later, mine] }));
+    await comeBack();
+    await screen.findAllByText(/Fulana/);
+    expect(within(company).getByText(sentence)).toBeInTheDocument();
+  });
+
   it.each([
     ["Falei no WhatsApp", "WHATSAPP", "TALKED"],
     ["Não atendeu", "CALL", "NO_ANSWER"],
