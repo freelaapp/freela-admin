@@ -278,6 +278,9 @@ describe("caso aberto: contas", () => {
     expect(belongsToList(caseItem({ isLegacy: true }), filters)).toBe(false);
     expect(belongsToList(caseItem({ isLegacy: true }), { ...filters, legacy: true })).toBe(true);
     expect(belongsToList(caseItem(), { ...filters, legacy: true })).toBe(false);
+    const owned = caseItem({ owner: { adminId: "adm-1", name: "Ana" } });
+    expect(belongsToList(owned, { ...filters, owner: "none" })).toBe(false);
+    expect(belongsToList(owned, { ...filters, owner: "me" })).toBe(true);
     expect(
       belongsToList(caseItem({ tab: "CLOSED", isLegacy: true }), { ...filters, tab: "CLOSED" }),
     ).toBe(true);

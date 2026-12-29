@@ -63,6 +63,7 @@ export function CaseFacts({ data, onContact, onReload, onWriteNote }: CaseFactsP
                 <ContactButtons
                   side="PROVIDER"
                   contact={contacts.person}
+                  unknown={!person}
                   name={person?.name ?? null}
                   {...shared}
                 />

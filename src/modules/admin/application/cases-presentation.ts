@@ -217,8 +217,9 @@ export function caseRefetchMs(data: CaseDetail | undefined, error: unknown): num
   return data?.case.tab === "CLOSED" ? false : 60_000;
 }
 
-/** A linha continua na lista carregada com estes filtros? (Só a situação e os "Antigos".) */
+/** A linha continua na lista carregada? Situação, "Antigos" e "Sem responsável". */
 export function belongsToList(item: CaseListItem, filters: CaseFilters): boolean {
+  if (filters.owner === "none" && item.owner) return false;
   if (filters.legacy) return item.isLegacy && item.tab !== "CLOSED";
   if (item.tab !== filters.tab) return false;
   return filters.tab === "CLOSED" || !item.isLegacy;

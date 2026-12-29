@@ -170,10 +170,15 @@ describe("caso aberto (fatia 3c)", () => {
     const company = screen.getByRole("group", { name: "Contato com a empresa" });
     const button = within(company).getByRole("button", { name: "Falei por telefone" });
     expect(button.className).toContain("min-h-11");
+    button.focus();
     fireEvent.click(button);
     fireEvent.click(button);
     expect(await within(company).findByText("Registrando…")).toBeInTheDocument();
     expect(within(company).getByRole("button", { name: "Não atendeu" })).toBeDisabled();
+    // O navegador tira o foco do botão desligado; o jsdom não faz isso sozinho.
+    document.body.tabIndex = -1;
+    document.body.focus();
+    expect(document.body).toHaveFocus();
     await act(async () => done(caseDetail({ case: { owner: { adminId: "adm-1", name: "Bruna" } } })));
     expect(api.registerCaseContact).toHaveBeenCalledTimes(1);
     expect(api.registerCaseContact).toHaveBeenCalledWith("caso-1", {
@@ -183,6 +188,8 @@ describe("caso aberto (fatia 3c)", () => {
     });
     expect(screen.getByText(/Registrado: você falou com a empresa às/)).toBeInTheDocument();
     expect(screen.getByText(/Com você/)).toBeInTheDocument();
+    expect(button).toHaveFocus();
+    document.body.removeAttribute("tabindex");
     fireEvent.click(screen.getByRole("button", { name: "Escrever o que foi dito" }));
     const field = screen.getByRole("textbox", { name: "Anotar" });
     expect(field).toHaveValue("Falei com a empresa: ");
@@ -328,8 +335,12 @@ describe("caso aberto (fatia 3c)", () => {
   });
 
   it("quem não se sabe: a faixa só aparece em caso de turno", async () => {
-    await show(caseDetail({ case: { person: null } }));
+    // Sem pessoa, a API também manda o contato dela nulo: não é falta de acesso.
+    const contacts = { person: null, company: { name: "Bar Exemplo", phone: "11933334444" } };
+    await show(caseDetail({ case: { person: null, contacts } }));
     expect(screen.getByText(/Não sabemos quem estava nesta vaga/)).toBeInTheDocument();
+    expect(screen.queryByText("Seu acesso não mostra este telefone.")).toBeNull();
+    expect(screen.getByRole("group", { name: "Contato com o freelancer" })).toBeInTheDocument();
     cleanup();
     qc.clear();
     await show(caseDetail({ case: { person: null, kind: "STAFFING" } }));

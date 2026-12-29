@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { hourLabel, type CaseProblem } from "@/modules/admin/application/cases-presentation";
@@ -17,6 +17,8 @@ export interface ContactButtonsProps {
   /** `null` = esta pessoa não pode ver o telefone. Dá para registrar o contato assim mesmo. */
   contact: CaseContactPhone;
   name: string | null;
+  /** Caso sem pessoa: não há telefone a mostrar, e não é falta de acesso. */
+  unknown?: boolean;
   onContact: (body: CaseContactBody) => Promise<CaseProblem | null>;
   onReload: () => void;
   onWriteNote: (text: string) => void;
@@ -54,7 +56,7 @@ function Phone({ contact, name }: { contact: CaseContactPhone; name: string | nu
 
 /** Telefone e o registro do contato em um toque. */
 export function ContactButtons(props: ContactButtonsProps) {
-  const { side, contact, name, onContact, onReload, onWriteNote } = props;
+  const { side, contact, name, unknown, onContact, onReload, onWriteNote } = props;
   const words = SIDES[side];
   // Contato é linha na história e não tem volta: a trava segura o clique duplo.
   const busy = useRef(false);
@@ -62,9 +64,19 @@ export function ContactButtons(props: ContactButtonsProps) {
   const [done, setDone] = useState<{ talked: boolean; at: string } | null>(null);
   const [problem, setProblem] = useState<CaseProblem | null>(null);
 
-  const register = async (choice: (typeof CHOICES)[number]) => {
+  // O navegador tira o foco do botão desligado: ao terminar, ele volta (se a pessoa não saiu dali).
+  const clicked = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (sending !== null) return;
+    const button = clicked.current;
+    clicked.current = null;
+    if (button && document.activeElement === document.body) button.focus({ preventScroll: true });
+  }, [sending]);
+
+  const register = async (choice: (typeof CHOICES)[number], button: HTMLButtonElement) => {
     if (busy.current) return;
     busy.current = true;
+    clicked.current = button;
     setSending(choice.label);
     setDone(null);
     setProblem(null);
@@ -77,7 +89,7 @@ export function ContactButtons(props: ContactButtonsProps) {
 
   return (
     <div role="group" aria-label={words.group} className="space-y-2">
-      <Phone contact={contact} name={name} />
+      {!unknown && <Phone contact={contact} name={name} />}
       <div className="grid grid-cols-2 gap-2">
         {CHOICES.map((choice) => (
           <Button
@@ -85,7 +97,7 @@ export function ContactButtons(props: ContactButtonsProps) {
             variant="outline"
             className={`h-auto whitespace-normal ${TOUCH}`}
             disabled={sending !== null}
-            onClick={() => register(choice)}
+            onClick={(event) => register(choice, event.currentTarget)}
           >
             {sending === choice.label ? "Registrando…" : choice.label}
           </Button>
