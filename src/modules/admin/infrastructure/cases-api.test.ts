@@ -62,6 +62,17 @@ describe("cases-api", () => {
     expect(page.sources).toEqual([]);
   });
 
+  it("uma fonte estranha não apaga o aviso das outras, na lista e no caso", async () => {
+    const stale = { source: "WITHDRAWAL", state: "STALE", lastOkAt: null, label: "Saque parado." };
+    const fresh = { source: "REPORT", state: "DELAYED", lastOkAt: null, label: "Denúncia atrasada." };
+    const sources = [stale, fresh, { source: "torta" }];
+    const read = [stale, { ...fresh, state: "STALE" }];
+    answer({ items: [], meta, sources });
+    expect((await listCases({ filters: params, q: "", cursor: null })).sources).toEqual(read);
+    answer(caseDetail({ sources: sources as never }));
+    expect((await getCase("caso-1")).sources).toEqual(read);
+  });
+
   it("lê os números, com o recorte de casos novos", async () => {
     answer(caseCounts({ newSince: 3 }));
     const counts = await getCaseCounts({ since: "2026-12-29T17:00:00.000Z", group: "PENALTY" });

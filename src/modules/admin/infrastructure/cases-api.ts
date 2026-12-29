@@ -65,10 +65,22 @@ const itemSchema = z.object({
 
 const sourceSchema = z.object({
   source: z.string(),
-  state: z.enum(["OK", "STALE", "OFF"]),
+  /** Estado que esta tela não conhece conta como parado; o aviso é o `label` da API. */
+  state: z.enum(["OK", "STALE", "OFF"]).catch("STALE"),
   lastOkAt: z.string().nullable(),
   label: z.string().nullable(),
 });
+
+/** Fonte por fonte: uma que não passa não apaga o aviso das outras. */
+const sourcesSchema = z
+  .array(z.unknown())
+  .transform((all) =>
+    all.flatMap((raw) => {
+      const parsed = sourceSchema.safeParse(raw);
+      return parsed.success ? [parsed.data] : [];
+    }),
+  )
+  .catch([]);
 
 const listSchema = z.object({
   items: z.array(z.unknown()),
@@ -78,7 +90,7 @@ const listSchema = z.object({
     total: z.number(),
     readAt: z.string(),
   }),
-  sources: z.array(sourceSchema).catch([]),
+  sources: sourcesSchema,
 });
 
 const countsSchema = z.object({
@@ -251,7 +263,7 @@ const detailSchema = z.object({
     .object({ at: z.string(), byName: z.string(), mine: z.boolean() })
     .nullable()
     .catch(null),
-  sources: z.array(sourceSchema).catch([]),
+  sources: sourcesSchema,
 });
 
 export type CaseDetail = z.infer<typeof detailSchema>;
