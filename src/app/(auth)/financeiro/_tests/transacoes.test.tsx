@@ -113,6 +113,15 @@ describe("Transações: lista e somas do banco", () => {
     expect(screen.queryByText(/limitado a 1000/)).not.toBeInTheDocument();
   });
 
+  it("a explicação do faturado não chama de venda o repasse pago por fora", async () => {
+    renderTab();
+    await table();
+    const title = screen.getByText("Faturado (não é caixa) R$ 249,62", { normalizer: nbsp }).getAttribute("title");
+    expect(title).toBe(
+      "Linhas concluídas sem caixa. Vagas no faturado são venda: o dinheiro entra quando a fatura é paga (linha 'Fatura … paga'). Repasses pagos por fora (não saíram da Woovi) também contam aqui e não entram nas Saídas liquidadas.",
+    );
+  });
+
   it("busca e filtro vão iguais para a lista e para as somas", async () => {
     renderTab();
     await table();

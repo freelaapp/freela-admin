@@ -324,7 +324,7 @@ function TotalsSummary({
             {t.invoiced.count > 0 && (
               <span
                 className="font-medium"
-                title="Vagas aceitas por empresas no faturado: venda, não caixa. O dinheiro entra quando a fatura é paga (linha 'Fatura … paga')."
+                title="Linhas concluídas sem caixa. Vagas no faturado são venda: o dinheiro entra quando a fatura é paga (linha 'Fatura … paga'). Repasses pagos por fora (não saíram da Woovi) também contam aqui e não entram nas Saídas liquidadas."
               >
                 Faturado (não é caixa) {formatCurrency(t.invoiced.amountInCents)}
               </span>
