@@ -312,7 +312,7 @@ export function ActionDialog({
 
 const CHANNEL_LABEL: Record<ResendChannel, string> = { push: "push", email: "e-mail" };
 
-function ResendDialog({ detail, onClose }: DialogProps) {
+export function ResendDialog({ detail, onClose }: DialogProps) {
   const mutation = useResendInvoice(detail.invoice.id);
   const { reason, setReason, valid } = useReason();
   const [channels, setChannels] = useState<Record<ResendChannel, boolean>>({ push: true, email: true });

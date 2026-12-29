@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { AlertTriangle, ChevronLeft, Copy, Download, ExternalLink, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ import { InvoiceDebitNoteBlock } from "../../_components/invoice-debit-note-bloc
 import { InvoiceActions, NfseReissueAction } from "../../_components/invoice-action-dialogs";
 import { InvoiceOperationActions } from "../../_components/invoice-operation-dialog";
 import {
+  announceFinished,
   InvoiceOperationProgress,
   MergedIntoNotice,
 } from "../../_components/invoice-operation-progress";
@@ -79,7 +80,13 @@ export default function InvoiceDetailPage() {
   const { isChecking, allowed } = useAreaGuard("FINANCE");
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
-  const invoice = useAdminInvoice(allowed ? id : "");
+  const router = useRouter();
+  const invoice = useAdminInvoice(allowed ? id : "", {
+    onOperationFinished: (operation) =>
+      announceFinished(operation, (target) =>
+        router.push(`/financeiro/faturas/${encodeURIComponent(target)}`),
+      ),
+  });
 
   if (isChecking || !allowed) {
     return (
@@ -329,7 +336,7 @@ function InvoiceDetail({ detail }: { detail: AdminInvoiceDetail }) {
 
       {detail.operation && (
         <Section title="Andamento da operação">
-          <InvoiceOperationProgress invoiceId={invoice.id} operation={detail.operation} />
+          <InvoiceOperationProgress detail={detail} operation={detail.operation} />
         </Section>
       )}
 

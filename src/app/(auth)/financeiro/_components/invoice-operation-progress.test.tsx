@@ -351,6 +351,21 @@ describe("consulta de tempos em tempos", () => {
     expect(reads()).toBe(settled);
   });
 
+  it("juntada que fica pronta pela releitura avisa que é preciso reenviar", async () => {
+    renderPage();
+    await wait(10);
+    expect(toast.success).not.toHaveBeenCalled();
+    vi.mocked(getAdminInvoice).mockResolvedValue(withOperation(DONE));
+    await wait(5000);
+    await wait(10);
+
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    expect(toast.success).toHaveBeenCalledWith(
+      "Faturas juntadas. Clique em Reenviar cobrança na fatura FAT-2026-000039: o Pix que a loja recebeu não vale mais.",
+      expect.objectContaining({ action: expect.objectContaining({ label: "Abrir fatura" }) }),
+    );
+  });
+
   it.each(["ATTENTION", "DONE", "ABORTED", "CLOSED"] as const)("%s não consulta", async (status) => {
     vi.mocked(getAdminInvoice).mockResolvedValue(withOperation({ status }));
     renderPage();
@@ -372,6 +387,75 @@ describe("consulta de tempos em tempos", () => {
     await wait(5000);
     expect(reads()).toBeGreaterThan(failed);
     expect(screen.queryByText(/Não deu para atualizar agora/)).not.toBeInTheDocument();
+  });
+});
+
+describe("juntada pronta: a cobrança tem de ser reenviada", () => {
+  const NOTICE = "Reenvie a cobrança na fatura FAT-2026-000123: o Pix que a loja recebeu não vale mais.";
+  const TOAST =
+    "Faturas juntadas. Clique em Reenviar cobrança na fatura FAT-2026-000039: o Pix que a loja recebeu não vale mais.";
+  /** A tela é a da fatura que ficou. */
+  const onTarget = (over: Partial<InvoiceOperationView> = {}, detail: Partial<AdminInvoiceDetail> = {}) =>
+    withOperation(
+      {
+        ...DONE,
+        sourceInvoice: { id: "inv-40", number: "FAT-2026-000040" },
+        targetInvoice: { id: "inv-123", number: "FAT-2026-000123" },
+        createdAt: "2026-10-21T12:00:00.000Z",
+        finishedAt: "2026-10-21T12:05:00.000Z",
+        ...over,
+      },
+      detail,
+    );
+
+  it("na fatura que ficou: aviso fixo com o botão que abre o reenvio", async () => {
+    vi.mocked(getAdminInvoice).mockResolvedValue(onTarget());
+    renderPage();
+
+    const section = await block();
+    expect(section).toHaveTextContent(NOTICE);
+    fireEvent.click(within(section).getByRole("button", { name: "Reenviar cobrança" }));
+    expect(dialog()).toHaveAccessibleName(/Reenviar a cobrança de/);
+  });
+
+  it("na fatura que foi juntada: aponta para a outra", async () => {
+    vi.mocked(getAdminInvoice).mockResolvedValue(withOperation(DONE));
+    renderPage();
+
+    const section = await block();
+    expect(section).toHaveTextContent(
+      "Se a cobrança ainda não foi reenviada, reenvie na fatura FAT-2026-000039: o Pix que a loja recebeu não vale mais.",
+    );
+    expect(within(section).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["já reenviada depois de pronta", onTarget({ finishedAt: "2026-10-20T10:00:00.000Z" })],
+    ["paga", onTarget({}, { invoice: { ...DETAIL.invoice, status: "PAID" } })],
+    ["cancelamento", onTarget({ kind: "CANCEL", targetInvoice: null })],
+    ["ainda em andamento", onTarget({ status: "RUNNING" })],
+  ])("sem aviso: %s", async (_name, data) => {
+    vi.mocked(getAdminInvoice).mockResolvedValue(data);
+    renderPage();
+
+    expect(await block()).not.toHaveTextContent(/[Rr]eenvie/);
+  });
+
+  it("'Tentar de novo' que conclui a juntada manda reenviar", async () => {
+    vi.mocked(getAdminInvoice).mockResolvedValue(withOperation({ ...ATTENTION, canRetry: true }));
+    vi.mocked(retryInvoiceOperation).mockResolvedValue(operation(DONE));
+    renderPage();
+    fireEvent.click(within(await block()).getByRole("button", { name: "Tentar de novo" }));
+    typeReason();
+    fireEvent.click(inDialog("Tentar de novo"));
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        TOAST,
+        expect.objectContaining({ action: expect.objectContaining({ label: "Abrir fatura" }) }),
+      ),
+    );
+    expect(toast.success).not.toHaveBeenCalledWith("Operação concluída.");
   });
 });
 

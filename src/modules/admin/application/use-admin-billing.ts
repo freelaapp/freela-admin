@@ -20,6 +20,7 @@ import {
   previewInvoiceOperation,
   type InvoiceOperationKind,
   type InvoiceOperationRequest,
+  type InvoiceOperationView,
   closeInvoiceNow,
   createBillingAdjustment,
   getAdminInvoice,
@@ -75,7 +76,14 @@ const operationRunning = (detail: AdminInvoiceDetail | undefined) =>
  * A fatura. Com uma operação `RUNNING`, relê sozinha enquanto a aba está visível
  * e ao voltar para ela; em qualquer outra situação, não consulta.
  */
-export function useAdminInvoice(id: string) {
+export function useAdminInvoice(
+  id: string,
+  options: { onOperationFinished?: (operation: InvoiceOperationView) => void } = {},
+) {
+  const onFinished = useRef(options.onOperationFinished);
+  useEffect(() => {
+    onFinished.current = options.onOperationFinished;
+  });
   const qc = useQueryClient();
   const query = useQuery({
     queryKey: billingKeys.detail(id),
@@ -89,14 +97,18 @@ export function useAdminInvoice(id: string) {
   });
 
   // A operação saiu de `RUNNING`: a lista, os indicadores e a outra fatura mudaram.
-  const status = query.data?.operation?.status;
+  const operation = query.data?.operation;
+  const status = operation?.status;
   const previous = useRef({ id, status });
   useEffect(() => {
     const before = previous.current;
     previous.current = { id, status };
     if (before.id === id && before.status === "RUNNING" && status && status !== "RUNNING") {
       void invalidateAfterAction(qc);
+      if (operation) onFinished.current?.(operation);
     }
+    // Só a mudança de situação interessa: a `operation` de cada releitura é outro objeto.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qc, id, status]);
 
   return query;

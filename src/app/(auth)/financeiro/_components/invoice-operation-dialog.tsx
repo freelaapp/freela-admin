@@ -21,7 +21,7 @@ import type {
   MergeCandidate,
 } from "@/modules/admin/infrastructure/billing-api";
 import { ActionDialog, newRequestId, ReasonField, useReason } from "./invoice-action-dialogs";
-import { WAITING_TEXT } from "./invoice-operation-progress";
+import { toastMerged, WAITING_TEXT } from "./invoice-operation-progress";
 
 const MERGE_LABEL = "Juntar com outra fatura";
 const CANCEL_LABEL = "Cancelar fatura";
@@ -104,16 +104,8 @@ function announce(
     if (kind === "CANCEL") {
       const name = sourceInvoice ? `Fatura ${sourceInvoice.number}` : "Fatura";
       toast.success(`${name} cancelada. Os serviços voltam para a próxima fatura.`);
-    } else if (targetInvoice) {
-      toast.success(
-        `Faturas juntadas. Clique em Reenviar cobrança na fatura ${targetInvoice.number}: o Pix que a loja recebeu não vale mais.`,
-        {
-          duration: 15000,
-          action: { label: "Abrir fatura", onClick: () => openInvoice(targetInvoice.id) },
-        },
-      );
     } else {
-      toast.success("Faturas juntadas. Reenvie a cobrança: o Pix antigo não vale mais.");
+      toastMerged(targetInvoice, openInvoice);
     }
   } else if (status === "RUNNING") {
     const now = steps.find((s) => s.state === "NOW")?.key;

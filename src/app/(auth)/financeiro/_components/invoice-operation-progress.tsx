@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Check, Circle, Loader2, Minus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,11 +13,13 @@ import {
 } from "@/modules/admin/application/use-admin-billing";
 import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import type {
+  AdminInvoiceDetail,
   InvoiceOperationDecision,
+  InvoiceOperationResult,
   InvoiceOperationView,
   InvoiceRef,
 } from "@/modules/admin/infrastructure/billing-api";
-import { ActionDialog, ReasonField, useReason } from "./invoice-action-dialogs";
+import { ActionDialog, ReasonField, ResendDialog, useReason } from "./invoice-action-dialogs";
 
 export const WAITING_TEXT =
   "A prefeitura costuma levar alguns minutos por nota. Pode fechar esta tela: o sistema continua sozinho. As faturas seguem como estão até ela responder.";
@@ -27,6 +30,100 @@ const UNANSWERED_TEXT =
 const invoiceHref = (id: string) => `/financeiro/faturas/${encodeURIComponent(id)}`;
 
 const LINK_CLASS = "font-medium text-[#1d1d1b] underline underline-offset-2";
+
+/**
+ * O aviso de juntada pronta: o Pix antigo já foi cancelado, e a loja só recebe o
+ * novo se alguém reenviar. O mesmo texto para a resposta na hora, o "Tentar de
+ * novo" e a releitura; o `id` impede o aviso repetido.
+ */
+export function toastMerged(target: InvoiceRef | null, openInvoice: (id: string) => void) {
+  if (!target) {
+    toast.success("Faturas juntadas. Reenvie a cobrança: o Pix antigo não vale mais.");
+    return;
+  }
+  toast.success(
+    `Faturas juntadas. Clique em Reenviar cobrança na fatura ${target.number}: o Pix que a loja recebeu não vale mais.`,
+    {
+      id: `invoice-merged-${target.id}`,
+      duration: 15000,
+      action: { label: "Abrir fatura", onClick: () => openInvoice(target.id) },
+    },
+  );
+}
+
+/** A operação que a releitura da fatura viu terminar. */
+export function announceFinished(
+  { kind, status, targetInvoice }: InvoiceOperationView,
+  openInvoice: (id: string) => void,
+) {
+  if (status === "DONE" && kind === "MERGE") toastMerged(targetInvoice, openInvoice);
+}
+
+/** Reenvio da cobrança registrado na trilha depois que a operação terminou. */
+const resentAfter = (detail: AdminInvoiceDetail, finishedAt: string | null) =>
+  !!finishedAt &&
+  detail.auditTrail.some(
+    (entry) => entry.action === "RESEND" && Date.parse(entry.at) > Date.parse(finishedAt),
+  );
+
+const NOTICE_CLASS = "space-y-2 rounded-lg border border-[#fde68a] bg-[#fffbeb] p-2.5 text-[#b45309]";
+
+/** Botão que abre o mesmo diálogo de reenvio das ações da fatura. */
+function ResendButton({ detail }: { detail: AdminInvoiceDetail }) {
+  const [open, setOpen] = useState(false);
+  const [opening, setOpening] = useState(0);
+  if (!detail.actions.resend.enabled) return null;
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          setOpening((n) => n + 1);
+          setOpen(true);
+        }}
+        className="min-h-11 w-full sm:min-h-0 sm:w-auto"
+      >
+        Reenviar cobrança
+      </Button>
+      {open && <ResendDialog key={opening} detail={detail} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/**
+ * Juntada pronta. Na fatura que ficou, o aviso sai quando ela deixa de estar em
+ * aberto ou quando a cobrança é reenviada. Na que foi juntada, a tela não sabe
+ * do reenvio: o texto diz "se ainda não foi".
+ */
+function ResendAfterMerge({
+  detail,
+  operation,
+}: {
+  detail: AdminInvoiceDetail;
+  operation: InvoiceOperationView;
+}) {
+  const { kind, status, targetInvoice, finishedAt } = operation;
+  if (kind !== "MERGE" || status !== "DONE" || !targetInvoice) return null;
+  if (targetInvoice.id !== detail.invoice.id) {
+    return (
+      <p className={NOTICE_CLASS}>
+        Se a cobrança ainda não foi reenviada, reenvie na fatura{" "}
+        <Link href={invoiceHref(targetInvoice.id)} className={LINK_CLASS}>
+          {targetInvoice.number}
+        </Link>
+        : o Pix que a loja recebeu não vale mais.
+      </p>
+    );
+  }
+  if (detail.invoice.status !== "ISSUED" || resentAfter(detail, finishedAt)) return null;
+  return (
+    <div className={NOTICE_CLASS}>
+      <p>{`Reenvie a cobrança na fatura ${targetInvoice.number}: o Pix que a loja recebeu não vale mais.`}</p>
+      <ResendButton detail={detail} />
+    </div>
+  );
+}
 
 /** Na fatura que foi juntada: onde os serviços dela estão agora. */
 export function MergedIntoNotice({ invoice }: { invoice: InvoiceRef }) {
@@ -96,12 +193,13 @@ const DECISIONS: Decision[] = [
  * ou a última. Situação, passos e botões são os que a API manda.
  */
 export function InvoiceOperationProgress({
-  invoiceId,
+  detail,
   operation,
 }: {
-  invoiceId: string;
+  detail: AdminInvoiceDetail;
   operation: InvoiceOperationView;
 }) {
+  const invoiceId = detail.invoice.id;
   const [open, setOpen] = useState<InvoiceOperationDecision | null>(null);
   // Cada abertura remonta o diálogo: motivo limpo.
   const [opening, setOpening] = useState(0);
@@ -142,6 +240,8 @@ export function InvoiceOperationProgress({
           </p>
         )}
       </div>
+
+      <ResendAfterMerge detail={detail} operation={operation} />
 
       <ol className="space-y-2">
         {steps.map((step, index) => {
@@ -214,12 +314,18 @@ export function InvoiceOperationProgress({
 }
 
 /** O aviso de depois, pelo que a API respondeu. Só `DONE` diz que concluiu. */
-function announce(decision: InvoiceOperationDecision, result: InvoiceOperationView | null) {
+function announce(
+  decision: InvoiceOperationDecision,
+  result: InvoiceOperationResult | null,
+  operation: InvoiceOperationView,
+  openInvoice: (id: string) => void,
+) {
   const detail = result?.steps.find((step) => step.detail)?.detail ?? undefined;
   const sticky = { description: detail, duration: Infinity, closeButton: true };
   switch (result?.status) {
     case "DONE":
-      toast.success("Operação concluída.");
+      if (operation.kind === "MERGE") toastMerged(operation.targetInvoice, openInvoice);
+      else toast.success("Operação concluída.");
       break;
     case "RUNNING":
       toast.info("Pedido registrado. A operação está em andamento.", { description: detail });
@@ -250,6 +356,7 @@ function DecisionDialog({
   onClose: () => void;
 }) {
   const mutation = useInvoiceOperationDecision(operation.id, decision.key);
+  const router = useRouter();
   const { reason, setReason, valid } = useReason();
   const [error, setError] = useState<string | null>(null);
   const submitting = useRef(false);
@@ -261,7 +368,8 @@ function DecisionDialog({
     submitting.current = true;
     setError(null);
     try {
-      announce(decision.key, await mutation.mutateAsync({ reason: reason.trim() }));
+      const result = await mutation.mutateAsync({ reason: reason.trim() });
+      announce(decision.key, result, operation, (id) => router.push(invoiceHref(id)));
       onClose();
     } catch (err) {
       const { status, code, message } = apiErrorOf(err);
