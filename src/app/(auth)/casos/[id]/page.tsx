@@ -215,7 +215,7 @@ function CaseContent({ data, backHref, nextHref, staleSince, onRetry }: ContentP
           deciding={pending !== null}
         />
       ))}
-      <NoteForm onSubmit={writes.note} onReload={writes.reload} seed={seed} />
+      <NoteForm caseId={item.id} onSubmit={writes.note} onReload={writes.reload} seed={seed} />
       <CaseTimeline items={data.timeline} truncated={data.timelineTruncated} />
     </article>
   );

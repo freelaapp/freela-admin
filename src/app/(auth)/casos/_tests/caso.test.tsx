@@ -37,6 +37,7 @@ vi.mock("@/modules/admin/application/use-support-requests", () => ({
 }));
 
 import CasePage from "../[id]/page";
+import { NoteDraftsProvider } from "../_components/note-drafts";
 
 const httpError = (status: number, code?: string, extra: Record<string, unknown> = {}) =>
   new AxiosError("x", "ERR", undefined, undefined, {
@@ -396,6 +397,44 @@ describe("caso aberto (fatia 3c)", () => {
     expect(button).toBeEnabled();
     expect(button).not.toHaveAccessibleDescription();
     expect(screen.queryByText("Escreva a nota para guardar.")).toBeNull();
+  });
+
+  it("o rascunho da nota fica com o seu caso ao trocar de caso, e some depois de gravado", async () => {
+    api.getCase.mockImplementation(async (id: string) => caseDetail({ case: { id } }));
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <NoteDraftsProvider>
+          <CasePage />
+        </NoteDraftsProvider>
+      </QueryClientProvider>
+    );
+    const view = render(tree());
+    const field = () => screen.findByRole("textbox", { name: "Anotar" });
+    const goTo = (id: string) => {
+      nav.id = id;
+      view.rerender(tree());
+    };
+    fireEvent.change(await field(), { target: { value: "ligar de novo às 15h" } });
+    goTo("caso-2");
+    await waitFor(async () => expect(await field()).toHaveValue(""));
+    goTo("caso-1");
+    await waitFor(async () => expect(await field()).toHaveValue("ligar de novo às 15h"));
+
+    api.addCaseNote.mockRejectedValueOnce(httpError(500));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar nota" }));
+    await screen.findByRole("alert");
+    goTo("caso-2");
+    goTo("caso-1");
+    await waitFor(async () => expect(await field()).toHaveValue("ligar de novo às 15h"));
+
+    // Gravou depois de a pessoa já ter saído do caso: o rascunho some assim mesmo.
+    let done: (value: CaseDetail) => void = () => {};
+    api.addCaseNote.mockReturnValue(new Promise((resolve) => (done = resolve)));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar nota" }));
+    goTo("caso-2");
+    await act(async () => done(caseDetail()));
+    goTo("caso-1");
+    await waitFor(async () => expect(await field()).toHaveValue(""));
   });
 
   it("releitura não rouba o foco nem apaga a nota, e avisa o que se resolveu", async () => {

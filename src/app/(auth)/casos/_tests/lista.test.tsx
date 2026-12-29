@@ -67,6 +67,7 @@ vi.mock("@/modules/admin/application/use-cities-catalog", () => ({
 
 import CasesLayout from "../layout";
 import CasesPage from "../page";
+import { useNoteDrafts } from "../_components/note-drafts";
 
 const httpError = (status: number, code?: string) =>
   new AxiosError("x", "ERR", undefined, undefined, {
@@ -214,6 +215,25 @@ describe("lista de casos (fatia 3b)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Limpar busca" }));
     expect(box).toHaveValue("");
+  });
+
+  it("os rascunhos de nota ficam no layout: valem entre um caso e outro", async () => {
+    const seen: (Map<string, string> | null)[] = [];
+    function Probe() {
+      seen.push(useNoteDrafts());
+      return null;
+    }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <CasesLayout>
+          <Probe />
+        </CasesLayout>
+      </QueryClientProvider>,
+    );
+    await screen.findByRole("link", { name: /Faltou ou não\?/ });
+    act(() => nav.go("/casos/caso-1", "caso-1"));
+    expect(seen.at(-1)).toBeInstanceOf(Map);
+    expect(new Set(seen).size).toBe(1);
   });
 
   it("no celular a lista fica invisible com o caso aberto, sem recarregar, e o foco volta à linha", async () => {

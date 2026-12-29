@@ -7,6 +7,7 @@ import type { CaseProblem } from "@/modules/admin/application/cases-presentation
 import { cn } from "@/lib/utils";
 
 import { FOCUS, ProblemNotice, TOUCH } from "../../_components/case-states";
+import { useNoteDrafts } from "../../_components/note-drafts";
 
 /** O começo de frase de "Escrever o que foi dito"; `key` muda a cada toque. */
 export interface NoteSeed {
@@ -15,6 +16,7 @@ export interface NoteSeed {
 }
 
 export interface NoteFormProps {
+  caseId: string;
   onSubmit: (note: string) => Promise<CaseProblem | null>;
   onReload: () => void;
   seed: NoteSeed | null;
@@ -22,8 +24,13 @@ export interface NoteFormProps {
 
 const MAX = 1000;
 
-export function NoteForm({ onSubmit, onReload, seed }: NoteFormProps) {
-  const [text, setText] = useState("");
+export function NoteForm({ caseId, onSubmit, onReload, seed }: NoteFormProps) {
+  const drafts = useNoteDrafts();
+  const [text, setText] = useState(() => drafts?.get(caseId) ?? "");
+  useEffect(() => {
+    if (text) drafts?.set(caseId, text);
+    else drafts?.delete(caseId);
+  }, [drafts, caseId, text]);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState<CaseProblem | null>(null);
@@ -47,6 +54,8 @@ export function NoteForm({ onSubmit, onReload, seed }: NoteFormProps) {
     setSaved(false);
     setProblem(null);
     const failed = await onSubmit(note);
+    // Direto no rascunho: a pessoa pode já ter saído deste caso.
+    if (!failed && drafts?.get(caseId)?.trim() === note) drafts.delete(caseId);
     busy.current = false;
     setSaving(false);
     setProblem(failed);

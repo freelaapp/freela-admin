@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 
 import { CasesPane } from "./_components/cases-pane";
 import { CasesSkeleton, CasesUnavailable } from "./_components/case-states";
+import { NoteDraftsProvider } from "./_components/note-drafts";
 
 // No iPhone a barra do Safari cobre o fim da página: a folga fica dentro de cada coluna.
 const PANE =
@@ -30,9 +31,11 @@ const PANE =
 export default function CasesLayout({ children }: { children: React.ReactNode }) {
   // Os filtros vêm do endereço: `useSearchParams` pede Suspense no App Router.
   return (
-    <Suspense fallback={<CasesSkeleton />}>
-      <CasesScreen>{children}</CasesScreen>
-    </Suspense>
+    <NoteDraftsProvider>
+      <Suspense fallback={<CasesSkeleton />}>
+        <CasesScreen>{children}</CasesScreen>
+      </Suspense>
+    </NoteDraftsProvider>
   );
 }
 
