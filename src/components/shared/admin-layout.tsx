@@ -26,7 +26,6 @@ import {
   MessageCircle,
   PhoneCall,
   Settings,
-  Bell,
   Volume2,
   VolumeX,
   Search,
@@ -58,6 +57,8 @@ import {
   MessagesSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { hasNavCount, NavCount } from "@/components/shared/nav-count";
+import { WhenQueryClient } from "@/components/shared/when-query-client";
 import { useMapEnabled } from "@/modules/admin/application/use-map-enabled";
 import { useAddressReviewEnabled } from "@/modules/admin/application/use-address-review";
 import { useSupportRequestsEnabled } from "@/modules/admin/application/use-support-requests";
@@ -363,6 +364,11 @@ export function AdminLayout({
                     em breve
                   </span>
                 )}
+                {hasNavCount(item.path) && (
+                  <WhenQueryClient>
+                    <NavCount path={item.path} active={active} />
+                  </WhenQueryClient>
+                )}
               </Link>
             );
           })}
@@ -438,10 +444,6 @@ export function AdminLayout({
                   aria-hidden
                 />
               ) : null}
-            </button>
-            <button className="relative p-2 rounded-lg hover:bg-[#f7f7f7] text-[#737373] transition-colors">
-              <Bell className="w-5 h-5" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#eca826] rounded-full" />
             </button>
             <div className="hidden sm:flex items-center gap-2 pl-3 border-l border-[#e5e5e5]">
               <div className="w-8 h-8 rounded-full bg-[#eca826]/10 flex items-center justify-center text-xs font-semibold text-[#eca826]">
