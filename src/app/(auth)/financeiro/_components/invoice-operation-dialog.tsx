@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type MutableRefObject } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -34,8 +34,10 @@ const FIXED_NOTICE: Record<InvoiceOperationKind, string> = {
 };
 
 const UNANSWERED_TEXT =
-  "Não veio resposta do servidor. O pedido pode ter chegado: confirme de novo sem mudar nada, que não vira duas operações.";
+  "Não veio resposta do servidor. O pedido pode ter chegado: antes de repetir, confira o andamento na fatura.";
 
+/** O pedido que ficou sem resposta: o mesmo corpo repete o mesmo id. */
+type UnansweredRequest = { body: string; id: string } | null;
 
 /**
  * "Juntar com outra fatura" e "Cancelar fatura" (contrato 07, 9.7). Só
@@ -45,6 +47,8 @@ export function InvoiceOperationActions({ detail }: { detail: AdminInvoiceDetail
   const [open, setOpen] = useState<InvoiceOperationKind | null>(null);
   // Cada abertura remonta o diálogo: motivo limpo e prévia nova.
   const [opening, setOpening] = useState(0);
+  // Fora do diálogo: fechar e reabrir não troca o id de um pedido sem resposta.
+  const request = useRef<UnansweredRequest>(null);
   const baseId = useId();
   const { merge, cancel } = detail.actions;
   const buttons = [
@@ -81,7 +85,13 @@ export function InvoiceOperationActions({ detail }: { detail: AdminInvoiceDetail
         ) : null,
       )}
       {open && (
-        <OperationDialog key={opening} detail={detail} kind={open} onClose={() => setOpen(null)} />
+        <OperationDialog
+          key={opening}
+          detail={detail}
+          kind={open}
+          request={request}
+          onClose={() => setOpen(null)}
+        />
       )}
     </div>
   );
@@ -126,10 +136,12 @@ function announce(
 function OperationDialog({
   detail,
   kind,
+  request,
   onClose,
 }: {
   detail: AdminInvoiceDetail;
   kind: InvoiceOperationKind;
+  request: MutableRefObject<UnansweredRequest>;
   onClose: () => void;
 }) {
   const { id: invoiceId, number } = detail.invoice;
@@ -151,8 +163,6 @@ function OperationDialog({
   const [error, setError] = useState<string | null>(null);
   // Mexe em cobrança e nota: o clique duplo não manda dois pedidos.
   const submitting = useRef(false);
-  // O id do pedido vale para um corpo: repetir o mesmo corpo repete o id.
-  const request = useRef<{ body: string; id: string } | null>(null);
   const unanswered = useRef(false);
 
   const data = chosen && !preview.isError ? preview.data : undefined;
@@ -173,10 +183,12 @@ function OperationDialog({
       reason: reason.trim(),
       expected: data.expected,
     };
-    const key = JSON.stringify(body);
+    const key = JSON.stringify([invoiceId, kind, body]);
     if (request.current?.body !== key) request.current = { body: key, id: newRequestId() };
     try {
       const result = await mutation.mutateAsync({ ...body, requestId: request.current.id });
+      // Respondido: confirmar de novo é outro pedido, e não a repetição deste.
+      request.current = null;
       announce(kind, result, (target) =>
         router.push(`/financeiro/faturas/${encodeURIComponent(target)}`),
       );
@@ -185,10 +197,13 @@ function OperationDialog({
       // A mensagem da API primeiro: os textos fixos das outras ações falam de
       // faturamento, ajuste e código Pix.
       const { status, code, message } = apiErrorOf(err);
+      const noAnswer =
+        status === null || (status >= 500 && code !== "CHARGE_PROVIDER_UNAVAILABLE");
+      if (!noAnswer) request.current = null;
       if (code === "FEATURE_DISABLED") {
         toast.error(message ?? "Juntar e cancelar fatura está desligado no servidor.");
         onClose();
-      } else if (status === null || (status >= 500 && code !== "CHARGE_PROVIDER_UNAVAILABLE")) {
+      } else if (noAnswer) {
         unanswered.current = true;
         setError(UNANSWERED_TEXT);
       } else {

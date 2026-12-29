@@ -297,13 +297,42 @@ describe("Juntar fatura", () => {
     fireEvent.click(confirm("Juntar faturas"));
 
     await within(dialog()).findByText(
-      "Não veio resposta do servidor. O pedido pode ter chegado: confirme de novo sem mudar nada, que não vira duas operações.",
+      "Não veio resposta do servidor. O pedido pode ter chegado: antes de repetir, confira o andamento na fatura.",
     );
     fireEvent.click(confirm("Juntar faturas"));
     await waitFor(() => expect(mergeInvoice).toHaveBeenCalledTimes(2));
     const [first, second] = vi.mocked(mergeInvoice).mock.calls;
     expect(second[1]).toEqual(first[1]);
     expect(previewInvoiceOperation).toHaveBeenCalledTimes(1);
+  });
+
+  it("sem resposta, fechar e reabrir: o mesmo corpo repete o requestId", async () => {
+    vi.mocked(mergeInvoice).mockRejectedValueOnce(apiError(500, "X"));
+    renderPage();
+    await readyToMerge();
+    fireEvent.click(confirm("Juntar faturas"));
+    await within(dialog()).findByRole("alert");
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Voltar" }));
+
+    await readyToMerge();
+    fireEvent.click(confirm("Juntar faturas"));
+    await waitFor(() => expect(mergeInvoice).toHaveBeenCalledTimes(2));
+    const [first, second] = vi.mocked(mergeInvoice).mock.calls;
+    expect(second[1].requestId).toBe(first[1].requestId);
+  });
+
+  it("com resposta (desfeita), a nova tentativa igual é outro pedido", async () => {
+    vi.mocked(mergeInvoice).mockResolvedValue(result({ status: "ABORTED" }));
+    renderPage();
+    await readyToMerge();
+    fireEvent.click(confirm("Juntar faturas"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await readyToMerge();
+    fireEvent.click(confirm("Juntar faturas"));
+    await waitFor(() => expect(mergeInvoice).toHaveBeenCalledTimes(2));
+    const [first, second] = vi.mocked(mergeInvoice).mock.calls;
+    expect(second[1].requestId).not.toBe(first[1].requestId);
   });
 
   it("fatura mudou: busca a prévia de novo e a nova confirmação leva o expected e o requestId novos", async () => {

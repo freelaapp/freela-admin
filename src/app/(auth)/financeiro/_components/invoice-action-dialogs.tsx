@@ -81,7 +81,10 @@ export function actionErrorMessage(err: unknown): string {
   return message ?? "Não foi possível concluir. Tente de novo.";
 }
 
-/** Id do pedido (uuid v4) do ajuste e da operação de fatura;, gerado uma vez por abertura do diálogo. */
+/**
+ * Id do pedido (uuid v4). No ajuste, um por abertura do diálogo; na operação de
+ * fatura, um por corpo enviado, guardado enquanto o servidor não responder.
+ */
 export function newRequestId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
