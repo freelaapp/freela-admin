@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { VacancyItem } from "@/modules/admin/infrastructure/admin-api";
 import { formatCents } from "@/lib/money";
+import { opsCom, presencaCom } from "@/modules/admin/application/vacancy-ops.test-fixtures";
 
 const state = vi.hoisted(() => ({
   /** O que a busca avulsa acha (a vaga que não está na lista carregada). */
@@ -258,6 +259,48 @@ describe("Vagas Empresa — detalhes: 'pagou' × 'vai pagar' e vaga extra (AD-0b
     const dialog = abrirDetalhes();
 
     expect(within(dialog).getByText("Contratante pagou à plataforma")).toBeInTheDocument();
+  });
+
+  // A API manda PAID tanto na falta estornada quanto na falta sem estorno (o repasse já era devido):
+  // o texto tem de ser verdadeiro nas duas.
+  describe("falta confirmada", () => {
+    const PAGOU_COM_FALTA = "Contratante pagou à plataforma (estorno, se houve, no Financeiro)";
+    const paga = (ops?: VacancyItem["ops"]) =>
+      cocoBambu({
+        status: "CLOSED",
+        paymentStatus: "PAID",
+        paymentMethod: "PIX",
+        job: { id: "job-1", status: "COMPLETED" },
+        ...(ops === undefined ? {} : { ops }),
+      });
+    const falta = presencaCom("NO_SHOW_CONFIRMED", "Falta confirmada");
+
+    it.each([
+      ["sem pagamento ao freelancer", opsCom({ presence: falta })],
+      ["com o pagamento ao freelancer já devido", opsCom({ presence: falta, payout: { status: "COMPLETED" } })],
+    ])("%s: manda ver o estorno no Financeiro, no resumo e nos detalhes", (_nome, ops) => {
+      state.vacancies = [paga(ops)];
+      const dialog = abrirDetalhes();
+
+      expect(within(dialog).getByTestId("resumo-vaga")).toHaveTextContent(
+        `${PAGOU_COM_FALTA}: ${formatCents(14106)}`.replace(/\s/g, " "),
+      );
+      expect(within(dialog).getByText(PAGOU_COM_FALTA)).toBeInTheDocument();
+      expect(within(dialog).queryByText("Contratante pagou à plataforma")).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["sem o bloco", undefined],
+      ["bloco nulo", null],
+      ["presença nula", opsCom()],
+      ["compareceu", opsCom({ presence: presencaCom("ATTENDED", "Concluída · compareceu") })],
+    ])("%s: o texto de sempre", (_nome, ops) => {
+      state.vacancies = [paga(ops)];
+      const dialog = abrirDetalhes();
+
+      expect(within(dialog).getByText("Contratante pagou à plataforma")).toBeInTheDocument();
+      expect(within(dialog).queryByText(PAGOU_COM_FALTA)).not.toBeInTheDocument();
+    });
   });
 
   it('faturado: "Entra na fatura da empresa"', () => {

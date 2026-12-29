@@ -160,7 +160,13 @@ function mapVacancyStatus(status: string) {
  */
 function contractorPaymentHeading(v: VacancyItem): string {
   if (isInvoicedVacancy(v.paymentMethod, v.nfseInvoice)) return "Entra na fatura da empresa";
-  if (v.paymentStatus === "PAID") return "Contratante pagou à plataforma";
+  if (v.paymentStatus === "PAID") {
+    // `PAID` vale também para o estornado. Na falta confirmada o dinheiro costuma voltar, mas nem sempre
+    // (o repasse já era devido, ou o estorno falhou), e a API não diz qual: o texto serve aos dois casos.
+    return faltaConfirmada(v.ops)
+      ? "Contratante pagou à plataforma (estorno, se houve, no Financeiro)"
+      : "Contratante pagou à plataforma";
+  }
   if (v.paymentStatus === "PENDING" || v.paymentStatus === "NONE") {
     return "Contratante vai pagar (quando escolher o freelancer)";
   }
