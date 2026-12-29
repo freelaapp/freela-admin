@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ExternalLink, Lock } from "lucide-react";
 
@@ -12,12 +12,14 @@ import {
   todayOf,
 } from "@/modules/admin/application/cases-presentation";
 import {
+  missingDetail,
   staleReason,
   useCaseDecision,
   type CaseDecision,
 } from "@/modules/admin/application/use-case-decision";
 import type {
   CaseChoiceView,
+  CaseFact,
   CaseSignal,
   CaseStageView,
 } from "@/modules/admin/infrastructure/cases-api";
@@ -27,7 +29,9 @@ import { DecisionProblem, FOCUS, LINK_BUTTON, TOUCH } from "../../_components/ca
 import { TodayLink } from "./case-stage";
 import { EffectList } from "./effect-list";
 import { NoteField } from "./note-field";
+import { PenaltyFields } from "./penalty-fields";
 import { ReopenForm } from "./reopen-form";
+import { UndoForms } from "./undo-forms";
 
 export interface DecisionPanelProps {
   caseId: string;
@@ -35,6 +39,9 @@ export interface DecisionPanelProps {
   stage: CaseStageView;
   /** Há decisão sendo aplicada: o aviso fica no alto da página. */
   pending: boolean;
+  personName: string | null;
+  /** O que cada lado disse: a contestação aparece de novo, junto da pergunta. */
+  facts: CaseFact[];
   nextHref: string | null;
   listHref: string;
   onDecided: () => void;
@@ -46,6 +53,12 @@ const maxOf = (choice: string) => (choice.startsWith("NOT_ARRIVED_") ? 500 : 100
 const RED = ["NO_SHOW", "NOT_ARRIVED_CONFIRMED", "SUSPEND"];
 const SIDE_SHORTCUTS = ["Falei com a empresa", "Falei com o freelancer", "Ninguém atendeu"];
 const CHECKS = ["EFFECT_REVIEWED", "TEAM_DONE"];
+/** O nome do campo no erro da API e em `choice.fields`. */
+const FIELD_NAMES: Record<string, string> = {
+  suspensionDays: "SUSPENSION_DAYS",
+  contactResult: "CONTACT_RESULT",
+  liftReason: "LIFT_REASON",
+};
 
 const keyOf = (o: { choice: string; signalId: string | null }) => `${o.choice}:${o.signalId}`;
 
@@ -66,6 +79,15 @@ export function DecisionPanel(props: DecisionPanelProps) {
           {stage.lastDecision && <LastDecision last={stage.lastDecision} />}
         </>
       )}
+      {/* Sempre montado: o resultado do "Desfazer" fica mesmo depois que a opção some. */}
+      <UndoForms
+        caseId={caseId}
+        version={version}
+        stage={stage}
+        hidden={!!done || props.pending}
+        nextHref={nextHref}
+        listHref={listHref}
+      />
       <ReopenForm
         caseId={caseId}
         version={version}
@@ -136,11 +158,12 @@ function Done(props: { decision: CaseDecision; nextHref: string | null; listHref
 function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
   const { caseId, version, stage, pending, nextHref, listHref, decision } = props;
   const { model } = decision;
-  const { state, picked, note } = model;
+  const { state, picked, note, details } = model;
   const options = stage.choices.filter((c) => c.choice !== "REOPEN" && c.choice !== "UNDO_PENALTY");
   const mode = stageModeOf(stage);
   const inFlight = state.kind === "sending" || state.kind === "unknown";
   const [error, setError] = useState<string | null>(null);
+  const [missing, setMissing] = useState<ReturnType<typeof missingDetail>>(null);
   const field = useRef<HTMLTextAreaElement>(null);
 
   if (pending && !inFlight) return null;
@@ -158,9 +181,21 @@ function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
   const form = mode === "decide" || (inFlight && !!picked);
   const needsNote = option?.needsNote ?? false;
   const showNote = needsNote || !!note;
+  const firstName = props.personName?.split(" ")[0] || "o freelancer";
+  const fieldsId = `campos-${caseId}-${stage.stage}`;
+  const needsDays = !!option?.fields.includes("SUSPENSION_DAYS");
+  const term = needsDays
+    ? option?.suspensionOptions.find((o) => o.days === details.suspensionDays)
+    : undefined;
 
   const submit = () => {
     if (!option?.enabled || stale) return;
+    const lacking = missingDetail(option, details);
+    setMissing(lacking);
+    if (lacking) {
+      document.querySelector<HTMLInputElement>(`#${fieldsId}-${lacking.field} input`)?.focus();
+      return;
+    }
     if (option.needsNote) {
       const length = note.trim().length;
       const max = maxOf(option.choice);
@@ -181,8 +216,17 @@ function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
     await decision.accept();
     document.getElementById(`etapa-${stage.stage}`)?.focus();
   };
+  const fieldProblem = missing
+    ? missing
+    : problem?.field && problem.field !== "note"
+      ? { field: problem.field, text: problem.text }
+      : null;
+  // Campo que a opção não desenha não tem onde aparecer: a frase vai para o aviso geral.
+  const atField =
+    problem?.field === "note" ||
+    (!!problem?.field && !!option?.fields.includes(FIELD_NAMES[problem.field] ?? ""));
   const shown =
-    problem && problem.field !== "note"
+    problem && !atField
       ? problem
       : stale
         ? {
@@ -228,6 +272,11 @@ function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
     return (
       <>
         {mode === "locked" && <Locked options={options} signals={stage.signals} />}
+        {details.providerSaid && (
+          <p className="text-[#525252]">
+            O que {firstName} disse (você escreveu): &ldquo;{details.providerSaid}&rdquo;
+          </p>
+        )}
         {noteField}
         {alert}
       </>
@@ -236,6 +285,11 @@ function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
 
   const groups = [...new Set(options.map((o) => o.signalId))].map((signalId) =>
     options.filter((o) => o.signalId === signalId),
+  );
+  // Os fatos não dizem de qual falta são: com duas contestações, o destaque poderia trocar de dono.
+  const contests = groups.filter((g) => g[0].choice.startsWith("CONTEST_"));
+  const quote = props.facts.find(
+    (f) => f.side === "PROVIDER" && f.text.startsWith("Escreveu: "),
   );
   return (
     <form
@@ -246,7 +300,16 @@ function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
       }}
     >
       {groups.map((group) => (
-        <fieldset key={String(group[0].signalId)} className="space-y-2">
+        <Fragment key={String(group[0].signalId)}>
+          {quote && contests.length === 1 && group === contests[0] && (
+            <p
+              data-testid="o-que-ele-escreveu"
+              className="rounded-lg border-l-4 border-[#1d1d1b] bg-[#f7f7f7] p-3 font-medium"
+            >
+              {quote.text}
+            </p>
+          )}
+          <fieldset className="space-y-2">
           <legend className="mb-2 font-semibold">{legendOf(group)}</legend>
           {groups.length > 1 && (
             <p className="text-[#525252]">
@@ -259,17 +322,35 @@ function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
               id={`opcao-${caseId}-${keyOf(o)}`}
               name={`resposta-${stage.stage}`}
               option={o}
+              dated={picked && keyOf(picked) === keyOf(o) ? (term?.penalty ?? null) : null}
               signals={stage.signals}
               checked={!!picked && keyOf(picked) === keyOf(o)}
               disabled={!o.enabled || inFlight || !!stale}
               onPick={() => {
                 setError(null);
+                setMissing(null);
                 decision.pick(o);
               }}
             />
           ))}
-        </fieldset>
+          </fieldset>
+        </Fragment>
       ))}
+      {option && (
+        <PenaltyFields
+          id={fieldsId}
+          choice={option}
+          value={details}
+          problemField={fieldProblem?.field ?? null}
+          problemText={fieldProblem?.text ?? null}
+          personFirstName={firstName}
+          disabled={!option.enabled || inFlight || !!stale}
+          onChange={(next) => {
+            setMissing(null);
+            decision.fill(option, next);
+          }}
+        />
+      )}
       {option && option.effects.notice && (
         <div className="space-y-1">
           <p>
@@ -293,9 +374,15 @@ function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
             type="submit"
             variant={option && RED.includes(option.choice) ? "destructive" : "secondary"}
             className={cn("h-auto w-full whitespace-normal py-2 sm:w-auto", TOUCH)}
-            disabled={!option?.enabled || !!stale || inFlight}
+            disabled={!option?.enabled || !!stale || inFlight || (needsDays && !term)}
           >
-            {state.kind === "sending" ? "Registrando…" : (option?.confirmLabel ?? "Escolha uma resposta")}
+            {state.kind === "sending"
+              ? "Registrando…"
+              : !option
+                ? "Escolha uma resposta"
+                : needsDays
+                  ? (term?.confirmLabel ?? "Escolha por quanto tempo")
+                  : option.confirmLabel}
           </Button>
         </div>
       )}
@@ -303,13 +390,19 @@ function Answers(props: DecisionPanelProps & { decision: CaseDecision }) {
   );
 }
 
-/** As duas linhas do que acontece; o texto é o da API. */
-function Effects({ option, id }: { option: CaseChoiceView; id?: string }) {
+/** As duas linhas do que acontece; o texto é o da API. `dated` = a frase do prazo escolhido. */
+function Effects(props: { option: CaseChoiceView; id?: string; dated?: string | null }) {
+  const { option, id, dated } = props;
   const { money, penalty } = option.effects;
   return (
     <>
       {money && <span id={id && `${id}-dinheiro`} className="block">{`Dinheiro: ${money}`}</span>}
-      {penalty && <span id={id && `${id}-punicao`} className="block">{`Punição: ${penalty}`}</span>}
+      {penalty && (
+        <span id={id && `${id}-punicao`} className="block">
+          {`Punição: ${penalty}`}
+          {dated && <span className="block font-semibold">{dated}</span>}
+        </span>
+      )}
     </>
   );
 }
@@ -331,10 +424,12 @@ interface OptionProps {
   signals: CaseSignal[];
   checked: boolean;
   disabled: boolean;
+  dated: string | null;
   onPick: () => void;
 }
 
-function Option({ id, name, option, signals, checked, disabled, onPick }: OptionProps) {
+function Option(props: OptionProps) {
+  const { id, name, option, signals, checked, disabled, dated, onPick } = props;
   const { money, penalty } = option.effects;
   const reason = option.enabled ? null : option.disabledReason;
   const described = [
@@ -361,7 +456,7 @@ function Option({ id, name, option, signals, checked, disabled, onPick }: Option
           <span id={`${id}-nome`} className="block font-semibold">
             {option.label}
           </span>
-          <Effects option={option} id={id} />
+          <Effects option={option} id={id} dated={dated} />
           <Reason id={`${id}-motivo`} text={reason} />
         </span>
       </label>

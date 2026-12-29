@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { staleReason, useCaseDecision } from "@/modules/admin/application/use-case-decision";
 import type { CaseChoiceView, CaseGroup } from "@/modules/admin/infrastructure/cases-api";
 
 import { DecisionProblem, TOUCH } from "../../_components/case-states";
+import { EffectList } from "./effect-list";
 import { NoteField } from "./note-field";
 
 interface Props {
@@ -22,7 +23,31 @@ interface Props {
 const MIN = 10;
 
 /** "Reabrir este caso": só em caso fechado, quando a API manda. Não mexe em dinheiro nem pontos. */
-export function ReopenForm({ caseId, version, stage, option, nextHref, listHref }: Props) {
+export function ReopenForm(props: Props) {
+  return (
+    <AsideForm
+      {...props}
+      fieldId={`reabrir-${props.stage}`}
+      openLabel="Reabrir este caso"
+      fieldLabel="Por que reabrir?"
+      sent="O pedido de reabrir foi enviado."
+      intro={<p>O caso volta para a lista. Não muda dinheiro nem pontos.</p>}
+    />
+  );
+}
+
+interface AsideProps extends Props {
+  fieldId: string;
+  openLabel: string;
+  fieldLabel: string;
+  /** Quando valeu e a resposta não deu para ler. */
+  sent: string;
+  intro: ReactNode;
+}
+
+/** Botão que abre, ali mesmo, um motivo e a confirmação. Com o próprio estado de envio. */
+export function AsideForm(props: AsideProps) {
+  const { caseId, version, stage, option, nextHref, listHref, fieldId, fieldLabel } = props;
   const decision = useCaseDecision({ caseId, stage, version });
   const { model } = decision;
   const { state, note } = model;
@@ -32,9 +57,28 @@ export function ReopenForm({ caseId, version, stage, option, nextHref, listHref 
   useEffect(() => {
     if (open) field.current?.focus();
   }, [open]);
+  // A opção some quando vale. Se voltar, é outro pedido: o formulário recomeça.
+  const gone = useRef(false);
+  const done = state.kind === "done";
+  const offered = !!option;
+  const { reset } = decision;
+  useEffect(() => {
+    if (!done) return;
+    if (!offered) gone.current = true;
+    else if (gone.current) {
+      gone.current = false;
+      setOpen(false);
+      reset();
+    }
+  }, [done, offered, reset]);
 
   if (state.kind === "done") {
-    return <p role="status">{state.outcome?.message ?? "O pedido de reabrir foi enviado."}</p>;
+    return (
+      <div role="status" className="space-y-2">
+        <p>{state.outcome?.message ?? props.sent}</p>
+        {!!state.outcome?.effects.length && <EffectList effects={state.outcome.effects} />}
+      </div>
+    );
   }
   if (!open) {
     if (!option?.enabled) return null;
@@ -47,7 +91,7 @@ export function ReopenForm({ caseId, version, stage, option, nextHref, listHref 
           setOpen(true);
         }}
       >
-        Reabrir este caso
+        {props.openLabel}
       </Button>
     );
   }
@@ -78,11 +122,11 @@ export function ReopenForm({ caseId, version, stage, option, nextHref, listHref 
         submit();
       }}
     >
-      <p>O caso volta para a lista. Não muda dinheiro nem pontos.</p>
+      {props.intro}
       <NoteField
         ref={field}
-        id={`reabrir-${stage}`}
-        label="Por que reabrir?"
+        id={fieldId}
+        label={fieldLabel}
         hint="Pelo menos 10 letras. Fica no histórico, com o seu nome."
         value={note}
         min={MIN}
@@ -129,7 +173,7 @@ export function ReopenForm({ caseId, version, stage, option, nextHref, listHref 
           className={TOUCH}
           disabled={state.kind !== "editing" || !!stale || !option}
         >
-          {state.kind === "sending" ? "Registrando…" : (option?.confirmLabel ?? "Reabrir")}
+          {state.kind === "sending" ? "Registrando…" : (option?.confirmLabel ?? props.openLabel)}
         </Button>
       )}
     </form>

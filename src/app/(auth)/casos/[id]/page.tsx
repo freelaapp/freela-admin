@@ -256,6 +256,8 @@ function CaseContent({ data, backHref, nextHref, staleSince, onRetry }: ContentP
             version={item.version}
             stage={stage}
             pending={pending !== null}
+            personName={item.person?.name ?? null}
+            facts={data.facts}
             nextHref={nextHref}
             listHref={backHref}
             onDecided={() => setDecided(true)}

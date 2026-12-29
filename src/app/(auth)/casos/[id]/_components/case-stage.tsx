@@ -88,6 +88,9 @@ const SAME_QUESTION = ["QUEUE_PRESENCE", "ATTENDANCE_FLOW"];
 
 const signalLine = (s: CaseSignal) => `${s.label} · ${momentLabel(s.openedAt, new Date())}`;
 
+/** A ocorrência e a contestação da mesma falta têm o mesmo código: responder uma é responder as duas. */
+const FAULT = ["OCCURRENCE", "PENALTY_CONTEST"];
+
 /** Uma parte do caso: as pendências, o próximo passo e onde decidir. */
 export function CaseStage({ stage, isCurrent, deciding, children }: CaseStageProps) {
   const mode = stageModeOf(stage);
@@ -98,13 +101,15 @@ export function CaseStage({ stage, isCurrent, deciding, children }: CaseStagePro
   // A pendência que nenhuma resposta daqui resolve continua com o link da tela de hoje.
   const answers = stage.choices.filter((c) => c.choice !== "REOPEN" && c.choice !== "UNDO_PENALTY");
   const presence = answers.some((c) => PRESENCE_ANSWER.test(c.choice));
+  const direct = open.filter(
+    (s) =>
+      answers.some((c) => (c.signalId ? c.signalId === s.id : open.length === 1)) ||
+      (presence && SAME_QUESTION.includes(s.source)),
+  );
+  const faults = new Set(direct.filter((s) => FAULT.includes(s.source)).map((s) => s.sourceId));
   const covered = new Set(
     open
-      .filter(
-        (s) =>
-          answers.some((c) => (c.signalId ? c.signalId === s.id : open.length === 1)) ||
-          (presence && SAME_QUESTION.includes(s.source)),
-      )
+      .filter((s) => direct.includes(s) || (FAULT.includes(s.source) && faults.has(s.sourceId)))
       .map((s) => s.id),
   );
   // Travada e sem saída para alguma resposta: nenhum atalho, que ele furaria a trava.
