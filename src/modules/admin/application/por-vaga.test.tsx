@@ -107,4 +107,14 @@ describe("avisos e checklist só das vagas da tela", () => {
     expect(result.current.a.registros.size).toBe(1);
     expect(result.current.c.feitasDaVaga("v1").has("ligar")).toBe(true);
   });
+
+  it("API antiga (responde vaga não pedida): o que não veio fica sem resposta", async () => {
+    h.outreach.mockResolvedValue([
+      { vacancyId: "v1", stage: "awaitingSelection", lastSentAt: "2026-12-01T12:00:00Z", sendCount: 1 },
+      { vacancyId: "outra", stage: "awaitingSelection", lastSentAt: "2026-12-01T12:00:00Z", sendCount: 1 },
+    ]);
+    const { result } = renderHook(() => useVacancyOutreach(["v1", "v2"]), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect([...result.current.respondidas!]).toEqual(["v1"]);
+  });
 });

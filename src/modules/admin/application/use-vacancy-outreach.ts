@@ -26,7 +26,11 @@ export function useVacancyOutreach(vacancyIds?: string[]) {
       if (!wanted) return { rows: await getVacancyOutreach(), ids: null, failedIds: [] };
       return readByGroups(wanted.groups, async (group) => {
         const rows = await getVacancyOutreach(group);
-        return { rows, ids: group };
+        // Vaga que não foi pedida = API anterior ao filtro (só os últimos 30 dias): vaga sem
+        // registro pode só ser antiga, então não conta como respondida.
+        const asked = new Set(group);
+        const unfiltered = rows.some((r) => !asked.has(r.vacancyId));
+        return { rows, ids: unfiltered ? rows.map((r) => r.vacancyId).filter((id) => asked.has(id)) : group };
       });
     },
     // Sem vaga na tela não há o que perguntar (e um pedido vazio traria a janela inteira).
