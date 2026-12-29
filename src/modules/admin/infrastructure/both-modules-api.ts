@@ -10,44 +10,6 @@ const bothModulesApi = createAuthedClient("/v1");
 
 const MODULES: ServiceModule[] = ["bars-restaurants", "home-services"];
 
-// ─── Contratantes (Empresa + Casa) ──────────────────────────────────────────
-
-export interface ContractorAcrossModules {
-  id: string;
-  userId: string;
-  companyName: string | null;
-  contactName: string;
-  contactEmail: string | null;
-  contactPhone: string;
-  city: string;
-  uf: string;
-  segment: string | null;
-  isActive: boolean;
-  /** Preenchido no cliente (a API responde por módulo). */
-  module: ServiceModule;
-}
-
-async function fetchModuleContractors(
-  module: ServiceModule,
-): Promise<ContractorAcrossModules[]> {
-  const res = await bothModulesApi.get(`/${module}/admin/contractors`);
-  const rows: Omit<ContractorAcrossModules, "module">[] = res.data.data ?? [];
-  return rows.map((c) => ({ ...c, module }));
-}
-
-export async function getAllContractors(): Promise<ContractorAcrossModules[]> {
-  // Falha de UM módulo degrada (metade dos dados > nada); falha de TODOS
-  // rejeita — antes virava lista vazia e um outage era exibido como
-  // "Nenhum resultado encontrado".
-  const results = await Promise.all(
-    MODULES.map((m) => fetchModuleContractors(m).catch(() => null)),
-  );
-  if (results.every((r) => r === null)) {
-    throw new Error("Falha ao carregar contratantes dos dois módulos.");
-  }
-  return results.filter((r): r is ContractorAcrossModules[] => r !== null).flat();
-}
-
 // ─── Prestadores (Empresa + Casa) ───────────────────────────────────────────
 
 export interface ProviderAcrossModules {
