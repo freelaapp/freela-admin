@@ -238,6 +238,8 @@ function CreateFixedJobDialog({
   }
 
   function handleContractorChange(userId: string | null, option: PickedContractor | null) {
+    // A mesma empresa de novo: limpar e esperar o contato deixaria os campos vazios para sempre.
+    if (option && option.id === chosen?.id) return;
     setChosen(option);
     filledFor.current = null;
     const previous = { ...filled.current };

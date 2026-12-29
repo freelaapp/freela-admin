@@ -104,4 +104,12 @@ describe("Vagas fixas: empresa pelo seletor e contato depois", () => {
     await openAndChoose("1");
     expect(await screen.findByText("Esta empresa não tem e-mail cadastrado. Preencha à mão.")).toBeInTheDocument();
   });
+
+  it("escolher a mesma empresa de novo não apaga o que a tela preencheu", async () => {
+    await openAndChoose("1");
+    await waitFor(() => expect(email()).toHaveValue("contato1@exemplo.com"));
+    await openAndChoose("1");
+    expect(email()).toHaveValue("contato1@exemplo.com");
+    expect(phone()).toHaveValue("11900000001");
+  });
 });
