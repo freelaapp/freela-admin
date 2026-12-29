@@ -23,7 +23,7 @@ export interface CaseFiltersProps {
 }
 
 const FIELD = cn(
-  "w-full rounded-lg border border-[#d4d4d4] bg-white px-3 text-sm text-[#1d1d1b] disabled:opacity-50",
+  "w-full rounded-lg border border-[#d4d4d4] bg-white px-3 text-base lg:text-sm text-[#1d1d1b] disabled:opacity-50",
   TOUCH,
 );
 const GROUPS = Object.keys(GROUP_LABELS) as CaseGroup[];

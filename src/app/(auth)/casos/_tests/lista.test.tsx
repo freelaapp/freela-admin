@@ -330,6 +330,10 @@ describe("lista de casos (fatia 3b)", () => {
     const more = screen.getByRole("button", { name: "Mais filtros" });
     expect(more).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(more);
+    // Menor que 16 px, o Safari do iPhone dá zoom ao focar o campo.
+    for (const label of ["Buscar pessoa, empresa ou telefone", "De", "Cidade"]) {
+      expect(screen.getByLabelText(label)).toHaveClass("text-base", "lg:text-sm");
+    }
     fireEvent.change(screen.getByLabelText("De"), { target: { value: "2026-12-01" } });
     fireEvent.change(screen.getByLabelText("Cidade"), { target: { value: "Campinas" } });
     await waitFor(() =>
