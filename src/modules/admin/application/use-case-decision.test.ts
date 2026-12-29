@@ -1,0 +1,161 @@
+import { AxiosError, AxiosHeaders } from "axios";
+import { describe, expect, it } from "vitest";
+
+import { caseChoice } from "./cases.test-fixtures";
+import { caseProblemOf, legendOf } from "./cases-presentation";
+import {
+  INITIAL_DECISION,
+  decisionReducer,
+  staleReason,
+  type DecisionAction,
+  type DecisionModel,
+} from "./use-case-decision";
+
+const httpError = (status: number, code?: string) =>
+  new AxiosError("x", "ERR", undefined, undefined, {
+    status,
+    statusText: "",
+    headers: {},
+    config: { headers: new AxiosHeaders() },
+    data: code ? { error: { code, message: "Frase da API." } } : {},
+  });
+
+const body = {
+  stage: "PRESENCE" as const,
+  choice: "NO_SHOW",
+  note: "Falei com a empresa.",
+  expectedVersion: 1,
+  clientDecisionId: "id-1",
+  shownAmountInCents: 14915,
+};
+const run = (...actions: DecisionAction[]) => actions.reduce(decisionReducer, INITIAL_DECISION);
+const pick = (newId: string, choice = "NO_SHOW", version = 1): DecisionAction => ({
+  type: "pick",
+  option: caseChoice({ choice }),
+  version,
+  newId,
+});
+const fail = (err: unknown, sent = true): DecisionAction => ({
+  type: "failed",
+  problem: caseProblemOf(err, sent, "decision"),
+});
+const sent = (...more: DecisionAction[]) =>
+  run(pick("id-1"), { type: "send", body }, ...more);
+const kind = (model: DecisionModel) => model.state.kind;
+
+describe("o estado da decisão (tabela 9.4)", () => {
+  it("marcou uma opção: nasce o código, com a versão e o valor lidos", () => {
+    const model = run(pick("id-1"));
+    expect(model.decisionId).toBe("id-1");
+    expect(model.picked).toMatchObject({ choice: "NO_SHOW", version: 1, amountInCents: 14915 });
+  });
+
+  it("mudou de opção: código novo", () => {
+    expect(run(pick("id-1"), pick("id-2", "ATTENDED")).decisionId).toBe("id-2");
+  });
+
+  it("mudou só o texto: o mesmo código", () => {
+    const model = run(pick("id-1"), { type: "note", note: "abc" }, pick("id-2"));
+    expect(model.decisionId).toBe("id-1");
+    expect(model.note).toBe("abc");
+  });
+
+  it.each([
+    ["sem resposta", new AxiosError("caiu")],
+    ["500", httpError(500)],
+  ])("%s: o mesmo código, tudo travado e o pedido guardado", (_name, err) => {
+    const model = sent(fail(err));
+    expect(model.state).toMatchObject({ kind: "unknown", body });
+    expect(model.decisionId).toBe("id-1");
+    expect(decisionReducer(model, pick("id-2", "ATTENDED"))).toBe(model);
+    expect(decisionReducer(model, { type: "note", note: "outro" })).toBe(model);
+  });
+
+  it("depois de sem resposta, um erro que não é da Central continua sem saber", () => {
+    for (const err of [httpError(401), httpError(429), new AxiosError("caiu")]) {
+      const model = sent(fail(new AxiosError("caiu")), { type: "send", body }, fail(err));
+      expect(kind(model)).toBe("unknown");
+    }
+    const offline = sent(fail(new AxiosError("caiu")), fail(null, false));
+    expect(kind(offline)).toBe("unknown");
+    expect(offline.state).toMatchObject({
+      problem: { text: expect.stringContaining("Não sabemos se a primeira tentativa valeu") },
+    });
+  });
+
+  it("depois de sem resposta, a resposta da Central destrava", () => {
+    const model = sent(
+      fail(new AxiosError("caiu")),
+      { type: "send", body },
+      fail(httpError(409, "CASE_CHANGED")),
+    );
+    expect(kind(model)).toBe("editing");
+  });
+
+  it("decisão em andamento: o mesmo código", () => {
+    const model = sent(fail(httpError(409, "CASE_DECISION_IN_PROGRESS")));
+    expect(kind(model)).toBe("applying");
+    expect(model.decisionId).toBe("id-1");
+    expect(kind(decisionReducer(model, { type: "settled" }))).toBe("editing");
+  });
+
+  it("o dono recusou: código novo, mesmo marcando a mesma opção", () => {
+    const model = sent(fail(httpError(409, "CASE_OWNER_REFUSED")));
+    expect(model.decisionId).toBeNull();
+    expect(model.note).toBe("");
+    expect(decisionReducer(model, pick("id-2")).decisionId).toBe("id-2");
+  });
+
+  it.each(["CASE_CHANGED", "CASE_CHOICE_BLOCKED", "CASE_AMOUNT_CHANGED"])(
+    "%s: o mesmo código",
+    (code) => {
+      expect(sent(fail(httpError(409, code))).decisionId).toBe("id-1");
+    },
+  );
+
+  it("Ver como ficou desmarca, guarda o texto e aceita a versão nova", () => {
+    const model = run(
+      pick("id-1"),
+      { type: "note", note: "Falei com a empresa." },
+      { type: "accept" },
+    );
+    expect(model.picked).toBeNull();
+    expect(model.note).toBe("Falei com a empresa.");
+    expect(decisionReducer(model, pick("id-2", "NO_SHOW", 3)).picked?.version).toBe(3);
+  });
+
+  it("com o formulário começado, remarcar não aceita a versão nova calado", () => {
+    expect(run(pick("id-1"), pick("id-2", "ATTENDED", 2)).picked?.version).toBe(1);
+  });
+
+  it("diz quando o que foi lido mudou", () => {
+    const model = run(pick("id-1"));
+    expect(staleReason(model, 1, [caseChoice()])).toBeNull();
+    expect(staleReason(model, 2, [caseChoice()])).toMatch(/Este caso mudou/);
+    expect(staleReason(model, 1, [caseChoice({ amountInCents: 1 })])).toMatch(/O valor mudou/);
+    expect(staleReason(model, 1, [caseChoice({ enabled: false })])).toMatch(/Este caso mudou/);
+    expect(staleReason(model, 1, [])).toMatch(/Este caso mudou/);
+    // Enviando, a versão sobe por causa do próprio pedido.
+    expect(staleReason(sent(), 2, [caseChoice()])).toBeNull();
+  });
+});
+
+describe("perguntas e recusas da decisão", () => {
+  it.each([
+    [["ATTENDED", "NO_SHOW"], "O freelancer foi?"],
+    [["NOT_ARRIVED_CONFIRMED", "NOT_ARRIVED_DISMISSED"], "O freelancer foi?"],
+    [["COMPANY_CONTEST_ANSWERED"], "Já respondeu a reclamação da empresa?"],
+    [["EFFECT_REVIEWED"], "Já conferiu?"],
+    [["TEAM_DONE"], "Já conferiu?"],
+    [["OUTRA"], "Qual é a resposta?"],
+  ])("%s pergunta %s", (choices, legend) => {
+    expect(legendOf(choices.map((choice) => caseChoice({ choice })))).toBe(legend);
+  });
+
+  it("texto longo demais marca o campo", () => {
+    expect(caseProblemOf(httpError(422, "CASE_NOTE_TOO_LONG"), true, "decision")).toMatchObject({
+      text: "Frase da API.",
+      field: "note",
+    });
+  });
+});

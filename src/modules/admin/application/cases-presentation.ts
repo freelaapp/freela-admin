@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 import { apiErrorOf } from "../infrastructure/api-error";
 import type {
   CaseBand,
+  CaseChoiceView,
   CaseCounts,
   CaseDetail,
   CaseFilters,
@@ -199,6 +200,20 @@ export function stageModeOf(stage: CaseStageView): StageMode {
   return choices.some((c) => c.enabled) ? "decide" : "locked";
 }
 
+const LEGENDS: Record<string, string> = {
+  ATTENDED: "O freelancer foi?",
+  NO_SHOW: "O freelancer foi?",
+  NOT_ARRIVED_CONFIRMED: "O freelancer foi?",
+  NOT_ARRIVED_DISMISSED: "O freelancer foi?",
+  COMPANY_CONTEST_ANSWERED: "Já respondeu a reclamação da empresa?",
+  EFFECT_REVIEWED: "Já conferiu?",
+  TEAM_DONE: "Já conferiu?",
+};
+
+/** A pergunta de um conjunto de respostas. */
+export const legendOf = (choices: CaseChoiceView[]) =>
+  LEGENDS[choices[0]?.choice] ?? "Qual é a resposta?";
+
 /** "14h05", "ontem, 14h05" ou "26/12, 14h05", sempre em Brasília. */
 export function momentLabel(at: string, now: Date): string {
   const day = dayLabel(at);
@@ -319,8 +334,9 @@ export function caseProblemOf(
         ownerName: typeof extra.ownerName === "string" ? extra.ownerName : null,
       });
     case "CASE_NOTE_REQUIRED":
+    case "CASE_NOTE_TOO_LONG":
     case "CASE_FIELD_REQUIRED": {
-      const field = code === "CASE_NOTE_REQUIRED" ? "note" : String(extra.field);
+      const field = code === "CASE_FIELD_REQUIRED" ? String(extra.field) : "note";
       return problem(fromApi, [], {
         field: FIELDS.includes(field) ? (field as CaseProblem["field"]) : null,
       });

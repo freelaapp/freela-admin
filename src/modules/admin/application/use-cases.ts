@@ -146,6 +146,18 @@ function patchLists(queryClient: QueryClient, item: CaseListItem) {
   }
 }
 
+/** A resposta de uma gravação vira o caso da tela e a linha das listas. */
+export async function showSavedCase(queryClient: QueryClient, id: string, detail: CaseDetail) {
+  const queryKey = [...CASE_DETAIL_KEY, id];
+  // Uma releitura em andamento traria o caso de antes da gravação.
+  await queryClient.cancelQueries({ queryKey });
+  queryClient.setQueryData(queryKey, detail);
+  // A linha da lista não guarda telefone.
+  const item: CaseListItem & { contacts?: unknown } = { ...detail.case };
+  delete item.contacts;
+  patchLists(queryClient, item);
+}
+
 /**
  * Pegar, contato e nota. Sem `useMutation` de propósito: ele segura o pedido sem internet e manda
  * depois, e contato é linha na história. Aqui: sem internet nada sai, e nada se repete sozinho.
@@ -168,17 +180,8 @@ export function useCaseWrites(id: string) {
       }
       return problem;
     }
-    if (detail) {
-      // Uma releitura em andamento traria o caso de antes da gravação.
-      await queryClient.cancelQueries({ queryKey });
-      queryClient.setQueryData(queryKey, detail);
-      // A linha da lista não guarda telefone.
-      const item: CaseListItem & { contacts?: unknown } = { ...detail.case };
-      delete item.contacts;
-      patchLists(queryClient, item);
-    } else {
-      void reload();
-    }
+    if (detail) await showSavedCase(queryClient, id, detail);
+    else void reload();
     void queryClient.invalidateQueries({ queryKey: CASE_COUNTS_KEY });
     return null;
   };
