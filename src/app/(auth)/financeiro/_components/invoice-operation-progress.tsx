@@ -51,12 +51,33 @@ export function toastMerged(target: InvoiceRef | null, openInvoice: (id: string)
   );
 }
 
+/**
+ * O passo do Pix já começou (mesmo parado no meio): o código que a loja recebeu
+ * pode ter sido cancelado, e desfazer cria outro, sem avisar a loja.
+ */
+const pixTouched = (operation: InvoiceOperationResult | null) =>
+  !!operation?.steps.some(
+    (step) => step.key === "PIX" && ["DONE", "NOW", "FAILED"].includes(step.state),
+  );
+
+const UNDONE_PIX_TEXT =
+  "O Pix que a loja recebeu pode não valer mais. Clique em Reenviar cobrança nas faturas que seguem em aberto.";
+
 /** A operação que a releitura da fatura viu terminar. */
 export function announceFinished(
-  { kind, status, targetInvoice }: InvoiceOperationView,
+  operation: InvoiceOperationView,
   openInvoice: (id: string) => void,
 ) {
+  const { id, kind, status, targetInvoice } = operation;
   if (status === "DONE" && kind === "MERGE") toastMerged(targetInvoice, openInvoice);
+  if (status === "ABORTED" && pixTouched(operation)) {
+    toast.warning("A operação foi desfeita.", {
+      id: `invoice-undone-${id}`,
+      description: UNDONE_PIX_TEXT,
+      duration: Infinity,
+      closeButton: true,
+    });
+  }
 }
 
 /** Reenvio da cobrança registrado na trilha depois que a operação terminou. */
@@ -92,11 +113,12 @@ function ResendButton({ detail }: { detail: AdminInvoiceDetail }) {
 }
 
 /**
- * Juntada pronta. Na fatura que ficou, o aviso sai quando ela deixa de estar em
- * aberto ou quando a cobrança é reenviada. Na que foi juntada, a tela não sabe
- * do reenvio: o texto diz "se ainda não foi".
+ * O que falta reenviar. Juntada pronta: a fatura que ficou. Desfeita depois do
+ * Pix: cada fatura que segue em aberto. Na própria fatura, o aviso sai quando ela
+ * deixa de estar em aberto ou a cobrança é reenviada; na fatura que foi juntada,
+ * a tela não sabe do reenvio e o texto diz "se ainda não foi".
  */
-function ResendAfterMerge({
+function ResendNotice({
   detail,
   operation,
 }: {
@@ -104,8 +126,10 @@ function ResendAfterMerge({
   operation: InvoiceOperationView;
 }) {
   const { kind, status, targetInvoice, finishedAt } = operation;
-  if (kind !== "MERGE" || status !== "DONE" || !targetInvoice) return null;
-  if (targetInvoice.id !== detail.invoice.id) {
+  const merged = kind === "MERGE" && status === "DONE" && !!targetInvoice;
+  const undone = status === "ABORTED" && pixTouched(operation);
+  if (!merged && !undone) return null;
+  if (merged && targetInvoice.id !== detail.invoice.id) {
     return (
       <p className={NOTICE_CLASS}>
         Se a cobrança ainda não foi reenviada, reenvie na fatura{" "}
@@ -116,10 +140,15 @@ function ResendAfterMerge({
       </p>
     );
   }
-  if (detail.invoice.status !== "ISSUED" || resentAfter(detail, finishedAt)) return null;
+  const { number, status: invoiceStatus } = detail.invoice;
+  if (invoiceStatus !== "ISSUED" || resentAfter(detail, finishedAt)) return null;
   return (
     <div className={NOTICE_CLASS}>
-      <p>{`Reenvie a cobrança na fatura ${targetInvoice.number}: o Pix que a loja recebeu não vale mais.`}</p>
+      <p>
+        {merged
+          ? `Reenvie a cobrança na fatura ${number}: o Pix que a loja recebeu não vale mais.`
+          : `Reenvie a cobrança da fatura ${number}: o Pix que a loja recebeu pode não valer mais.`}
+      </p>
       <ResendButton detail={detail} />
     </div>
   );
@@ -175,8 +204,12 @@ const DECISIONS: Decision[] = [
     label: "Desistir da operação",
     title: "Desistir da operação?",
     allowed: (o) => o.canAbandon,
-    description: (o) =>
-      `${o.kind === "CANCEL" ? "A fatura continua em aberto" : "As faturas continuam separadas"}. Se alguma nota já foi cancelada, sai outra igual, com número novo.`,
+    description: (o) => {
+      const cancel = o.kind === "CANCEL";
+      const text = `${cancel ? "A fatura continua em aberto" : "As faturas continuam separadas"}. Se alguma nota já foi cancelada, sai outra igual, com número novo.`;
+      if (!pixTouched(o)) return text;
+      return `${text} O Pix que a loja recebeu pode não valer mais: depois de desistir, clique em Reenviar cobrança${cancel ? "" : " nas duas faturas"}.`;
+    },
   },
   {
     key: "close",
@@ -241,7 +274,7 @@ export function InvoiceOperationProgress({
         )}
       </div>
 
-      <ResendAfterMerge detail={detail} operation={operation} />
+      <ResendNotice detail={detail} operation={operation} />
 
       <ol className="space-y-2">
         {steps.map((step, index) => {
@@ -322,21 +355,31 @@ function announce(
 ) {
   const detail = result?.steps.find((step) => step.detail)?.detail ?? undefined;
   const sticky = { description: detail, duration: Infinity, closeButton: true };
+  // Pix já mexido: o detalhe da API ("Nada foi cancelado") enganaria.
+  const touched = pixTouched(operation) || pixTouched(result);
+  const resend = { description: UNDONE_PIX_TEXT, duration: Infinity, closeButton: true };
   switch (result?.status) {
     case "DONE":
       if (operation.kind === "MERGE") toastMerged(operation.targetInvoice, openInvoice);
       else toast.success("Operação concluída.");
       break;
     case "RUNNING":
-      toast.info("Pedido registrado. A operação está em andamento.", { description: detail });
+      if (decision === "abandon" && touched) {
+        toast.info("Pedido registrado. A operação está sendo desfeita.", resend);
+      } else {
+        toast.info("Pedido registrado. A operação está em andamento.", { description: detail });
+      }
       break;
     case "ATTENTION":
       toast.warning("A operação parou e precisa de atenção.", sticky);
       break;
     case "ABORTED":
       // Quem desistiu pediu isto; nas outras ações, a operação voltou atrás sozinha.
-      if (decision === "abandon") toast.success("Operação desfeita.", { description: detail });
-      else toast.error("A operação foi desfeita.", sticky);
+      if (decision === "abandon") {
+        toast.success("Operação desfeita.", touched ? resend : { description: detail });
+      } else {
+        toast.error("A operação foi desfeita.", touched ? resend : sticky);
+      }
       break;
     case "CLOSED":
       toast.info("Operação encerrada com pendência.", { description: detail });

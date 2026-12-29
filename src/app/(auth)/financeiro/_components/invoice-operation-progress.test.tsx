@@ -366,6 +366,27 @@ describe("consulta de tempos em tempos", () => {
     );
   });
 
+  it("desfeita vista pela releitura, com o Pix já mexido: avisa do reenvio", async () => {
+    renderPage();
+    await wait(10);
+    vi.mocked(getAdminInvoice).mockResolvedValue(
+      withOperation({
+        status: "ABORTED",
+        steps: [{ key: "PIX", label: "Pix", state: "DONE", detail: null }],
+      }),
+    );
+    await wait(5000);
+    await wait(10);
+
+    expect(toast.warning).toHaveBeenCalledWith(
+      "A operação foi desfeita.",
+      expect.objectContaining({
+        description:
+          "O Pix que a loja recebeu pode não valer mais. Clique em Reenviar cobrança nas faturas que seguem em aberto.",
+      }),
+    );
+  });
+
   it.each(["ATTENTION", "DONE", "ABORTED", "CLOSED"] as const)("%s não consulta", async (status) => {
     vi.mocked(getAdminInvoice).mockResolvedValue(withOperation({ status }));
     renderPage();
@@ -456,6 +477,96 @@ describe("juntada pronta: a cobrança tem de ser reenviada", () => {
       ),
     );
     expect(toast.success).not.toHaveBeenCalledWith("Operação concluída.");
+  });
+});
+
+describe("desistir depois que o Pix já foi mexido", () => {
+  const WARN = "O Pix que a loja recebeu pode não valer mais: depois de desistir, clique em Reenviar cobrança nas duas faturas.";
+  const AFTER = "O Pix que a loja recebeu pode não valer mais. Clique em Reenviar cobrança nas faturas que seguem em aberto.";
+  const steps = (pix: "DONE" | "NOW" | "FAILED" | "WAITING" | "SKIPPED") => [
+    { key: "PIX", label: "Pix antigo cancelado", state: pix, detail: null },
+  ];
+  const undone = (over: Partial<InvoiceOperationView> = {}) =>
+    operation({
+      status: "ABORTED",
+      statusLabel: "Desfeita",
+      finishedAt: "2026-10-21T12:05:00.000Z",
+      steps: [
+        ...steps("FAILED"),
+        { key: "UNDO", label: "Desfazendo", state: "DONE", detail: "Nada foi juntado." },
+      ],
+      ...over,
+    });
+  const abandon = async () => {
+    fireEvent.click(within(await block()).getByRole("button", { name: "Desistir da operação" }));
+    typeReason();
+    fireEvent.click(inDialog("Desistir da operação"));
+  };
+
+  it.each(["DONE", "NOW", "FAILED"] as const)("Pix %s: a confirmação avisa do reenvio", async (pix) => {
+    vi.mocked(getAdminInvoice).mockResolvedValue(
+      withOperation({ ...ATTENTION, canAbandon: true, steps: steps(pix) }),
+    );
+    renderPage();
+    fireEvent.click(within(await block()).getByRole("button", { name: "Desistir da operação" }));
+
+    expect(dialog()).toHaveTextContent(WARN);
+  });
+
+  it("antes do Pix: a confirmação não fala de reenvio", async () => {
+    vi.mocked(getAdminInvoice).mockResolvedValue(
+      withOperation({ ...ATTENTION, canAbandon: true, steps: steps("WAITING") }),
+    );
+    renderPage();
+    fireEvent.click(within(await block()).getByRole("button", { name: "Desistir da operação" }));
+
+    expect(dialog()).not.toHaveTextContent("Reenviar cobrança");
+  });
+
+  it("desfeita na hora: o aviso fala do reenvio e não repete o 'Nada foi' da API", async () => {
+    vi.mocked(getAdminInvoice).mockResolvedValue(withOperation({ ...ATTENTION, canAbandon: true }));
+    vi.mocked(abandonInvoiceOperation).mockResolvedValue(undone());
+    renderPage();
+    await abandon();
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Operação desfeita.",
+        expect.objectContaining({ description: AFTER }),
+      ),
+    );
+  });
+
+  it("ainda desfazendo: já avisa que vai precisar reenviar", async () => {
+    vi.mocked(getAdminInvoice).mockResolvedValue(withOperation({ ...ATTENTION, canAbandon: true }));
+    vi.mocked(abandonInvoiceOperation).mockResolvedValue(operation({ status: "RUNNING" }));
+    renderPage();
+    await abandon();
+
+    await waitFor(() =>
+      expect(toast.info).toHaveBeenCalledWith(
+        "Pedido registrado. A operação está sendo desfeita.",
+        expect.objectContaining({ description: AFTER }),
+      ),
+    );
+  });
+
+  it("desfeita com a fatura em aberto: aviso fixo com o botão de reenvio", async () => {
+    vi.mocked(getAdminInvoice).mockResolvedValue(withOperation(undone()));
+    renderPage();
+
+    const section = await block();
+    expect(section).toHaveTextContent(
+      "Reenvie a cobrança da fatura FAT-2026-000123: o Pix que a loja recebeu pode não valer mais.",
+    );
+    expect(within(section).getByRole("button", { name: "Reenviar cobrança" })).toBeInTheDocument();
+  });
+
+  it("desfeita antes do Pix: sem aviso", async () => {
+    vi.mocked(getAdminInvoice).mockResolvedValue(withOperation(undone({ steps: steps("SKIPPED") })));
+    renderPage();
+
+    expect(await block()).not.toHaveTextContent(/[Rr]eenvie/);
   });
 });
 
