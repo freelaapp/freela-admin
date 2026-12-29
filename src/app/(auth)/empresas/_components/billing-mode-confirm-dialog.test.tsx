@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BillingModeSettings } from "@/modules/admin/infrastructure/billing-mode-api";
 import { BillingModeConfirmDialog } from "./billing-mode-confirm-dialog";
 
@@ -67,6 +67,9 @@ function renderDialog(props: Partial<React.ComponentProps<typeof BillingModeConf
   );
   return { onConfirm, onCancel, dialog: screen.getByRole("alertdialog") };
 }
+
+// Sem isto a tela de um teste sobra para o seguinte quando os arquivos rodam juntos.
+afterEach(cleanup);
 
 describe("BillingModeConfirmDialog", () => {
   it("ligar faturado semanal: os 4 itens do UX 5.3 com as datas do servidor", () => {
