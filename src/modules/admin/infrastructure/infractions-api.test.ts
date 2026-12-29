@@ -46,7 +46,9 @@ describe("infractions-api", () => {
   });
 
   it("API antiga: sem meta, sem vaga e sem fila, nada é inventado; os pontos que valem vencem", async () => {
-    const { vacancy: _v, inOccurrenceQueue: _q, ...old } = raw;
+    const old: Partial<typeof raw> = { ...raw };
+    delete old.vacancy;
+    delete old.inOccurrenceQueue;
     http.get.mockResolvedValue({ data: { data: [{ ...old, effectivePoints: 0 }] } });
 
     const result = await listContestedInfractions();
