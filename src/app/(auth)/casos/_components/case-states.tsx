@@ -1,0 +1,166 @@
+"use client";
+
+import Link from "next/link";
+import { AlertTriangle } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { useSupportRequestsEnabled } from "@/modules/admin/application/use-support-requests";
+import { casesLabel, plural } from "@/modules/admin/application/cases-presentation";
+import type { CaseSourceHealth, CaseTab } from "@/modules/admin/infrastructure/cases-api";
+import { useAuth } from "@/modules/auth/application/use-auth";
+import type { AdminPermission } from "@/modules/auth/domain/permissions";
+
+/** Foco que se vê sobre branco e alvo de 44 px no toque, nas telas da Central. */
+export const FOCUS =
+  "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#8a5300] focus-visible:ring-0";
+export const TOUCH = `min-h-11 lg:min-h-9 ${FOCUS}`;
+export const LINK_BUTTON = `inline-flex items-center font-medium underline underline-offset-2 ${TOUCH}`;
+
+export function CasesSkeleton() {
+  return (
+    <div role="status" aria-busy="true" aria-label="Carregando os casos" className="space-y-3 p-4">
+      {[0, 1, 2, 3, 4].map((i) => (
+        <div key={i} className="space-y-2 rounded-lg bg-[#f7f7f7] p-3">
+          <div className="h-4 w-3/4 animate-pulse rounded bg-[#e5e5e5] motion-reduce:animate-none" />
+          <div className="h-3 w-1/2 animate-pulse rounded bg-[#e5e5e5] motion-reduce:animate-none" />
+          <div className="h-3 w-2/3 animate-pulse rounded bg-[#e5e5e5] motion-reduce:animate-none" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+interface EmptyProps {
+  tab: CaseTab;
+  legacyView: boolean;
+  search: string;
+  filtered: boolean;
+  watching: number;
+  legacy: number;
+  onClearSearch: () => void;
+  onClearFilters: () => void;
+  onSeeWatching: () => void;
+  onSeeLegacy: () => void;
+}
+
+const EMPTY_TAB: Record<Exclude<CaseTab, "TO_DO">, string> = {
+  WAITING: "Ninguém está devendo resposta.",
+  WATCHING: "O sistema não está cuidando de nenhum caso agora.",
+  CLOSED: "Nenhum caso resolvido ainda.",
+};
+
+export function CasesEmpty(props: EmptyProps) {
+  const action = (label: string, onClick: () => void) => (
+    <button type="button" className={LINK_BUTTON} onClick={onClick}>
+      {label}
+    </button>
+  );
+  let content;
+  if (props.search) {
+    content = (
+      <>
+        <p className="font-medium">{`Não achamos ninguém com "${props.search}".`}</p>
+        <p>Confira o nome ou busque pelo telefone.</p>
+        {action("Limpar busca", props.onClearSearch)}
+      </>
+    );
+  } else if (props.filtered) {
+    content = (
+      <>
+        <p className="font-medium">Nenhum caso com esses filtros.</p>
+        {action("Limpar filtros", props.onClearFilters)}
+      </>
+    );
+  } else if (props.legacyView) {
+    content = <p className="font-medium">Nenhum caso antigo.</p>;
+  } else if (props.tab !== "TO_DO") {
+    content = <p className="font-medium">{EMPTY_TAB[props.tab]}</p>;
+  } else {
+    content = (
+      <>
+        <p className="font-medium">Nada para resolver agora.</p>
+        {props.watching > 0 && (
+          <p>
+            O sistema está cuidando de {casesLabel(props.watching)}.{" "}
+            {action("Ver o que ele está fazendo", props.onSeeWatching)}
+          </p>
+        )}
+        {props.legacy > 0 && (
+          <p>
+            Há {plural(props.legacy, "caso antigo", "casos antigos")}.{" "}
+            {action("Ver os antigos", props.onSeeLegacy)}
+          </p>
+        )}
+      </>
+    );
+  }
+  return <div className="space-y-2 p-4 text-sm text-[#1d1d1b]">{content}</div>;
+}
+
+export function CasesError({ text, onRetry }: { text: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="space-y-3 p-4 text-sm text-[#1d1d1b]">
+      <p>{text}</p>
+      <Button variant="secondary" className={TOUCH} onClick={onRetry}>
+        Tentar de novo
+      </Button>
+    </div>
+  );
+}
+
+const TODAY_SCREENS: { label: string; path: string; permission: AdminPermission }[] = [
+  { label: "Fila do suporte", path: "/fila-do-suporte", permission: "JOBS" },
+  { label: "Verificação de serviços", path: "/verificacao-servicos", permission: "JOBS" },
+  { label: "Ocorrências", path: "/ocorrencias", permission: "FREELANCERS" },
+  { label: "Suspensões", path: "/suspensoes", permission: "FREELANCERS" },
+  { label: "Contestações", path: "/contestacoes", permission: "JOBS" },
+  { label: "Solicitações", path: "/fila-do-suporte/solicitacoes", permission: "JOBS" },
+  { label: "Financeiro", path: "/financeiro", permission: "FINANCE" },
+];
+
+export function CasesUnavailable() {
+  const { hasPermission } = useAuth();
+  // "Solicitações" tem chave própria na API: sem ela, o menu também não mostra.
+  const { enabled: requests } = useSupportRequestsEnabled(hasPermission("JOBS"));
+  const screens = TODAY_SCREENS.filter(
+    (s) =>
+      hasPermission(s.permission) && (s.path !== "/fila-do-suporte/solicitacoes" || requests),
+  );
+  return (
+    <div className="space-y-3 text-[#1d1d1b]">
+      <h1 className="text-2xl font-bold">Casos</h1>
+      <p className="font-medium">A Central ainda não está ligada.</p>
+      <p className="text-sm">Por enquanto, use as telas de hoje:</p>
+      <ul className="text-sm">
+        {screens.map((s) => (
+          <li key={s.path}>
+            <Link href={s.path} className={LINK_BUTTON}>
+              {s.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function SourceNotices({ sources }: { sources: CaseSourceHealth[] }) {
+  return (
+    <>
+      {sources
+        .filter((s) => s.label)
+        .map((s) => (
+          <Notice key={s.source}>{s.label}</Notice>
+        ))}
+    </>
+  );
+}
+
+export function Notice({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex gap-2 border-b border-[#e5e5e5] bg-[#fffbeb] px-4 py-2 text-sm text-[#1d1d1b]">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+      <div>{children}</div>
+    </div>
+  );
+}

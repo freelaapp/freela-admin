@@ -1,0 +1,363 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+
+import { Button } from "@/components/ui/button";
+import {
+  BAND_LABELS,
+  DEFAULT_CASE_FILTERS,
+  activeFilterCount,
+  bandGroups,
+  casesLabel,
+  countsSummary,
+  filtersToQuery,
+  hourLabel,
+  newCasesLabel,
+  plural,
+} from "@/modules/admin/application/cases-presentation";
+import { updatedAgoLabel } from "@/modules/admin/application/support-queue-presentation";
+import { useCaseListCounts, type useCaseList } from "@/modules/admin/application/use-cases";
+import type { CaseFilters as Filters, CaseListItem } from "@/modules/admin/infrastructure/cases-api";
+import { useAuth } from "@/modules/auth/application/use-auth";
+import { cn } from "@/lib/utils";
+
+import { CaseFilters } from "./case-filters";
+import { CaseRow } from "./case-row";
+import {
+  CasesEmpty,
+  CasesError,
+  CasesSkeleton,
+  LINK_BUTTON,
+  Notice,
+  SourceNotices,
+  TOUCH,
+} from "./case-states";
+import { CaseTabs } from "./case-tabs";
+
+export interface CasesPaneProps {
+  filters: Filters;
+  /** O que está no campo e o que já foi mandado (2 letras ou mais, 300 ms depois). */
+  search: string;
+  q: string;
+  list: ReturnType<typeof useCaseList>;
+  /** O caso aberto, quando há. */
+  openId: string | null;
+  onChange: (next: Partial<Filters>) => void;
+  onSearch: (text: string) => void;
+}
+
+function UpdatedAgo({ at }: { at: number }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 5_000);
+    return () => clearInterval(timer);
+  }, []);
+  return <p className="text-sm sm:text-xs text-[#737373]">{updatedAgoLabel(at, now)}</p>;
+}
+
+const rowsOf = (root: HTMLElement | null) => [
+  ...(root?.querySelectorAll<HTMLElement>("[data-case-id]") ?? []),
+];
+
+/** A coluna da lista: topo, situação, filtros, linhas e "Carregar mais". */
+export function CasesPane(props: CasesPaneProps) {
+  const { filters, search, q, list, openId, onChange, onSearch } = props;
+  const { user } = useAuth();
+  const root = useRef<HTMLDivElement>(null);
+  const searching = q !== "";
+
+  const pages = list.data?.pages ?? [];
+  const first = pages[0];
+  const last = pages[pages.length - 1];
+  const items: CaseListItem[] = pages.flatMap((p) => p.items);
+  const total = last?.meta.total ?? 0;
+  const unreadable = pages.reduce((sum, p) => sum + p.unreadable, 0);
+
+  const countsQuery = useCaseListCounts(
+    first?.meta.readAt ?? null,
+    filters.group,
+    !list.isPending,
+  );
+  const counts = countsQuery.data ?? null;
+  const summary = counts && countsSummary(counts);
+  const toDoView = !searching && filters.tab === "TO_DO" && !filters.legacy;
+  // "Novo" só faz sentido no recorte que a API conta: a aba inteira, ou um assunto.
+  const narrowed = !!(
+    filters.owner ||
+    filters.companyUserId ||
+    filters.cityId ||
+    filters.from ||
+    filters.to
+  );
+  const newCount =
+    toDoView && !narrowed && !countsQuery.isPlaceholderData ? (counts?.newSince ?? 0) : 0;
+
+  // Voltar do caso: o foco vai para a linha de onde se saiu.
+  const previous = useRef(openId);
+  useEffect(() => {
+    if (previous.current && !openId) {
+      rowsOf(root.current)
+        .find((row) => row.dataset.caseId === previous.current)
+        ?.focus({ preventScroll: true });
+    }
+    previous.current = openId;
+  }, [openId]);
+
+  // Depois de "Carregar mais", o foco vai para o primeiro caso novo.
+  const focusFrom = useRef<number | null>(null);
+  useEffect(() => {
+    const from = focusFrom.current;
+    if (from === null || items.length <= from) return;
+    focusFrom.current = null;
+    rowsOf(root.current)[from]?.focus({ preventScroll: true });
+  }, [items.length]);
+
+  const loadMore = () => {
+    focusFrom.current = items.length;
+    void list.fetchNextPage();
+  };
+  const refresh = () => {
+    void list.refetch();
+    void countsQuery.refetch();
+  };
+  const showNew = () => {
+    refresh();
+    root.current?.closest("section")?.scrollTo?.({ top: 0 });
+  };
+
+  // O leitor de tela ouve o total só depois de a pessoa filtrar ou buscar.
+  const view = JSON.stringify([filters, q]);
+  const [firstView] = useState(view);
+  const announcement =
+    newCount > 0
+      ? newCasesLabel(newCount)
+      : view !== firstView && first && !list.isPlaceholderData
+        ? casesLabel(total)
+        : "";
+
+  const queryString = filtersToQuery(filters);
+  const row = (item: CaseListItem) => (
+    <CaseRow
+      key={item.id}
+      item={item}
+      href={`/casos/${encodeURIComponent(item.id)}${queryString}`}
+      selected={openId === item.id}
+      myAdminId={user?.id ?? null}
+      showTab={searching}
+    />
+  );
+  const companyName = items.find((i) => i.company?.contractorUserId === filters.companyUserId)
+    ?.company?.name;
+  const updateFailed = !!first && list.isError && !list.isFetchNextPageError;
+
+  return (
+    <div ref={root}>
+      {openId && (
+        <a href="#caso-aberto" className="sr-only focus:not-sr-only focus:block focus:p-2">
+          Pular para o caso aberto
+        </a>
+      )}
+      <p aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
+
+      <header className="space-y-2 p-3 pb-2">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-2xl font-bold text-[#1d1d1b]">Casos</h1>
+          <Button variant="outline" className={TOUCH} onClick={refresh} disabled={list.isFetching}>
+            Atualizar
+          </Button>
+        </div>
+        {first && <UpdatedAgo at={first.fetchedAt} />}
+        {counts && summary && (
+          <>
+            <p className="truncate text-sm text-[#1d1d1b] sm:whitespace-normal">
+              {summary.urgent.join(" · ")}
+              {summary.urgent.length > 0 && summary.system && " · "}
+              {summary.system && (
+                <Link
+                  href="/casos?situacao=resolvidos&por=sistema"
+                  className="inline-flex min-h-11 items-center underline underline-offset-2 lg:min-h-0"
+                >
+                  {summary.system}
+                </Link>
+              )}
+              {summary.urgent.length === 0 && !summary.system && "Nada com pressa agora."}
+            </p>
+            <details className="text-sm sm:text-xs text-[#737373]">
+              <summary className="cursor-pointer py-3 lg:py-0">De onde vêm estes números</summary>
+              <p>{counts.howItCounts}</p>
+              <p>Atualizado às {hourLabel(counts.calculatedAt)}.</p>
+            </details>
+          </>
+        )}
+      </header>
+
+      <div className="space-y-2 border-b border-[#e5e5e5] px-2 pb-3">
+        {filters.legacy ? (
+          <div className="space-y-1 px-1 text-sm text-[#1d1d1b]">
+            <h2 className="text-lg font-semibold">Antigos</h2>
+            <p>
+              Já estavam parados havia muito tempo quando a Central começou. Não têm prazo e não
+              entram no número do menu.
+            </p>
+            <button type="button" className={LINK_BUTTON} onClick={() => onChange({ legacy: false })}>
+              Voltar para os de agora
+            </button>
+          </div>
+        ) : (
+          <CaseTabs
+            tab={filters.tab}
+            counts={counts}
+            disabled={searching}
+            onChange={(tab) => onChange({ tab })}
+          />
+        )}
+        <CaseFilters
+          filters={filters}
+          counts={counts}
+          search={search}
+          onChange={onChange}
+          onSearch={onSearch}
+        />
+        {filters.companyUserId && !searching && (
+          <p className="flex items-center gap-2 px-1 text-sm text-[#1d1d1b]">
+            <span className="rounded bg-[#e5e5e5] px-2 py-1">
+              {companyName ? `Só casos de ${companyName}` : "Só casos de uma empresa"}
+            </span>
+            <button
+              type="button"
+              className={LINK_BUTTON}
+              onClick={() => onChange({ companyUserId: null })}
+            >
+              Tirar
+            </button>
+          </p>
+        )}
+        {searching && (
+          <p className="px-1 text-sm text-[#525252]">
+            Buscando em todas as situações, inclusive resolvidos e antigos.
+          </p>
+        )}
+        {/* Sem nenhum resultado, o "Limpar busca" é o do aviso de vazio. */}
+        {search && !(searching && first && items.length === 0) && (
+          <button type="button" className={cn("px-1 text-sm", LINK_BUTTON)} onClick={() => onSearch("")}>
+            Limpar busca
+          </button>
+        )}
+      </div>
+
+      {newCount > 0 && (
+        <div className="sticky top-0 z-10 border-b border-[#e5e5e5] bg-white p-2">
+          <Button variant="secondary" className={cn("w-full", TOUCH)} onClick={showNew}>
+            {newCasesLabel(newCount)}. Mostrar
+          </Button>
+        </div>
+      )}
+      {updateFailed && (
+        <Notice>
+          Não conseguimos atualizar. Você está vendo a lista de {hourLabel(first.fetchedAt)}.{" "}
+          <button type="button" className={LINK_BUTTON} onClick={refresh}>
+            Tentar de novo
+          </button>
+        </Notice>
+      )}
+      <SourceNotices sources={first?.sources ?? []} />
+      {unreadable > 0 && (
+        <Notice>
+          {plural(unreadable, "caso não pôde ser mostrado", "casos não puderam ser mostrados")}.
+          Toque em Atualizar; se continuar, avise quem cuida do sistema.
+        </Notice>
+      )}
+
+      {!first ? (
+        list.isError ? (
+          <CasesError
+            text="Não conseguimos carregar os casos. Confira a conexão e toque em Tentar de novo. As telas de hoje continuam funcionando."
+            onRetry={refresh}
+          />
+        ) : (
+          <CasesSkeleton />
+        )
+      ) : (
+        <div
+          aria-busy={list.isPlaceholderData}
+          className={cn(list.isPlaceholderData && "opacity-50")}
+        >
+          {items.length === 0 && unreadable === 0 && (
+            <CasesEmpty
+              tab={filters.tab}
+              legacyView={filters.legacy}
+              search={q}
+              filtered={activeFilterCount(filters, "") > 0}
+              watching={counts?.watching ?? 0}
+              legacy={counts?.legacy ?? 0}
+              onClearSearch={() => onSearch("")}
+              onClearFilters={() =>
+                onChange({ ...DEFAULT_CASE_FILTERS, tab: filters.tab, legacy: filters.legacy })
+              }
+              onSeeWatching={() => onChange({ tab: "WATCHING" })}
+              onSeeLegacy={() => onChange({ ...DEFAULT_CASE_FILTERS, legacy: true })}
+            />
+          )}
+          {toDoView ? (
+            bandGroups(items).map((group) => (
+              <div key={`${group.band}-${group.items[0].id}`}>
+                <h2 className="px-3 pt-3 text-sm sm:text-xs font-semibold uppercase text-[#525252]">
+                  {BAND_LABELS[group.band]}
+                </h2>
+                {group.band === "NOW" && (
+                  <p className="px-3 text-sm sm:text-xs text-[#737373]">
+                    Vaga paga que vai começar sem ninguém.
+                  </p>
+                )}
+                <ul>{group.items.map(row)}</ul>
+              </div>
+            ))
+          ) : (
+            <ul>{items.map(row)}</ul>
+          )}
+
+          {items.length > 0 && (
+            <div className="space-y-2 p-3 text-sm text-[#525252]">
+              <p>
+                Mostrando {items.length} de {casesLabel(total)}
+              </p>
+              {list.isFetchNextPageError ? (
+                <p role="alert">
+                  <span>Não conseguimos carregar mais casos.</span>{" "}
+                  <button type="button" className={LINK_BUTTON} onClick={loadMore}>
+                    Tentar de novo
+                  </button>
+                </p>
+              ) : (
+                list.hasNextPage && (
+                  <Button
+                    variant="outline"
+                    className={cn("w-full", TOUCH)}
+                    disabled={list.isFetchingNextPage}
+                    onClick={loadMore}
+                  >
+                    {list.isFetchingNextPage ? "Carregando…" : "Carregar mais"}
+                  </Button>
+                )
+              )}
+            </div>
+          )}
+          {toDoView && !!counts?.legacy && (
+            <div className="px-3 pb-3 text-sm">
+              <button
+                type="button"
+                className={LINK_BUTTON}
+                onClick={() => onChange({ ...DEFAULT_CASE_FILTERS, legacy: true })}
+              >
+                Antigos: {casesLabel(counts.legacy)} <span aria-hidden="true">›</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
