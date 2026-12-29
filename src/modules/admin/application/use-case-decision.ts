@@ -33,7 +33,10 @@ export interface PickedChoice {
 export interface DecisionModel {
   state: DecisionState;
   picked: PickedChoice | null;
+  /** O texto interno ("O que você conferiu?"). */
   note: string;
+  /** A resposta que a PESSOA lê. Outro campo, para o texto interno nunca virar mensagem. */
+  message: string;
   details: DecisionDetails;
   /** O texto do botão do prazo marcado: se a data mudar, não se envia. */
   daysLabel: string | null;
@@ -43,7 +46,8 @@ export interface DecisionModel {
 
 export type DecisionAction =
   | { type: "pick"; option: CaseChoiceView; version: number; newId: string }
-  | { type: "note"; note: string }
+  /** `reply` = escrito no campo da mensagem, e não no do texto interno. */
+  | { type: "note"; note: string; reply?: boolean }
   | { type: "details"; details: DecisionDetails; option: CaseChoiceView }
   | { type: "send"; body: CaseDecisionBody }
   | { type: "failed"; problem: CaseProblem }
@@ -57,6 +61,7 @@ export const INITIAL_DECISION: DecisionModel = {
   state: EDITING,
   picked: null,
   note: "",
+  message: "",
   details: {},
   daysLabel: null,
   decisionId: null,
@@ -87,6 +92,9 @@ export function detailsFor(
     sent.providerSaid = said;
   }
   if (has(option, "LIFT_REASON")) sent.liftReason = details.liftReason;
+  if (has(option, "WITHDRAWAL_NOT_SENT")) {
+    sent.withdrawalNotSentConfirmed = details.withdrawalNotSentConfirmed;
+  }
   return Object.keys(sent).length > 0 ? sent : undefined;
 }
 
@@ -103,6 +111,9 @@ export function missingDetail(option: CaseChoiceView, details: DecisionDetails) 
   }
   if (has(option, "LIFT_REASON") && !details.liftReason) {
     return { field: "liftReason" as const, text: "Diga por que tirar a suspensão." };
+  }
+  if (has(option, "WITHDRAWAL_NOT_SENT") && !details.withdrawalNotSentConfirmed) {
+    return { field: "withdrawalNotSent" as const, text: "Confirme que o saque não saiu." };
   }
   return null;
 }
@@ -130,9 +141,12 @@ function failed(model: DecisionModel, problem: CaseProblem): DecisionModel {
   if (problem.code === "CASE_DECISION_IN_PROGRESS") {
     return { ...model, state: { kind: "applying" } };
   }
+  const refused = problem.decisionId === "new";
   return {
     ...model,
-    decisionId: problem.decisionId === "new" ? null : model.decisionId,
+    decisionId: refused ? null : model.decisionId,
+    // Recusa do banco: o saque pode ter outra situação agora, e a conferência feita antes não vale.
+    details: refused ? { ...model.details, withdrawalNotSentConfirmed: undefined } : model.details,
     state: { kind: "editing", problem },
   };
 }
@@ -165,7 +179,8 @@ export function decisionReducer(model: DecisionModel, action: DecisionAction): D
       };
     }
     case "note":
-      return editing ? { ...model, note: action.note } : model;
+      if (!editing) return model;
+      return action.reply ? { ...model, message: action.note } : { ...model, note: action.note };
     case "details": {
       if (!editing) return model;
       const { details, option } = action;
@@ -256,6 +271,10 @@ export function useCaseDecision(input: {
       const { outcome, detail } = await decideCase(caseId, body);
       onDecided?.();
       dispatch({ type: "answered", outcome });
+      // A tela de Solicitações guarda a conversa: a mesma chave de `use-support-requests`.
+      if (stage === "CONVERSATION") {
+        void queryClient.invalidateQueries({ queryKey: ["admin", "support-requests"] });
+      }
       if (detail) await showSavedCase(queryClient, caseId, detail);
       else void reload();
       void queryClient.invalidateQueries({ queryKey: CASE_COUNTS_KEY });
@@ -279,7 +298,7 @@ export function useCaseDecision(input: {
     model,
     pick: (option: CaseChoiceView) =>
       dispatch({ type: "pick", option, version, newId: crypto.randomUUID() }),
-    write: (note: string) => dispatch({ type: "note", note }),
+    write: (note: string, reply?: boolean) => dispatch({ type: "note", note, reply }),
     fill: (option: CaseChoiceView, details: DecisionDetails) =>
       dispatch({ type: "details", details, option }),
     submit: (option: CaseChoiceView) => {
@@ -290,7 +309,9 @@ export function useCaseDecision(input: {
         stage,
         choice: picked.choice,
         ...(picked.signalId ? { signalId: picked.signalId } : {}),
-        note: option.needsNote ? model.note.trim() : "",
+        note: !option.needsNote
+          ? ""
+          : (option.choice === "REQUEST_REPLY" ? model.message : model.note).trim(),
         expectedVersion: picked.version,
         clientDecisionId: model.decisionId ?? crypto.randomUUID(),
         shownAmountInCents: picked.amountInCents,

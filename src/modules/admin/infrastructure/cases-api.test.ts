@@ -203,11 +203,16 @@ describe("cases-api: as opções de decisão (fatia 4b)", () => {
   });
 
   it("opção que pede campo que a tela ainda não tem fica travada", async () => {
-    const [option] = await choicesOf([caseChoice({ fields: ["WITHDRAWAL_NOT_SENT"] })]);
+    const [option] = await choicesOf([caseChoice({ fields: ["CAMPO_DO_FUTURO"] })]);
     expect(option).toMatchObject({
       enabled: false,
       disabledReason: "Esta resposta ainda não se decide por aqui.",
     });
+  });
+
+  it("o campo do saque sem resposta se decide aqui", async () => {
+    const retry = caseChoice({ choice: "RETRY_WITHDRAWAL", fields: ["WITHDRAWAL_NOT_SENT"] });
+    expect(await choicesOf([retry])).toEqual([retry]);
   });
 
   it("os campos da Punição se decidem aqui, com os prazos que a API escreveu", async () => {

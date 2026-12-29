@@ -303,6 +303,8 @@ const KEEPS_TEXT = [
   "CASE_OWNER_REFUSED",
 ];
 const FIELDS = ["note", "contactResult", "suspensionDays", "liftReason", "withdrawalNotSent"];
+/** A API chama o campo do saque pelo nome que o Financeiro usa. */
+const API_FIELDS: Record<string, string> = { withdrawalNotSentConfirmed: "withdrawalNotSent" };
 
 /**
  * `sent` = o pedido saiu do aparelho. "Nada foi enviado" só se diz quando não saiu: a API pode
@@ -368,7 +370,8 @@ export function caseProblemOf(
     case "CASE_NOTE_REQUIRED":
     case "CASE_NOTE_TOO_LONG":
     case "CASE_FIELD_REQUIRED": {
-      const field = code === "CASE_FIELD_REQUIRED" ? String(extra.field) : "note";
+      const sentAs = code === "CASE_FIELD_REQUIRED" ? String(extra.field) : "note";
+      const field = API_FIELDS[sentAs] ?? sentAs;
       return problem(fromApi, [], {
         field: FIELDS.includes(field) ? (field as CaseProblem["field"]) : null,
       });

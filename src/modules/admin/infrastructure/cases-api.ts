@@ -257,7 +257,13 @@ const choiceSchema = z.object({
 });
 
 /** Campos que a tela sabe perguntar. Qualquer outro trava a opção. */
-const KNOWN_FIELDS = ["SUSPENSION_DAYS", "CONTACT_RESULT", "PROVIDER_SAID", "LIFT_REASON"];
+const KNOWN_FIELDS = [
+  "SUSPENSION_DAYS",
+  "CONTACT_RESULT",
+  "PROVIDER_SAID",
+  "LIFT_REASON",
+  "WITHDRAWAL_NOT_SENT",
+];
 
 const textOf = (raw: unknown, key: string): string | null => {
   const value = (raw as Record<string, unknown> | null)?.[key];
@@ -398,12 +404,13 @@ export const registerCaseContact = (id: string, body: CaseContactBody) =>
   write(`${casePath(id)}/contacts`, body);
 export const addCaseNote = (id: string, note: string) => write(`${casePath(id)}/notes`, { note });
 
-/** O que a Punição pergunta além do texto. Só vai o que a opção pede. */
+/** O que a Punição e o saque perguntam além do texto. Só vai o que a opção pede. */
 export interface DecisionDetails {
   suspensionDays?: number;
   contactResult?: OccurrenceContactResult;
   providerSaid?: string;
   liftReason?: SuspensionLiftReason;
+  withdrawalNotSentConfirmed?: boolean;
 }
 
 /** Só as chaves que a API aceita: campo a mais é recusado. */
