@@ -532,7 +532,8 @@ describe("desistir depois que o Pix já foi mexido", () => {
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
         "Operação desfeita.",
-        expect.objectContaining({ description: AFTER }),
+        // O mesmo id do aviso da releitura: não empilham.
+        expect.objectContaining({ id: "invoice-undone-op-1", description: AFTER }),
       ),
     );
   });
@@ -546,7 +547,26 @@ describe("desistir depois que o Pix já foi mexido", () => {
     await waitFor(() =>
       expect(toast.info).toHaveBeenCalledWith(
         "Pedido registrado. A operação está sendo desfeita.",
-        expect.objectContaining({ description: AFTER }),
+        expect.objectContaining({ id: "invoice-undone-op-1", description: AFTER }),
+      ),
+    );
+  });
+
+  it("desfeita sem ter sido pedida: mantém o motivo da API e acrescenta o reenvio", async () => {
+    vi.mocked(getAdminInvoice).mockResolvedValue(withOperation({ ...ATTENTION, canRetry: true }));
+    vi.mocked(retryInvoiceOperation).mockResolvedValue(undone());
+    renderPage();
+    fireEvent.click(within(await block()).getByRole("button", { name: "Tentar de novo" }));
+    typeReason();
+    fireEvent.click(inDialog("Tentar de novo"));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "A operação foi desfeita.",
+        expect.objectContaining({
+          id: "invoice-undone-op-1",
+          description: `Nada foi juntado. ${AFTER}`,
+        }),
       ),
     );
   });

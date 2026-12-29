@@ -357,7 +357,13 @@ function announce(
   const sticky = { description: detail, duration: Infinity, closeButton: true };
   // Pix já mexido: o detalhe da API ("Nada foi cancelado") enganaria.
   const touched = pixTouched(operation) || pixTouched(result);
-  const resend = { description: UNDONE_PIX_TEXT, duration: Infinity, closeButton: true };
+  // O `id` é o do aviso da releitura: os dois não empilham.
+  const resend = {
+    id: `invoice-undone-${operation.id}`,
+    description: UNDONE_PIX_TEXT,
+    duration: Infinity,
+    closeButton: true,
+  };
   switch (result?.status) {
     case "DONE":
       if (operation.kind === "MERGE") toastMerged(operation.targetInvoice, openInvoice);
@@ -378,7 +384,13 @@ function announce(
       if (decision === "abandon") {
         toast.success("Operação desfeita.", touched ? resend : { description: detail });
       } else {
-        toast.error("A operação foi desfeita.", touched ? resend : sticky);
+        // Ninguém pediu: o motivo da API fica, com o reenvio em seguida.
+        toast.error(
+          "A operação foi desfeita.",
+          touched
+            ? { ...resend, description: [detail, UNDONE_PIX_TEXT].filter(Boolean).join(" ") }
+            : sticky,
+        );
       }
       break;
     case "CLOSED":
