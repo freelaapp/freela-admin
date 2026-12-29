@@ -48,8 +48,8 @@ export interface DecisionPanelProps {
 }
 
 const MIN = 10;
-/** O texto do "Não chegou" vai para a Fila, que aceita menos. */
-const maxOf = (choice: string) => (choice.startsWith("NOT_ARRIVED_") ? 500 : 1000);
+/** O texto do "Não chegou" e o da falta de gente vão para a Fila, que aceita menos. */
+const maxOf = (choice: string) => (/^(NOT_ARRIVED|STAFFING)_/.test(choice) ? 500 : 1000);
 const RED = ["NO_SHOW", "NOT_ARRIVED_CONFIRMED", "SUSPEND"];
 const SIDE_SHORTCUTS = ["Falei com a empresa", "Falei com o freelancer", "Ninguém atendeu"];
 const CHECKS = ["EFFECT_REVIEWED", "TEAM_DONE"];

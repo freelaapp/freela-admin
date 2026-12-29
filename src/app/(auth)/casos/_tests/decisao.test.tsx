@@ -185,6 +185,22 @@ describe("decidir Presença (fatia 4b)", () => {
     expect(api.decideCase).not.toHaveBeenCalled();
   });
 
+  it("Falta de gente na vaga tem teto de 500 letras, o da Fila", async () => {
+    const confirmed = caseChoice({
+      choice: "STAFFING_SOLVED",
+      label: "Resolvido",
+      confirmLabel: "Resolvido",
+      amountInCents: null,
+      effects: { money: "Nada muda.", penalty: "Perde 5.", notice: "Aviso.", undo: "Sim." },
+    });
+    await show(detail({ stages: [caseStage({ choices: [confirmed] })] }));
+    fireEvent.click(radio("Resolvido"));
+    write("a".repeat(501));
+    click("Resolvido");
+    expect(screen.getByText("Aqui o texto vai até 500 letras. Encurte.")).toBeInTheDocument();
+    expect(api.decideCase).not.toHaveBeenCalled();
+  });
+
   it("manda o que a pessoa leu, e o clique duplo manda um só", async () => {
     await show();
     fill();
