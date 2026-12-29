@@ -303,6 +303,83 @@ describe("Vagas Empresa — detalhes: 'pagou' × 'vai pagar' e vaga extra (AD-0b
     });
   });
 
+  // Cartão ddc518f7: com `paymentRefunded` a API diz que o pagamento voltou.
+  describe("pagamento estornado e falta confirmada", () => {
+    const falta = () => opsCom({ presence: presencaCom("NO_SHOW_CONFIRMED", "Falta confirmada") });
+    const semServico = (over: Partial<VacancyItem>) =>
+      cocoBambu({
+        status: "CLOSED",
+        paymentStatus: "PAID",
+        job: { id: "job-1", status: "COMPLETED" },
+        ...over,
+      });
+
+    it('faturada estornada: "Saiu da fatura", nunca "Entra na fatura" nem "devolvido"', () => {
+      state.vacancies = [semServico({ paymentMethod: "INVOICE", paymentRefunded: true, ops: falta() })];
+      const dialog = abrirDetalhes();
+
+      expect(within(dialog).getByText("Saiu da fatura da empresa")).toBeInTheDocument();
+      expect(dialog).not.toHaveTextContent("Entra na fatura");
+      expect(dialog).not.toHaveTextContent(/devolvid/i);
+      expect(dialog).toHaveTextContent("Falta confirmada: a vaga está encerrada e saiu da fatura da empresa.");
+    });
+
+    it.each(["PIX", "WALLET"])("%s estornada: o valor voltou", (paymentMethod) => {
+      state.vacancies = [semServico({ paymentMethod, paymentRefunded: true, ops: falta() })];
+      const dialog = abrirDetalhes();
+
+      expect(within(dialog).getByText("Contratante pagou à plataforma e o valor voltou")).toBeInTheDocument();
+      expect(dialog).toHaveTextContent("Falta confirmada: a vaga está encerrada e o valor voltou à empresa.");
+    });
+
+    it("faturada com falta e API sem o campo: um texto que serve aos dois casos", () => {
+      state.vacancies = [semServico({ paymentMethod: "INVOICE", ops: falta() })];
+      const dialog = abrirDetalhes();
+
+      expect(within(dialog).getByText("Fatura da empresa (se houve estorno, saiu dela)")).toBeInTheDocument();
+      expect(dialog).not.toHaveTextContent("Entra na fatura");
+    });
+
+    it("faturada com falta e sem estorno (a API diz): segue entrando na fatura", () => {
+      state.vacancies = [semServico({ paymentMethod: "INVOICE", paymentRefunded: false, ops: falta() })];
+      expect(within(abrirDetalhes()).getByText("Entra na fatura da empresa")).toBeInTheDocument();
+    });
+
+    // O cancelamento com metade devolvida também vem `paymentRefunded`: não dá para dizer que voltou tudo.
+    it("cancelada com estorno (pode ser metade): não afirma que o valor voltou", () => {
+      state.vacancies = [semServico({ status: "CANCELLED", paymentMethod: "PIX", paymentRefunded: true })];
+      const dialog = abrirDetalhes();
+
+      expect(
+        within(dialog).getAllByText("Contratante pagou à plataforma (houve estorno, veja o Financeiro)").length,
+      ).toBeGreaterThan(0);
+      expect(dialog).not.toHaveTextContent("o valor voltou");
+    });
+
+    it.each([
+      ["vaga cancelada", { status: "CANCELLED" }],
+      ["serviço cancelado", { job: { id: "job-1", status: "CANCELLED" } }],
+    ])("faturada, %s com estorno (pode ser metade): não afirma que saiu da fatura", (_nome, over) => {
+      state.vacancies = [semServico({ paymentMethod: "INVOICE", paymentRefunded: true, ...over })];
+      const dialog = abrirDetalhes();
+
+      expect(
+        within(dialog).getAllByText("Fatura da empresa (houve estorno, veja o Financeiro)").length,
+      ).toBeGreaterThan(0);
+      expect(dialog).not.toHaveTextContent("Saiu da fatura");
+    });
+
+    it('a etiqueta "Preenchido" vira "Falta confirmada", na tabela e no detalhe', () => {
+      state.vacancies = [semServico({ paymentMethod: "PIX", ops: falta() })];
+      const dialog = abrirDetalhes();
+
+      expect(dialog).not.toHaveTextContent("Preenchido");
+      expect(screen.queryByText("Preenchido")).not.toBeInTheDocument();
+      expect(within(dialog).getAllByText("Falta confirmada").length).toBeGreaterThan(0);
+      expect(within(screen.getByTestId("data-table-desktop")).getAllByText("Falta confirmada").length).toBeGreaterThan(0);
+    });
+  });
+
   it('faturado: "Entra na fatura da empresa"', () => {
     state.vacancies = [cocoBambu({ status: "CLOSED", paymentStatus: "PAID", paymentMethod: "INVOICE" })];
     const dialog = abrirDetalhes();

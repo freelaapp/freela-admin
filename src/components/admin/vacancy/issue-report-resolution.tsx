@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { faltaConfirmadaNote, type RefundableVacancy } from "@/modules/admin/application/refund-presentation";
 import {
   AlertTriangle,
   Archive,
@@ -43,7 +44,8 @@ import {
 } from "@/modules/admin/application/use-admin-cancel-vacancy";
 
 /** Campos da vaga que a resolução precisa: id + horários (contexto) + dinheiro. */
-type ResolvableVacancy = VacancyMoneyInput & {
+type ResolvableVacancy = VacancyMoneyInput &
+  RefundableVacancy & {
   id: string;
   startTime?: string | null;
   endTime?: string | null;
@@ -380,8 +382,7 @@ export function IssueReportResolution({
             {/* Encerrar mais cedo (parcial) — só vaga decomposta */}
             {faltaConfirmada ? (
               <p className="rounded-lg bg-[#f7f7f7] p-3 text-sm text-[#525252]">
-                Falta confirmada: a vaga está encerrada. Se o dinheiro da empresa não voltou, veja o Financeiro. Aqui só
-                dá para arquivar o relato.
+                {faltaConfirmadaNote(vacancy)} Aqui só dá para arquivar o relato.
               </p>
             ) : money.decomposed ? (
               <div className="rounded-lg border border-[#eca826]/40 bg-[#eca826]/5 p-3 space-y-2.5">

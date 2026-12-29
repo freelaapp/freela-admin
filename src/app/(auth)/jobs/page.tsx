@@ -16,6 +16,7 @@ import {
   type OpsContext,
 } from "@/modules/admin/application/vacancy-operations-presentation";
 import { faltaConfirmada } from "@/modules/admin/application/presence-presentation";
+import { faltaConfirmadaNote } from "@/modules/admin/application/refund-presentation";
 import { attendanceReviewHref } from "@/modules/admin/application/support-queue-presentation";
 import { VacancyReservesSection } from "@/components/admin/vacancy/vacancy-reserves-section";
 import { VacancyPreSelectionTabs, type AbaDaVaga } from "@/components/admin/vacancy/vacancy-preselection-panel";
@@ -159,10 +160,31 @@ function mapVacancyStatus(status: string) {
  * pagamento, aparecia como "Contratante pagou à plataforma R$ 141,06".
  */
 function contractorPaymentHeading(v: VacancyItem): string {
-  if (isInvoicedVacancy(v.paymentMethod, v.nfseInvoice)) return "Entra na fatura da empresa";
+  // O serviço cancelado conta como cancelamento, menos na falta confirmada (ali o estorno é o da falta).
+  const cancelada =
+    mapVacancyStatus(v.status) === "cancelled" || (v.job?.status === "CANCELLED" && !faltaConfirmada(v.ops));
+  if (isInvoicedVacancy(v.paymentMethod, v.nfseInvoice)) {
+    // Faturada não pagou nada: o estorno é a cobrança saindo da fatura, nunca dinheiro "devolvido".
+    if (v.paymentRefunded) {
+      // No cancelamento pode ter saído só a metade: não dá para dizer que saiu da fatura.
+      return cancelada
+        ? "Fatura da empresa (houve estorno, veja o Financeiro)"
+        : "Saiu da fatura da empresa";
+    }
+    if (v.paymentRefunded === undefined && faltaConfirmada(v.ops)) {
+      return "Fatura da empresa (se houve estorno, saiu dela)";
+    }
+    return "Entra na fatura da empresa";
+  }
   if (v.paymentStatus === "PAID") {
+    // No cancelamento o estorno pode ser só a metade: não dá para dizer que o valor voltou.
+    if (v.paymentRefunded) {
+      return cancelada
+        ? "Contratante pagou à plataforma (houve estorno, veja o Financeiro)"
+        : "Contratante pagou à plataforma e o valor voltou";
+    }
     // `PAID` vale também para o estornado. Na falta confirmada o dinheiro costuma voltar, mas nem sempre
-    // (o repasse já era devido, ou o estorno falhou), e a API não diz qual: o texto serve aos dois casos.
+    // (o repasse já era devido, ou o estorno falhou), e a API antiga não diz qual: o texto serve aos dois casos.
     return faltaConfirmada(v.ops)
       ? "Contratante pagou à plataforma (estorno, se houve, no Financeiro)"
       : "Contratante pagou à plataforma";
@@ -199,7 +221,7 @@ function mapVacancyToRow(v: VacancyItem) {
     horario: `${start} - ${end}`,
     status,
     // Vencida é só exibição (aberta no banco, horário já passou) — spec 2026-09-24 §C.
-    statusExibido: displayVacancyStatus(status, bucket),
+    statusExibido: displayVacancyStatus(status, bucket, faltaConfirmada(v.ops)),
     bucket,
     providerName: v.providerName ?? null,
     consultor: v.referringConsultant?.name ?? null,
@@ -1677,7 +1699,9 @@ export default function JobsPage() {
                     ) : null}
                   </span>
                 </p>
-                <StatusBadge status={modalDetalhes.statusExibido} />
+                <StatusBadge
+                  status={displayVacancyStatus(modalDetalhes.status, modalDetalhes.bucket, faltaNaVaga)}
+                />
                 <p className="text-[#1d1d1b]">
                   <span className="text-[#737373]">{modalDetalhes.valorTitulo}: </span>
                   <span className="font-semibold">{modalDetalhes.valor}</span>
@@ -2056,7 +2080,9 @@ export default function JobsPage() {
               <div className="bg-[#f7f7f7] rounded-lg p-3 flex items-center justify-between">
                 <div>
                   <p className="text-[#737373]">Status</p>
-                  <div className="mt-1"><StatusBadge status={modalDetalhes.statusExibido} /></div>
+                  <div className="mt-1"><StatusBadge
+                  status={displayVacancyStatus(modalDetalhes.status, modalDetalhes.bucket, faltaNaVaga)}
+                /></div>
                 </div>
               </div>
 
@@ -2137,7 +2163,7 @@ export default function JobsPage() {
           <DialogFooter>
             {modalDetalhes && modalDetalhes.status !== "cancelled" && faltaNaVaga && (
               <p className="w-full text-sm text-[#525252] sm:w-auto sm:flex-1 sm:self-center">
-                Falta confirmada: a vaga está encerrada. Se o dinheiro da empresa não voltou, veja o Financeiro.
+                {faltaConfirmadaNote(modalDetalhes.raw)}
               </p>
             )}
             {modalDetalhes && modalDetalhes.status !== "cancelled" && !faltaNaVaga && (

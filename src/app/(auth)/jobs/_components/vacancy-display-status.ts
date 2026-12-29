@@ -13,9 +13,15 @@ export type VacancyListStatus = "open" | "filled" | "cancelled";
  * OPEN no banco, mas o horário já passou — a mesma régua do bucket `lost` (e do
  * `isVacancyPastEnd` do web). Nada muda no banco nem na API (spec 2026-09-24 §C).
  */
-export type VacancyDisplayStatus = VacancyListStatus | "lost";
+export type VacancyDisplayStatus = VacancyListStatus | "lost" | "no-show";
 
-export function displayVacancyStatus(status: VacancyListStatus, bucket: VacancyBucket): VacancyDisplayStatus {
+export function displayVacancyStatus(
+  status: VacancyListStatus,
+  bucket: VacancyBucket,
+  /** Falta confirmada pela presença: "Preenchido" (verde) diria que alguém trabalhou. */
+  faltaConfirmada = false,
+): VacancyDisplayStatus {
+  if (status === "filled" && faltaConfirmada) return "no-show";
   return status === "open" && bucket === "lost" ? "lost" : status;
 }
 

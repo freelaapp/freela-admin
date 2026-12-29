@@ -46,6 +46,7 @@ const statusMap: Record<string, { label: string; variant: "default" | "secondary
   blocked: { label: "Bloqueado", variant: "destructive" },
   recruiting: { label: "Recrutando", variant: "warning" },
   filled: { label: "Preenchido", variant: "success" },
+  "no-show": { label: "Falta confirmada", variant: "destructive" },
   executing: { label: "Executando", variant: "default" },
   finished: { label: "Finalizado", variant: "success" },
   "pending-deletion": { label: "Exclusão Pendente", variant: "warning" },

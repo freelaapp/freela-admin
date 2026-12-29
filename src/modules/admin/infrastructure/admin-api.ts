@@ -748,6 +748,12 @@ export interface VacancyItem {
    */
   paymentStatus?: "PAID" | "PENDING" | "NONE";
   /**
+   * O pagamento voltou à empresa (cartão ddc518f7; `paymentStatus` segue `PAID`). Na faturada quer
+   * dizer "não será cobrado"; no cancelamento pode ser só a metade. API anterior não manda.
+   */
+  paymentRefunded?: boolean;
+  paymentRefundedAt?: string | null;
+  /**
    * Vaga extra da cota do plano (api API-0b): R$ 10,00 da vaga além da cota do
    * mês. Na vaga decomposta já vem somada em `taxaServicoInCents` e em `payment`.
    */
