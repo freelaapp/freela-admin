@@ -355,3 +355,78 @@ describe("billingErrorOf", () => {
     expect(billingErrorOf(new Error("rede"))).toEqual({ status: null, code: null, message: null });
   });
 });
+
+describe("detalhe da fatura: campos novos da nota (contrato 07, T1)", () => {
+  const NOTE = {
+    status: "FAILED",
+    number: "149",
+    pdfUrl: null,
+    issuedAt: null,
+    amountInCents: 9600,
+    competenceDate: "2026-12-28",
+    calc: "conta",
+    source: "fonte",
+    failureReason: "Cobrança errada - NFS-e n. 149",
+    retryUntil: null,
+    nextRetryAt: null,
+  };
+  const PLAN = {
+    lineId: "l1",
+    planName: "Vip",
+    status: "ISSUED",
+    label: "Nota fiscal da mensalidade nº 154",
+    statusLabel: "Emitida em 27/12/2026",
+    number: "154",
+    pdfUrl: "https://nfse.example/154.pdf",
+    issuedAt: "2026-12-27T13:00:00.000Z",
+    amountInCents: 19900,
+    calc: "mensalidade do plano Vip = R$ 199,00",
+    source: "Mensalidade do plano, linha desta fatura.",
+    failureReason: null,
+  };
+  const detailWith = (data: Record<string, unknown>) => {
+    get.mockReset().mockResolvedValue({ data: { data } });
+    return getAdminInvoice("inv-1");
+  };
+
+  it("contra a API no ar (sem os campos novos) o objeto é o de hoje, sem chave a mais", async () => {
+    const raw = { invoice: { id: "inv-1" }, nfse: NOTE, actions: {}, links: {} };
+
+    await expect(detailWith(raw)).resolves.toStrictEqual(raw);
+  });
+
+  it("nota cancelada de propósito: o leitor não descarta `cancelled`", async () => {
+    const detail = await detailWith({ nfse: { ...NOTE, cancelled: true } });
+
+    expect(detail.nfse?.cancelled).toBe(true);
+  });
+
+  it("`cancelled` só vale como `true` e na nota recusada", async () => {
+    expect((await detailWith({ nfse: { ...NOTE, cancelled: "sim" } })).nfse).not.toHaveProperty(
+      "cancelled",
+    );
+    expect(
+      (await detailWith({ nfse: { ...NOTE, status: "ISSUED", cancelled: true } })).nfse,
+    ).not.toHaveProperty("cancelled");
+  });
+
+  it("notas da mensalidade lidas uma a uma; a quebrada sai e o PDF só aceita https", async () => {
+    const detail = await detailWith({
+      subscriptionNfse: [
+        PLAN,
+        { ...PLAN, lineId: "l2", pdfUrl: "javascript:alert(1)", amountInCents: "19900" },
+        { lineId: "l3" },
+        null,
+      ],
+    });
+
+    expect(detail.subscriptionNfse).toStrictEqual([
+      PLAN,
+      { ...PLAN, lineId: "l2", pdfUrl: null, amountInCents: null },
+    ]);
+  });
+
+  it("`subscriptionNfse` que não é lista vira lista vazia", async () => {
+    expect((await detailWith({ subscriptionNfse: {} })).subscriptionNfse).toStrictEqual([]);
+  });
+});

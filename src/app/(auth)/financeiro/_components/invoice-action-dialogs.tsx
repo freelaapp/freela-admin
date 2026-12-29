@@ -798,6 +798,8 @@ export function NfseReissueAction({ detail }: { detail: AdminInvoiceDetail }) {
   const [opening, setOpening] = useState(0);
   const reasonId = useId();
   const state = detail.actions.nfseReissue;
+  // Fatura cancelada não reemite (a API nova manda a nota dela ao painel).
+  if (detail.invoice.status === "CANCELLED") return null;
   // Só com a nota recusada (ou já liberada pela API): botão desabilitado em toda
   // fatura com nota emitida ou na prefeitura só polui o quadro.
   if (!state || (!state.enabled && detail.nfse?.status !== "FAILED")) return null;
@@ -871,7 +873,11 @@ function NfseReissueDialog({ detail, onClose }: DialogProps) {
         <div className="space-y-3">
           {refusal && (
             <div className="rounded-lg border border-[#fecaca] bg-[#fef2f2] p-2.5">
-              <p className="text-xs font-medium text-[#b91c1c]">Motivo da recusa da prefeitura</p>
+              <p className="text-xs font-medium text-[#b91c1c]">
+                {detail.nfse?.cancelled
+                  ? "Nota cancelada na prefeitura"
+                  : "Motivo da recusa da prefeitura"}
+              </p>
               <p className="mt-0.5 break-words text-[#1d1d1b]">{refusal}</p>
             </div>
           )}

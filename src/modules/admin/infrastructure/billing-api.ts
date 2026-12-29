@@ -217,6 +217,29 @@ export interface AdminInvoiceNfse {
   retryUntil: DateKey | null;
   /** A partir de quando sai o próximo reenvio automático (ISO). `null` = nenhum pendente. */
   nextRetryAt: string | null;
+  /** Só na FAILED cancelada de propósito na prefeitura (contrato 07, 6.1). Ausente nas outras. */
+  cancelled?: true;
+}
+
+/**
+ * Nota da mensalidade do plano cobrada na fatura (contrato 07, 5.3): uma por
+ * linha, em campo próprio (o `nfse` é a nota da taxa). Os textos vêm prontos.
+ */
+export interface AdminInvoiceSubscriptionNfse {
+  lineId: string;
+  planName: string | null;
+  /** `WAITING_PAYMENT` | `PENDING` | `ISSUED` | `FAILED`. */
+  status: string;
+  label: string;
+  statusLabel: string;
+  number: string | null;
+  pdfUrl: string | null;
+  issuedAt: string | null;
+  amountInCents: number | null;
+  calc: string;
+  source: string;
+  /** Só o painel recebe o motivo da falha. */
+  failureReason: string | null;
 }
 
 const NFSE_STATUSES: ReadonlySet<string> = new Set(["PENDING", "ISSUED", "FAILED", "NONE"]);
@@ -269,7 +292,37 @@ export function adminInvoiceNfseOf(raw: unknown): AdminInvoiceNfse | null {
     failureReason: textOrNull(r.failureReason),
     retryUntil: textOrNull(r.retryUntil),
     nextRetryAt: textOrNull(r.nextRetryAt),
+    ...(r.status === "FAILED" && r.cancelled === true ? { cancelled: true as const } : {}),
   };
+}
+
+/** Lê o `subscriptionNfse` item a item: o quebrado sai da lista, os outros ficam. */
+function adminSubscriptionNfseOf(raw: unknown): AdminInvoiceSubscriptionNfse[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item: unknown) => {
+    const r = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+    const lineId = textOrNull(r.lineId);
+    const status = textOrNull(r.status);
+    const label = textOrNull(r.label);
+    const statusLabel = textOrNull(r.statusLabel);
+    if (!lineId || !status || !label || !statusLabel) return [];
+    return [
+      {
+        lineId,
+        planName: textOrNull(r.planName),
+        status,
+        label,
+        statusLabel,
+        number: textOrNull(r.number),
+        pdfUrl: httpsUrlOrNull(r.pdfUrl),
+        issuedAt: textOrNull(r.issuedAt),
+        amountInCents: centsOrNull(r.amountInCents),
+        calc: typeof r.calc === "string" ? r.calc : "",
+        source: typeof r.source === "string" ? r.source : "",
+        failureReason: textOrNull(r.failureReason),
+      },
+    ];
+  });
 }
 
 export interface AdminInvoiceDetail {
@@ -326,6 +379,8 @@ export interface AdminInvoiceDetail {
    * paga cuja nota ainda não foi pedida, ou com a API anterior ao campo.
    */
   nfse: AdminInvoiceNfse | null;
+  /** Ausente = API anterior ao campo. Lista vazia = fatura sem mensalidade. */
+  subscriptionNfse?: AdminInvoiceSubscriptionNfse[];
   /**
    * `chargePdfRoute` e `debitNotePdfRoute` só com `INVOICE_DOCUMENTS_V2_ENABLED`
    * (api #629, plano 2026-10-22 TD3.5); com eles, `pdfRoute` é o Fechamento
@@ -598,7 +653,13 @@ export async function listAdminInvoices(params: AdminInvoiceListParams = {}): Pr
 export async function getAdminInvoice(id: string): Promise<AdminInvoiceDetail> {
   const res = await billingApi.get(invoicePath(id));
   const detail = res.data.data;
-  return { ...detail, nfse: adminInvoiceNfseOf(detail?.nfse) };
+  return {
+    ...detail,
+    nfse: adminInvoiceNfseOf(detail?.nfse),
+    ...(detail?.subscriptionNfse === undefined
+      ? {}
+      : { subscriptionNfse: adminSubscriptionNfseOf(detail.subscriptionNfse) }),
+  };
 }
 
 /** O PDF precisa do token: baixa como blob pelo cliente autenticado. */

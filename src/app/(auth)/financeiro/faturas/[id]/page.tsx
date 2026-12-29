@@ -26,7 +26,7 @@ import {
 } from "@/modules/admin/infrastructure/billing-api";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
 import { InvoiceActions, NfseReissueAction } from "../../_components/invoice-action-dialogs";
-import { InvoiceNfseBlock } from "../../_components/invoice-nfse-block";
+import { InvoiceNfseBlock, InvoiceSubscriptionNfseList } from "../../_components/invoice-nfse-block";
 import { InvoiceSituationBadge } from "../../_components/invoice-situation-badge";
 
 const BACK_HREF = "/financeiro?aba=faturas";
@@ -175,6 +175,7 @@ function InvoiceDetail({ detail }: { detail: AdminInvoiceDetail }) {
     ...report.adjustments,
     ...report.credits,
   ];
+  const planNotes = detail.subscriptionNfse ?? [];
   const takerLine = [report.taker.name, report.taker.document, report.taker.address, report.taker.email]
     .filter(Boolean)
     .join(" · ");
@@ -327,9 +328,21 @@ function InvoiceDetail({ detail }: { detail: AdminInvoiceDetail }) {
           nfse={detail.nfse ?? null}
           invoiceStatus={invoice.status}
           reissueAvailable={!!detail.actions.nfseReissue}
+          hasPlanNotes={planNotes.length > 0}
+          onlyPlan={
+            planNotes.length > 0 &&
+            report.services.length === 0 &&
+            report.additionalHours.length === 0
+          }
         />
         <NfseReissueAction detail={detail} />
       </Section>
+
+      {planNotes.length > 0 && (
+        <Section title="Nota fiscal da mensalidade">
+          <InvoiceSubscriptionNfseList notes={planNotes} invoiceStatus={invoice.status} />
+        </Section>
+      )}
 
       <Section title="Ações">
         <InvoiceActions detail={detail} />

@@ -17,6 +17,7 @@ import {
 } from "@/modules/admin/application/invoice-presentation";
 import type {
   AdminInvoiceNfse,
+  AdminInvoiceSubscriptionNfse,
   InvoiceNfseStatus,
   InvoiceStatus,
 } from "@/modules/admin/infrastructure/billing-api";
@@ -50,6 +51,15 @@ function retryRule(retryUntil: string, reissueAvailable: boolean): string {
 const NO_RETRY_SOURCE =
   "os reenvios automáticos acabaram (6 reenvios feitos, ou falha que reenviar não resolve, como tomador sem CPF/CNPJ).";
 
+/**
+ * Começo da frase que o servidor manda no `calc` da fatura que só tem a mensalidade
+ * (`invoice-nfse-view.ts`): se mudar lá, tem de mudar aqui.
+ */
+const ONLY_PLAN_CALC = "Esta fatura só tem a mensalidade do plano";
+
+const PDF_PENDING_TEXT =
+  "O PDF fica pronto alguns instantes depois de a prefeitura autorizar. Tente de novo em alguns minutos.";
+
 const STATUS_BADGE: Record<InvoiceNfseStatus, { tone: SituationTone; icon: LucideIcon; text: string }> = {
   PENDING: { tone: "warning", icon: Clock, text: "Sendo emitida" },
   ISSUED: { tone: "success", icon: CheckCircle2, text: "Emitida" },
@@ -68,43 +78,70 @@ export function InvoiceNfseBlock({
   nfse,
   invoiceStatus,
   reissueAvailable = false,
+  hasPlanNotes = false,
+  onlyPlan = false,
   now = Date.now(),
 }: {
   nfse: AdminInvoiceNfse | null;
   invoiceStatus: InvoiceStatus;
   /** A API manda `actions.nfseReissue` (há o botão "Reemitir nota"). */
   reissueAvailable?: boolean;
+  /** A fatura tem nota da mensalidade (bloco próprio): os textos não podem negar isso. */
+  hasPlanNotes?: boolean;
+  /** Fatura só com a mensalidade: não há nota da taxa para prometer. */
+  onlyPlan?: boolean;
   /** Para decidir se a hora do reenvio já passou (testes fixam o relógio). */
   now?: number;
 }) {
   if (!nfse) {
-    return <p className="text-sm text-[#525252]">{pendingText(invoiceStatus)}</p>;
+    return (
+      <p className="text-sm text-[#525252]">
+        {pendingText(invoiceStatus, hasPlanNotes, onlyPlan)}
+      </p>
+    );
   }
 
-  const badge = STATUS_BADGE[nfse.status];
-  const BadgeIcon = badge.icon;
+  const invoiceCancelled = invoiceStatus === "CANCELLED";
+  // Fatura cancelada não reemite: nenhum texto pode mandar para o botão.
+  const canReissue = reissueAvailable && !invoiceCancelled;
+  const noteCancelled = nfse.cancelled === true;
+  const onlyPlanNone = nfse.status === "NONE" && nfse.calc.startsWith(ONLY_PLAN_CALC);
+  const badge = noteCancelled
+    ? ({ tone: "muted", icon: MinusCircle, text: "Cancelada na prefeitura" } as const)
+    : onlyPlanNone
+      ? { ...STATUS_BADGE.NONE, text: "Sem nota da taxa" }
+      : STATUS_BADGE[nfse.status];
   const badgeText =
     nfse.status === "ISSUED" && nfse.issuedAt
       ? `Emitida em ${instantWithWeekday(nfse.issuedAt)}`
       : badge.text;
   const valueLine = `${amountLabel(nfse.amountInCents)} · competência ${competenceLabel(nfse.competenceDate)}`;
 
+  if (onlyPlanNone) {
+    return (
+      <div className="space-y-2 text-sm">
+        <Badge {...badge} />
+        <p className="text-[#1d1d1b]">{nfse.calc}</p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-2 text-sm">
-      <span
-        className={cn(
-          "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium",
-          TONES[badge.tone],
-        )}
-      >
-        <BadgeIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        {badgeText}
-      </span>
+      {invoiceCancelled && nfse.status === "ISSUED" && (
+        <StillValid number={nfse.number} amountInCents={nfse.amountInCents} />
+      )}
+      <Badge {...badge} text={badgeText} />
 
       {nfse.status === "NONE" ? (
         <p className="text-[#1d1d1b]">Taxa líquida zero: nada a emitir.</p>
       ) : (
         <>
+          {noteCancelled && (
+            <p className="text-[#1d1d1b]">
+              {`${nfse.number ? `A nota nº ${nfse.number}` : "A nota"} foi cancelada na prefeitura.`}
+            </p>
+          )}
           {nfse.status === "PENDING" && (
             <p className="text-[#1d1d1b]">Enviada à prefeitura; aguardando autorização.</p>
           )}
@@ -119,7 +156,7 @@ export function InvoiceNfseBlock({
       <div className="space-y-0.5 text-xs">
         <p className="text-[#525252]">{`Conta: ${nfse.calc || "—"}`}</p>
         <p className="text-[#737373]">
-          {`Fonte: ${nfse.source || "—"} ${NOTE_RULE}${reissueAvailable ? ` ${REISSUE_TAKER_RULE}` : ""}`}
+          {`Fonte: ${nfse.source || "—"} ${NOTE_RULE}${canReissue ? ` ${REISSUE_TAKER_RULE}` : ""}`}
         </p>
       </div>
 
@@ -142,10 +179,97 @@ export function InvoiceNfseBlock({
           </p>
         ))}
 
-      {nfse.status === "FAILED" && (
-        <FailedNote nfse={nfse} now={now} reissueAvailable={reissueAvailable} />
+      {noteCancelled ? (
+        !invoiceCancelled && (
+          <p className="text-xs text-[#525252]">
+            {`Ela não é reenviada sozinha.${canReissue ? ' Só o botão "Reemitir nota" a emite de novo.' : ""}`}
+          </p>
+        )
+      ) : nfse.status === "FAILED" && invoiceCancelled ? (
+        <div className="space-y-1 text-[#525252]">
+          <p>Fatura cancelada: a nota não saiu e não é mais enviada.</p>
+          {nfse.failureReason && <p className="text-xs">{`Motivo: ${nfse.failureReason}`}</p>}
+        </div>
+      ) : (
+        nfse.status === "FAILED" && (
+          <FailedNote nfse={nfse} now={now} reissueAvailable={reissueAvailable} />
+        )
       )}
     </div>
+  );
+}
+
+function Badge({ tone, icon: Icon, text }: { tone: SituationTone; icon: LucideIcon; text: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium",
+        TONES[tone],
+      )}
+    >
+      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      {text}
+    </span>
+  );
+}
+
+/** A nota emitida de uma fatura cancelada segue valendo até alguém cancelá-la lá. */
+function StillValid({ number, amountInCents }: { number: string | null; amountInCents: number | null }) {
+  const note = number ? `a nota nº ${number}` : "a nota";
+  const value = amountInCents === null ? "" : ` (${formatBrl(amountInCents)})`;
+  return (
+    <p className="flex items-start gap-2 rounded-lg border border-[#fecaca] bg-[#fef2f2] p-2.5 text-[#b91c1c]">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+      {`Fatura cancelada, mas ${note}${value} continua valendo na prefeitura.`}
+    </p>
+  );
+}
+
+/**
+ * As notas da mensalidade do plano cobrada na fatura (contrato 07, 5.3): bloco
+ * próprio, porque não são a nota da taxa. Rótulo, situação, conta e fonte vêm da API.
+ */
+export function InvoiceSubscriptionNfseList({
+  notes,
+  invoiceStatus,
+}: {
+  notes: AdminInvoiceSubscriptionNfse[];
+  invoiceStatus: InvoiceStatus;
+}) {
+  return (
+    <ul className="divide-y divide-[#f2f2f2]">
+      {notes.map((note) => (
+        <li key={note.lineId} className="space-y-1 py-2.5 text-sm first:pt-0 last:pb-0">
+          {invoiceStatus === "CANCELLED" && note.status === "ISSUED" && (
+            <StillValid number={note.number} amountInCents={note.amountInCents} />
+          )}
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <p className="min-w-0 font-medium text-[#1d1d1b] [overflow-wrap:anywhere]">{note.label}</p>
+            <span className="font-semibold text-[#1d1d1b]">{amountLabel(note.amountInCents)}</span>
+          </div>
+          <p className="text-[#525252]">{note.statusLabel}</p>
+          <p className="text-xs text-[#525252]">{`Conta: ${note.calc || "—"}`}</p>
+          <p className="text-xs text-[#737373]">{`Fonte: ${note.source || "—"}`}</p>
+          {note.failureReason && (
+            <p className="text-xs text-[#b91c1c]">{`Motivo: ${note.failureReason}`}</p>
+          )}
+          {note.pdfUrl ? (
+            <a
+              href={note.pdfUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-[#e5e5e5] px-3 text-sm font-medium text-[#1d1d1b] hover:bg-[#f7f7f7] sm:w-auto"
+            >
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              Baixar nota fiscal (PDF)
+              <span className="sr-only">{`: ${note.label} (abre em nova aba)`}</span>
+            </a>
+          ) : (
+            note.status === "ISSUED" && <p className="text-xs text-[#525252]">{PDF_PENDING_TEXT}</p>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -220,8 +344,13 @@ function competenceLabel(key: string | null): string {
 }
 
 /** Sem nota ainda: o texto depende da situação da fatura. */
-function pendingText(status: InvoiceStatus): string {
-  if (status === "CANCELLED") return "Fatura cancelada: sem nota fiscal.";
+function pendingText(status: InvoiceStatus, hasPlanNotes: boolean, onlyPlan: boolean): string {
+  if (status === "CANCELLED") {
+    return hasPlanNotes
+      ? "Fatura cancelada: sem nota fiscal da taxa."
+      : "Fatura cancelada: sem nota fiscal.";
+  }
+  if (onlyPlan) return `${ONLY_PLAN_CALC}, que tem nota fiscal própria.`;
   if (status === "ISSUED") return "A nota sai quando a fatura for paga ou quitada com crédito.";
   return "A nota desta fatura ainda não saiu; sai em seguida.";
 }

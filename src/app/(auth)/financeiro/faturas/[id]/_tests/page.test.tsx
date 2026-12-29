@@ -32,6 +32,7 @@ import {
   reissueInvoiceNfse,
   type AdminInvoiceDetail,
   type AdminInvoiceNfse,
+  type AdminInvoiceSubscriptionNfse,
 } from "@/modules/admin/infrastructure/billing-api";
 import InvoiceDetailPage from "../page";
 
@@ -908,5 +909,187 @@ describe("Detalhe da fatura — documentos (AD-D)", () => {
 
     await waitFor(() => expect(toast.info).toHaveBeenCalled());
     expect(toast.error).not.toHaveBeenCalled();
+  });
+});
+
+// ─── Nota da mensalidade, nota em fatura cancelada e nota cancelada (07, T1) ─
+
+const CANCELLED_INVOICE: AdminInvoiceDetail = {
+  ...PAID,
+  invoice: { ...PAID.invoice, status: "CANCELLED", paidAt: null, paidVia: null, paidAmountInCents: null },
+  situation: { code: "CANCELADA", label: "Cancelada", overdueDays: 0, waivedUntil: null },
+  actions: {
+    ...PAID.actions,
+    nfseReissue: { enabled: false, reason: "A nota sai depois que a fatura é paga." },
+  },
+};
+
+const CANCELLED_NOTE: AdminInvoiceNfse = {
+  ...FAILED_NOTE,
+  number: "149",
+  cancelled: true,
+  failureReason: "Valor errado - NFS-e n. 149",
+  retryUntil: null,
+  nextRetryAt: null,
+};
+
+const PLAN_NOTE: AdminInvoiceSubscriptionNfse = {
+  lineId: "line-plano-1",
+  planName: "Vip",
+  status: "ISSUED",
+  label: "Nota fiscal da mensalidade nº 154",
+  statusLabel: "Emitida em 27/12/2026",
+  number: "154",
+  pdfUrl: "https://nfse.example/154.pdf",
+  issuedAt: "2026-12-27T13:00:00.000Z",
+  amountInCents: 19900,
+  calc: "mensalidade do plano Vip = R$ 199,00",
+  source: "Mensalidade do plano, linha desta fatura.",
+  failureReason: null,
+};
+
+const ONLY_PLAN_CALC = "Esta fatura só tem a mensalidade do plano, que tem nota fiscal própria.";
+const ONLY_PLAN_REPORT = { ...PAID.report, services: [], additionalHours: [] };
+
+const planSection = () => screen.getByRole("region", { name: "Nota fiscal da mensalidade" });
+const show = async (detail: AdminInvoiceDetail) => {
+  vi.mocked(getAdminInvoice).mockResolvedValue(detail);
+  renderPage();
+  return noteSection();
+};
+
+describe("Detalhe da fatura — nota da mensalidade e nota cancelada", () => {
+  it("API no ar (sem os campos novos): sem bloco da mensalidade e sem aviso novo", async () => {
+    await show(DETAIL);
+
+    expect(
+      screen.queryByRole("region", { name: "Nota fiscal da mensalidade" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/continua valendo|cancelada na prefeitura/i)).not.toBeInTheDocument();
+  });
+
+  it("mensalidade emitida: rótulo, situação, valor, conta, fonte e PDF", async () => {
+    await show({ ...PAID, nfse: NOTE, subscriptionNfse: [PLAN_NOTE] });
+
+    const region = planSection();
+    expect(within(region).getByText("Nota fiscal da mensalidade nº 154")).toBeInTheDocument();
+    expect(within(region).getByText("R$ 199,00")).toBeInTheDocument();
+    expect(within(region).getByText("Emitida em 27/12/2026")).toBeInTheDocument();
+    expect(region).toHaveTextContent("Conta: mensalidade do plano Vip = R$ 199,00");
+    expect(region).toHaveTextContent("Fonte: Mensalidade do plano, linha desta fatura.");
+    expect(within(region).getByRole("link", { name: /Baixar nota fiscal \(PDF\)/ })).toHaveAttribute(
+      "href",
+      "https://nfse.example/154.pdf",
+    );
+    expect(region).not.toHaveTextContent("continua valendo");
+  });
+
+  it("mensalidade sem PDF ainda, e a que falhou com o motivo do painel", async () => {
+    await show({
+      ...PAID,
+      subscriptionNfse: [
+        { ...PLAN_NOTE, pdfUrl: null },
+        {
+          ...PLAN_NOTE,
+          lineId: "line-plano-2",
+          status: "FAILED",
+          label: "Nota fiscal da mensalidade",
+          statusLabel: "Ainda não saiu. O suporte do Freela já está vendo.",
+          number: null,
+          pdfUrl: null,
+          failureReason: "Telefone inválido",
+        },
+      ],
+    });
+
+    const region = planSection();
+    expect(region).toHaveTextContent(
+      "O PDF fica pronto alguns instantes depois de a prefeitura autorizar. Tente de novo em alguns minutos.",
+    );
+    expect(region).toHaveTextContent("Motivo: Telefone inválido");
+    expect(within(region).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("fatura só com a mensalidade: a frase do servidor no lugar de 'taxa zero'", async () => {
+    const note = await show({
+      ...PAID,
+      report: ONLY_PLAN_REPORT,
+      nfse: { ...NOTE, status: "NONE", number: null, pdfUrl: null, amountInCents: 0, calc: ONLY_PLAN_CALC },
+      subscriptionNfse: [PLAN_NOTE],
+    });
+
+    expect(within(note).getByText("Sem nota da taxa")).toBeInTheDocument();
+    expect(note).toHaveTextContent(ONLY_PLAN_CALC);
+    expect(note).not.toHaveTextContent(/nada a emitir|Conta:/);
+  });
+
+  it("em aberto só com a mensalidade: não promete nota da taxa", async () => {
+    const note = await show({
+      ...DETAIL,
+      report: { ...DETAIL.report, services: [], additionalHours: [] },
+      subscriptionNfse: [{ ...PLAN_NOTE, status: "WAITING_PAYMENT", number: null, pdfUrl: null }],
+    });
+
+    expect(note).toHaveTextContent(ONLY_PLAN_CALC);
+    expect(note).not.toHaveTextContent("quando a fatura for paga");
+  });
+
+  it("cancelada com a nota emitida: avisa que ela continua valendo na prefeitura", async () => {
+    const note = await show({
+      ...CANCELLED_INVOICE,
+      nfse: { ...NOTE, number: "14", amountInCents: 29900 },
+    });
+
+    expect(note).toHaveTextContent(
+      "Fatura cancelada, mas a nota nº 14 (R$ 299,00) continua valendo na prefeitura.",
+    );
+    expect(within(note).getByRole("link", { name: /Abrir PDF da nota/ })).toBeInTheDocument();
+  });
+
+  it("cancelada com nota da mensalidade emitida: o mesmo aviso no bloco dela", async () => {
+    const note = await show({ ...CANCELLED_INVOICE, subscriptionNfse: [PLAN_NOTE] });
+
+    expect(note).toHaveTextContent("Fatura cancelada: sem nota fiscal da taxa.");
+    expect(planSection()).toHaveTextContent(
+      "Fatura cancelada, mas a nota nº 154 (R$ 199,00) continua valendo na prefeitura.",
+    );
+  });
+
+  it("cancelada com a nota cancelada: diz o número, sem 'com problema' nem botão", async () => {
+    const note = await show({ ...CANCELLED_INVOICE, nfse: CANCELLED_NOTE });
+
+    expect(within(note).getByText("Cancelada na prefeitura")).toBeInTheDocument();
+    expect(note).toHaveTextContent("A nota nº 149 foi cancelada na prefeitura.");
+    expect(note).not.toHaveTextContent(/Com problema|continua valendo|time de tecnologia|Reemitir/);
+    expect(within(note).queryByRole("button", { name: "Reemitir nota" })).not.toBeInTheDocument();
+  });
+
+  it("cancelada com nota que não saiu: não manda reemitir", async () => {
+    const note = await show({ ...CANCELLED_INVOICE, nfse: { ...FAILED_NOTE, retryUntil: null } });
+
+    expect(note).toHaveTextContent("Fatura cancelada: a nota não saiu e não é mais enviada.");
+    expect(note).toHaveTextContent("Motivo: Inscrição municipal do prestador inválida");
+    expect(note).not.toHaveTextContent(/Reemitir|time de tecnologia/);
+  });
+
+  it("nota cancelada em fatura que vale: só o 'Reemitir nota' a emite de novo", async () => {
+    const note = await show({
+      ...PAID,
+      nfse: CANCELLED_NOTE,
+      actions: { ...PAID.actions, nfseReissue: { enabled: true, reason: null } },
+    });
+
+    expect(note).toHaveTextContent("A nota nº 149 foi cancelada na prefeitura.");
+    expect(note).toHaveTextContent('Só o botão "Reemitir nota" a emite de novo.');
+    fireEvent.click(within(note).getByRole("button", { name: "Reemitir nota" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Nota cancelada na prefeitura");
+    expect(dialog).not.toHaveTextContent("Motivo da recusa da prefeitura");
+  });
+
+  it("nota cancelada sem número gravado", async () => {
+    const note = await show({ ...PAID, nfse: { ...CANCELLED_NOTE, number: null } });
+
+    expect(note).toHaveTextContent("A nota foi cancelada na prefeitura.");
   });
 });
