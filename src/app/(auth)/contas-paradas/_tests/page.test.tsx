@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/modules/auth/application/use-area-guard", () => ({
@@ -45,7 +45,10 @@ describe("Contas paradas (B6, D3)", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-11-29T12:00:00Z"));
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
 
   it("modo OFF: diz que a rotina está desligada e não lista nada", async () => {
     vi.mocked(api.listInactiveAccounts).mockResolvedValue({ mode: "OFF", items: [] });
@@ -88,5 +91,56 @@ describe("Contas paradas (B6, D3)", () => {
     });
     renderPage();
     expect(await screen.findByText(/Não entra na anonimização agora: tem plano pago em vigor\./)).toBeInTheDocument();
+  });
+
+  const pageOf = (ids: string[], nextCursor: string | null, total: number | null) => ({
+    mode: "REPORT" as const,
+    totals: { REPORTED: 3 },
+    items: ids.map((userId) => ({ ...ROW, userId, name: `Pessoa ${userId}` })),
+    page: { limit: 50, nextCursor },
+    total: total === null ? null : { value: total, approx: false },
+  });
+
+  it("em páginas: Mostrando X de Y, Carregar mais sem repetir e sem aviso de corte", async () => {
+    vi.mocked(api.listInactiveAccounts)
+      .mockResolvedValueOnce(pageOf(["a", "b"], "c2", 3))
+      .mockResolvedValueOnce(pageOf(["b", "c"], null, null));
+    renderPage();
+    expect(await screen.findByText("Mostrando 2 de 3 contas")).toBeInTheDocument();
+    expect(screen.getByTestId("inactive-count")).toHaveTextContent('3 contas em "Na lista".');
+
+    fireEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
+    expect(await screen.findByText("Mostrando todas as 3 contas")).toBeInTheDocument();
+    expect(screen.getAllByText("Pessoa b")).toHaveLength(1);
+    expect(api.listInactiveAccounts).toHaveBeenLastCalledWith("open", "c2");
+    // o total da primeira página continua valendo
+    expect(screen.getByTestId("inactive-count")).toHaveTextContent('3 contas em "Na lista".');
+    expect(screen.queryByText(/veio cortada|A lista mostra/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Carregar mais" })).not.toBeInTheDocument();
+  });
+
+  it("Carregar mais que falha mantém as linhas e tenta de novo", async () => {
+    vi.mocked(api.listInactiveAccounts)
+      .mockResolvedValueOnce(pageOf(["a"], "c2", 2))
+      .mockRejectedValueOnce(new Error("rede"))
+      .mockRejectedValueOnce(new Error("rede"))
+      .mockResolvedValueOnce(pageOf(["b"], null, null));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Carregar mais" }));
+    expect(
+      await screen.findByText(/Não conseguimos carregar mais/, undefined, { timeout: 4000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Pessoa a")).toBeInTheDocument();
+    expect(screen.queryByText(/Não foi possível carregar a lista/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByText("Pessoa b")).toBeInTheDocument();
+  });
+
+  it("trocar a aba volta à primeira página", async () => {
+    vi.mocked(api.listInactiveAccounts).mockResolvedValue(pageOf(["a"], null, 1));
+    renderPage();
+    await screen.findByText("Pessoa a");
+    fireEvent.click(screen.getByRole("tab", { name: "Barradas" }));
+    await waitFor(() => expect(api.listInactiveAccounts).toHaveBeenLastCalledWith("blocked", undefined));
   });
 });

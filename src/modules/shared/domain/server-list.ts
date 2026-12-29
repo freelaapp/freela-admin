@@ -14,6 +14,12 @@ export interface AdminListPage<Row> {
   total: AdminListTotal | null;
 }
 
+/** Fila de caso com `paged`/`cursor`: vem ao lado de `data`. Ausentes = API antiga. */
+export interface QueuePageEnvelope {
+  page?: { limit: number; nextCursor: string | null };
+  total?: AdminListTotal | null;
+}
+
 /** Validação da borda: `adminListPageSchema(linhaSchema).parse(res.data)`. */
 export function adminListPageSchema<Row extends z.ZodTypeAny>(rowSchema: Row) {
   return z.object({

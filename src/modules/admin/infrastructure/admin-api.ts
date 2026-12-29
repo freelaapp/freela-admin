@@ -1,3 +1,4 @@
+import type { QueuePageEnvelope } from "@/modules/shared/domain/server-list";
 import type { AdminArrivalSignal } from "./arrival-signal.types";
 import type { ContractorSaveLocation } from "./address-review-api";
 import type { DashboardRatio, DashboardValidVacancies } from "./dashboard-api";
@@ -1057,12 +1058,20 @@ export interface AdminPrestartCheckItem extends VacancyPrestartCheck {
  * Confirmação do dia das vagas de um dia (Brasília). `pending` = só quem ainda
  * não respondeu, para o suporte ligar.
  */
-export async function getAdminPrestartChecks(params: {
+export async function getAdminPrestartChecks({
+  cursor,
+  ...params
+}: {
   day?: string;
   filter: "pending" | "all";
-}): Promise<AdminPrestartCheckItem[]> {
-  const res = await adminApi.get("/prestart-checks", { params });
-  return res.data.data;
+  cursor?: string;
+}): Promise<{ items: AdminPrestartCheckItem[] } & QueuePageEnvelope> {
+  const res = await adminApi.get("/prestart-checks", {
+    params: { ...params, ...(cursor ? { cursor } : { paged: true }) },
+  });
+  // Sem `page`, a API é a antiga e mandou tudo de uma vez.
+  const { data, page, total } = res.data;
+  return { items: data, ...(page ? { page, total } : {}) };
 }
 
 /**
