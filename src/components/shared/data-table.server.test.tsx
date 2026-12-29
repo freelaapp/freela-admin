@@ -63,6 +63,28 @@ describe("DataTable — ordem do servidor", () => {
     expect(desktop().getAllByRole("row")[1]).toHaveTextContent("Bruno");
   });
 
+  it("nos modos novos a seta da ordem e o giro têm contraste; no modo antigo seguem âmbar", () => {
+    const serverSort = { value: "-createdAt", onChange: () => {} };
+    const view = render(<DataTable columns={COLUMNS} data={ROWS} layout="table" serverSort={serverSort} isFetching />);
+    const icon = () => desktop().getByRole("columnheader", { name: "Data" }).querySelector("svg");
+    expect(icon()).toHaveClass("text-[#8a5300]");
+    expect(view.container.querySelector(".animate-spin")).toHaveClass("text-[#8a5300]");
+
+    view.rerender(<DataTable columns={COLUMNS} data={[]} layout="cards" serverSort={serverSort} isFetching />);
+    expect(view.container.querySelector(".animate-spin")).toHaveClass("text-[#8a5300]");
+
+    view.rerender(
+      <DataTable
+        columns={[{ header: "Data", accessor: "nome", sortable: true, sortAccessor: (r: Row) => r.nome }]}
+        data={ROWS}
+        defaultSort={{ index: 0, direction: "asc" }}
+        isFetching
+      />,
+    );
+    expect(icon()).toHaveClass("text-[#eca826]");
+    expect(view.container.querySelector(".animate-spin")).toHaveClass("text-[#eca826]");
+  });
+
   it("no celular a ordem aparece escrita", () => {
     const onChange = vi.fn();
     render(<DataTable columns={COLUMNS} data={ROWS} layout="cards" serverSort={{ value: "name", onChange }} />);

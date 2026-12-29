@@ -221,6 +221,8 @@ export function DataTable<T extends { id?: string | number }>({
   // Modos novos: cabeçalho que o teclado alcança, linha que recebe foco e alvos de 44 px.
   // Em "both" sem `serverSort`, o HTML é o de sempre.
   const single = layout !== "both";
+  // O âmbar não chega a 3:1 sobre branco; o modo antigo fica como está.
+  const accent = single || serverSort ? "text-[#8a5300]" : "text-[#eca826]";
   const sortOptions = columns
     .map((col, index) => ({ col, index }))
     .filter(({ col }) => (serverSort ? !!col.sortKey : col.sortable && col.sortAccessor));
@@ -291,9 +293,9 @@ export function DataTable<T extends { id?: string | number }>({
                       {isSortable &&
                         (active ? (
                           direction === "asc" ? (
-                            <ChevronUp className="w-3.5 h-3.5 text-[#eca826]" />
+                            <ChevronUp className={`w-3.5 h-3.5 ${accent}`} />
                           ) : (
-                            <ChevronDown className="w-3.5 h-3.5 text-[#eca826]" />
+                            <ChevronDown className={`w-3.5 h-3.5 ${accent}`} />
                           )
                         ) : (
                           <ChevronsUpDown className={`w-3.5 h-3.5 ${asButton ? "text-[#737373]" : "text-[#a3a3a3]"}`} />
@@ -434,7 +436,7 @@ export function DataTable<T extends { id?: string | number }>({
             </ul>
           ) : isFetching ? (
             <div className="flex items-center justify-center gap-2 px-4 py-8 text-[#737373]">
-              <Loader2 className="h-4 w-4 animate-spin text-[#eca826]" />
+              <Loader2 className={`h-4 w-4 animate-spin ${accent}`} />
               <span className="text-xs font-medium">Carregando…</span>
             </div>
           ) : (
@@ -444,7 +446,7 @@ export function DataTable<T extends { id?: string | number }>({
         {isFetching && sortedData.length > 0 && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/90 border border-[#e5e5e5] shadow-sm">
-              <Loader2 className="h-4 w-4 animate-spin text-[#eca826]" />
+              <Loader2 className={`h-4 w-4 animate-spin ${accent}`} />
               <span className="text-xs font-medium text-[#737373]">Carregando…</span>
             </div>
           </div>
