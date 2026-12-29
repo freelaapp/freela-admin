@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
-import { render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({
   permissions: [] as string[],
@@ -53,6 +53,9 @@ function menuLinks(): string[] {
       .map((a) => a.textContent ?? ""),
   );
 }
+
+// Explícito: com um processo só (singleFork), o cleanup automático vale só no primeiro arquivo.
+afterEach(cleanup);
 
 describe("menu do painel: Fila do suporte (fluxo v2, fatia C2)", () => {
   beforeEach(() => {
