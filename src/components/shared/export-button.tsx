@@ -126,7 +126,7 @@ export function ExportButton({ download, noun, total, activeFilters, personalDat
             {updating && <p>Atualizando a lista…</p>}
             {!updating && total && (
               <p>
-                Vão sair {total.approx ? "cerca de " : ""}
+                {total.value === 1 ? "Vai sair" : "Vão sair"} {total.approx ? "cerca de " : ""}
                 {formatCount(total.value)} {total.value === 1 ? noun.one : noun.many}.
               </p>
             )}
