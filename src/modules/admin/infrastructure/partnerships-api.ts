@@ -1,4 +1,7 @@
+import { z } from "zod";
+
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
+import { adminListPageSchema, type AdminListPage } from "@/modules/shared/domain/server-list";
 
 // Os endpoints de parcerias vivem sob /v1/admins (shared kernel), e não sob a base
 // de bares-restaurantes usada por `adminApi`. Mesma env + mesmo esquema de token.
@@ -80,34 +83,42 @@ export async function getAdminPartnershipReport(
   return res.data.data;
 }
 
-/** Lead capturado num anúncio de parceria (clique logado ou formulário da home). */
-export interface PartnerAdLeadItem {
-  id: string;
-  name: string | null;
-  email: string | null;
-  phone: string | null;
-  cpf: string | null;
-  cnpj: string | null;
-  /** false = lead "sem cadastro" (ainda não vinculado a uma conta). */
-  registered: boolean;
-  source: string;
-  clicksCount: number;
-  advertisementTitle: string | null;
-  firstClickedAt: string;
-  lastClickedAt: string;
+// ─── Quem clicou no anúncio, em páginas (CPF mascarado na lista) ───────────
+
+const adLeadRowSchema = z.object({
+  id: z.string(),
+  name: z.string().nullable(),
+  email: z.string().nullable(),
+  phone: z.string().nullable(),
+  /** CPF mascarado, ou o CNPJ inteiro. */
+  documentMasked: z.string().nullable(),
+  registered: z.boolean(),
+  source: z.string(),
+  clicksCount: z.number(),
+  advertisementTitle: z.string().nullable(),
+  firstClickedAt: z.string(),
+  lastClickedAt: z.string(),
+});
+export type AdLeadRow = z.infer<typeof adLeadRowSchema>;
+const adLeadsPageSchema = adminListPageSchema(adLeadRowSchema);
+const adLeadSchema = z.object({ cpf: z.string().nullable(), cnpj: z.string().nullable() });
+
+export async function getAdLeadsPage(params: {
+  partnershipId: string;
+  limit: number;
+  cursor?: string;
+  q?: string;
+  registered?: string;
+  source?: string;
+}): Promise<AdminListPage<AdLeadRow>> {
+  const res = await adminsRootApi.get("/lists/ad-leads", { params });
+  return adLeadsPageSchema.parse(res.data);
 }
 
-export interface PartnerAdLeadsReport {
-  partner: { id: string; name: string; code: string };
-  total: number;
-  leads: PartnerAdLeadItem[];
-}
-
-export async function getAdminPartnershipAdLeads(
-  id: string,
-): Promise<PartnerAdLeadsReport> {
-  const res = await adminsRootApi.get(`/partnerships/${id}/ad-leads`);
-  return res.data.data;
+/** Os documentos inteiros de UM contato. */
+export async function getAdLead(id: string): Promise<{ cpf: string | null; cnpj: string | null }> {
+  const res = await adminsRootApi.get(`/lists/ad-leads/${id}`);
+  return adLeadSchema.parse(res.data.data);
 }
 
 export default adminsRootApi;

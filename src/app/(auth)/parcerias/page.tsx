@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { DataTable } from "@/components/shared/data-table";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,6 @@ import {
   useCreateAdminPartnership,
   useUpdateAdminPartnership,
   useAdminPartnershipReport,
-  useAdminPartnershipAdLeads,
 } from "@/modules/admin/application/use-admin-partnerships";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
 import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-cancel-vacancy";
@@ -32,6 +31,7 @@ import type {
   CreatePartnershipPayload,
 } from "@/modules/admin/infrastructure/partnerships-api";
 import { buildPartnershipLink } from "@/modules/admin/infrastructure/referral-link";
+import { AdLeadsList } from "./_components/ad-leads-list";
 
 const EMPTY_FORM = {
   name: "",
@@ -66,11 +66,6 @@ export default function ParceriasPage() {
     isError: reportError,
   } = useAdminPartnershipReport(reportPartner?.id ?? null);
   const [leadsPartner, setLeadsPartner] = useState<PartnershipItem | null>(null);
-  const {
-    data: adLeads,
-    isLoading: leadsLoading,
-    isError: leadsError,
-  } = useAdminPartnershipAdLeads(leadsPartner?.id ?? null);
 
   if (isChecking || !allowed) {
     return (
@@ -190,7 +185,7 @@ export default function ParceriasPage() {
             variant="ghost"
             size="sm"
             onClick={() => setLeadsPartner(row)}
-            title="Ver leads de anúncio"
+            title="Ver quem clicou no anúncio"
             className="text-[#737373] hover:text-[#1d1d1b]"
           >
             <Users className="w-4 h-4" />
@@ -520,88 +515,21 @@ export default function ParceriasPage() {
         open={!!leadsPartner}
         onOpenChange={(open) => !open && setLeadsPartner(null)}
       >
-        <DialogContent className="max-w-3xl">
+        <DialogContent className="max-h-[88vh] max-w-4xl overflow-y-auto">
           <DialogClose onClick={() => setLeadsPartner(null)} />
           <DialogHeader>
-            <DialogTitle>Leads de anúncio</DialogTitle>
+            <DialogTitle>Quem clicou no anúncio</DialogTitle>
             <DialogDescription>
               {leadsPartner
-                ? `${leadsPartner.name} — quem interagiu com o anúncio desta parceria (clique logado ou formulário da home)`
+                ? `${leadsPartner.name}: quem interagiu com o anúncio desta parceria (clique logado ou formulário da home)`
                 : ""}
             </DialogDescription>
           </DialogHeader>
 
-          {leadsLoading ? (
-            <div className="flex items-center justify-center py-10">
-              <Loader2 className="h-6 w-6 animate-spin text-[#eca826]" />
-            </div>
-          ) : leadsError ? (
-            <div className="py-6 text-center text-sm text-red-500">
-              Erro ao carregar os leads da parceria.
-            </div>
-          ) : adLeads && adLeads.total > 0 ? (
-            <div className="space-y-3">
-              <p className="text-xs text-[#737373]">
-                <span className="font-semibold text-[#1d1d1b]">{adLeads.total}</span>{" "}
-                {adLeads.total === 1 ? "pessoa interagiu" : "pessoas interagiram"} com o anúncio.
-              </p>
-              <div className="max-h-[55vh] overflow-auto rounded-lg border border-[#e5e5e5]">
-                <table className="w-full text-xs">
-                  <thead className="sticky top-0 bg-[#f7f7f7] text-[#737373]">
-                    <tr>
-                      <th className="px-3 py-2 text-left font-medium">Nome</th>
-                      <th className="px-3 py-2 text-left font-medium">E-mail</th>
-                      <th className="px-3 py-2 text-left font-medium">Telefone</th>
-                      <th className="px-3 py-2 text-left font-medium">CPF/CNPJ</th>
-                      <th className="px-3 py-2 text-left font-medium">Origem</th>
-                      <th className="px-3 py-2 text-right font-medium">Interações</th>
-                      <th className="px-3 py-2 text-left font-medium whitespace-nowrap">
-                        Último acesso
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#f1f1f1]">
-                    {adLeads.leads.map((lead) => (
-                      <tr key={lead.id} className="hover:bg-[#fafafa]">
-                        <td className="px-3 py-2 text-[#1d1d1b]">
-                          <div className="flex items-center gap-2">
-                            <span>{lead.name || "—"}</span>
-                            {!lead.registered && (
-                              <span className="inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
-                                Sem cadastro
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-3 py-2 text-[#737373]">{lead.email || "—"}</td>
-                        <td className="px-3 py-2 text-[#737373] whitespace-nowrap">
-                          {lead.phone || "—"}
-                        </td>
-                        <td className="px-3 py-2 text-[#737373] whitespace-nowrap">
-                          {lead.cpf || lead.cnpj || "—"}
-                        </td>
-                        <td className="px-3 py-2 whitespace-nowrap">
-                          <span className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium ${lead.source === "AD_CLICK" ? "bg-[#eca826]/10 text-[#b07708]" : "bg-blue-50 text-blue-700"}`}>
-                            {lead.source === "AD_CLICK" ? "Clique" : "Formulário"}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2 text-right font-semibold text-[#1d1d1b]">
-                          {lead.clicksCount}
-                        </td>
-                        <td className="px-3 py-2 text-[#737373] whitespace-nowrap">
-                          {formatInstantDate(lead.lastClickedAt)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          ) : (
-            <div className="py-8 text-center text-sm text-[#737373]">
-              Nenhum lead ainda. Vincule um anúncio a esta parceria na aba Propagandas —
-              cliques de usuários logados e formulários da home aparecerão aqui.
-            </div>
+          {leadsPartner && (
+            <Suspense fallback={<p className="py-6 text-center text-sm text-[#737373]">Carregando contatos…</p>}>
+              <AdLeadsList key={leadsPartner.id} partnershipId={leadsPartner.id} />
+            </Suspense>
           )}
 
           <DialogFooter>
