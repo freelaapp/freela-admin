@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Eye, Pencil, Star, MapPin, Phone, User, Briefcase, TrendingUp, Loader2, Trash2, ShieldAlert, UserCog, FileText, Download, CalendarDays, CalendarPlus, ShieldOff, Search, Receipt, Wallet } from "lucide-react";
+import { Eye, Pencil, Star, MapPin, Phone, User, Briefcase, TrendingUp, Loader2, Trash2, ShieldAlert, UserCog, FileText, CalendarDays, CalendarPlus, ShieldOff, Search, Receipt, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
-import { DataTable } from "@/components/shared/data-table";
+import { type Column } from "@/components/shared/data-table";
+import { ServerDataTable, type ServerFilter } from "@/components/shared/server-data-table";
+import { ExportButton } from "@/components/shared/export-button";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,21 +22,21 @@ import {
   DialogFooter,
   DialogClose,
 } from "@/components/ui/dialog";
-import { useAdminContractors } from "@/modules/admin/application/use-admin-contractors";
+import {
+  useContractorCounters,
+  useContractorsPage,
+  useRefreshContractorCounters,
+} from "@/modules/admin/application/use-admin-contractors";
 import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-cancel-vacancy";
-import type { ContractorItem } from "@/modules/admin/infrastructure/admin-api";
 import { getContractorReport } from "@/modules/admin/infrastructure/admin-api";
-import { formatSignupOrigin } from "@/modules/admin/application/signup-origin-presentation";
 import { SignupOriginBadges } from "@/components/admin/signup-origin-badges";
 import { generateContractorReportPdf } from "@/modules/admin/infrastructure/contractor-report-pdf";
 import {
   useAdminContractorEmployee,
   useAdminContractorEmployeeMutations,
 } from "@/modules/admin/application/use-admin-contractor-employee";
-import { AbrirVagaDialog } from "@/components/admin/vacancy/abrir-vaga-dialog";
 import {
   companyPhoneLines,
-  companyPhoneSearchText,
   companyPhoneSummary,
   formatCompanyPhone,
 } from "./_lib/phone-display";
@@ -45,7 +47,11 @@ import {
   getContractorBlockedProviders,
 } from "@/modules/admin/infrastructure/blocked-providers-api";
 import { formatInstantDate } from "@/lib/date.utils";
-import { downloadCsv } from "@/lib/csv";
+import {
+  getContractorsForExport,
+  type ContractorRow,
+} from "@/modules/admin/infrastructure/admin-lists-api";
+import type { ListNoun } from "@/modules/shared/domain/server-list-texts";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
 import { ExcluirUsuarioPanel } from "@/components/admin/excluir-usuario-dialog";
 import { PreferencesDialog } from "./_components/preferences-dialog";
@@ -57,10 +63,12 @@ import { SubjectRecordsActions } from "@/components/admin/records/subject-record
 import { ContractorTermsSummaryLine } from "./_components/terms-summary";
 import {
   TERMS_PENDING_FILTER_LABEL,
-  isTermsPending,
   termsAcceptanceLine,
 } from "@/modules/admin/application/contractor-terms-presentation";
 import { GrandesRedesBadge } from "@/components/shared/grandes-redes-badge";
+import { ContractorDetail } from "./_components/contractor-detail";
+import { OpenVacancy } from "./_components/open-vacancy";
+import { contractorsCsv } from "./_lib/contractors-csv";
 
 type ModalType =
   | "view"
@@ -73,43 +81,26 @@ type ModalType =
   | "preferencias"
   | null;
 
-function mapContractorToRow(c: ContractorItem) {
-  return {
-    id: c.id,
-    nome: c.companyName || c.contactName || "Sem nome",
-    email: c.registrationEmail ?? "",
-    _search:
-      `${c.companyName ?? ""} ${c.contactName ?? ""} ${c.registrationEmail ?? ""} ${c.city ?? ""} ${c.uf ?? ""} ${companyPhoneSearchText(c)}`.toLowerCase(),
-    responsavel: c.contactName,
-    // Contato do responsável (ou, se vazio, o da conta rotulado). Os dois podem
-    // vir em E.164 (+55...) — exibe nacional.
-    telefone: companyPhoneSummary(c),
-    // Cidade COM o estado: "Campinas" existe em SP e em quatro outros estados,
-    // e o `uf` já vinha da API — só não chegava à tela (aparecia apenas no CSV).
-    cidade: [c.city, c.uf].filter(Boolean).join("/") || "N/A",
-    uf: c.uf || "",
-    segmento: c.segment || "N/A",
-    jobs: c.jobs,
-    ticket: c.ticketMedio ? `R$ ${(c.ticketMedio / 100).toFixed(2)}` : "N/A",
-    avaliacao: c.avaliacao ?? 0,
-    // createdAt é instante UTC — formatInstantDate fixa Brasília.
-    cadastro: c.createdAt ? formatInstantDate(c.createdAt) : "—",
-    status: c.isActive ? ("active" as const) : ("inactive" as const),
-    raw: c,
-  };
-}
+const NOUN: ListNoun = { one: "empresa", many: "empresas", gender: "f", the: "as empresas" };
+const PERSONAL_DATA = "nome do responsável, e-mail de login, telefones, cidade, CNPJ e CPF";
 
-type Row = ReturnType<typeof mapContractorToRow>;
+/** O mesmo nome que a API usa para ordenar: fantasia e, na falta, o responsável. */
+const nameOf = (c: { companyName: string | null; contactName: string | null }) =>
+  c.companyName?.trim() || c.contactName?.trim() || "Sem nome";
+
+const cityOf = (c: { city: string | null; uf: string | null }) => [c.city, c.uf].filter(Boolean).join("/") || "N/A";
+
+const money = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 /** Coluna de telefone: contato do responsável e, se for outro número, o da conta embaixo. */
-function PhoneCell({ phones }: { phones: Pick<ContractorItem, "contactPhone" | "accountPhone"> }) {
-  const { primary, secondary } = companyPhoneLines(phones);
+function PhoneCell({ phones }: { phones: Pick<ContractorRow, "contactPhone" | "accountPhone"> }) {
+  const { primary, secondary } = companyPhoneLines({ ...phones, contactPhone: phones.contactPhone ?? "" });
   if (!primary) return <>N/A</>;
   return (
-    <span className="flex flex-col">
+    <span className="flex flex-col text-xs font-normal text-[#525252]">
       <span>{primary.label ? `${primary.label}: ${primary.text}` : primary.text}</span>
       {secondary && (
-        <span className="text-xs text-[#737373]">
+        <span>
           {secondary.label}: {secondary.text}
         </span>
       )}
@@ -120,45 +111,21 @@ function PhoneCell({ phones }: { phones: Pick<ContractorItem, "contactPhone" | "
 export default function EmpresasPage() {
   // Área controlada por permissão (COMPANIES); sem ela, volta para o dashboard.
   const { isChecking: isAreaChecking, allowed: isAreaAllowed } = useAreaGuard("COMPANIES");
-  const { data: contractors, isLoading, isError } = useAdminContractors();
-  /** Sigla do estado, ou "" para todos. */
-  const [ufFiltro, setUfFiltro] = useState("");
-  // Risco trabalhista F4 (A8): "Não aceitou os termos novos". Filtro local sobre o `termsAcceptance` de
-  // cada item (o mesmo critério do `termsPending=true` da API), para a chamada da lista não mudar.
-  const [termsPendingOnly, setTermsPendingOnly] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalType, setModalType] = useState<ModalType>(null);
-  const [selectedItem, setSelectedItem] = useState<Row | null>(null);
+  const [selectedItem, setSelectedItem] = useState<ContractorRow | null>(null);
   const [reportFrom, setReportFrom] = useState("");
   const [reportTo, setReportTo] = useState("");
   const [generating, setGenerating] = useState(false);
 
-  const todasAsEmpresas: Row[] = contractors?.map(mapContractorToRow) ?? [];
-
-  // Estados presentes na base, com a contagem. Só os que existem entram na
-  // lista — um seletor com as 27 UFs faria o admin procurar entre estados
-  // vazios.
-  const estados = Array.from(
-    todasAsEmpresas.reduce<Map<string, number>>((acc, r) => {
-      if (r.uf) acc.set(r.uf, (acc.get(r.uf) ?? 0) + 1);
-      return acc;
-    }, new Map()),
-  ).sort((a, b) => a[0].localeCompare(b[0]));
-
-  // Só com a chave dos termos a API manda `termsAcceptance`; sem ele o filtro nem aparece.
-  const hasTermsData = todasAsEmpresas.some((r) => r.raw.termsAcceptance !== undefined);
-  const byUf = ufFiltro ? todasAsEmpresas.filter((r) => r.uf === ufFiltro) : todasAsEmpresas;
-  const rows =
-    hasTermsData && termsPendingOnly ? byUf.filter((r) => isTermsPending(r.raw.termsAcceptance)) : byUf;
-
-  const openModal = (type: ModalType, item: Row) => {
+  const openModal = (type: ModalType, item: ContractorRow) => {
     setModalType(type);
     setSelectedItem(item);
     setModalOpen(true);
     if (type === "report") {
       // Dia de Brasília (slice de ISO-UTC troca o dia após as 21h locais).
       const spDay = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-      setReportFrom(item.raw.createdAt ? spDay(new Date(item.raw.createdAt)) : "");
+      setReportFrom(item.createdAt ? spDay(new Date(item.createdAt)) : "");
       setReportTo(spDay(new Date()));
     }
   };
@@ -168,7 +135,7 @@ export default function EmpresasPage() {
     setGenerating(true);
     try {
       const result = await getContractorReport(
-        selectedItem.raw.id,
+        selectedItem.id,
         reportFrom || undefined,
         reportTo || undefined,
       );
@@ -196,131 +163,100 @@ export default function EmpresasPage() {
     setSelectedItem(null);
   };
 
-  // Exporta a base COMPLETA (ignora a busca da tabela), em CSV compatível
-  // com Excel pt-BR. Números com vírgula decimal para o Excel reconhecer.
-  const handleExport = () => {
-    if (!contractors?.length) {
-      toast.info("Nada para exportar.");
-      return;
-    }
-    const header = [
-      "Empresa",
-      "Responsável",
-      "E-mail (login)",
-      "Contato do responsável",
-      "Telefone da conta",
-      "Cidade",
-      "UF",
-      "Segmento",
-      "CNPJ",
-      "CPF",
-      "Origem do cadastro",
-      "Jobs concluídos",
-      "Ticket médio (R$)",
-      "Avaliação",
-      "Status",
-      "Data de cadastro",
-    ];
-    const body = contractors.map((c) => [
-      c.companyName || c.contactName || "Sem nome",
-      c.contactName,
-      c.registrationEmail ?? "",
-      formatCompanyPhone(c.contactPhone, ""),
-      formatCompanyPhone(c.accountPhone, ""),
-      c.city ?? "",
-      c.uf ?? "",
-      c.segment ?? "",
-      c.cnpj ?? "",
-      c.cpf ?? "",
-      formatSignupOrigin(c),
-      c.jobs,
-      c.ticketMedio != null ? (c.ticketMedio / 100).toFixed(2).replace(".", ",") : "",
-      c.avaliacao != null ? c.avaliacao.toFixed(1).replace(".", ",") : "",
-      c.isActive ? "Ativo" : "Inativo",
-      c.createdAt ? formatInstantDate(c.createdAt) : "",
-    ]);
-    const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-    downloadCsv(`empresas-${today}.csv`, header, body);
-    toast.success(`${contractors.length} empresa(s) exportada(s).`);
-  };
+  const action = (
+    label: string,
+    Icon: typeof Eye,
+    onClick: () => void,
+    { disabledTitle, danger }: { disabledTitle?: string | false; danger?: boolean } = {},
+  ) => (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={disabledTitle || label}
+      disabled={!!disabledTitle}
+      className={`inline-flex h-11 items-center justify-center gap-2 rounded-md border border-[#e5e5e5] px-2 text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#1d1d1b] disabled:opacity-40 disabled:cursor-not-allowed md:h-8 md:w-8 md:border-0 md:px-0 ${
+        danger ? "text-red-600 hover:bg-red-50" : "text-[#1d1d1b] hover:bg-[#eca826]/10"
+      }`}
+    >
+      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span className="md:sr-only">{label}</span>
+    </button>
+  );
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <Loader2 className="h-10 w-10 animate-spin text-[#eca826]" />
-      </div>
-    );
-  }
-
-  if (isError) {
-    return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <p className="text-red-500">Erro ao carregar empresas.</p>
-      </div>
-    );
-  }
-
-  const columns = [
+  const columns: Column<ContractorRow>[] = [
     {
       header: "Empresa",
-      accessor: (row: Row) => (
-        <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span>{row.nome}</span>
-          <GrandesRedesBadge isGrandesRedes={row.raw.isGrandesRedes} />
-          <BillingBadge company={row.raw} />
+      mobile: "title",
+      sortKey: "name",
+      sortLabels: { asc: "Nome: A a Z", desc: "Nome: Z a A" },
+      accessor: (row) => (
+        <span className="block">
+          <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>{nameOf(row)}</span>
+            <GrandesRedesBadge isGrandesRedes={row.isGrandesRedes} />
+            <BillingBadge company={row} />
+          </span>
+          {row.segment && <span className="block text-xs font-normal text-[#525252]">{row.segment}</span>}
         </span>
       ),
     },
-    { header: "Responsável", accessor: "responsavel" as const, className: "hidden md:table-cell" },
     {
-      header: "Telefone",
-      accessor: (row: Row) => <PhoneCell phones={row.raw} />,
-      className: "hidden lg:table-cell",
+      header: "Responsável",
+      accessor: (row) => (
+        <span className="block">
+          <span className="block">{row.contactName || "—"}</span>
+          <PhoneCell phones={row} />
+        </span>
+      ),
     },
-    { header: "Cidade", accessor: "cidade" as const },
-    { header: "Segmento", accessor: "segmento" as const, className: "hidden md:table-cell" },
-    {
-      header: "Origem do cadastro",
-      accessor: (row: Row) => <SignupOriginBadges source={row.raw} />,
-      className: "hidden lg:table-cell",
-    },
+    { header: "Cidade/UF", accessor: cityOf },
+    { header: "Origem do cadastro", mobile: "more", accessor: (row) => <SignupOriginBadges source={row} /> },
     {
       header: "Cadastro",
-      accessor: "cadastro" as const,
-      sortable: true,
-      // ISO UTC ordena certo lexicograficamente; a célula mostra dd/mm/aaaa.
-      sortAccessor: (row: Row) => row.raw.createdAt ?? "",
-      className: "hidden md:table-cell",
+      mobile: "more",
+      sortKey: "createdAt",
+      sortLabels: { asc: "Mais antigas primeiro", desc: "Mais novas primeiro" },
+      // createdAt é instante UTC: formatInstantDate fixa Brasília.
+      accessor: (row) => formatInstantDate(row.createdAt),
     },
-    { header: "Jobs", accessor: "jobs" as const },
-    { header: "Ticket Médio", accessor: "ticket" as const, className: "hidden lg:table-cell" },
     {
-      header: "Avaliação",
-      accessor: (row: Row) => (
+      header: "Vagas · Valor médio",
+      mobile: "more",
+      headerTitle:
+        "Serviços concluídos da empresa e a média do valor da vaga nesses serviços (Bares e Restaurantes).",
+      accessor: (row) =>
+        `${row.jobs} ${row.jobs === 1 ? "vaga" : "vagas"}${row.ticketMedio ? ` · ${money(row.ticketMedio)}` : ""}`,
+    },
+    {
+      header: "Nota",
+      mobile: "more",
+      headerTitle: "Média das notas que os freelancers deram a esta empresa.",
+      accessor: (row) => (
         <span className="inline-flex items-center gap-1 text-sm">
-          <Star className="w-3.5 h-3.5 text-[#eca826] fill-[#eca826]" />
-          {row.avaliacao > 0 ? row.avaliacao.toFixed(1) : "—"}
+          <Star aria-hidden="true" className="w-3.5 h-3.5 text-[#eca826] fill-[#eca826]" />
+          {row.avaliacao ? row.avaliacao.toFixed(1) : "—"}
         </span>
       ),
     },
-    {
-      header: "Status",
-      accessor: (row: Row) => <StatusBadge status={row.status} />,
-    },
+    { header: "Situação", accessor: (row) => <StatusBadge status={row.isActive ? "active" : "inactive"} /> },
     {
       header: "Ações",
-      accessor: (row: Row) => (
-        <div className="flex items-center gap-1">
-          <button onClick={() => openModal("view", row)} className="p-1.5 rounded-md hover:bg-[#eca826]/10 hover:text-[#eca826] cursor-pointer transition-colors" title="Ver detalhes"><Eye className="w-4 h-4" /></button>
-          <button onClick={() => openModal("edit", row)} className="p-1.5 rounded-md hover:bg-[#eca826]/10 hover:text-[#eca826] cursor-pointer transition-colors" title="Editar"><Pencil className="w-4 h-4" /></button>
-          <button onClick={() => openModal("preferencias", row)} disabled={!row.raw.userId} aria-label="Documentos e cobrança" className="p-1.5 rounded-md hover:bg-[#eca826]/10 hover:text-[#eca826] cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-current" title={row.raw.userId ? "Documentos e cobrança" : "Usuário da empresa não encontrado"}><Receipt className="w-4 h-4" aria-hidden="true" /></button>
-          <button onClick={() => openModal("vaga", row)} disabled={!row.raw.userId} className="p-1.5 rounded-md hover:bg-[#eca826]/10 hover:text-[#eca826] cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-current" title={row.raw.userId ? "Abrir vaga em nome da empresa" : "Usuário da empresa não encontrado"}><CalendarPlus className="w-4 h-4" /></button>
-          <button onClick={() => openModal("employee", row)} disabled={!row.raw.userId} className="p-1.5 rounded-md hover:bg-[#eca826]/10 hover:text-[#eca826] cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-current" title={row.raw.userId ? "Gerenciar funcionário" : "Usuário da empresa não encontrado"}><UserCog className="w-4 h-4" /></button>
-          <button onClick={() => openModal("blocked", row)} disabled={!row.raw.userId} className="p-1.5 rounded-md hover:bg-[#eca826]/10 hover:text-[#eca826] cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed" title="Freelancers bloqueados"><ShieldOff className="w-4 h-4" /></button>
-          <button onClick={() => openModal("report", row)} className="p-1.5 rounded-md hover:bg-[#eca826]/10 hover:text-[#eca826] cursor-pointer transition-colors" title="Gerar relatório (PDF)"><FileText className="w-4 h-4" /></button>
-          <button onClick={() => openModal("delete", row)} className="p-1.5 rounded-md hover:bg-red-50 hover:text-red-600 text-red-500 cursor-pointer transition-colors" title="Excluir conta"><Trash2 className="w-4 h-4" /></button>
-        </div>
-      ),
+      accessor: (row) => {
+        const noOwner = !row.userId && "Usuário da empresa não encontrado";
+        return (
+          <div className="flex flex-wrap gap-1 md:w-36">
+            {action("Ver detalhes", Eye, () => openModal("view", row))}
+            {action("Editar", Pencil, () => openModal("edit", row))}
+            {action("Documentos e cobrança", Receipt, () => openModal("preferencias", row), { disabledTitle: noOwner })}
+            {action("Abrir vaga em nome da empresa", CalendarPlus, () => openModal("vaga", row), { disabledTitle: noOwner })}
+            {action("Gerenciar funcionário", UserCog, () => openModal("employee", row), { disabledTitle: noOwner })}
+            {action("Freelancers bloqueados", ShieldOff, () => openModal("blocked", row), { disabledTitle: noOwner })}
+            {action("Gerar relatório (PDF)", FileText, () => openModal("report", row))}
+            {action("Excluir conta", Trash2, () => openModal("delete", row), { danger: true })}
+          </div>
+        );
+      },
     },
   ];
 
@@ -334,7 +270,7 @@ export default function EmpresasPage() {
             <DialogHeader>
               <DialogTitle>Gerar relatório de contratados</DialogTitle>
               <DialogDescription>
-                {selectedItem.nome} — selecione o período (por data da vaga). O PDF lista os
+                {nameOf(selectedItem)} — selecione o período (por data da vaga). O PDF lista os
                 freelancers contratados com nome, CPF, vaga, data, valor do repasse, taxa e valor pago.
               </DialogDescription>
             </DialogHeader>
@@ -363,6 +299,14 @@ export default function EmpresasPage() {
         );
       case "view":
         return (
+          <ContractorDetail
+            key={`view-${selectedItem.id}`}
+            id={selectedItem.id}
+            title="Detalhes da Empresa"
+            companyName={nameOf(selectedItem)}
+            onClose={closeModal}
+          >
+          {(full) => (
           <>
             <DialogHeader>
               <DialogTitle>Detalhes da Empresa</DialogTitle>
@@ -371,108 +315,107 @@ export default function EmpresasPage() {
             <div className="space-y-4">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 rounded-full bg-[#eca826]/10 flex items-center justify-center text-sm font-bold text-[#eca826]">
-                  {selectedItem.nome.split(" ").map(n => n[0]).join("").slice(0, 2)}
+                  {nameOf(full).split(" ").map(n => n[0]).join("").slice(0, 2)}
                 </div>
                 <div>
-                  <p className="text-base font-semibold text-[#1d1d1b]">{selectedItem.nome}</p>
-                  <p className="text-sm text-[#737373]">{selectedItem.segmento}</p>
+                  <p className="text-base font-semibold text-[#1d1d1b]">{nameOf(full)}</p>
+                  <p className="text-sm text-[#737373]">{full.segment || "N/A"}</p>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                   <User className="w-4 h-4 text-[#737373]" />
-                  {selectedItem.responsavel}
+                  {full.contactName}
                 </div>
                 <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                   <Phone className="w-4 h-4 text-[#737373]" />
-                  {selectedItem.telefone}
+                  {companyPhoneSummary(full)}
                 </div>
                 <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                   <MapPin className="w-4 h-4 text-[#737373]" />
-                  {selectedItem.cidade}
+                  {cityOf(full)}
                 </div>
                 <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                   <Briefcase className="w-4 h-4 text-[#737373]" />
-                  {selectedItem.jobs > 0 ? `${selectedItem.jobs} jobs` : "—"}
+                  {full.jobs > 0 ? `${full.jobs} ${full.jobs === 1 ? "vaga feita" : "vagas feitas"}` : "—"}
                 </div>
                 <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                   <TrendingUp className="w-4 h-4 text-[#737373]" />
-                  Ticket médio: {selectedItem.ticket}
+                  Valor médio por vaga: {full.ticketMedio ? money(full.ticketMedio) : "N/A"}
                 </div>
                 <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                   <Star className="w-4 h-4 text-[#eca826]" />
-                  {selectedItem.avaliacao > 0 ? `${selectedItem.avaliacao.toFixed(1)} / 5.0` : "—"}
+                  {full.avaliacao ? `${full.avaliacao.toFixed(1)} / 5.0` : "—"}
                 </div>
               </div>
               <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                 <User className="w-4 h-4 text-[#737373]" />
-                E-mail (login): {selectedItem.raw.registrationEmail || "—"}
+                E-mail (login): {full.registrationEmail || "—"}
               </div>
               <div className="flex min-w-0 flex-wrap items-start gap-2 text-sm text-[#1d1d1b]">
                 <User className="w-4 h-4 text-[#737373] mt-0.5 shrink-0" />
                 <span className="shrink-0">Origem do cadastro:</span>
-                <SignupOriginBadges source={selectedItem.raw} />
+                <SignupOriginBadges source={full} />
               </div>
               <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                 <CalendarDays className="w-4 h-4 text-[#737373]" />
-                Data de cadastro: {selectedItem.cadastro}
+                Data de cadastro: {full.createdAt ? formatInstantDate(full.createdAt) : "—"}
               </div>
               <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
-                Status: <StatusBadge status={selectedItem.status} />
+                Situação: <StatusBadge status={full.isActive ? "active" : "inactive"} />
               </div>
               {/* F4 (A8): o aceite da versão em vigor dos termos (só com a chave dos termos). */}
-              {termsAcceptanceLine(selectedItem.raw.termsAcceptance) && (
+              {termsAcceptanceLine(full.termsAcceptance) && (
                 <div className="flex items-center gap-2 text-sm text-[#1d1d1b]" data-testid="terms-acceptance">
                   <FileText className="w-4 h-4 text-[#737373]" aria-hidden="true" />
-                  {termsAcceptanceLine(selectedItem.raw.termsAcceptance)}
+                  {termsAcceptanceLine(full.termsAcceptance)}
                 </div>
               )}
-              {selectedItem.raw.userId && (
+              {full.userId && (
                 <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                   <Wallet className="w-4 h-4 text-[#737373]" aria-hidden="true" />
                   <BillingModeSummary
-                    contractorUserId={selectedItem.raw.userId}
-                    company={selectedItem.raw}
+                    contractorUserId={full.userId}
+                    company={full}
                   />
                 </div>
               )}
-              {selectedItem.raw.userId && (
+              {full.userId && (
                 <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                   <Receipt className="w-4 h-4 text-[#737373]" aria-hidden="true" />
-                  <PaperworkSummary contractorUserId={selectedItem.raw.userId} />
+                  <PaperworkSummary contractorUserId={full.userId} />
                 </div>
               )}
 
-              {/* Cadastro completo. Tudo isto já vinha da API e só aparecia no
-                  CSV — quem precisava do CNPJ ou do endereço exportava a base
-                  inteira para ler uma linha. */}
+              {/* Documento, e-mail e endereço só existem no detalhe, lido ao abrir. */}
               <div className="space-y-2 rounded-lg border border-[#e5e5e5] p-3 text-sm">
-                <CampoPerfil rotulo="Responsável" valor={selectedItem.raw.contactName || "—"} />
+                <p className="font-medium text-[#1d1d1b]">Cadastro completo</p>
+                <CampoPerfil rotulo="Responsável" valor={full.contactName || "—"} />
                 <CampoPerfil
                   rotulo="Contato do responsável"
-                  valor={formatCompanyPhone(selectedItem.raw.contactPhone)}
+                  valor={formatCompanyPhone(full.contactPhone)}
                 />
                 <CampoPerfil
                   rotulo="Telefone da conta"
-                  valor={formatCompanyPhone(selectedItem.raw.accountPhone)}
+                  valor={formatCompanyPhone(full.accountPhone)}
                 />
                 <CampoPerfil
                   rotulo="E-mail de contato"
-                  valor={selectedItem.raw.contactEmail || "—"}
+                  valor={full.contactEmail || "—"}
                 />
-                <CampoPerfil rotulo="CNPJ" valor={selectedItem.raw.cnpj || "—"} />
-                <CampoPerfil rotulo="CPF" valor={selectedItem.raw.cpf || "—"} />
-                <CampoPerfil rotulo="Segmento" valor={selectedItem.segmento} />
+                <CampoPerfil rotulo="CNPJ" valor={full.cnpj || "—"} />
+                <CampoPerfil rotulo="CPF" valor={full.cpf || "—"} />
+                <CampoPerfil rotulo="Segmento" valor={full.segment || "N/A"} />
                 <CampoPerfil
                   rotulo="Endereço"
                   valor={
                     [
-                      selectedItem.raw.street,
-                      selectedItem.raw.number,
-                      selectedItem.raw.neighborhood,
-                      selectedItem.raw.city,
-                      selectedItem.raw.uf,
-                      selectedItem.raw.cep,
+                      full.street,
+                      full.number,
+                      full.neighborhood,
+                      full.city,
+                      full.uf,
+                      full.cep,
                     ]
                       .filter(Boolean)
                       .join(", ") || "—"
@@ -480,7 +423,7 @@ export default function EmpresasPage() {
                 />
                 <CampoPerfil
                   rotulo="Id"
-                  valor={<span className="font-mono text-xs">{selectedItem.raw.id}</span>}
+                  valor={<span className="font-mono text-xs">{full.id}</span>}
                 />
               </div>
 
@@ -488,8 +431,8 @@ export default function EmpresasPage() {
                   retenção por processo. `contractorId` = o id da empresa de Empresas. */}
               <WhenQueryClient>
                 <SubjectRecordsActions
-                  subject={{ kind: "contractor", contractorId: selectedItem.raw.id }}
-                  subjectName={selectedItem.nome}
+                  subject={{ kind: "contractor", contractorId: full.id }}
+                  subjectName={nameOf(full)}
                 />
               </WhenQueryClient>
             </div>
@@ -497,14 +440,25 @@ export default function EmpresasPage() {
               <Button variant="outline" onClick={closeModal} className="border-[#e5e5e5] text-[#737373] hover:bg-[#f7f7f7]">Fechar</Button>
             </DialogFooter>
           </>
+          )}
+          </ContractorDetail>
         );
       case "edit":
         // "Editar Empresa" (componente próprio desde o lote de 01/12, item 7: também abre em
         // "Endereços a conferir"). Com a chave da API ligada, mostra o local no mapa depois de salvar.
         return (
+          <ContractorDetail
+            key={`edit-${selectedItem.id}`}
+            id={selectedItem.id}
+            title="Editar Empresa"
+            companyName={nameOf(selectedItem)}
+            onClose={closeModal}
+            submitLabel="Salvar alterações"
+          >
+          {(full) => (
           <EditContractorPanel
-            key={selectedItem.id}
-            contractor={selectedItem.raw}
+            key={full.id}
+            contractor={full}
             onClose={closeModal}
             locationExtra={() => (
               <p className="text-xs text-[#737373]">
@@ -516,15 +470,17 @@ export default function EmpresasPage() {
               </p>
             )}
           />
+          )}
+          </ContractorDetail>
         );
       case "delete":
         // Exclusão pelo painel (29/09/2026): a API apaga quem não tem histórico e
         // desativa + anonimiza quem tem — a prévia diz qual antes de confirmar.
-        return selectedItem.raw.userId ? (
+        return selectedItem.userId ? (
           <ExcluirUsuarioPanel
-            key={selectedItem.raw.userId}
-            userId={selectedItem.raw.userId}
-            displayName={selectedItem.nome}
+            key={selectedItem.userId}
+            userId={selectedItem.userId}
+            displayName={nameOf(selectedItem)}
             accountType="contractor"
             onCancel={closeModal}
             onDeleted={closeModal}
@@ -543,7 +499,7 @@ export default function EmpresasPage() {
       case "vaga": {
         // `contractorUserId` sai do próprio registro da listagem: a API admin de
         // contratantes já devolve o `userId` (dono da conta) em cada linha.
-        const vacancyOwnerUserId = selectedItem.raw.userId;
+        const vacancyOwnerUserId = selectedItem.userId;
         if (!vacancyOwnerUserId) {
           return (
             <>
@@ -566,23 +522,22 @@ export default function EmpresasPage() {
           );
         }
         return (
-          <AbrirVagaDialog
-          module="bars-restaurants"
+          <OpenVacancy
             contractorUserId={vacancyOwnerUserId}
-            companyName={selectedItem.nome}
-            contractorCity={selectedItem.raw.city || null}
-            cityOptions={(contractors ?? []).map((c) => c.city).filter(Boolean)}
+            companyName={nameOf(selectedItem)}
+            city={selectedItem.city || null}
+            uf={selectedItem.uf}
             onClose={closeModal}
           />
         );
       }
       case "blocked": {
-        const contractorUserId = selectedItem.raw.userId;
+        const contractorUserId = selectedItem.userId;
         if (!contractorUserId) return null;
         return (
           <BlockedManager
             contractorUserId={contractorUserId}
-            companyName={selectedItem.nome}
+            companyName={nameOf(selectedItem)}
             onClose={closeModal}
           />
         );
@@ -590,24 +545,34 @@ export default function EmpresasPage() {
       case "preferencias": {
         // Burocracias e cobrança são da conta do DONO (User.id), não do registro
         // da empresa: mesma chave de carteira e funcionário.
-        const ownerUserId = selectedItem.raw.userId;
+        const ownerUserId = selectedItem.userId;
         if (!ownerUserId) return null;
         return (
+          <ContractorDetail
+            key={`preferencias-${selectedItem.id}`}
+            id={selectedItem.id}
+            title="Documentos e cobrança"
+            companyName={nameOf(selectedItem)}
+            onClose={closeModal}
+          >
+          {(full) => (
           <PreferencesDialog
             key={ownerUserId}
             contractorUserId={ownerUserId}
-            companyName={selectedItem.nome}
-            companyDocument={selectedItem.raw.cnpj}
+            companyName={nameOf(selectedItem)}
+            companyDocument={full.cnpj}
             // Sem o campo (API anterior), nenhuma frase sobre o bloqueio.
-            blockEnabled={selectedItem.raw.billingStanding?.blockEnabled}
+            blockEnabled={full.billingStanding?.blockEnabled}
             onClose={closeModal}
             // "Corrigir cadastro" (aba Cobrança): troca para o "Editar Empresa".
             onEditCompany={() => openModal("edit", selectedItem)}
           />
+          )}
+          </ContractorDetail>
         );
       }
       case "employee": {
-        const ownerUserId = selectedItem.raw.userId;
+        const ownerUserId = selectedItem.userId;
         if (!ownerUserId) {
           return (
             <>
@@ -632,7 +597,7 @@ export default function EmpresasPage() {
         return (
           <EmployeeManager
             ownerUserId={ownerUserId}
-            companyName={selectedItem.nome}
+            companyName={nameOf(selectedItem)}
             onClose={closeModal}
           />
         );
@@ -655,55 +620,13 @@ export default function EmpresasPage() {
       <PageHeader
         title="Empresas"
         description="Empresas contratantes do módulo Bares & Restaurantes (Freela em Casa fica fora desta lista)"
-        action={
-          <Button
-            onClick={handleExport}
-            className="bg-[#eca826] text-white hover:bg-[#d4951e] font-medium"
-          >
-            <Download className="w-4 h-4 mr-2" />
-            Exportar Excel
-          </Button>
-        }
       />
       <WhenQueryClient>
         <ContractorTermsSummaryLine />
       </WhenQueryClient>
-      <DataTable
-        columns={columns}
-        data={rows}
-        searchPlaceholder="Buscar por empresa, e-mail ou cidade..."
-        searchKey="_search"
-        filters={
-          <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="uf-filter" className="text-xs font-medium text-[#737373]">
-              Estado:
-            </label>
-            <select
-              id="uf-filter"
-              value={ufFiltro}
-              onChange={(e) => setUfFiltro(e.target.value)}
-              className="rounded-lg border border-[#e5e5e5] bg-white px-3 py-1.5 text-xs font-medium text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-[#eca826]/30"
-            >
-              <option value="">Todos ({todasAsEmpresas.length})</option>
-              {estados.map(([uf, total]) => (
-                <option key={uf} value={uf}>
-                  {uf} ({total})
-                </option>
-              ))}
-            </select>
-            {hasTermsData && (
-              <label className="flex items-center gap-1.5 text-xs font-medium text-[#1d1d1b]">
-                <input
-                  type="checkbox"
-                  checked={termsPendingOnly}
-                  onChange={(e) => setTermsPendingOnly(e.target.checked)}
-                />
-                {TERMS_PENDING_FILTER_LABEL}
-              </label>
-            )}
-          </div>
-        }
-      />
+      <Suspense>
+        <ContractorsTable columns={columns} />
+      </Suspense>
       <Dialog
         open={modalOpen}
         onOpenChange={setModalOpen}
@@ -717,6 +640,91 @@ export default function EmpresasPage() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/**
+ * A lista em páginas, com os filtros e a busca no banco. Os diálogos ficam na página, e não na
+ * linha: virar o celular troca a tabela por cartões.
+ */
+function ContractorsTable({ columns }: { columns: Column<ContractorRow>[] }) {
+  const table = useContractorsPage();
+  const counters = useContractorCounters();
+  const refreshCounters = useRefreshContractorCounters();
+  const data = counters.data;
+  const { uf, termsPending } = table.filters;
+  const searching = !!table.search.applied;
+
+  // Chave dos termos desligada: a API ignora o filtro, então ele sai também da tela.
+  const termsOff = data?.termsPending === null;
+  useEffect(() => {
+    if (termsOff && termsPending) table.setFilter("termsPending", undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `table` muda a cada render
+  }, [termsOff, termsPending]);
+
+  // As contagens são da base inteira: com busca ou outro filtro, não bateriam com a lista.
+  const states = data?.byUf ?? [];
+  const options = states.map((s) => ({
+    value: s.uf,
+    label: s.uf,
+    count: searching || termsPending ? undefined : s.count,
+  }));
+  if (uf && !states.some((s) => s.uf === uf)) options.push({ value: uf, label: uf, count: undefined });
+
+  const filters: ServerFilter[] = [{ kind: "select", key: "uf", label: "Estado", allLabel: "Todos", options }];
+  if (!termsOff && (data || termsPending)) {
+    filters.push({
+      kind: "toggle",
+      key: "termsPending",
+      label: TERMS_PENDING_FILTER_LABEL,
+      onValue: "true",
+      count: searching || uf ? undefined : (data?.termsPending ?? undefined),
+    });
+  }
+
+  return (
+    <>
+      {counters.isError && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-3">
+          <p role="alert" className="text-sm text-red-700">
+            Não conseguimos carregar as contagens por estado.
+          </p>
+          <Button type="button" variant="outline" onClick={refreshCounters} className="h-11 md:h-9">
+            Tentar de novo
+          </Button>
+        </div>
+      )}
+      <ServerDataTable
+        table={{
+          ...table,
+          refresh: (mode) => {
+            refreshCounters();
+            return table.refresh(mode);
+          },
+        }}
+        columns={columns}
+        noun={NOUN}
+        caption="Empresas de Bares e Restaurantes"
+        search={{
+          placeholder: "Empresa, responsável, cidade ou e-mail",
+          hint: "Só números procuram CNPJ, CPF ou telefone, pelo começo (telefone com DDD).",
+          phone: true,
+        }}
+        filters={filters}
+        empty={{ title: "Nenhuma empresa ainda.", text: "Quando uma empresa se cadastrar, aparece aqui." }}
+        actions={
+          <ExportButton
+            download={async (signal) => contractorsCsv(await getContractorsForExport(signal))}
+            noun={NOUN}
+            total={data ? { value: data.total, approx: false } : null}
+            activeFilters={[]}
+            personalData={PERSONAL_DATA}
+            warning="O arquivo traz todas as empresas, sem os filtros da tela."
+            recorded={false}
+          />
+        }
+      />
+    </>
   );
 }
 

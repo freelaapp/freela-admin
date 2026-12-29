@@ -266,3 +266,65 @@ export async function getFeedbackDetail(id: string, signal?: AbortSignal): Promi
   const res = await api.get(`${BR}/feedbacks/${encodeURIComponent(id)}`, { signal });
   return feedbackDetailSchema.parse(res.data.data);
 }
+
+// ─── Empresas (lista em páginas, contadores e planilha) ─────────────────────
+
+const contractorRowSchema = z.object({
+  id: z.string(),
+  userId: z.string(),
+  companyName: z.string().nullable(),
+  contactName: z.string().nullable(),
+  contactPhone: z.string().nullable(),
+  accountPhone: z.string().nullable(),
+  city: z.string().nullable(),
+  uf: z.string().nullable(),
+  segment: z.string().nullable(),
+  isActive: z.boolean(),
+  createdAt: z.string(),
+  /** Serviços concluídos. */
+  jobs: z.number(),
+  /** Média do valor da vaga nesses serviços, em centavos. */
+  ticketMedio: z.number().nullable(),
+  avaliacao: z.number().nullable(),
+  // Blocos que a tela só repassa: o formato é o de `ContractorItem`.
+  referredByConsultant: z.custom<ContractorItem["referredByConsultant"]>(),
+  referredByPartnership: z.custom<ContractorItem["referredByPartnership"]>(),
+  signupOrigin: z.custom<ContractorItem["signupOrigin"]>(),
+  billingMode: z.custom<ContractorItem["billingMode"]>(),
+  billingModeLabel: z.string().optional(),
+  billingModeSince: z.string().nullable().optional(),
+  billingStanding: z.custom<ContractorItem["billingStanding"]>(),
+  isGrandesRedes: z.boolean(),
+});
+/** Sem CNPJ, CPF, endereço nem e-mails: esses (e o aceite dos termos) a tela lê no detalhe. */
+export type ContractorRow = z.infer<typeof contractorRowSchema>;
+
+const contractorCountersSchema = z.object({
+  total: z.number(),
+  /** null = chave dos termos desligada: a tela não mostra o filtro. */
+  termsPending: z.number().nullable(),
+  byUf: z.array(z.object({ uf: z.string(), count: z.number() })),
+});
+export type ContractorCounters = z.infer<typeof contractorCountersSchema>;
+
+export async function getContractorsPage(
+  params: { limit: number; cursor?: string; q?: string; sort?: string; uf?: string; termsPending?: string },
+  signal?: AbortSignal,
+): Promise<AdminListPage<ContractorRow>> {
+  const res = await api.get(`${BR}/lists/contractors`, { params, signal });
+  return adminListPageSchema(contractorRowSchema).parse(res.data);
+}
+
+export async function getContractorCounters(signal?: AbortSignal): Promise<ContractorCounters> {
+  const res = await api.get(`${BR}/lists/contractors/counters`, { signal });
+  return contractorCountersSchema.parse(res.data.data);
+}
+
+/**
+ * A planilha ainda sai da rota antiga, que manda a base inteira de uma vez. Só no "Baixar" e sem o
+ * limite de tempo do cliente.
+ */
+export async function getContractorsForExport(signal: AbortSignal): Promise<ContractorItem[]> {
+  const res = await api.get(`${BR}/contractors`, { signal, timeout: 0 });
+  return res.data.data;
+}

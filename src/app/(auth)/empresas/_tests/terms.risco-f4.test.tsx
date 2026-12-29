@@ -1,13 +1,25 @@
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  getAdminContractor,
+  getContractorCounters,
+  getContractorsPage,
+} from "@/modules/admin/infrastructure/admin-lists-api";
 import type { ContractorItem } from "@/modules/admin/infrastructure/admin-api";
 import EmpresasPage from "../page";
+import { rowOfItem } from "./fixtures";
 
 /** Risco trabalhista F4 (6.2, A8): o aceite dos termos na lista e no detalhe de Empresas. */
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+vi.mock("next/navigation", () => import("@/modules/shared/application/fake-next-navigation"));
+vi.mock("@/modules/admin/infrastructure/admin-lists-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/modules/admin/infrastructure/admin-lists-api")>()),
+  getContractorsPage: vi.fn(),
+  getContractorCounters: vi.fn(),
+  getAdminContractor: vi.fn(),
+}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("@/modules/auth/application/use-area-guard", () => ({
   useAreaGuard: () => ({ isChecking: false, allowed: true }),
@@ -28,11 +40,7 @@ vi.mock("@/modules/admin/application/use-admin-contractor-settings", () => ({
 const terms = vi.hoisted(() => ({ getContractorTermsSummary: vi.fn() }));
 vi.mock("@/modules/admin/infrastructure/contractor-terms-api", () => terms);
 
-const state = vi.hoisted(() => ({ contractors: [] as unknown[] }));
-vi.mock("@/modules/admin/application/use-admin-contractors", () => ({
-  useAdminContractors: () => ({ data: state.contractors, isLoading: false, isError: false }),
-  useAdminUpdateContractor: () => ({ mutateAsync: vi.fn(), isPending: false }),
-}));
+const state = { contractors: [] as ContractorItem[] };
 
 const base: ContractorItem = {
   id: "contractor-1",
@@ -74,22 +82,43 @@ const naoAceitou: ContractorItem = {
   termsAcceptance: { versionCode: "2026-12-01", accepted: false },
 };
 
-function renderIt() {
+/** A API de mentira: o filtro dos termos é dela, como no banco. */
+function mockApi() {
+  const pending = () => state.contractors.filter((c) => c.termsAcceptance?.accepted === false);
+  vi.mocked(getContractorsPage).mockImplementation(async (params) => {
+    const data = (params.termsPending ? pending() : state.contractors).map(rowOfItem);
+    return { data, page: { limit: 50, nextCursor: null }, total: { value: data.length, approx: false } };
+  });
+  vi.mocked(getContractorCounters).mockImplementation(async () => ({
+    total: state.contractors.length,
+    termsPending: state.contractors.some((c) => c.termsAcceptance) ? pending().length : null,
+    byUf: [{ uf: "SP", count: state.contractors.length }],
+  }));
+  vi.mocked(getAdminContractor).mockImplementation(async (id) => state.contractors.find((c) => c.id === id)!);
+}
+
+async function renderIt() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const view = render(
     <QueryClientProvider client={qc}>
       <EmpresasPage />
     </QueryClientProvider>,
   );
+  await screen.findByText("Bar do Zé");
+  return view;
 }
 
 const rowOf = (company: string) => screen.getAllByText(company)[0].closest("tr") as HTMLElement;
-const openDetails = (company: string) =>
+const openDetails = async (company: string) => {
   fireEvent.click(within(rowOf(company)).getByRole("button", { name: "Ver detalhes" }));
+  await screen.findByText("Cadastro completo");
+};
 
 describe("Empresas — termos (A8)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.history.replaceState(null, "", "/empresas");
+    mockApi();
     state.contractors = [aceitou, naoAceitou];
     terms.getContractorTermsSummary.mockResolvedValue({
       version: { code: "2026-12-01", publishedAt: "2026-12-01T03:00:00.000Z", legalReviewPending: false },
@@ -101,31 +130,36 @@ describe("Empresas — termos (A8)", () => {
       at: "2026-11-24T17:05:00.000Z",
     });
   });
+  afterEach(cleanup);
 
-  it("aceito: 'Termos: versão 01/12/2026 aceita por Carla Mendes em 02/12 14h05 (site, IP 200.1.2.3)'", () => {
-    renderIt();
-    openDetails("Bar do Zé");
+  it("aceito: 'Termos: versão 01/12/2026 aceita por Carla Mendes em 02/12 14h05 (site, IP 200.1.2.3)'", async () => {
+    await renderIt();
+    await openDetails("Bar do Zé");
     expect(screen.getByTestId("terms-acceptance")).toHaveTextContent(
       "Termos: versão 01/12/2026 aceita por Carla Mendes em 02/12 14h05 (site, IP 200.1.2.3)",
     );
   });
 
-  it("não aceito: 'Ainda não aceitou a versão 01/12/2026'", () => {
-    renderIt();
-    openDetails("Rede X");
+  it("não aceito: 'Ainda não aceitou a versão 01/12/2026'", async () => {
+    await renderIt();
+    await openDetails("Rede X");
     expect(screen.getByTestId("terms-acceptance")).toHaveTextContent("Ainda não aceitou a versão 01/12/2026");
   });
 
-  it("o filtro 'Não aceitou os termos novos' deixa só quem não aceitou", () => {
-    renderIt();
+  it("o filtro 'Não aceitou os termos novos' deixa só quem não aceitou", async () => {
+    await renderIt();
     expect(rowOf("Bar do Zé")).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText("Não aceitou os termos novos"));
-    expect(screen.queryByText("Bar do Zé")).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Não aceitou os termos novos/ }));
+    await waitFor(() => expect(screen.queryByText("Bar do Zé")).not.toBeInTheDocument());
+    expect(getContractorsPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ termsPending: "true" }),
+      expect.anything(),
+    );
     expect(rowOf("Rede X")).toBeInTheDocument();
   });
 
   it("o resumo com a conta e a fonte", async () => {
-    renderIt();
+    await renderIt();
     const box = await screen.findByTestId("terms-summary");
     expect(box).toHaveTextContent(
       "132 de 240 empresas ativas aceitaram a versão 01/12/2026. Fonte: aceites gravados até 24/11 14h05.",
@@ -136,11 +170,11 @@ describe("Empresas — termos (A8)", () => {
   it("sem a chave (404 → sem resumo e sem termsAcceptance): nada aparece", async () => {
     state.contractors = [base];
     terms.getContractorTermsSummary.mockResolvedValue(null);
-    renderIt();
+    await renderIt();
     await waitFor(() => expect(terms.getContractorTermsSummary).toHaveBeenCalled());
     expect(screen.queryByTestId("terms-summary")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Não aceitou os termos novos")).not.toBeInTheDocument();
-    openDetails("Bar do Zé");
+    expect(screen.queryByRole("checkbox", { name: /Não aceitou os termos novos/ })).not.toBeInTheDocument();
+    await openDetails("Bar do Zé");
     expect(screen.queryByTestId("terms-acceptance")).not.toBeInTheDocument();
   });
 });

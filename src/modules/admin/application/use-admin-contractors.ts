@@ -6,7 +6,13 @@ import {
   updateAdminContractor,
   type UpdateAdminContractorPayload,
 } from "../infrastructure/admin-api";
-import { getAdminContractor } from "../infrastructure/admin-lists-api";
+import { useServerTable } from "@/modules/shared/application/use-server-table";
+import {
+  getAdminContractor,
+  getContractorCounters,
+  getContractorsPage,
+  type ContractorRow,
+} from "../infrastructure/admin-lists-api";
 
 /** `enabled = false` não consulta (ex.: Relatórios só pede no relatório que usa a lista). */
 export function useAdminContractors(enabled: boolean = true) {
@@ -18,7 +24,43 @@ export function useAdminContractors(enabled: boolean = true) {
   });
 }
 
-/** Uma empresa inteira, para editar. Sem memória: o formulário abre com o que está no banco. */
+type ContractorFilters = { uf: string | undefined; termsPending: string | undefined };
+
+// Sob "contractors", como o detalhe: salvar, cobrança, endereço e vaga nova relêem tudo.
+const LIST_KEY = ["admin", "contractors", "list"] as const;
+const COUNTERS_KEY = ["admin", "contractors", "counters"] as const;
+
+export const CONTRACTOR_SORTS = ["createdAt", "-createdAt", "name", "-name"] as const;
+
+/** Empresas, uma página por vez, direto do banco. */
+export function useContractorsPage() {
+  return useServerTable<ContractorRow, ContractorFilters>({
+    key: LIST_KEY,
+    fetchPage: getContractorsPage,
+    rowId: (row) => row.id,
+    filterKeys: ["uf", "termsPending"],
+    filterValues: { uf: (value) => /^[A-Z]{2}$/.test(value), termsPending: ["true"] },
+    defaultSort: "-createdAt",
+    sortValues: CONTRACTOR_SORTS,
+    search: true,
+  });
+}
+
+/** Total, quem não aceitou os termos e empresas por estado: sempre da base inteira. */
+export function useContractorCounters() {
+  return useQuery({
+    queryKey: COUNTERS_KEY,
+    queryFn: ({ signal }) => getContractorCounters(signal),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useRefreshContractorCounters() {
+  const client = useQueryClient();
+  return () => void client.invalidateQueries({ queryKey: COUNTERS_KEY });
+}
+
+/** Uma empresa inteira, para ver ou editar. Sem memória: o formulário abre com o que está no banco. */
 export function useAdminContractor(id: string) {
   return useQuery({
     queryKey: ["admin", "contractors", "detail", id],
