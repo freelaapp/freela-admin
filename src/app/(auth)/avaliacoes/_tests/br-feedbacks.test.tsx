@@ -236,4 +236,15 @@ describe("/avaliacoes: Bares e Restaurantes em páginas (L05)", () => {
     await waitFor(() => expect(vi.mocked(getFeedbackCounters).mock.calls.length).toBeGreaterThan(before));
     await waitFor(() => expect(getFeedbacksPage).toHaveBeenCalledTimes(2));
   });
+
+  it("Freela em Casa segue na tabela antiga, com as médias, e a moderação continua como estava", async () => {
+    renderPage();
+    await screen.findByText("Ana Modelo");
+    fireEvent.click(screen.getByRole("button", { name: "Freela em Casa" }));
+    expect(screen.getByPlaceholderText("Buscar por autor...")).toBeInTheDocument();
+    expect(screen.getByText("Nota dada por contratantes · 0 avaliações · Freela em Casa")).toBeInTheDocument();
+    expect(screen.queryByText("Ana Modelo")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Aguardando Moderação/ }));
+    expect(screen.getByText("Dados fictícios")).toBeInTheDocument();
+  });
 });
