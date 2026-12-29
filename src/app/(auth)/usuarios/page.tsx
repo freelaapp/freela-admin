@@ -440,7 +440,7 @@ function UsuariosContent() {
                 </p>
               </div>
               <div className="bg-[#f7f7f7] rounded-lg p-3">
-                <p className="text-[#737373]">Status</p>
+                <p className="text-[#737373]">Situação</p>
                 <div className="mt-1"><StatusBadge status={modalEditar.status} /></div>
               </div>
               <div className="bg-[#f7f7f7] rounded-lg p-3">
@@ -496,7 +496,7 @@ function UsuariosContent() {
                 onClick={() => {
                   setExcluir({
                     userId: modalEditar.raw.id,
-                    nome: modalEditar.nome ?? modalEditar.email ?? "esta conta",
+                    nome: modalEditar.nome || modalEditar.email || "esta conta",
                   });
                   closeModal();
                 }}

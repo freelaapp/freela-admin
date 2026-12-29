@@ -17,7 +17,10 @@ vi.mock("@/modules/admin/application/use-admin-deletion-stats", () => ({
     },
   }),
 }));
-vi.mock("@/components/admin/excluir-usuario-dialog", () => ({ ExcluirUsuarioDialog: () => null }));
+vi.mock("@/components/admin/excluir-usuario-dialog", () => ({
+  ExcluirUsuarioDialog: ({ userId, displayName }: { userId: string | null; displayName: string }) =>
+    userId ? <p data-testid="excluir-nome">{displayName}</p> : null,
+}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import UsuariosPage from "../page";
@@ -58,6 +61,8 @@ function renderPage() {
 }
 
 beforeEach(() => {
+  // O executor roda os arquivos num processo só: tira da tela o que o anterior deixou.
+  cleanup();
   window.history.replaceState(null, "", "/usuarios");
   http.get.mockReset();
   http.get.mockResolvedValue(answer([rita]));
@@ -72,6 +77,7 @@ describe("Usuários: lista do banco", () => {
     expect(screen.getByRole("radiogroup", { name: "Contas" })).toBeInTheDocument();
     expect(screen.getByText("Carregando usuários…")).toBeInTheDocument();
     expect(screen.getByText("Para telefone, comece pelo DDD.")).toBeInTheDocument();
+    expect(http.get).toHaveBeenCalledWith(LIST, expect.anything());
   });
 
   it("as abas viram o filtro de situação, com a dica do 'Todos'", async () => {
@@ -92,6 +98,14 @@ describe("Usuários: lista do banco", () => {
     await screen.findByText("rita@exemplo.com", { selector: "td" });
     expect(screen.getByLabelText("Buscar")).toHaveValue("rita");
     expect(lastParams()).toMatchObject({ q: "rita" });
+  });
+
+  it("conta sem nome e sem e-mail: a exclusão fala em 'esta conta', não em um nome vazio", async () => {
+    http.get.mockResolvedValue(answer([{ ...rita, name: null, email: null }]));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Ver detalhes" }));
+    fireEvent.click(screen.getByRole("button", { name: /Excluir conta/ }));
+    expect(screen.getByTestId("excluir-nome")).toHaveTextContent("esta conta");
   });
 
   it("Ver detalhes abre a conta; conta sem e-mail aparece com travessão", async () => {
