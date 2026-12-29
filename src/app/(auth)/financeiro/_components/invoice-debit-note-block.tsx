@@ -97,7 +97,11 @@ function RefreshDialog({
       onClose();
     } catch (err) {
       // A mensagem da API primeiro: o "desligado" daqui não é o do faturamento.
-      setError(apiErrorOf(err).message ?? actionErrorMessage(err));
+      const { status, message } = apiErrorOf(err);
+      if (message) setError(message);
+      else if (status === 503) {
+        setError("O servidor não respondeu. Confira a Nota de Débito antes de tentar de novo.");
+      } else setError(actionErrorMessage(err));
     } finally {
       submitting.current = false;
     }

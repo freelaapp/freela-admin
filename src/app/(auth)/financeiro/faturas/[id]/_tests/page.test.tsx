@@ -51,6 +51,18 @@ function apiError(status: number, code: string, message = code): AxiosError {
   });
 }
 
+/** Resposta sem corpo (servidor fora do ar no meio do caminho). */
+function emptyError(status: number): AxiosError {
+  const config = { headers: new AxiosHeaders() };
+  return new AxiosError("falhou", String(status), config, null, {
+    status,
+    statusText: "",
+    headers: {},
+    config,
+    data: "",
+  });
+}
+
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -722,7 +734,14 @@ describe("Detalhe da fatura — Reemitir nota", () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Nota emitida."));
   });
 
-  it("FAILED: toast de erro com o motivo novo, volta ao reenvio automático e recarrega", async () => {
+  it.each([
+    [
+      "com reenvio automático pela frente",
+      FAILED_NOTE,
+      "Há novo reenvio automático, com os dados novos, até 09/11.",
+    ],
+    ["com a janela de reenvio encerrada", REFUSED_NOTE, "Sem nova tentativa automática."],
+  ])("FAILED %s: o toast diz o que a API responde depois do envio e recarrega", async (_name, after, description) => {
     vi.mocked(getAdminInvoice).mockResolvedValue(REISSUABLE);
     vi.mocked(reissueInvoiceNfse).mockResolvedValue({
       status: "FAILED",
@@ -731,17 +750,52 @@ describe("Detalhe da fatura — Reemitir nota", () => {
     });
     renderPage();
     await openReissue();
+    vi.mocked(getAdminInvoice).mockResolvedValue({ ...REISSUABLE, nfse: after });
     fireEvent.click(within(reissueDialog()).getByRole("button", { name: "Reemitir nota" }));
 
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
         "A prefeitura recusou de novo: CEP do tomador não encontrado",
-        { description: "A nota volta ao reenvio automático com os dados novos." },
+        { description },
       ),
     );
     expect(toast.success).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    await waitFor(() => expect(getAdminInvoice).toHaveBeenCalledTimes(2));
+  });
+
+  it("FAILED e a fatura não recarrega: manda conferir no quadro, sem prometer reenvio", async () => {
+    vi.mocked(getAdminInvoice).mockResolvedValue(REISSUABLE);
+    vi.mocked(reissueInvoiceNfse).mockResolvedValue({
+      status: "FAILED",
+      number: null,
+      failureReason: null,
+    });
+    renderPage();
+    await openReissue();
+    // 4xx: sem as novas tentativas da consulta, que só atrasariam o teste.
+    vi.mocked(getAdminInvoice).mockRejectedValue(apiError(403, "FORBIDDEN"));
+    fireEvent.click(within(reissueDialog()).getByRole("button", { name: "Reemitir nota" }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "A prefeitura recusou de novo: a emissora não informou o motivo",
+        { description: "Confira no quadro da nota se haverá nova tentativa." },
+      ),
+    );
+  });
+
+  it("503 sem mensagem: fala da emissora, não do código Pix", async () => {
+    vi.mocked(getAdminInvoice).mockResolvedValue(REISSUABLE);
+    vi.mocked(reissueInvoiceNfse).mockRejectedValue(emptyError(503));
+    renderPage();
+    await openReissue();
+    fireEvent.click(within(reissueDialog()).getByRole("button", { name: "Reemitir nota" }));
+
+    const alert = await within(reissueDialog()).findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "A emissora não respondeu. Confira a situação da nota antes de tentar de novo.",
+    );
+    expect(alert).not.toHaveTextContent("Pix");
   });
 
   it("erro da API: a mensagem dela no diálogo, que continua aberto; dado velho recarrega a fatura", async () => {
@@ -1349,6 +1403,20 @@ describe("Detalhe da fatura — Nota de Débito", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: ND_REFRESH_LABEL }));
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(message);
+  });
+
+  it("503 sem mensagem: não fala do código Pix", async () => {
+    vi.mocked(refreshInvoiceDebitNote).mockRejectedValue(emptyError(503));
+    showDebitNote(OUTDATED_NOTE);
+
+    const dialog = await openRefresh();
+    fireEvent.click(within(dialog).getByRole("button", { name: ND_REFRESH_LABEL }));
+
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "O servidor não respondeu. Confira a Nota de Débito antes de tentar de novo.",
+    );
+    expect(alert).not.toHaveTextContent("Pix");
   });
 
   it("versões anteriores com o motivo e o PDF de cada uma", async () => {

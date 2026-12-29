@@ -27,6 +27,7 @@ import {
   useAdminInvoices,
   useBillingAdjustment,
   useCloseInvoiceNow,
+  useFreshInvoice,
   useIssueSecondCopy,
   useMarkInvoicePaid,
   useReissueInvoiceNfse,
@@ -784,7 +785,21 @@ const REISSUE_TEXT =
  * desligada, se a nota já não está recusada etc.); sem ela, o texto das irmãs.
  */
 function reissueErrorMessage(err: unknown): string {
-  return apiErrorOf(err).message ?? actionErrorMessage(err);
+  const { status, message } = apiErrorOf(err);
+  if (message) return message;
+  // Sem isto, o 503 sem corpo cairia no texto do código Pix.
+  if (status === 503) {
+    return "A emissora não respondeu. Confira a situação da nota antes de tentar de novo.";
+  }
+  return actionErrorMessage(err);
+}
+
+/** O que dizer depois da recusa: só há reenvio enquanto a API manda `retryUntil`. */
+function afterRefusalText(fresh: AdminInvoiceDetail | null): string {
+  if (!fresh?.nfse) return "Confira no quadro da nota se haverá nova tentativa.";
+  return fresh.nfse.retryUntil
+    ? `Há novo reenvio automático, com os dados novos, até ${ddmm(fresh.nfse.retryUntil)}.`
+    : "Sem nova tentativa automática.";
 }
 
 /**
@@ -831,6 +846,7 @@ export function NfseReissueAction({ detail }: { detail: AdminInvoiceDetail }) {
 
 function NfseReissueDialog({ detail, onClose }: DialogProps) {
   const mutation = useReissueInvoiceNfse(detail.invoice.id);
+  const freshInvoice = useFreshInvoice(detail.invoice.id);
   // Reemitir é ato fiscal: o clique duplo não pode mandar duas notas.
   const submitting = useRef(false);
   const { reason, setReason, valid } = useReason();
@@ -851,9 +867,10 @@ function NfseReissueDialog({ detail, onClose }: DialogProps) {
       } else if (result.status === "ISSUED") {
         toast.success(result.number ? `Nota emitida: nº ${result.number}.` : "Nota emitida.");
       } else if (result.status === "FAILED") {
+        const fresh = await freshInvoice().catch(() => null);
         toast.error(
           `A prefeitura recusou de novo: ${result.failureReason ?? "a emissora não informou o motivo"}`,
-          { description: "A nota volta ao reenvio automático com os dados novos." },
+          { description: afterRefusalText(fresh) },
         );
       } else {
         toast.info("Pedido de reemissão registrado. Confira a situação no quadro da nota.");

@@ -186,6 +186,20 @@ export function useCloseInvoiceNow(contractorUserId: string) {
   });
 }
 
+/**
+ * A fatura lida agora na API (e guardada no cache), para o que depende do estado
+ * depois do clique: o que a tela já tem em memória pode estar velho.
+ */
+export function useFreshInvoice(id: string) {
+  const qc = useQueryClient();
+  return () =>
+    qc.fetchQuery({
+      queryKey: billingKeys.detail(id),
+      queryFn: () => getAdminInvoice(id),
+      staleTime: 0,
+    });
+}
+
 /** "Reemitir nota": a NFS-e recusada da fatura vai de novo para a prefeitura. */
 export function useReissueInvoiceNfse(id: string) {
   const qc = useQueryClient();
