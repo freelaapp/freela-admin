@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/shared/page-header";
 import { KpiCard } from "@/components/shared/kpi-card";
-import { DataTable, type Column } from "@/components/shared/data-table";
+import { DataTable } from "@/components/shared/data-table";
 import {
   DollarSign, TrendingDown, TrendingUp, RotateCcw,
   Loader2, Wallet, Landmark, PiggyBank, X, HelpCircle, FileClock, Receipt,
@@ -18,12 +19,9 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { useAdminPayments } from "@/modules/admin/application/use-admin-payments";
 import { useFinanceSummary, useFinanceTransactions } from "@/modules/admin/application/use-admin-finance";
 import { REPASSE_STATUS_BADGES } from "@/modules/admin/application/repasse-status-presentation";
-import type {
-  PaymentItem, FinanceTransaction,
-} from "@/modules/admin/infrastructure/admin-api";
+import type { FinanceTransaction } from "@/modules/admin/infrastructure/admin-api";
 import { formatInstantDate, formatVacancyTime } from "@/lib/date.utils";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
 import {
@@ -35,6 +33,7 @@ import { PlansView } from "./_components/plans-view";
 import { FiscalDocumentsView } from "./_components/fiscal-documents-view";
 import { FreelancerPayoutsView } from "./_components/freelancer-payouts-view";
 import { InvoicesView } from "./_components/invoices-view";
+import { PaymentsTab } from "./_components/payments-tab";
 import { BalanceBreakdownGrid, FlowBreakdownGrid } from "./_components/finance-overview-breakdown";
 
 const tabs = [
@@ -57,17 +56,23 @@ type Tab = typeof tabs[number];
 const FINANCE_TABS: Tab[] = ["Visão Geral", "Transações", "Planos de assinatura", "Estornos & Cancelamentos"];
 
 /**
- * `?aba=faturas` (volta do detalhe da fatura) → a aba Faturas; `?aba=empresas-faturadas`
- * → a lista das empresas; `?aba=pagamentos-aos-freelancers` → os pagamentos aos
- * freelancers (retidos aguardando a fatura e todos os repasses).
+ * A aba aberta é a do endereço (`?aba=`): F5 e link abrem no mesmo lugar, e trocar de aba troca o
+ * endereço inteiro (o filtro de uma lista não vaza para a outra). Sem `aba`: a Visão Geral.
  */
+const SLUG_BY_TAB: Record<Tab, string> = {
+  "Visão Geral": "visao-geral",
+  "Transações": "transacoes",
+  "Pagamentos": "pagamentos",
+  "Pagamentos aos freelancers": "pagamentos-aos-freelancers",
+  "Empresas faturadas": "empresas-faturadas",
+  "Faturas": "faturas",
+  "Notas fiscais": "notas-fiscais",
+  "Saldo Asaas": "saldo-asaas",
+  "Planos de assinatura": "planos",
+  "Estornos & Cancelamentos": "estornos",
+};
 const TAB_BY_QUERY: Record<string, Tab> = {
-  faturas: "Faturas",
-  "empresas-faturadas": "Empresas faturadas",
-  "pagamentos-aos-freelancers": "Pagamentos aos freelancers",
-  "notas-fiscais": "Notas fiscais",
-  "saldo-asaas": "Saldo Asaas",
-  planos: "Planos de assinatura",
+  ...Object.fromEntries(tabs.map((tab) => [SLUG_BY_TAB[tab], tab])),
   // Nome antigo da aba (links e favoritos de antes).
   repasses: "Pagamentos aos freelancers",
 };
@@ -818,49 +823,6 @@ const TX_STATUS: Record<string, { label: string; cls: string }> = {
   NONE: { label: "Sem estorno", cls: "bg-[#f7f7f7] text-[#737373]" },
 };
 
-// ─── Legado: Pagamentos (endpoint antigo, sem filtro de data) ────────────────
-
-const LEGACY_PAYMENT_STATUS: Record<string, string> = {
-  COMPLETED: "Pago",
-  PENDING: "Pendente",
-  REFUNDED: "Estornado",
-  EXPIRED: "Expirado",
-  FAILED: "Falhou",
-};
-
-/** Meio do pagamento, em português. "Fatura" = liquidado na fatura (não é caixa). */
-const PAYMENT_METHOD_LABEL: Record<string, string> = {
-  PIX: "Pix",
-  INVOICE: "Fatura",
-  WALLET: "Carteira",
-  CREDIT_CARD: "Cartão de crédito",
-  DEBIT_CARD: "Cartão de débito",
-  BOLETO: "Boleto",
-};
-
-function mapPaymentToRow(p: PaymentItem) {
-  const hasBreakdown = (p.serviceAmountInCents ?? 0) > 0;
-  // Faturado: a vaga foi liquidada na fatura, o dinheiro entra quando ela for paga.
-  const invoiced = p.method === "INVOICE";
-  return {
-    id: p.id,
-    freelancer: p.correlationId.slice(0, 12),
-    empresa: p.companyName ?? "—",
-    meio: p.method ? (PAYMENT_METHOD_LABEL[p.method] ?? p.method) : "—",
-    busca: `${p.companyName ?? ""} ${p.correlationId} ${p.vacancyId ?? ""}`,
-    valor: formatCurrency(p.value),
-    valorServico: hasBreakdown ? formatCurrency(p.serviceAmountInCents) : "—",
-    taxa: hasBreakdown ? formatCurrency(p.value - p.serviceAmountInCents) : "—",
-    tipo: invoiced ? INVOICED_LABEL : "Diária",
-    data: formatDate(p.createdAt),
-    status:
-      invoiced && p.status === "COMPLETED"
-        ? "Faturado"
-        : (LEGACY_PAYMENT_STATUS[p.status] ?? p.status),
-    raw: p,
-  };
-}
-
 /** Erro de leitura: nunca vira tabela vazia nem R$ 0,00. */
 function LoadError({ what, onRetry }: { what: string; onRetry: () => void }) {
   return (
@@ -870,69 +832,6 @@ function LoadError({ what, onRetry }: { what: string; onRetry: () => void }) {
         Tentar de novo
       </Button>
     </div>
-  );
-}
-
-/** "Atualizar" da aba Pagamentos (lida inteira, sem recarga periódica). */
-function RefreshButton({ onClick, busy }: { onClick: () => void; busy: boolean }) {
-  return (
-    <Button variant="outline" size="sm" onClick={onClick} disabled={busy}>
-      <RotateCcw className={`w-3.5 h-3.5 mr-1.5 ${busy ? "animate-spin" : ""}`} aria-hidden="true" />
-      Atualizar
-    </Button>
-  );
-}
-
-/**
- * Aba Pagamentos. O hook mora aqui (não na página): a lista só é lida com a aba
- * aberta, de novo a cada vez que a aba abre e no "Atualizar" (`useAdminPayments`).
- */
-function PaymentsTab() {
-  const { data: payments, isLoading, isFetching, isError, refetch } = useAdminPayments();
-  if (isLoading && !payments) {
-    return (
-      <div className="flex items-center justify-center h-[40vh]">
-        <Loader2 className="h-8 w-8 animate-spin text-[#eca826]" />
-      </div>
-    );
-  }
-  if (isError && !payments) return <LoadError what="os pagamentos" onRetry={() => refetch()} />;
-
-  const rows = (payments ?? []).map(mapPaymentToRow);
-  type PaymentRow = (typeof rows)[number];
-  const columns: Column<PaymentRow>[] = [
-    { header: "Empresa", accessor: "empresa", mobile: "title" },
-    { header: "Meio", accessor: "meio" },
-    { header: "Valor", accessor: "valor" },
-    { header: "Valor do serviço", accessor: "valorServico", className: "hidden lg:table-cell" },
-    { header: "Taxa", accessor: "taxa", className: "hidden lg:table-cell" },
-    { header: "Tipo", accessor: "tipo", className: "hidden lg:table-cell" },
-    { header: "Data", accessor: "data", className: "hidden md:table-cell" },
-    {
-      header: "Status",
-      accessor: (row) => (
-        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-          row.status === "Pago"
-            ? "bg-green-500/10 text-green-500"
-            : row.status === "Faturado"
-              ? "bg-[#f7f7f7] text-[#525252]"
-              : "bg-[#eca826]/10 text-[#eca826]"
-        }`}>
-          {row.status}
-        </span>
-      ),
-    },
-    { header: "ID", accessor: "freelancer", className: "hidden lg:table-cell" },
-  ];
-  return (
-    <DataTable
-      columns={columns}
-      data={rows}
-      searchPlaceholder="Buscar por empresa, vaga ou ID…"
-      searchKey="busca"
-      filters={<RefreshButton onClick={() => refetch()} busy={isFetching} />}
-      isFetching={isFetching}
-    />
   );
 }
 
@@ -1014,16 +913,28 @@ function FinanceGuideDialog({ open, onClose }: { open: boolean; onClose: () => v
   );
 }
 
+const PageSpinner = () => (
+  <div className="flex items-center justify-center h-[60vh]">
+    <Loader2 className="h-10 w-10 animate-spin text-[#eca826]" />
+  </div>
+);
+
 export default function FinanceiroPage() {
+  // A aba e os filtros ficam no endereço: `useSearchParams` pede um Suspense acima no App Router.
+  return (
+    <Suspense fallback={<PageSpinner />}>
+      <FinanceiroScreen />
+    </Suspense>
+  );
+}
+
+function FinanceiroScreen() {
   // Área controlada por permissão (FINANCE); sem ela, volta para o dashboard.
   const { isChecking: isAreaChecking, allowed: isAreaAllowed } = useAreaGuard("FINANCE");
-  const [tab, setTab] = useState<Tab>("Visão Geral");
-  // Lido no cliente (sem `useSearchParams`, que pediria um Suspense na página).
-  useEffect(() => {
-    const aba = new URLSearchParams(window.location.search).get("aba");
-    const fromQuery = aba ? TAB_BY_QUERY[aba] : undefined;
-    if (fromQuery) setTab(fromQuery);
-  }, []);
+  const router = useRouter();
+  const pathname = usePathname();
+  const tab: Tab = TAB_BY_QUERY[useSearchParams().get("aba") ?? ""] ?? "Visão Geral";
+  const setTab = (next: Tab) => router.replace(`${pathname}?aba=${SLUG_BY_TAB[next]}`, { scroll: false });
   const [guideOpen, setGuideOpen] = useState(false);
   // Default "Este mês": o acumulado desde sempre (preset "Tudo") inclui o
   // piloto de maio/2026 e induzia leitura de "números altos demais".
@@ -1050,13 +961,7 @@ export default function FinanceiroPage() {
       ? `Período: ${range.from ? formatVacancyDateLabel(range.from) : "início"} → ${range.to ? formatVacancyDateLabel(range.to) : "hoje"}`
       : "Período: todo o histórico";
 
-  if (isAreaChecking || !isAreaAllowed) {
-    return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <Loader2 className="h-10 w-10 animate-spin text-[#eca826]" />
-      </div>
-    );
-  }
+  if (isAreaChecking || !isAreaAllowed) return <PageSpinner />;
 
   return (
     <div>
