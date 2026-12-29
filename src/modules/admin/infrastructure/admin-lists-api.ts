@@ -1,14 +1,15 @@
 /**
  * As rotas leves das listas do Admin (contrato das listas, 5.1 a 5.3): sino, relatórios de
  * freelancers, seletor de empresa, contatos por lote e o detalhe de uma empresa; e as listas em
- * páginas de Pagamentos e de Todos os repasses (5.4), de Avaliações (5.5) e de Freelancers e Usuários (5.8).
+ * páginas de Pagamentos e de Todos os repasses (5.4), de Avaliações (5.5), de Freelancers e Usuários (5.8)
+ * e do extrato do Financeiro com as somas (5.9); e as planilhas que saem da API (2.7).
  */
 import { z } from "zod";
 
 import { filenameFromDisposition } from "@/lib/download-blob";
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 import { adminListPageSchema, type AdminListPage } from "@/modules/shared/domain/server-list";
-import type { ContractorItem, ProviderItem, UserItem } from "./admin-api";
+import type { ContractorItem, FinanceTransaction, ProviderItem, UserItem } from "./admin-api";
 
 const api = createAuthedClient("/v1");
 const BR = "/bars-restaurants/admin";
@@ -444,3 +445,95 @@ export const exportContractors = (filters: ExportContractorsParams, signal: Abor
 
 export const exportFreelancers = (filters: ExportFreelancersParams, signal: AbortSignal) =>
   downloadExport("freelancers", FREELANCER_EXPORT_PARAMS, filters, "freelancers", signal);
+
+// ─── Extrato do Financeiro (uma página por vez, e as somas) ─────────────────
+
+/** Todo campo que a tela e o detalhe da vaga usam: o que ficar fora do schema some da linha. */
+const transactionSchema = z.object({
+  id: z.string(),
+  type: z.enum(["entrada", "saida", "estorno"]),
+  kind: z.string(),
+  amountInCents: z.number(),
+  status: z.string(),
+  provider: z.string().nullable(),
+  method: z.string().nullable(),
+  vacancyId: z.string().nullable(),
+  reference: z.string().nullable(),
+  createdAt: z.string(),
+  /** Quem pagou (entrada), recebeu (saída) ou a quem foi devolvido (estorno). */
+  party: z.string().nullable(),
+  /** `false` no faturado (venda, não caixa). */
+  isCash: z.boolean(),
+  label: z.string().nullable(),
+  vacancy: z
+    .object({
+      id: z.string(),
+      module: z.string(),
+      serviceType: z.string().nullable(),
+      date: z.string().nullable(),
+      contractorName: z.string().nullable(),
+      providerName: z.string().nullable(),
+      baseAmountInCents: z.number().nullable(),
+      freelancerAmountInCents: z.number().nullable(),
+      platformRevenueInCents: z.number().nullable(),
+    })
+    .nullable(),
+});
+
+const countedSchema = z.object({ count: z.number(), amountInCents: z.number() });
+const transactionTotalsSchema = z.object({
+  count: z.number(),
+  settledIn: z.number(),
+  settledOut: z.number(),
+  refunds: z.number(),
+  unsettledCount: z.number(),
+  invoiced: countedSchema,
+  invoiceCredit: countedSchema,
+  paidPlans: countedSchema,
+  paidPlansNotActivated: countedSchema,
+});
+export type TransactionTotals = z.infer<typeof transactionTotalsSchema>;
+
+export interface TransactionFilters {
+  /** Instante ISO com o fuso: o dia solto seria lido como meia-noite UTC. */
+  from?: string;
+  to?: string;
+  type?: string;
+  kind?: string;
+  vacancyId?: string;
+  q?: string;
+}
+
+const TRANSACTIONS_PATH = `${BR}/lists/finance-transactions`;
+
+export async function getTransactionsPage(
+  params: TransactionFilters & { limit: number; cursor?: string; sort?: string },
+  signal?: AbortSignal,
+): Promise<AdminListPage<FinanceTransaction>> {
+  const res = await api.get(TRANSACTIONS_PATH, { params, signal });
+  return adminListPageSchema(transactionSchema).parse(res.data);
+}
+
+/** As somas de tudo o que os filtros pegam, não só da página. */
+export async function getTransactionTotals(params: TransactionFilters, signal?: AbortSignal): Promise<TransactionTotals> {
+  const res = await api.get(`${TRANSACTIONS_PATH}/totals`, { params, signal });
+  return transactionTotalsSchema.parse(res.data.data);
+}
+
+/**
+ * Todas as movimentações de uma vaga, da mais antiga para a mais nova, sem período nem tipo.
+ * Segue o cursor até o fim: extrato pela metade engana.
+ */
+export async function getVacancyTransactions(vacancyId: string, signal?: AbortSignal): Promise<FinanceTransaction[]> {
+  const all: FinanceTransaction[] = [];
+  let cursor: string | null = null;
+  do {
+    const page: AdminListPage<FinanceTransaction> = await getTransactionsPage(
+      { limit: 100, sort: "createdAt", vacancyId, ...(cursor ? { cursor } : {}) },
+      signal,
+    );
+    all.push(...page.data);
+    cursor = page.page.nextCursor;
+  } while (cursor);
+  return all;
+}

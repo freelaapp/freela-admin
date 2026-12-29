@@ -1936,18 +1936,12 @@ export interface FinancePeriodParams {
   to?: string;
 }
 
-export interface FinanceTransactionParams extends FinancePeriodParams {
-  type?: "entrada" | "saida" | "estorno";
-  provider?: string;
-  vacancyId?: string;
-}
-
 /**
  * Converte um dia local (YYYY-MM-DD) nos extremos do dia em Brasília (UTC-3),
  * pro filtro de data ser inclusivo do dia inteiro escolhido (o backend faz
  * `new Date(...)`, então mandamos o instante ISO com offset explícito).
  */
-function toRangeParams(p: FinancePeriodParams): Record<string, string> {
+export function toRangeParams(p: FinancePeriodParams): { from?: string; to?: string } {
   return {
     ...(p.from ? { from: `${p.from}T00:00:00.000-03:00` } : {}),
     ...(p.to ? { to: `${p.to}T23:59:59.999-03:00` } : {}),
@@ -1958,20 +1952,6 @@ export async function getFinanceSummary(
   params: FinancePeriodParams = {},
 ): Promise<FinanceSummary> {
   const res = await adminApi.get("/finance/summary", { params: toRangeParams(params) });
-  return res.data.data;
-}
-
-export async function getFinanceTransactions(
-  params: FinanceTransactionParams = {},
-): Promise<{ items: FinanceTransaction[]; truncated: boolean }> {
-  const res = await adminApi.get("/finance/transactions", {
-    params: {
-      ...toRangeParams(params),
-      ...(params.type ? { type: params.type } : {}),
-      ...(params.provider ? { provider: params.provider } : {}),
-      ...(params.vacancyId ? { vacancyId: params.vacancyId } : {}),
-    },
-  });
   return res.data.data;
 }
 

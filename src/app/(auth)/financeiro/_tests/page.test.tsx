@@ -19,19 +19,14 @@ vi.mock("../_components/fiscal-documents-view", () => ({
 const finance = vi.hoisted(() => ({
   summary: {} as Record<string, unknown>,
   summaryError: false,
-  transactions: [] as unknown[],
   refetch: () => {},
 }));
-vi.mock("@/modules/admin/application/use-admin-finance", () => ({
+vi.mock("@/modules/admin/application/use-admin-finance", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/modules/admin/application/use-admin-finance")>()),
   useFinanceSummary: () =>
     finance.summaryError
       ? { data: undefined, isLoading: false, isFetching: false, isError: true, refetch: finance.refetch }
       : { data: finance.summary, isLoading: false, isFetching: false, isError: false },
-  useFinanceTransactions: () => ({
-    data: { items: finance.transactions, truncated: false },
-    isLoading: false,
-    isFetching: false,
-  }),
 }));
 vi.mock("next/navigation", () => import("@/modules/shared/application/fake-next-navigation"));
 // As listas em páginas sem rede; os ganchos ficam os de verdade.
@@ -39,6 +34,8 @@ vi.mock("@/modules/admin/infrastructure/admin-lists-api", async (importOriginal)
   ...(await importOriginal<typeof import("@/modules/admin/infrastructure/admin-lists-api")>()),
   getPaymentsPage: vi.fn(),
   getRepassesPage: vi.fn(),
+  getTransactionsPage: vi.fn(),
+  getTransactionTotals: vi.fn(),
 }));
 // A lista dos retidos (API #603) sem rede; os leitores do resumo ficam os de verdade.
 vi.mock("@/modules/admin/infrastructure/held-repasses-api", async (importOriginal) => ({
@@ -63,7 +60,13 @@ import {
   getBillingSummary,
   listAdminInvoices,
 } from "@/modules/admin/infrastructure/billing-api";
-import { getPaymentsPage, getRepassesPage } from "@/modules/admin/infrastructure/admin-lists-api";
+import {
+  getPaymentsPage,
+  getRepassesPage,
+  getTransactionsPage,
+  getTransactionTotals,
+  type TransactionTotals,
+} from "@/modules/admin/infrastructure/admin-lists-api";
 import FinanceiroPage from "../page";
 
 const pageOf = <Row,>(data: Row[]) => ({
@@ -79,6 +82,20 @@ const PAYMENT = {
   createdAt: "2026-10-10T12:00:00.000Z",
   vacancyId: null,
   companyName: null,
+};
+
+const none = { count: 0, amountInCents: 0 };
+/** As somas vêm prontas da API; a regra de cada gaveta é testada lá. */
+const TOTALS: TransactionTotals = {
+  count: 0,
+  settledIn: 0,
+  settledOut: 0,
+  refunds: 0,
+  unsettledCount: 0,
+  invoiced: none,
+  invoiceCredit: none,
+  paidPlans: none,
+  paidPlansNotActivated: none,
 };
 
 const FINANCE_SUMMARY = {
@@ -129,7 +146,8 @@ beforeEach(() => {
   finance.summaryError = false;
   vi.mocked(getPaymentsPage).mockResolvedValue(pageOf([]));
   vi.mocked(getRepassesPage).mockResolvedValue(pageOf([]));
-  finance.transactions = [];
+  vi.mocked(getTransactionsPage).mockResolvedValue(pageOf([]));
+  vi.mocked(getTransactionTotals).mockResolvedValue(TOTALS);
   vi.mocked(getBillingCompanies).mockResolvedValue(COMPANIES);
   vi.mocked(getBillingSummary).mockResolvedValue(SUMMARY);
   vi.mocked(listAdminInvoices).mockResolvedValue({
@@ -530,60 +548,55 @@ describe("Financeiro — números do faturado e estados de erro", () => {
     expect(refetch).toHaveBeenCalled();
   });
 
-  it("Transações: faturado fora das somas e à parte; fatura paga (PAID) conta como liquidada", async () => {
-    const at = "2026-10-15T13:31:00.000Z";
-    const base = { provider: "openpix", method: "PIX", vacancyId: null, reference: null, createdAt: at };
-    finance.transactions = [
-      { ...base, id: "pay-pix", type: "entrada", kind: "charge", amountInCents: 16355, status: "COMPLETED", isCash: true },
-      {
-        ...base,
-        id: "pay-fat",
-        type: "entrada",
-        kind: "invoiced",
-        amountInCents: 12481,
-        status: "COMPLETED",
-        provider: "internal",
-        method: "INVOICE",
-        isCash: false,
-        label: "Faturado (não é entrada de caixa)",
-      },
-      {
-        ...base,
-        id: "fat-1-paid",
-        type: "entrada",
-        kind: "invoice_payment",
-        amountInCents: 124860,
-        status: "PAID",
-        isCash: true,
-        label: "Fatura FAT-2026-000123 paga (Pix)",
-      },
-    ];
+  it("Transações: faturado à parte, e o gateway do faturado é 'Faturado'", async () => {
+    vi.mocked(getTransactionsPage).mockResolvedValue(
+      pageOf([
+        {
+          id: "pay-fat",
+          type: "entrada",
+          kind: "invoiced",
+          amountInCents: 12481,
+          status: "COMPLETED",
+          provider: "internal",
+          method: "INVOICE",
+          vacancyId: null,
+          reference: null,
+          createdAt: "2026-10-15T13:31:00.000Z",
+          party: null,
+          isCash: false,
+          label: "Faturado (não é entrada de caixa)",
+          vacancy: null,
+        },
+      ]),
+    );
+    vi.mocked(getTransactionTotals).mockResolvedValue({
+      ...TOTALS,
+      count: 3,
+      settledIn: 141215,
+      invoiced: { count: 1, amountInCents: 12481 },
+    });
     renderPage();
     fireEvent.click(await section("Transações"));
 
-    expect(screen.getByText("Entradas liquidadas R$ 1.412,15")).toBeInTheDocument();
-    expect(screen.getByText("Faturado (não é caixa) R$ 124,81")).toBeInTheDocument();
-    // A fatura paga não é mais "não liquidada".
+    expect(await screen.findByText(/Entradas liquidadas R\$\s1\.412,15/)).toBeInTheDocument();
+    expect(screen.getByText(/Faturado \(não é caixa\) R\$\s124,81/)).toBeInTheDocument();
     expect(screen.queryByText(/não liquidada/)).not.toBeInTheDocument();
-    // O gateway do faturado é "Faturado", não "internal".
+    expect(await screen.findByRole("table")).toBeInTheDocument();
     expect(screen.queryByText("internal")).not.toBeInTheDocument();
   });
 
-  it("Transações: plano pago por Pix NÃO vira 'não liquidada'; tem contador próprio", async () => {
-    const at = "2026-11-26T13:31:00.000Z";
-    const base = { provider: "openpix", method: "PIX", vacancyId: null, createdAt: at, type: "entrada", kind: "subscription", isCash: true };
-    finance.transactions = [
-      { ...base, id: "pl-1", amountInCents: 29900, status: "PAID", reference: "subscription-a", label: "Plano ENTERPRISE paga (Pix)" },
-      { ...base, id: "pl-2", amountInCents: 29900, status: "PAID", reference: "subscription-b", label: "Plano ENTERPRISE paga (Pix)" },
-      { ...base, id: "pl-3", amountInCents: 7990, status: "PAID_NOT_ACTIVATED", reference: "subscription-c", label: "Plano VIP pago em cobrança vencida (plano NÃO ativado, ver alerta)" },
-    ];
+  it("Transações: plano pago por Pix tem contador próprio", async () => {
+    vi.mocked(getTransactionTotals).mockResolvedValue({
+      ...TOTALS,
+      count: 3,
+      paidPlans: { count: 2, amountInCents: 59800 },
+      paidPlansNotActivated: { count: 1, amountInCents: 7990 },
+    });
     renderPage();
     fireEvent.click(await section("Transações"));
 
-    expect(screen.queryByText(/não liquidada/)).not.toBeInTheDocument();
-    expect(screen.getByText(/2 planos pagos \(R\$ 598,00\), fora das Entradas/)).toBeInTheDocument();
-    expect(screen.getByText(/1 Pix de plano pago sem o plano ativado \(R\$ 79,90\)/)).toBeInTheDocument();
-    expect(screen.getByText("Entradas liquidadas R$ 0,00")).toBeInTheDocument();
+    expect(await screen.findByText(/2 planos pagos \(R\$\s598,00\), fora das Entradas/)).toBeInTheDocument();
+    expect(screen.getByText(/1 Pix de plano pago sem o plano ativado \(R\$\s79,90\)/)).toBeInTheDocument();
   });
 
   it("Pagamentos com erro: 'Tentar de novo', não tabela vazia", async () => {
