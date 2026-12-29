@@ -283,7 +283,7 @@ function CreateFixedJobDialog({
     event.preventDefault();
     setError(null);
 
-    if (!form.contractorUserId) return setError("Selecione o contratante.");
+    if (!form.contractorUserId) return setError("Selecione a empresa.");
     if (!form.title.trim()) return setError("Informe o título da vaga.");
     if (!form.role.trim()) return setError("Informe o cargo.");
     if (!form.companyName.trim()) return setError("Informe a empresa.");
@@ -333,15 +333,15 @@ function CreateFixedJobDialog({
         <DialogHeader>
           <DialogTitle>Criar vaga fixa / CLT</DialogTitle>
           <DialogDescription>
-            Publica uma vaga fixa no mural em nome de um contratante. Ela nasce aberta, igual à
-            que o próprio contratante criaria.
+            Publica uma vaga fixa no mural em nome de uma empresa. Ela nasce aberta, igual à
+            que a própria empresa criaria.
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="grid gap-3">
           <ContractorPicker
             id="fj-contractor"
-            label="Contratante *"
+            label="Empresa *"
             valueKey="userId"
             value={form.contractorUserId || null}
             onChange={handleContractorChange}
@@ -380,7 +380,7 @@ function CreateFixedJobDialog({
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
-              <Label htmlFor="fj-company">Empresa *</Label>
+              <Label htmlFor="fj-company">Nome da empresa na vaga *</Label>
               <Input
                 id="fj-company"
                 value={form.companyName}
@@ -688,7 +688,7 @@ export default function VagasFixasPage() {
     <div>
       <PageHeader
         title="Vagas Fixas / CLT"
-        description="Vagas fixas (CLT/efetivas) publicadas no mural pelos contratantes"
+        description="Vagas fixas (CLT/efetivas) publicadas no mural pelas empresas"
         action={
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="h-4 w-4" />

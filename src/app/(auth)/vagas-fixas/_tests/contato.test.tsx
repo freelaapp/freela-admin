@@ -32,7 +32,7 @@ const email = () => screen.getByLabelText("E-mail de contato");
 const phone = () => screen.getByLabelText("Telefone de contato");
 
 async function openAndChoose(n: string) {
-  const field = screen.getByRole("combobox", { name: "Contratante *" });
+  const field = screen.getByRole("combobox", { name: "Empresa *" });
   fireEvent.focus(field);
   fireEvent.click(field);
   fireEvent.click(await screen.findByRole("option", { name: new RegExp(`Bar ${n}`) }));
@@ -54,7 +54,7 @@ describe("Vagas fixas: empresa pelo seletor e contato depois", () => {
 
   it("nome e cidade entram na hora; e-mail e telefone chegam depois, pelo código da empresa", async () => {
     await openAndChoose("1");
-    expect(screen.getByLabelText("Empresa *")).toHaveValue("Bar 1");
+    expect(screen.getByLabelText("Nome da empresa na vaga *")).toHaveValue("Bar 1");
     expect(screen.getByLabelText("Localidade *")).toHaveValue("Osasco/SP");
     await waitFor(() => expect(email()).toHaveValue("contato1@exemplo.com"));
     expect(phone()).toHaveValue("11900000001");

@@ -54,7 +54,7 @@ export default function CuponsPage() {
     <div>
       <PageHeader
         title="Cupons"
-        description="Cupons de desconto do contratante (uso único, por contratante)."
+        description="Cupons de desconto da empresa (uso único, por empresa)."
         action={
           <Button onClick={() => setDialogOpen(true)}>
             <Plus className="w-4 h-4 mr-1" /> Novo cupom
@@ -88,7 +88,7 @@ export default function CuponsPage() {
                 <tr className="border-b border-border text-muted-foreground">
                   <th className="text-left font-medium py-3 px-4">Código</th>
                   <th className="text-left font-medium py-3 px-4">Desconto</th>
-                  <th className="text-left font-medium py-3 px-4">Contratante</th>
+                  <th className="text-left font-medium py-3 px-4">Empresa</th>
                   <th className="text-left font-medium py-3 px-4">Uso</th>
                   <th className="text-left font-medium py-3 px-4">Validade</th>
                   <th className="text-left font-medium py-3 px-4">Status</th>
@@ -224,7 +224,7 @@ function CouponDialog({ onClose }: { onClose: () => void }) {
         <DialogHeader>
           <DialogTitle>Novo cupom</DialogTitle>
           <DialogDescription>
-            Desconto aplicado ao valor que o contratante paga pela vaga.
+            Desconto aplicado ao valor que a empresa paga pela vaga.
           </DialogDescription>
         </DialogHeader>
         <div className="max-h-[55vh] space-y-3 overflow-y-auto pr-1">
@@ -263,7 +263,7 @@ function CouponDialog({ onClose }: { onClose: () => void }) {
             )}
           </div>
           <ContractorPicker
-            label="Contratante"
+            label="Empresa"
             source="both"
             valueKey="userId"
             value={contractorUserId || null}

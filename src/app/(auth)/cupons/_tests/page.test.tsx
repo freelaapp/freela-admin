@@ -63,10 +63,23 @@ describe("Cupons com o seletor de empresa", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: /Novo cupom/ }));
     fireEvent.change(screen.getByPlaceholderText("BEMVINDO10"), { target: { value: "natal" } });
-    fireEvent.focus(screen.getByRole("combobox", { name: "Contratante" }));
+    fireEvent.focus(screen.getByRole("combobox", { name: "Empresa" }));
     fireEvent.click(await screen.findByRole("option", { name: /Casa Modelo/ }));
     fireEvent.click(screen.getByRole("button", { name: "Criar cupom" }));
     await waitFor(() => expect(h.create).toHaveBeenCalled());
     expect(h.create.mock.calls[0][0]).toMatchObject({ code: "NATAL", contractorUserId: "u-casa" });
+  });
+
+  it("o Freela em Casa fora do ar: os nomes do Bares continuam, e o seletor avisa e deixa escolher", async () => {
+    h.options.mockImplementation(async (product: string) => {
+      if (product === "casa") throw new Error("fora");
+      return { data: [option("u-br", "Bar Exemplo")], hasMore: false };
+    });
+    renderPage();
+    expect(await screen.findByText("Bar Exemplo · Osasco/SP")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Novo cupom/ }));
+    fireEvent.focus(screen.getByRole("combobox", { name: "Empresa" }));
+    expect(await screen.findByText("Não conseguimos buscar no Freela em Casa.")).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Bar Exemplo/ })).toBeInTheDocument();
   });
 });
