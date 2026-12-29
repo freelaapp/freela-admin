@@ -474,6 +474,41 @@ describe("caso aberto (fatia 3c)", () => {
     expect(screen.getByRole("button", { name: "Pegar de Fulana" })).toBeInTheDocument();
   });
 
+  /** O navegador tira o foco do botão desligado; o jsdom não faz isso sozinho. */
+  const pressAndLoseFocus = (name: string) => {
+    const button = screen.getByRole("button", { name });
+    button.focus();
+    fireEvent.click(button);
+    document.body.tabIndex = -1;
+    document.body.focus();
+    return button;
+  };
+
+  it("pegar: ao terminar, o foco vai para o título", async () => {
+    await show(caseDetail());
+    api.assumeCase.mockResolvedValue(caseDetail({ case: { owner: { adminId: "adm-1", name: "Bruna" } } }));
+    pressAndLoseFocus("Pegar para mim");
+    await screen.findByText("Este caso está com você.");
+    expect(await title()).toHaveFocus();
+    document.body.removeAttribute("tabindex");
+  });
+
+  it("pegar que falha: o foco volta ao botão; no 409, sem o botão, vai para o título", async () => {
+    await show(caseDetail());
+    api.assumeCase.mockRejectedValueOnce(httpError(500));
+    const button = pressAndLoseFocus("Pegar para mim");
+    await screen.findByRole("alert");
+    expect(button).toHaveFocus();
+
+    api.assumeCase.mockRejectedValueOnce(
+      httpError(409, "CASE_ALREADY_ASSUMED", { ownerName: "Fulana" }),
+    );
+    pressAndLoseFocus("Pegar para mim");
+    await screen.findByRole("button", { name: "Pegar de Fulana" });
+    expect(await title()).toHaveFocus();
+    document.body.removeAttribute("tabindex");
+  });
+
   it("gravação que valeu atualiza só a linha; se saiu da situação, ela some", async () => {
     const key = [...CASE_LIST_KEY, { tab: "TO_DO", legacy: false }];
     qc.setQueryData(key, {

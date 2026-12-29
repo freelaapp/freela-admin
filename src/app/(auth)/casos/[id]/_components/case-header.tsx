@@ -40,11 +40,26 @@ export function CaseHeader(props: CaseHeaderProps) {
   const [problem, setProblem] = useState<CaseProblem | null>(null);
   const [taken, setTaken] = useState(false);
   const busy = useRef(false);
-  const assume = async (takeOver: boolean) => {
+  // O botão desligado perde o foco (e costuma sumir): ao terminar, ele vai para o título; na falha,
+  // volta ao botão, se ainda existir. Se a pessoa já saiu dali, fica onde está.
+  const clicked = useRef<HTMLButtonElement | null>(null);
+  const succeeded = useRef(false);
+  useEffect(() => {
+    const button = clicked.current;
+    if (assuming || !button) return;
+    clicked.current = null;
+    const active = document.activeElement;
+    if (active !== document.body && active !== button) return;
+    const target = !succeeded.current && button.isConnected ? button : title.current;
+    target?.focus({ preventScroll: true });
+  }, [assuming]);
+  const assume = async (takeOver: boolean, button: HTMLButtonElement) => {
     if (busy.current) return;
     busy.current = true;
+    clicked.current = button;
     setAssuming(true);
     const failed = await onAssume(takeOver);
+    succeeded.current = !failed;
     busy.current = false;
     setAssuming(false);
     setProblem(failed);
@@ -95,7 +110,7 @@ export function CaseHeader(props: CaseHeaderProps) {
           <span className={overdue ? "text-[#b91c1c]" : undefined}>{situation}</span> · {owner}
         </p>
         {!item.owner && !conflict && (
-          <Button variant="secondary" className={TOUCH} disabled={assuming} onClick={() => assume(false)}>
+          <Button variant="secondary" className={TOUCH} disabled={assuming} onClick={(event) => assume(false, event.currentTarget)}>
             {assuming ? "Registrando…" : "Pegar para mim"}
           </Button>
         )}
@@ -112,7 +127,7 @@ export function CaseHeader(props: CaseHeaderProps) {
             troca fica no histórico.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" className={TOUCH} disabled={assuming} onClick={() => assume(true)}>
+            <Button variant="secondary" className={TOUCH} disabled={assuming} onClick={(event) => assume(true, event.currentTarget)}>
               {assuming ? "Registrando…" : `Pegar de ${takeName}`}
             </Button>
             <Button
