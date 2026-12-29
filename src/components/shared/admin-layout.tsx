@@ -329,7 +329,7 @@ export function AdminLayout({
                   className={cn(
                     "flex items-center gap-2 px-3 py-2.5 text-sm transition-colors",
                     product.id === activeProduct.id
-                      ? "bg-[#eca826] text-white"
+                      ? "bg-[#eca826] text-[#1d1d1b]"
                       : "text-[#d4d4d4] hover:bg-[#3a3a3a] hover:text-white",
                   )}
                 >
@@ -365,7 +365,7 @@ export function AdminLayout({
                 className={cn(
                   "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-150",
                   active
-                    ? "bg-[#eca826] text-white"
+                    ? "bg-[#eca826] text-[#1d1d1b]"
                     : "text-[#d4d4d4] hover:bg-[#2e2e2e] hover:text-white"
                 )}
               >

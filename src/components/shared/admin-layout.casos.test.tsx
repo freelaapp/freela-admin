@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AxiosError, AxiosHeaders } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -128,6 +128,28 @@ describe("menu do painel: Casos (fatia 3b)", () => {
     nav.pathname = "/fila-do-suporte/solicitacoes/abc";
     renderLayout();
     expect(item("/fila-do-suporte")).not.toHaveClass("bg-[#eca826]");
+  });
+
+  // Branco sobre o amarelo dá 2,06:1; o texto escuro dá 8,2:1.
+  it.each([
+    ["/casos", "/casos"],
+    ["/dashboard", "/dashboard"],
+  ])("item aceso (%s) tem texto escuro sobre o amarelo", async (path, href) => {
+    nav.pathname = path;
+    renderLayout();
+    await waitFor(() => expect(item("/casos")).not.toBeNull());
+    expect(item(href)).toHaveClass("bg-[#eca826]", "text-[#1d1d1b]");
+    expect(item(href)).not.toHaveClass("text-white");
+  });
+
+  it("o produto escolhido no seletor também tem texto escuro", () => {
+    renderLayout();
+    fireEvent.click(screen.getByRole("button", { name: /Serviços/ }));
+    const chosen = [...document.querySelectorAll("a")].find((a) =>
+      a.classList.contains("bg-[#eca826]") && !a.closest("nav"),
+    );
+    expect(chosen).toHaveClass("text-[#1d1d1b]");
+    expect(chosen).not.toHaveClass("text-white");
   });
 
   it("sem nenhuma das três áreas, não pergunta nada", () => {
