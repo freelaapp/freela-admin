@@ -73,6 +73,9 @@ const CANCELLED_BADGE = {
   text: "Cancelada na prefeitura",
 } as const;
 
+/** A nota antiga já caiu na prefeitura e a nova ainda não foi pedida. */
+const REPLACING_BADGE = { tone: "warning", icon: Clock, text: "Sendo trocada" } as const;
+
 const cancelledSentence = (number: string | null) =>
   `${number ? `A nota nº ${number}` : "A nota"} foi cancelada na prefeitura.`;
 
@@ -126,9 +129,11 @@ export function InvoiceNfseBlock({
   const onlyPlanNone = nfse.status === "NONE" && (onlyPlan || sentByApi);
   const badge = noteCancelled
     ? CANCELLED_BADGE
-    : onlyPlanNone
-      ? { ...STATUS_BADGE.NONE, text: "Sem nota da taxa" }
-      : STATUS_BADGE[nfse.status];
+    : nfse.replacing
+      ? REPLACING_BADGE
+      : onlyPlanNone
+        ? { ...STATUS_BADGE.NONE, text: "Sem nota da taxa" }
+        : STATUS_BADGE[nfse.status];
   const badgeText =
     nfse.status === "ISSUED" && nfse.issuedAt
       ? `Emitida em ${instantWithWeekday(nfse.issuedAt)}`
@@ -161,7 +166,11 @@ export function InvoiceNfseBlock({
         <>
           {noteCancelled && <p className="text-[#1d1d1b]">{cancelledSentence(nfse.number)}</p>}
           {nfse.status === "PENDING" && (
-            <p className="text-[#1d1d1b]">Enviada à prefeitura; aguardando autorização.</p>
+            <p className="text-[#1d1d1b]">
+              {nfse.replacing
+                ? "A nota está sendo trocada pela operação em andamento."
+                : "Enviada à prefeitura; aguardando autorização."}
+            </p>
           )}
           <p className="font-medium text-[#1d1d1b]">
             {nfse.status === "ISSUED" && nfse.number

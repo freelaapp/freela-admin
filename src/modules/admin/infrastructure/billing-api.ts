@@ -231,6 +231,8 @@ export interface AdminInvoiceNfse {
   nextRetryAt: string | null;
   /** Só na FAILED cancelada de propósito na prefeitura (contrato 07, 6.1). Ausente nas outras. */
   cancelled?: true;
+  /** Uma operação aberta cancelou a nota e vai trocá-la (contrato 07, 9.6). Vem com `PENDING`. */
+  replacing?: true;
 }
 
 /**
@@ -307,6 +309,7 @@ export function adminInvoiceNfseOf(raw: unknown): AdminInvoiceNfse | null {
     retryUntil: textOrNull(r.retryUntil),
     nextRetryAt: textOrNull(r.nextRetryAt),
     ...(r.status === "FAILED" && r.cancelled === true ? { cancelled: true as const } : {}),
+    ...(r.status === "PENDING" && r.replacing === true ? { replacing: true as const } : {}),
   };
 }
 

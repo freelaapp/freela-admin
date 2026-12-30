@@ -235,7 +235,9 @@ function InvoiceDetail({ detail }: { detail: AdminInvoiceDetail }) {
       // 404 aqui é "não há Nota de Débito" (a API não emite quando a conta não fecha).
       if (kind === "debitNote" && error.status === 404) {
         toast.info(
-          "Esta fatura não tem Nota de Débito (a conta não fechou no fechamento ou a chave está desligada).",
+          invoice.status === "CANCELLED"
+            ? "Fatura cancelada: ela não tem Nota de Débito valendo. Se houve uma, a versão guardada está no bloco Nota de Débito."
+            : "Esta fatura não tem Nota de Débito (a conta não fechou no fechamento ou a chave está desligada).",
         );
         return;
       }

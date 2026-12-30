@@ -207,6 +207,22 @@ describe("billing-api", () => {
     await expect(getAdminInvoice("inv-1")).resolves.toEqual({ nfse: null });
   });
 
+  it("nota cancelada de propósito e nota em troca: as marcas chegam à tela", async () => {
+    get.mockResolvedValueOnce({ data: { data: { nfse: { status: "FAILED", cancelled: true } } } });
+    expect((await getAdminInvoice("inv-1")).nfse).toMatchObject({ status: "FAILED", cancelled: true });
+
+    get.mockResolvedValueOnce({ data: { data: { nfse: { status: "PENDING", replacing: true } } } });
+    expect((await getAdminInvoice("inv-1")).nfse).toMatchObject({ status: "PENDING", replacing: true });
+
+    // Fora da situação em que valem, são descartadas.
+    get.mockResolvedValueOnce({
+      data: { data: { nfse: { status: "ISSUED", cancelled: true, replacing: true } } },
+    });
+    const issued = (await getAdminInvoice("inv-1")).nfse;
+    expect(issued).not.toHaveProperty("cancelled");
+    expect(issued).not.toHaveProperty("replacing");
+  });
+
   it("detalhe: PDF da nota só com https (javascript:, data: e http: viram null)", async () => {
     const base = {
       status: "ISSUED",

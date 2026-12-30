@@ -594,6 +594,20 @@ describe("Detalhe da fatura — Reemitir nota", () => {
     expect(note).not.toHaveTextContent("Reemitir nota: A nota não está recusada.");
   });
 
+  it("nota em troca pela operação: não diz que foi enviada à prefeitura", async () => {
+    vi.mocked(getAdminInvoice).mockResolvedValue({
+      ...AFTER_REISSUE,
+      nfse: { ...AFTER_REISSUE.nfse!, replacing: true },
+    });
+    renderPage();
+
+    const note = await noteSection();
+    expect(note).toHaveTextContent("Sendo trocada");
+    expect(note).toHaveTextContent("A nota está sendo trocada pela operação em andamento.");
+    expect(note).not.toHaveTextContent("Enviada à prefeitura");
+    expect(note).not.toHaveTextContent("Sendo emitida");
+  });
+
   it("desabilitado pela API: o botão fica cinza e o porquê aparece embaixo", async () => {
     vi.mocked(getAdminInvoice).mockResolvedValue({
       ...REISSUABLE,
@@ -1005,6 +1019,26 @@ describe("Detalhe da fatura — documentos (AD-D)", () => {
       ),
     );
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("Nota de Débito de fatura cancelada (404): diz que ela não vale mais", async () => {
+    vi.mocked(getAdminInvoice).mockResolvedValue({
+      ...DETAIL,
+      invoice: { ...DETAIL.invoice, status: "CANCELLED" },
+      links: V2_LINKS,
+    });
+    vi.mocked(downloadAdminInvoiceDebitNotePdf).mockRejectedValue(
+      apiError(404, "DEBIT_NOTE_NOT_FOUND", "Esta fatura ainda não tem Nota de Débito."),
+    );
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Nota de Débito (PDF)" }));
+
+    await waitFor(() =>
+      expect(toast.info).toHaveBeenCalledWith(
+        "Fatura cancelada: ela não tem Nota de Débito valendo. Se houve uma, a versão guardada está no bloco Nota de Débito.",
+      ),
+    );
   });
 
   // O PDF vem como blob: no 404 o corpo também é blob e o código não chega.
