@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -233,6 +233,7 @@ export function AdminLayout({
 }) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const content = useRef<HTMLElement>(null);
   const [productMenuOpen, setProductMenuOpen] = useState(false);
   const { user, logout, isSuperAdmin, hasPermission } = useAuth();
   // Alerta de vaga nova: vive no layout para valer em qualquer tela do painel,
@@ -271,6 +272,17 @@ export function AdminLayout({
 
   return (
     <div className="relative flex h-screen overflow-hidden bg-[#f7f7f7] print:block print:h-auto print:overflow-visible print:bg-white">
+      {/* Para quem usa o teclado: sem isto são dezenas de Tabs pelo menu até o conteúdo. */}
+      <a
+        href="#conteudo"
+        onClick={(event) => {
+          event.preventDefault();
+          content.current?.focus();
+        }}
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded focus:bg-white focus:px-4 focus:py-3 focus:font-medium focus:text-[#1d1d1b] focus:outline-3 focus:outline-[#1d1d1b]"
+      >
+        Pular para o conteúdo
+      </a>
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
@@ -473,7 +485,12 @@ export function AdminLayout({
         </header>
 
         {/* Content */}
-        <main className="relative flex-1 overflow-y-auto p-4 lg:p-6 print:static print:overflow-visible print:p-0">
+        <main
+          ref={content}
+          id="conteudo"
+          tabIndex={-1}
+          className="relative flex-1 outline-none overflow-y-auto p-4 lg:p-6 print:static print:overflow-visible print:p-0"
+        >
           <div className="animate-in fade-in duration-200">{children}</div>
         </main>
       </div>

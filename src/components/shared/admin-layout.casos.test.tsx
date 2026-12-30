@@ -82,6 +82,15 @@ describe("menu do painel: Casos (fatia 3b)", () => {
     expect(api.getCaseCounts).toHaveBeenCalledTimes(1);
   });
 
+  it("o primeiro Tab pula o menu e vai para o conteúdo", async () => {
+    renderLayout();
+    const skip = screen.getByRole("link", { name: "Pular para o conteúdo" });
+    const first = document.querySelector<HTMLElement>("a[href], button, input");
+    expect(skip).toBe(first);
+    fireEvent.click(skip);
+    expect(screen.getByRole("main")).toHaveFocus();
+  });
+
   it("zero não mostra número", async () => {
     api.getCaseCounts.mockResolvedValue(caseCounts({ toDo: 0 }));
     renderLayout();
