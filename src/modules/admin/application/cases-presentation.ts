@@ -220,6 +220,10 @@ export function subjectNumbers(
   return tab === "WATCHING" ? of(counts.watching, counts.watchingByGroup) : null;
 }
 
+/** O assunto que a pessoa escreveu; sem ele, o título da API. */
+export const caseTitle = (item: Pick<CaseListItem, "title" | "request">): string =>
+  item.request?.subject ?? item.title;
+
 /** O prazo; sem ele, há quanto tempo o caso espera (a API de antes não diz). */
 export const dueLabel = (item: Pick<CaseListItem, "due" | "waited">): string =>
   item.due?.label ?? item.waited ?? "Sem prazo definido";
@@ -321,9 +325,46 @@ const LEGENDS: Record<string, string> = {
   REQUEST_CLOSE: "O que fazer com este pedido?",
 };
 
+/** O nome que a API dá à resposta quando o caso é "o freelancer não disse se vai". */
+const HE_GOES = "Ele vai";
+
 /** A pergunta de um conjunto de respostas. */
 export const legendOf = (choices: CaseChoiceView[]) =>
-  LEGENDS[choices[0]?.choice] ?? "Qual é a resposta?";
+  choices.some((c) => c.choice === "STAFFING_SOLVED" && c.label === HE_GOES)
+    ? "Ele vai trabalhar?"
+    : (LEGENDS[choices[0]?.choice] ?? "Qual é a resposta?");
+
+export interface SharedEffects {
+  /** Este efeito é igual em todas: a resposta não o repete. */
+  money: boolean;
+  penalty: boolean;
+  /** O que se diz uma vez, acima das respostas. */
+  text: string | null;
+}
+
+const NO_MONEY = "Nada muda no dinheiro.";
+const NO_PENALTY = ["Nenhuma.", "Nada muda nos pontos."];
+
+/** O que é igual em todas as respostas de uma pergunta. Com uma resposta só, nada: ela diz tudo. */
+export function sharedEffects(choices: CaseChoiceView[]): SharedEffects {
+  const [first, ...rest] = choices.map((c) => c.effects);
+  const same = (key: "money" | "penalty") =>
+    rest.length > 0 && !!first[key] && rest.every((other) => other[key] === first[key]);
+  const money = same("money");
+  const penalty = same("penalty");
+  const free = [
+    money && first.money === NO_MONEY ? "dinheiro" : null,
+    penalty && NO_PENALTY.includes(first.penalty) ? "punição" : null,
+  ].filter((name) => name !== null);
+  const lines = [
+    free.length > 0 ? `Nenhuma resposta mexe em ${free.join(" ou ")}.` : null,
+    money && first.money !== NO_MONEY ? `Em qualquer resposta, dinheiro: ${first.money}` : null,
+    penalty && !NO_PENALTY.includes(first.penalty)
+      ? `Em qualquer resposta, punição: ${first.penalty}`
+      : null,
+  ].filter((line) => line !== null);
+  return { money, penalty, text: lines.join(" ") || null };
+}
 
 /**
  * A tela de hoje da pendência que a opção responde (`signalId` nulo = a única aberta). `null` = sem

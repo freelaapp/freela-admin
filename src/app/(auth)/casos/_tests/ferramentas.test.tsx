@@ -58,7 +58,9 @@ vi.mock("@/modules/admin/application/use-support-requests", () => ({
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 // Os painéis do modal da vaga e o pedido de OK têm testes próprios; aqui só importa que abrem.
 vi.mock("@/components/admin/vacancy/compatible-invite-section", () => ({
-  CompatibleInviteSection: () => <p>convidar compatíveis</p>,
+  CompatibleInviteSection: (p: { startOpen?: boolean }) => (
+    <p>{p.startOpen ? "convite já aberto" : "convite fechado"}</p>
+  ),
 }));
 vi.mock("@/components/admin/vacancy/vacancy-reserves-section", () => ({
   VacancyReservesSection: () => <p>suplentes da vaga</p>,
@@ -129,6 +131,21 @@ async function show(data: CaseDetail, item: Partial<SupportCaseItem> = supportCa
   );
   await open();
 }
+/**
+ * A Fila ainda não respondeu: o contato está de cada lado, e já vai para ela. Devolve a função que
+ * faz a resposta chegar.
+ */
+async function showSlow(data: CaseDetail) {
+  api.getCase.mockResolvedValue(data);
+  let answer = () => {};
+  queue.getSupportCase.mockReturnValue(
+    new Promise((resolve) => {
+      answer = () => resolve(supportCaseDetail({ people: [ANA] }));
+    }),
+  );
+  await open();
+  return () => act(async () => answer());
+}
 /** Abre o caso com a Fila já simulada e espera o que estiver para chegar. */
 async function open() {
   render(wrap(<CasePage />));
@@ -139,6 +156,14 @@ const tools = () => screen.queryByRole("region", { name: "Ferramentas da vaga" }
 const inTools = () => within(tools()!);
 const press = (name: string) => fireEvent.click(inTools().getByRole("button", { name }));
 const dialog = (name: string) => screen.getByRole("dialog", { name });
+/** O que o quadro do contato não traz marcado: como foi e o que deu. */
+const mark = (result: string, channel = "Ligação") => {
+  const frame = within(dialog("Registrar contato"));
+  fireEvent.click(frame.getByRole("radio", { name: channel }));
+  fireEvent.click(frame.getByRole("radio", { name: result }));
+};
+/** O nome do botão que abre a vaga, quando a lista mandou convidar gente. */
+const INVITE = "Convidar gente nova para a vaga";
 const side = (name: "a empresa" | "o freelancer") =>
   within(screen.getByRole("group", { name: `Contato com ${name}` }));
 const QUICK = ["Falei por telefone", "Falei no WhatsApp", "Não atendeu"];
@@ -157,15 +182,16 @@ afterEach(() => {
 });
 
 describe("os botões", () => {
-  const SHARED = [
-    "Manter o freelancer",
-    "Aprovar em nome da empresa",
-    "Mensagens prontas",
-    "Ações da vaga",
-    "Registrar contato",
+  const SHARED: [string, RegExp][] = [
+    ["Manter o freelancer", /^Manter o freelancer$/],
+    ["Aprovar em nome da empresa", /^Aprovar em nome da empresa$/],
+    ["Mensagens prontas", /^Mensagens prontas$/],
+    // Aqui o botão diz o que a lista mandou fazer.
+    ["Ações da vaga", /^(Ações da vaga|Convidar .+ a vaga|Chamar um suplente)$/],
+    ["Registrar contato", /^Registrar contato$/],
   ];
   const named = (within_: ReturnType<typeof within>) =>
-    SHARED.filter((name) => within_.queryByRole("button", { name }));
+    SHARED.filter(([, name]) => within_.queryByRole("button", { name })).map(([name]) => name);
 
   it.each<[string, SupportCaseItem]>([
     ["ninguém aceitou", supportCaseItem()],
@@ -217,16 +243,19 @@ describe("os botões", () => {
         contactsCount: 2,
       }),
     );
-    expect(tools()).toHaveTextContent("Notícia atrasada há 10 min");
+    expect(tools()).toHaveTextContent("A empresa espera notícia há 10 min");
     expect(tools()).toHaveTextContent("Escalado às 14h");
-    // Os do próprio caso estão no histórico, e não entram nesta conta.
-    expect(tools()).toHaveTextContent("Contatos registrados na Fila: 2");
-    expect(tools()).not.toHaveTextContent("Contatos: 2");
+    expect(tools()).toHaveTextContent("Contatos registrados: 2");
   });
 
-  it("nenhum contato na Fila: diz que é só na Fila", async () => {
+  it("nenhum contato: diz que não há", async () => {
     await show(presence(), supportCaseItem({ contactsCount: 0 }));
-    expect(tools()).toHaveTextContent("Contatos registrados na Fila: nenhum");
+    expect(tools()).toHaveTextContent("Contatos registrados: nenhum");
+  });
+
+  it("nada na tela manda procurar na Fila, que saiu do menu", async () => {
+    await show(staffing("fila-1"), prestartNoReplyCaseItem());
+    expect(tools()!.textContent).not.toMatch(/\bFila\b/);
   });
 
   it("todo alvo tem 44 px no toque", async () => {
@@ -369,7 +398,10 @@ describe("não chegou: o que a Fila mostra antes de decidir", () => {
 
 describe("os quadros da Fila", () => {
   it.each([
-    ["Ações da vaga", "Ações da vaga", "suplentes da vaga", prestartNoReplyCaseItem()],
+    ["Chamar um suplente", "Chamar um suplente", "suplentes da vaga", prestartNoReplyCaseItem()],
+    [INVITE, INVITE, "convite já aberto", supportCaseItem()],
+    ["Convidar quem combina com a vaga", "Convidar quem combina com a vaga", "convite já aberto", supportCaseItem({ reason: "QUEUE_EMPTY" })],
+    ["Ações da vaga", "Ações da vaga", "convite fechado", supportCaseItem({ reason: "NO_SHOW" })],
     ["Manter o freelancer", "Manter Ana na vaga?", "Confirmar: Ana vai", prestartNoReplyCaseItem()],
     [
       "Aprovar em nome da empresa",
@@ -381,6 +413,23 @@ describe("os quadros da Fila", () => {
     await show(staffing("fila-1"), item);
     press(button);
     expect(dialog(name)).toHaveTextContent(text);
+  });
+
+  it("quem veio convidar acha o convite antes do Ligar; quem veio chamar suplente, os suplentes", async () => {
+    await show(staffing("fila-1"));
+    press(INVITE);
+    const order = (...texts: string[]) => {
+      const text = document.querySelector('[role="dialog"]')!.textContent!;
+      const at = texts.map((t) => text.indexOf(t));
+      expect(at).not.toContain(-1);
+      expect(at).toEqual([...at].sort((a, b) => a - b));
+    };
+    order("convite já aberto", "suplentes da vaga", "Ligar");
+    cleanup();
+    qc.clear();
+    await show(staffing("fila-1"), prestartNoReplyCaseItem());
+    press("Chamar um suplente");
+    order("suplentes da vaga", "convite fechado", "Ligar");
   });
 
   it("as mensagens usam o prazo da Fila, lido só ao abrir", async () => {
@@ -401,12 +450,12 @@ describe("os quadros da Fila", () => {
 
   it("fechar relê o caso e a Fila, e devolve o foco ao botão", async () => {
     await show(staffing("fila-1"));
-    const button = inTools().getByRole("button", { name: "Ações da vaga" });
+    const button = inTools().getByRole("button", { name: INVITE });
+    button.focus();
     fireEvent.click(button);
     const before = [api.getCase.mock.calls.length, queue.getSupportCase.mock.calls.length];
     vi.setSystemTime(NOW.getTime() + 60_000);
-    const frame = dialog("Ações da vaga");
-    fireEvent.click(frame.querySelector("button")!);
+    fireEvent.click(within(dialog(INVITE)).getByRole("button", { name: "Fechar janela" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(button).toHaveFocus();
     await waitFor(() => {
@@ -416,10 +465,11 @@ describe("os quadros da Fila", () => {
   });
 
   it.each([
-    ["das ferramentas", () => press("Registrar contato")],
-    ["da empresa", () => fireEvent.click(side("a empresa").getByRole("button"))],
-  ])("quadro %s: a pendência que fecha no meio não leva o que se escrevia", async (_, openIt) => {
-    await show(staffing("fila-1"));
+    ["das ferramentas", () => press("Registrar contato"), false],
+    // Com as ferramentas ainda carregando, o botão está do lado da empresa.
+    ["da empresa", () => fireEvent.click(side("a empresa").getByRole("button")), true],
+  ])("quadro %s: a pendência que fecha no meio não leva o que se escrevia", async (_, openIt, slow) => {
+    await (slow ? showSlow(staffing("fila-1")) : show(staffing("fila-1")));
     openIt();
     const note = within(dialog("Registrar contato")).getByRole("textbox", { name: /Observação/ });
     note.focus();
@@ -449,6 +499,7 @@ describe("registrar contato grava na Fila", () => {
     fireEvent.change(frame.getByRole("textbox", { name: "Nome de quem atendeu" }), {
       target: { value: "Gerente" },
     });
+    mark("Não atendeu");
     fireEvent.click(frame.getByRole("button", { name: "Registrar contato" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(queue.recordSupportContact).toHaveBeenCalledWith("fila-1", {
@@ -460,42 +511,79 @@ describe("registrar contato grava na Fila", () => {
     expect(api.registerCaseContact).not.toHaveBeenCalled();
   });
 
-  it("de cada lado, os três botões rápidos viram um", async () => {
+  it("quem está em Quem chamar não se repete embaixo", async () => {
     await show(presence(), supportCaseItem({ reason: "NOT_STARTED" }));
-    for (const who of ["a empresa", "o freelancer"] as const) {
-      expect(side(who).getAllByRole("button").map((b) => b.textContent)).toEqual([
-        "Registrar contato",
-      ]);
-      expect(side(who).getByRole("link", { name: /^Ligar/ })).toBeInTheDocument();
-    }
+    expect(inTools().getAllByRole("link", { name: /^Ligar/ })).toHaveLength(2);
+    expect(screen.queryByRole("group", { name: /^Contato com/ })).toBeNull();
+    // A vaga tem dois escolhidos: a Fila não diz de quem é o caso, e o telefone fica com o lado dele.
+    cleanup();
+    qc.clear();
+    await show(presence(), {
+      ...supportCaseItem({ reason: "NOT_STARTED" }),
+      people: [ANA, { ...ANA, candidacyId: "cand-2", name: "Bia" }],
+    } as Partial<SupportCaseItem>);
+    expect(screen.queryByRole("group", { name: "Contato com a empresa" })).toBeNull();
+    expect(side("o freelancer").getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Registrar contato",
+    ]);
   });
 
   it("do lado do freelancer, ele já vem marcado; do lado da empresa, a empresa", async () => {
-    await show(presence(), supportCaseItem({ reason: "NOT_STARTED" }));
+    // Dois escolhidos: o lado do freelancer continua com o botão.
+    await show(presence(), {
+      ...supportCaseItem({ reason: "NOT_STARTED" }),
+      people: [ANA, { ...ANA, candidacyId: "cand-2", name: "Bia" }],
+    } as Partial<SupportCaseItem>);
     queue.recordSupportContact.mockResolvedValue(supportCaseDetail());
     const button = side("o freelancer").getByRole("button");
     fireEvent.click(button);
     const frame = within(dialog("Registrar contato"));
     expect(frame.getByRole("radio", { name: "Ana Souza (escolhido)" })).toBeChecked();
     expect(frame.getByRole("radio", { name: "Empresa" })).not.toBeChecked();
+    mark("Não vai", "WhatsApp");
     fireEvent.click(frame.getByRole("button", { name: "Registrar contato" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(queue.recordSupportContact).toHaveBeenCalledWith("fila-1", {
       kind: "PROVIDER",
       candidacyId: "cand-ana",
-      channel: "CALL",
-      result: "NO_ANSWER",
+      channel: "WHATSAPP",
+      result: "WONT_GO",
     });
     expect(button).toHaveFocus();
-
+    cleanup();
+    qc.clear();
+    await showSlow(presence());
     fireEvent.click(side("a empresa").getByRole("button"));
     expect(
       within(dialog("Registrar contato")).getByRole("radio", { name: "Empresa" }),
     ).toBeChecked();
   });
 
+  it("a empresa não vai: ela fala, não atende ou retorna; trocar de pessoa pede o resultado de novo", async () => {
+    await show(presence(), supportCaseItem({ reason: "NOT_STARTED" }));
+    press("Registrar contato");
+    const frame = within(dialog("Registrar contato"));
+    const answers = () =>
+      within(frame.getByRole("radiogroup", { name: "Resultado" }))
+        .getAllByRole("radio")
+        .map((r) => r.textContent);
+    const send = frame.getByRole("button", { name: "Registrar contato" });
+    // Dois para chamar: nada vem marcado, e a tela diz o que falta.
+    for (const option of frame.getAllByRole("radio")) expect(option).not.toBeChecked();
+    expect(send).toBeDisabled();
+    expect(send).toHaveAccessibleDescription("Falta marcar: com quem, como, o resultado.");
+    fireEvent.click(frame.getByRole("radio", { name: "Ana Souza (escolhido)" }));
+    expect(answers()).toEqual(["Vai", "Não vai", "Não atendeu", "Vai pensar", "Outro"]);
+    mark("Não vai");
+    expect(send).toBeEnabled();
+    fireEvent.click(frame.getByRole("radio", { name: "Empresa" }));
+    expect(answers()).toEqual(["Falou", "Não atendeu", "Vai retornar"]);
+    expect(send).toBeDisabled();
+    expect(send).toHaveAccessibleDescription("Falta marcar: o resultado.");
+  });
+
   it.each([
-    ["fora da lista da vaga", "Outra Pessoa", [ANA]],
+    ["fora da lista da vaga", "Outra Pessoa", [ANA, { ...ANA, candidacyId: "cand-2", name: "Bia" }]],
     ["com o nome de outra pessoa da vaga", "Ana Souza", [ANA, { ...ANA, candidacyId: "cand-2" }]],
   ])("freelancer %s: ninguém vem marcado, e nada sai sem escolher", async (_, name, people) => {
     await show(caseDetail({ case: { person: { providerGlobalId: "p-9", name } } }), {
@@ -506,10 +594,26 @@ describe("registrar contato grava na Fila", () => {
     const frame = within(dialog("Registrar contato"));
     const who = within(frame.getByRole("radiogroup", { name: "Com quem?" }));
     for (const option of who.getAllByRole("radio")) expect(option).not.toBeChecked();
-    expect(frame.getByText("Escolha com quem você falou.")).toBeInTheDocument();
+    mark("Não atendeu");
+    expect(frame.getByText("Falta marcar: com quem.")).toBeInTheDocument();
     expect(frame.getByRole("button", { name: "Registrar contato" })).toBeDisabled();
     fireEvent.click(who.getByRole("radio", { name: "Empresa" }));
     expect(frame.getByRole("button", { name: "Registrar contato" })).toBeEnabled();
+  });
+
+  it("as ferramentas chegam com o quadro aberto: o que se escrevia fica", async () => {
+    const arrive = await showSlow(staffing("fila-1"));
+    fireEvent.click(side("a empresa").getByRole("button"));
+    const note = within(dialog("Registrar contato")).getByRole("textbox", { name: /Observação/ });
+    fireEvent.change(note, { target: { value: "Falei com o gerente" } });
+    await arrive();
+    expect(inTools().getByRole("list", { name: "Quem chamar" })).toBeInTheDocument();
+    // O telefone foi para "Quem chamar", e o botão que abriu o quadro saiu com ele.
+    expect(screen.queryByRole("group", { name: "Contato com a empresa" })).toBeNull();
+    expect(note).toBeInTheDocument();
+    expect(note).toHaveValue("Falei com o gerente");
+    fireEvent.click(within(dialog("Registrar contato")).getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
   });
 
   it("dois alarmes na mesma vaga: cada um com as suas ferramentas e o seu contato", async () => {
@@ -518,6 +622,7 @@ describe("registrar contato grava na Fila", () => {
     const second = within(inTools().getByRole("group", { name: "Alarme al-2" }));
     expect(inTools().getByRole("group", { name: "Alarme al-1" })).toBeInTheDocument();
     fireEvent.click(second.getByRole("button", { name: "Registrar contato" }));
+    mark("Falou");
     fireEvent.click(
       within(dialog("Registrar contato")).getByRole("button", { name: "Registrar contato" }),
     );
@@ -545,10 +650,12 @@ describe("qual pendência recebe o contato rápido", () => {
     ],
     ["não carregou", async () => Promise.reject(httpError(500, "X"))],
   ])("o primeiro alarme %s: vale o seguinte, que ainda está aberto", async (_, first) => {
-    await showWith(staffing("al-1", "al-2"), { "al-1": first, "al-2": active("al-2") });
+    // O segundo ainda não respondeu: o contato da empresa está do lado dela, e já vai para ele.
+    await showWith(staffing("al-1", "al-2"), { "al-1": first, "al-2": () => new Promise(() => {}) });
     queue.recordSupportContact.mockResolvedValue(supportCaseDetail());
     expect(labels("a empresa")).toEqual(ONE);
     fireEvent.click(side("a empresa").getByRole("button"));
+    mark("Falou");
     fireEvent.click(
       within(dialog("Registrar contato")).getByRole("button", { name: "Registrar contato" }),
     );
@@ -571,7 +678,7 @@ describe("qual pendência recebe o contato rápido", () => {
     );
   });
 
-  it("carregando, ou com a releitura falhando, o contato continua indo para a Fila", async () => {
+  it("carregando, o contato já vai para a Fila; com a releitura falhando, ele fica em Quem chamar", async () => {
     await showWith(presence(), { "fila-1": () => new Promise(() => {}) });
     expect(labels("a empresa")).toEqual(ONE);
     cleanup();
@@ -583,15 +690,31 @@ describe("qual pendência recebe o contato rápido", () => {
       await qc.invalidateQueries({ queryKey: ["admin", "support-cases"] });
     });
     expect(queue.getSupportCase.mock.calls.length).toBeGreaterThan(before);
-    expect(labels("a empresa")).toEqual(ONE);
+    expect(screen.queryByRole("group", { name: "Contato com a empresa" })).toBeNull();
+    expect(inTools().getByRole("button", { name: "Registrar contato" })).toBeInTheDocument();
   });
 });
 
 describe("o contato gravado na Fila dá dono ao caso também na Central", () => {
   const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-  const PATHS: [string, () => void][] = [
-    ["pelas ferramentas", () => press("Registrar contato")],
-    ["pelo botão de um lado", () => fireEvent.click(side("a empresa").getByRole("button"))],
+  const PATHS: [string, (data: CaseDetail) => Promise<void>][] = [
+    [
+      "pelas ferramentas",
+      async (data) => {
+        await show(data);
+        press("Registrar contato");
+        mark("Falou");
+      },
+    ],
+    [
+      "pelo botão de um lado",
+      async (data) => {
+        const arrive = await showSlow(data);
+        fireEvent.click(side("a empresa").getByRole("button"));
+        mark("Falou");
+        await arrive();
+      },
+    ],
   ];
   const inDialog = (name: string) =>
     fireEvent.click(within(dialog("Registrar contato")).getByRole("button", { name }));
@@ -604,8 +727,7 @@ describe("o contato gravado na Fila dá dono ao caso também na Central", () => 
   });
 
   it.each(PATHS)("%s, caso sem dono: fica com quem ligou", async (_, openIt) => {
-    await show(presence());
-    openIt();
+    await openIt(presence());
     inDialog("Registrar contato");
     expect(await screen.findByText(/Com você/)).toBeInTheDocument();
     expect(queue.recordSupportContact).toHaveBeenCalledTimes(1);
@@ -613,8 +735,7 @@ describe("o contato gravado na Fila dá dono ao caso também na Central", () => 
   });
 
   it.each(PATHS)("%s, caso com dono: a Central não muda", async (_, openIt) => {
-    await show(owned("adm-2", "Fulana"));
-    openIt();
+    await openIt(owned("adm-2", "Fulana"));
     inDialog("Registrar contato");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await settle();
@@ -623,8 +744,7 @@ describe("o contato gravado na Fila dá dono ao caso também na Central", () => 
   });
 
   it.each(PATHS)("%s, cancelar ou a Fila recusar: ninguém pega o caso", async (_, openIt) => {
-    await show(presence());
-    openIt();
+    await openIt(presence());
     queue.recordSupportContact.mockRejectedValue(httpError(500, "X"));
     inDialog("Registrar contato");
     await waitFor(() => expect(queue.recordSupportContact).toHaveBeenCalled());
@@ -638,6 +758,7 @@ describe("o contato gravado na Fila dá dono ao caso também na Central", () => 
     await show(presence());
     api.assumeCase.mockRejectedValue(httpError(500, "X"));
     press("Registrar contato");
+    mark("Falou");
     inDialog("Registrar contato");
     await waitFor(() => expect(api.assumeCase).toHaveBeenCalledTimes(1));
     await settle();
@@ -680,18 +801,18 @@ describe("espera e erro", () => {
     expect(queue.getSupportCase).toHaveBeenCalledTimes(1);
   });
 
-  it("erro: a frase, Tentar de novo e Abrir na Fila", async () => {
+  it("erro: a frase, Tentar de novo e a tela de antes", async () => {
     api.getCase.mockResolvedValue(presence());
     queue.getSupportCase.mockRejectedValue(httpError(500, "X"));
     await open();
     expect(tools()).toHaveTextContent("Não conseguimos carregar as ferramentas desta vaga.");
-    expect(inTools().getByRole("link", { name: "Abrir na Fila (abre em outra aba)" })).toHaveAttribute(
+    expect(inTools().getByRole("link", { name: "Abrir na tela de antes (abre em outra aba)" })).toHaveAttribute(
       "href",
       "/fila-do-suporte?caso=fila-1",
     );
     queue.getSupportCase.mockResolvedValue(supportCaseDetail({ people: [ANA] }));
     press("Tentar de novo");
-    expect(await inTools().findByRole("button", { name: "Ações da vaga" })).toBeInTheDocument();
+    expect(await inTools().findByRole("button", { name: INVITE })).toBeInTheDocument();
   });
 
   it("a releitura que falha mantém o que já estava na tela", async () => {
@@ -703,13 +824,13 @@ describe("espera e erro", () => {
       await qc.invalidateQueries({ queryKey: ["admin", "cases", "detail"] });
     });
     await waitFor(() => expect(queue.getSupportCase.mock.calls.length).toBeGreaterThan(before));
-    expect(inTools().getByRole("button", { name: "Ações da vaga" })).toBeInTheDocument();
+    expect(inTools().getByRole("button", { name: INVITE })).toBeInTheDocument();
   });
 
   it("a Fila já fechou e a Central ainda não viu: diz isso, e o contato volta a ser o do caso", async () => {
     await show(presence(), supportCaseItem({ status: "SAVED", closeReason: "SYSTEM_RESOLVED" }));
     expect(tools()).toHaveTextContent(
-      "A Fila já fechou esta parte. Este caso se atualiza aqui em cerca de 2 minutos.",
+      "Esta parte já foi fechada. Este caso se atualiza aqui em cerca de 2 minutos.",
     );
     expect(inTools().queryByRole("button")).toBeNull();
     expect(inTools().queryByRole("list")).toBeNull();
@@ -720,7 +841,7 @@ describe("espera e erro", () => {
     api.getCase.mockResolvedValue(presence());
     queue.getSupportCase.mockRejectedValue(httpError(404, "FEATURE_DISABLED"));
     await open();
-    expect(tools()).toHaveTextContent("A Fila do suporte está desligada.");
+    expect(tools()).toHaveTextContent("As ferramentas da vaga estão desligadas.");
     expect(inTools().queryByRole("button")).toBeNull();
     expect(side("a empresa").getAllByRole("button")).toHaveLength(3);
   });

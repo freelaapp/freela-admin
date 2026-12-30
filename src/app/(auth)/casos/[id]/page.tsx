@@ -12,6 +12,9 @@ import {
   isCaseId,
   isCasesUnavailable,
   isUnreadableCase,
+  caseTitle,
+  stageModeOf,
+  whoLabel,
 } from "@/modules/admin/application/cases-presentation";
 import { isActive } from "@/modules/admin/application/support-queue-presentation";
 import { useCase, useCaseWrites, useListedCase } from "@/modules/admin/application/use-cases";
@@ -22,6 +25,7 @@ import {
 import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import type {
   CaseDetail,
+  CaseGroup,
   CaseListItem,
   CaseSignal,
 } from "@/modules/admin/infrastructure/cases-api";
@@ -30,6 +34,7 @@ import { useAuth } from "@/modules/auth/application/use-auth";
 import {
   CasesError,
   CasesUnavailable,
+  FOCUS,
   LINK_BUTTON,
   Notice,
   SourceNotices,
@@ -43,6 +48,7 @@ import { NoteForm, type NoteSeed } from "./_components/note-form";
 import { PersonHistory } from "./_components/person-history";
 import {
   NewTabLink,
+  OLD_SCREEN,
   QueueTools,
   useQueueContact,
   useQueueSignals,
@@ -131,9 +137,12 @@ function NotFoundTitle() {
     title.current?.focus({ preventScroll: true });
   }, []);
   return (
-    <h1 ref={title} tabIndex={-1} className="font-medium focus:outline-none">
-      Não achamos este caso.
-    </h1>
+    <>
+      <h1 ref={title} tabIndex={-1} className={`rounded font-medium ${FOCUS}`}>
+        Não achamos este caso, ou ele é de uma área que você não acessa.
+      </h1>
+      <p>Peça a quem mandou o link ou volte para a lista.</p>
+    </>
   );
 }
 
@@ -144,10 +153,10 @@ function CaseSkeleton({ item }: { item: CaseListItem | null }) {
     <div role="status" aria-busy="true" aria-label="Carregando o caso" className="space-y-4 p-4">
       {item ? (
         <>
-          <h1 className="text-xl font-bold text-[#1d1d1b]">{item.title}</h1>
-          <p className="text-sm text-[#525252]">
-            {[item.person?.name, item.company?.name].filter(Boolean).join(" · ")}
-          </p>
+          <h1 className="text-xl font-bold [overflow-wrap:anywhere] text-[#1d1d1b]">
+            {caseTitle(item)}
+          </h1>
+          <p className="text-sm text-[#525252]">{whoLabel(item)}</p>
         </>
       ) : (
         <div className={`h-6 w-3/4 ${block}`} />
@@ -209,13 +218,13 @@ function queueAssumeProblem(err: unknown): string | null {
   // A Fila não troca de pessoa: "toque em Assumir" não daria em nada.
   if (code === "SUPPORT_CASE_ALREADY_ASSUMED") {
     const who = message ? ` ${message}` : "";
-    return `Você pegou o caso, mas na Fila ele continua com outra pessoa.${who} Avise que agora é com você.`;
+    return `Você pegou o caso, mas a vaga continua com outra pessoa.${who} Avise que agora é com você.`;
   }
-  return "Você pegou o caso, mas a Fila não atualizou. Abra a Fila e toque em Assumir.";
+  return "Você pegou o caso, mas a vaga não ficou no seu nome. Toque em Assumir esta vaga.";
 }
 
 /**
- * Pegar o caso também na Fila: a Central grava só nas tabelas dela, e a Fila continuaria dizendo que
+ * Pegar o caso também na Fila: a aba grava só nas tabelas dela, e a Fila continuaria dizendo que
  * ninguém assumiu. `problems` traz a frase de cada pendência em que não deu, e `sending`, as que
  * ainda esperam a resposta de "Pegar para mim", pelo código da Fila.
  */
@@ -267,6 +276,21 @@ function QueueAssumeNotice(props: QueueAssumeNoticeProps) {
   );
 }
 
+/** O alto da etapa, com o foco: o caso aberto rola dentro do painel, e não a página. */
+function goToStage(stage: CaseGroup) {
+  const heading = document.getElementById(`etapa-${stage}`);
+  heading?.scrollIntoView?.({ block: "start" });
+  heading?.focus({ preventScroll: true });
+}
+
+/** Há resposta a dar nesta etapa agora: aqui, ou na tela que o link abre. */
+function canGoDecide(data: CaseDetail): boolean {
+  const { stage: current, tab } = data.case;
+  const stage = data.stages.find((s) => s.stage === current);
+  if (tab !== "TO_DO" || data.pendingDecision || stage?.state !== "OPEN") return false;
+  return ["decide", "locked", "today"].includes(stageModeOf(stage));
+}
+
 interface ContentProps {
   data: CaseDetail;
   backHref: string;
@@ -283,11 +307,13 @@ function CaseContent({ data, backHref, nextHref, readAt, stale, onRetry }: Conte
   const writes = useCaseWrites(data.case.id);
   const solved = useJustSolved(data);
   const queueSignals = useQueueSignals(data);
-  const queueCaseId = useQueueContact(queueSignals);
+  const queueContact = useQueueContact(queueSignals);
   const queueAssume = useQueueAssume(queueSignals);
   const [seed, setSeed] = useState<NoteSeed | null>(null);
   // Decidi aqui: o "Pronto" da decisão já diz o resultado e tem o próprio "Próximo caso".
   const [decided, setDecided] = useState(false);
+  // O resultado sobe para o alto do caso: embaixo, a etapa seguinte aparecia antes dele.
+  const [resultSlot, setResultSlot] = useState<HTMLElement | null>(null);
   const item = data.case;
   const pending = data.pendingDecision;
   const mine = !!user && item.owner?.adminId === user.id;
@@ -306,6 +332,19 @@ function CaseContent({ data, backHref, nextHref, readAt, stale, onRetry }: Conte
     ? `/casos${filtersToQuery({ ...DEFAULT_CASE_FILTERS, companyUserId: item.company.contractorUserId })}`
     : null;
 
+  const facts = (
+    <CaseFacts
+      data={data}
+      queueCaseId={queueContact.caseId}
+      calledAbove={queueContact.sides}
+      onContact={writes.contact}
+      onQueueContact={ownAfterContact}
+      onReload={writes.reload}
+      onWriteNote={(text) => setSeed((old) => ({ text, key: (old?.key ?? 0) + 1 }))}
+    />
+  );
+  const talk = item.stage === "CONVERSATION";
+
   return (
     <article className="mx-auto max-w-5xl break-words text-sm text-[#1d1d1b]">
       {stale && (
@@ -321,9 +360,11 @@ function CaseContent({ data, backHref, nextHref, readAt, stale, onRetry }: Conte
         myAdminId={user?.id ?? null}
         backHref={backHref}
         companyFilterHref={companyFilterHref}
+        onGoDecide={canGoDecide(data) ? () => goToStage(item.stage) : null}
         onAssume={assume}
         onReload={writes.reload}
       />
+      <div ref={setResultSlot} />
       <div role="status">
         {queueSignals
           .filter((s) => queueAssume.problems[s.sourceId])
@@ -332,7 +373,7 @@ function CaseContent({ data, backHref, nextHref, readAt, stale, onRetry }: Conte
               key={s.id}
               queueCaseId={s.sourceId}
               text={queueAssume.problems[s.sourceId]}
-              linkLabel={queueSignals.length > 1 ? `Abrir na Fila: ${s.label}` : "Abrir na Fila"}
+              linkLabel={queueSignals.length > 1 ? `${OLD_SCREEN}: ${s.label}` : OLD_SCREEN}
               myAdminId={user?.id ?? null}
             />
           ))}
@@ -357,14 +398,8 @@ function CaseContent({ data, backHref, nextHref, readAt, stale, onRetry }: Conte
         onContact={ownAfterContact}
         onReload={writes.reload}
       />
-      <CaseFacts
-        data={data}
-        queueCaseId={queueCaseId}
-        onContact={writes.contact}
-        onQueueContact={ownAfterContact}
-        onReload={writes.reload}
-        onWriteNote={(text) => setSeed((old) => ({ text, key: (old?.key ?? 0) + 1 }))}
-      />
+      {/* Num pedido de suporte, a mensagem da pessoa vem primeiro. */}
+      {!talk && facts}
       <SourceNotices sources={data.sources} now={new Date()} inCase />
       {pending && <PendingNotice pending={pending} />}
       {data.stages.map((stage) => (
@@ -385,10 +420,12 @@ function CaseContent({ data, backHref, nextHref, readAt, stale, onRetry }: Conte
             links={data.links}
             nextHref={nextHref}
             listHref={backHref}
+            resultSlot={resultSlot}
             onDecided={() => setDecided(true)}
           />
         </CaseStage>
       ))}
+      {talk && facts}
       <NoteForm caseId={item.id} onSubmit={writes.note} onReload={writes.reload} seed={seed} />
       <CaseTimeline items={data.timeline} truncated={data.timelineTruncated} />
     </article>

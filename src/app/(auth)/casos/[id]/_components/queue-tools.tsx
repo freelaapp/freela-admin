@@ -34,6 +34,7 @@ import {
 import {
   callPlan,
   supportCaseActions,
+  type CallSide,
   type CallTarget,
 } from "@/modules/admin/application/support-case-actions";
 import {
@@ -51,7 +52,10 @@ import {
   useSupportCases,
 } from "@/modules/admin/application/use-support-cases";
 import type { CaseDetail, CaseSignal } from "@/modules/admin/infrastructure/cases-api";
-import type { SupportCaseDetail } from "@/modules/admin/infrastructure/support-cases-api";
+import type {
+  SupportCaseDetail,
+  SupportCaseReason,
+} from "@/modules/admin/infrastructure/support-cases-api";
 import { useAuth } from "@/modules/auth/application/use-auth";
 import { formatPhoneBr } from "@/lib/utils";
 
@@ -69,20 +73,50 @@ export function useQueueSignals(data: CaseDetail): CaseSignal[] {
     .filter((s) => s.state === "OPEN" && QUEUE_SOURCES.includes(s.source));
 }
 
+/** Os nomes que a pessoa lê aqui: a Fila do suporte saiu do menu. */
+export const OLD_SCREEN = "Abrir na tela de antes";
+
+export interface QueueContact {
+  /** O caso da Fila que recebe o contato, ou nulo: o contato fica no próprio caso. */
+  caseId: string | null;
+  /** Quem está em "Quem chamar". */
+  sides: CallSide[];
+}
+
 /**
- * O caso da Fila que recebe o contato: o da primeira pendência que ainda está aberta lá (a Central
- * leva até 2 minutos para ver que uma fechou). Nulo com todas fechadas, com a Fila desligada ou sem
+ * O caso da Fila que recebe o contato: o da primeira pendência que ainda está aberta lá (a aba leva
+ * até 2 minutos para ver que uma fechou). Nulo com todas fechadas, com a Fila desligada ou sem
  * resposta dela: aí o contato fica no próprio caso, que está de pé.
  */
-export function useQueueContact(signals: CaseSignal[]): string | null {
+export function useQueueContact(signals: CaseSignal[]): QueueContact {
   const cases = useQueries({ queries: signals.map((s) => supportCaseQueryOptions(s.sourceId)) });
-  const open = signals.find((_, i) => {
+  const now = useNow(30_000);
+  const open = signals.filter((_, i) => {
     const { data, error, isError } = cases[i];
     if (isSupportQueueDisabled(error)) return false;
     return data ? isActive(data) : !isError;
   });
-  return open?.sourceId ?? null;
+  const sides = cases.flatMap(({ data, error }) =>
+    data && isActive(data) && !isSupportQueueDisabled(error)
+      ? callPlan(data, now).targets.map((target) => target.side)
+      : [],
+  );
+  return { caseId: open[0]?.sourceId ?? null, sides };
 }
+
+/**
+ * O botão diz o que a lista mandou fazer ("Convide gente nova para a vaga"). Os outros motivos não
+ * mandam mexer na vaga: fica o nome geral.
+ */
+const TOOL_NAMES: Partial<
+  Record<SupportCaseReason, { label: string; first: "INVITE" | "RESERVES" }>
+> = {
+  NO_ONE_AVAILABLE: { label: "Convidar gente nova para a vaga", first: "INVITE" },
+  ALL_FAILED: { label: "Convidar gente nova para a vaga", first: "INVITE" },
+  QUEUE_EMPTY: { label: "Convidar quem combina com a vaga", first: "INVITE" },
+  NO_CANDIDATES: { label: "Convidar quem combina com a vaga", first: "INVITE" },
+  PRESTART_NO_REPLY: { label: "Chamar um suplente", first: "RESERVES" },
+};
 
 type ToolDialog = Extract<
   SupportCaseDialog,
@@ -177,7 +211,7 @@ function QueueTool({ signal, titled, readAt, onAssume, onOpen }: QueueToolProps)
 
   let content;
   if (data) content = <Tools item={data} now={now} onAssume={onAssume} onOpen={onOpen} />;
-  else if (isSupportQueueDisabled(error)) content = <p>A Fila do suporte está desligada.</p>;
+  else if (isSupportQueueDisabled(error)) content = <p>As ferramentas da vaga estão desligadas.</p>;
   else if (isError) {
     content = (
       <>
@@ -188,7 +222,7 @@ function QueueTool({ signal, titled, readAt, onAssume, onOpen }: QueueToolProps)
           </Button>
           <NewTabLink
             href={`/fila-do-suporte?caso=${encodeURIComponent(signal.sourceId)}`}
-            label="Abrir na Fila"
+            label={OLD_SCREEN}
           />
         </div>
       </>
@@ -245,7 +279,7 @@ function AssumeButton({ onAssume }: { onAssume: () => Promise<void> }) {
   return (
     <Button variant="outline" className={TOUCH} aria-disabled={sending} onClick={assume}>
       <Hand className="h-4 w-4 shrink-0" aria-hidden="true" />
-      {sending ? "Registrando…" : "Assumir na Fila"}
+      {sending ? "Registrando…" : "Assumir esta vaga"}
     </Button>
   );
 }
@@ -258,7 +292,7 @@ function AssumeButton({ onAssume }: { onAssume: () => Promise<void> }) {
 function NotArrivedFacts({ item, now }: { item: SupportCaseDetail; now: Date }) {
   const review = item.notArrivedReview ?? null;
   const operations = useNotArrivedVacancyOperations(item.vacancyId, review?.state === "PENDING");
-  if (!review) return <p>Não achamos o “Não chegou” desta vaga. Confira na Fila antes de decidir.</p>;
+  if (!review) return <p>Não achamos o “Não chegou” desta vaga. Confira na vaga antes de decidir.</p>;
   const outcome = notArrivedOutcomeText(review, now, item.tzShiftMinutes);
   if (outcome) return <p>{outcome}</p>;
   return (
@@ -296,7 +330,7 @@ interface ToolsProps {
 
 function Tools({ item, now, onAssume, onOpen }: ToolsProps) {
   if (!isActive(item)) {
-    return <p>A Fila já fechou esta parte. Este caso se atualiza aqui em cerca de 2 minutos.</p>;
+    return <p>Esta parte já foi fechada. Este caso se atualiza aqui em cerca de 2 minutos.</p>;
   }
   const can = supportCaseActions(item, now);
   const { targets, afterwards } = callPlan(item, now);
@@ -344,24 +378,26 @@ function Tools({ item, now, onAssume, onOpen }: ToolsProps) {
       {clock && (
         <p className={`flex gap-2 ${clock.late ? "text-[#b91c1c]" : ""}`}>
           <ClockIcon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          {clock.text}
+          {clock.late ? clock.text.replace(LATE_NEWS, "A empresa espera notícia") : clock.text}
         </p>
       )}
-      {/* Só os da Fila: o histórico do caso mistura estes com os registrados na Central. */}
       <p className="text-[#525252]">
-        {`Contatos registrados na Fila: ${item.contactsCount || "nenhum"}`}
+        {`Contatos registrados: ${item.contactsCount || "nenhum"}`}
       </p>
       <div className="flex flex-wrap gap-2">
         {can.assume && onAssume && <AssumeButton onAssume={onAssume} />}
         {can.keep && button("prestart-keep", "Manter o freelancer", UserRoundCheck, true)}
         {can.approve && button("approve", "Aprovar em nome da empresa", ShieldCheck, true)}
         {can.messages && button("messages", "Mensagens prontas", MessageSquareText)}
-        {can.tools && button("tools", "Ações da vaga", Wrench)}
+        {can.tools && button("tools", TOOL_NAMES[item.reason]?.label ?? "Ações da vaga", Wrench)}
         {can.contact && button("contact", "Registrar contato", PhoneCall)}
       </div>
     </>
   );
 }
+
+/** O começo da frase da Fila quando a hora da notícia passou ("Notícia atrasada há 10 min"). */
+const LATE_NEWS = "Notícia atrasada";
 
 const SIDES = {
   PROVIDER: { title: "Freelancer", the: "o freelancer" },
@@ -436,9 +472,21 @@ function ToolDialogs({ kind, item, onContact, onClose }: ToolDialogProps) {
     case "messages":
       return <MessagesDialog caseId={item.id} onClose={onClose} />;
     case "contact":
-      return <RecordContactDialog caseId={item.id} onRecorded={onContact} onClose={onClose} />;
-    case "tools":
-      return <CaseToolsDialog item={current} onClose={onClose} />;
+      return (
+        <RecordContactDialog
+          caseId={item.id}
+          // Com mais de um para chamar, a pessoa diz com quem falou.
+          person={callPlan(current, new Date()).targets.length > 1 ? null : undefined}
+          onRecorded={onContact}
+          onClose={onClose}
+        />
+      );
+    case "tools": {
+      const tool = TOOL_NAMES[item.reason];
+      return (
+        <CaseToolsDialog item={current} title={tool?.label} first={tool?.first} onClose={onClose} />
+      );
+    }
     case "prestart-keep":
       return <PrestartKeepDialog item={current} onClose={onClose} />;
     case "approve":

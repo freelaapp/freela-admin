@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ExternalLink } from "lucide-react";
+import { ArrowLeft, ArrowRight, ExternalLink } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
+  caseTitle,
+  dueLabel,
   momentLabel,
   ownerSince,
   whoLabel,
@@ -13,28 +15,38 @@ import {
 } from "@/modules/admin/application/cases-presentation";
 import type { CaseDetail } from "@/modules/admin/infrastructure/cases-api";
 
-import { LINK_BUTTON, ProblemNotice, TOUCH } from "../../_components/case-states";
+import { FOCUS, LINK_BUTTON, ProblemNotice, TOUCH } from "../../_components/case-states";
+import { useTabTitle } from "../../_components/use-tab-title";
 
 export interface CaseHeaderProps {
   data: CaseDetail;
   myAdminId: string | null;
   backHref: string;
   companyFilterHref: string | null;
+  /** Leva à etapa da decisão. Nulo quando não há o que decidir aqui agora. */
+  onGoDecide: (() => void) | null;
   onAssume: (takeOver: boolean) => Promise<CaseProblem | null>;
   onReload: () => void;
 }
 
 const SECTION = "space-y-2 p-4";
 
-/** Título, quem, a situação, o dono ("Pegar para mim") e os links do caso. */
+/** Título, quem, o que fazer agora, a situação, o dono ("Pegar para mim") e os links do caso. */
 export function CaseHeader(props: CaseHeaderProps) {
-  const { data, myAdminId, backHref, companyFilterHref, onAssume, onReload } = props;
+  const { data, myAdminId, backHref, companyFilterHref, onGoDecide, onAssume, onReload } = props;
   const item = data.case;
   const title = useRef<HTMLHeadingElement>(null);
   // Só ao abrir o caso: a releitura automática não pode tirar o foco de onde a pessoa está.
   useEffect(() => {
     title.current?.focus({ preventScroll: true });
   }, [item.id]);
+
+  // Vários casos abertos em abas: cada aba do navegador diz qual é o seu.
+  const heading = caseTitle(item);
+  const tabTitle = [heading, item.person?.name ?? item.company?.name, "Casos"]
+    .filter(Boolean)
+    .join(" · ");
+  useTabTitle(tabTitle);
 
   const [asking, setAsking] = useState(false);
   const [assuming, setAssuming] = useState(false);
@@ -71,6 +83,7 @@ export function CaseHeader(props: CaseHeaderProps) {
   const conflict = problem?.code === "CASE_ALREADY_ASSUMED" ? problem : null;
   const mine = !!item.owner && item.owner.adminId === myAdminId;
   const other = item.owner && !mine ? item.owner : null;
+  const closed = item.tab === "CLOSED";
   const since = item.owner ? ownerSince(data.timeline, item.owner.name) : null;
   const sinceText = since ? ` desde ${momentLabel(since, new Date())}` : "";
   const owner = !item.owner
@@ -79,12 +92,12 @@ export function CaseHeader(props: CaseHeaderProps) {
       ? `Com você${sinceText}`
       : `Com ${item.owner.name}${sinceText}`;
   const situation =
-    item.tab === "CLOSED" && item.closed
+    closed && item.closed
       ? item.closed.label
       : item.tab === "WAITING" && item.waiting
         ? item.waiting.label
-        : (item.due?.label ?? "Sem prazo definido");
-  const overdue = item.tab !== "CLOSED" && !!item.due?.overdue;
+        : dueLabel(item);
+  const overdue = !closed && !!item.due?.overdue;
   const tags = [
     item.isLegacy ? "Antigo" : null,
     item.reopenCount === 1 ? "Reaberto" : null,
@@ -99,20 +112,37 @@ export function CaseHeader(props: CaseHeaderProps) {
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Voltar para a lista
       </Link>
-      <h1 ref={title} tabIndex={-1} className="text-xl font-bold focus:outline-none">
-        {item.title}
+      <h1
+        ref={title}
+        tabIndex={-1}
+        className={`rounded text-xl font-bold [overflow-wrap:anywhere] ${FOCUS}`}
+      >
+        {heading}
       </h1>
       {who && <p className="text-[#525252]">{who}</p>}
+      {!closed && item.nextAction && (
+        <p className="flex gap-2 text-base font-semibold">
+          <ArrowRight className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{item.nextAction}</span>
+        </p>
+      )}
+      {!closed && item.also && <p>{item.also}</p>}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <p>
-          <span className={overdue ? "text-[#b91c1c]" : undefined}>{situation}</span> · {owner}
+          <span className={overdue ? "text-[#b91c1c]" : undefined}>{situation}</span>
+          {!(closed && !item.owner) && ` · ${owner}`}
         </p>
-        {!item.owner && !conflict && (
-          <Button variant="secondary" className={TOUCH} disabled={assuming} onClick={(event) => assume(false, event.currentTarget)}>
+        {onGoDecide && (
+          <Button variant="secondary" className={TOUCH} onClick={onGoDecide}>
+            Ir para a decisão
+          </Button>
+        )}
+        {!closed && !item.owner && !conflict && (
+          <Button variant="outline" className={TOUCH} disabled={assuming} onClick={(event) => assume(false, event.currentTarget)}>
             {assuming ? "Registrando…" : "Pegar para mim"}
           </Button>
         )}
-        {other && !asking && !conflict && (
+        {!closed && other && !asking && !conflict && (
           <Button variant="outline" className={TOUCH} onClick={() => setAsking(true)}>
             Pegar de {other.name}
           </Button>

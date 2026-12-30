@@ -180,7 +180,7 @@ describe("callPlan: quem chamar, na ordem", () => {
     expect(targets[1].hint).toBe("Só se o freelancer não for e não houver suplente.");
     expect(targets[1].message).toBe("");
     expect(afterwards).toBe(
-      "Vai: “Manter o freelancer”. Não vai ou não atende: chame um suplente em “Ações da vaga”.",
+      "Vai: “Manter o freelancer”. Não vai ou não atende: “Chamar um suplente”.",
     );
   });
 

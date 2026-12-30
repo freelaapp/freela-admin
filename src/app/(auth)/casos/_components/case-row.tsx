@@ -13,6 +13,7 @@ import {
 
 import {
   TAB_LABELS,
+  caseTitle,
   dayLabel,
   dueLabel,
   whoLabel,
@@ -85,7 +86,7 @@ export function CaseRow({ item, href, selected, myAdminId, showTab }: CaseRowPro
         <span className="flex gap-2 font-semibold">
           <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="min-w-0 [overflow-wrap:anywhere]">
-            {item.request?.subject ?? item.title}
+            {caseTitle(item)}
           </span>
         </span>
         {who && <span className="block text-[#525252]">{who}</span>}

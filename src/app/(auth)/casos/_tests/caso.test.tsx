@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
 
 import {
+  caseChoice,
   caseDetail,
   caseItem,
   casePage,
@@ -41,6 +42,7 @@ vi.mock("@/modules/auth/application/use-auth", () => ({
 }));
 vi.mock("@/modules/admin/application/use-support-requests", () => ({
   useSupportRequestsEnabled: () => ({ enabled: false, isLoading: false }),
+  useSupportRequest: () => ({ data: undefined, isError: false }),
 }));
 
 import CasePage from "../[id]/page";
@@ -348,6 +350,16 @@ describe("caso aberto (fatia 3c)", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Você pode ligar, anotar e pegar o caso.")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Decidir em/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ir para a decisão" })).toBeNull();
+    cleanup();
+    qc.clear();
+    // Em Dinheiro a própria frase da API já diz o que dá para fazer: uma vez só.
+    const own = "Quem tem Financeiro resolve. Você pode ligar e anotar.";
+    await show(
+      caseDetail({ stages: [caseStage({ stage: "MONEY", canDecide: false, blockedReason: own })] }),
+    );
+    expect(screen.getByText(own)).toBeInTheDocument();
+    expect(screen.queryByText("Você pode ligar, anotar e pegar o caso.")).toBeNull();
   });
 
   it("etapa resolvida é uma linha, com os detalhes dentro", async () => {
@@ -419,7 +431,7 @@ describe("caso aberto (fatia 3c)", () => {
       caseDetail({
         timeline: [
           { ...first, noteErased: true },
-          { ...second, note: "Ligou <b>cedo</b>", origin: "QUEUE_CONTACT" },
+          { ...second, note: "Ligou <b>cedo</b> https://exemplo.test/link-comprido", origin: "QUEUE_CONTACT" },
           ...rest,
         ],
         timelineTruncated: true,
@@ -427,8 +439,9 @@ describe("caso aberto (fatia 3c)", () => {
     );
     const history = region("Histórico");
     expect(history).toHaveTextContent("Texto removido: conta excluída.");
-    expect(history).toHaveTextContent("na Fila do suporte");
-    expect(history).toHaveTextContent('"Ligou <b>cedo</b>"');
+    expect(history).not.toHaveTextContent(/Fila/);
+    const long = within(history).getByText(/"Ligou <b>cedo<\/b> https/);
+    expect(long.className).toContain("[overflow-wrap:anywhere]");
     expect(within(history).getAllByRole("listitem")).toHaveLength(10);
     fireEvent.click(screen.getByRole("button", { name: "Ver o histórico inteiro (12)" }));
     expect(within(history).getAllByRole("listitem")).toHaveLength(12);
@@ -665,13 +678,13 @@ describe("caso aberto (fatia 3c)", () => {
   it("caso que não existe e endereço estranho (sem chamar a API)", async () => {
     api.getCase.mockRejectedValue(httpError(404, "CASE_NOT_FOUND"));
     renderPage();
-    expect(await screen.findByText("Não achamos este caso.")).toBeInTheDocument();
+    expect(await screen.findByText("Não achamos este caso, ou ele é de uma área que você não acessa.")).toBeInTheDocument();
     cleanup();
     qc.clear();
     api.getCase.mockClear();
     nav.id = "<x>";
     renderPage();
-    expect(screen.getByText("Não achamos este caso.")).toBeInTheDocument();
+    expect(screen.getByText("Não achamos este caso, ou ele é de uma área que você não acessa.")).toBeInTheDocument();
     expect(api.getCase).not.toHaveBeenCalled();
   });
 
@@ -679,14 +692,15 @@ describe("caso aberto (fatia 3c)", () => {
     api.getCase.mockRejectedValue(httpError(404, "CASE_NOT_FOUND"));
     renderPage();
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Não achamos este caso." }),
+      await screen.findByRole("heading", { level: 1, name: "Não achamos este caso, ou ele é de uma área que você não acessa." }),
     ).toHaveFocus();
+    expect(screen.getByText("Peça a quem mandou o link ou volte para a lista.")).toBeInTheDocument();
   });
 
   it("Central desligada mostra o aviso", async () => {
     api.getCase.mockRejectedValue(httpError(404, "FEATURE_DISABLED"));
     renderPage();
-    expect(await screen.findByText("A Central ainda não está ligada.")).toBeInTheDocument();
+    expect(await screen.findByText("A aba Casos ainda não está ligada.")).toBeInTheDocument();
   });
 
   it("erro sem nada na tela tenta de novo; erro ao reler mantém o caso", async () => {
@@ -722,7 +736,7 @@ describe("caso aberto (fatia 3c)", () => {
         ],
       }),
     );
-    expect(screen.getByText("Saque: não atualiza.")).toBeInTheDocument();
+    expect(screen.getByText(/^Saque: não atualiza\. Pode faltar alguma coisa neste caso/)).toBeInTheDocument();
   });
 
   it("fechado diz por quê e deixa anotar", async () => {
@@ -741,5 +755,149 @@ describe("caso aberto (fatia 3c)", () => {
     );
     expect(screen.getByText(/Fechou porque a falta foi confirmada/)).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Anotar" })).toBeInTheDocument();
+  });
+});
+
+describe("o caso depois da revisão de tela", () => {
+  const todo = { nextAction: "Ligue para os dois e marque se ele foi", waited: "Esperando há 2 dias" };
+
+  it("o que fazer agora vem do alto, com atalho para a decisão", async () => {
+    await show(caseDetail({ case: { ...todo, also: "Também espera conversa" } }));
+    expect(screen.getByText(todo.nextAction)).toBeInTheDocument();
+    expect(screen.getByText("Também espera conversa")).toBeInTheDocument();
+    expect(screen.getByText(/^Esperando há 2 dias$/)).toBeInTheDocument();
+    const go = screen.getByRole("button", { name: "Ir para a decisão" });
+    expect(go.className).toContain("bg-[#1d1d1b]");
+    expect(screen.getByRole("button", { name: "Pegar para mim" }).className).not.toContain(
+      "bg-[#1d1d1b]",
+    );
+    fireEvent.click(go);
+    expect(screen.getByRole("heading", { level: 2, name: "Presença" })).toHaveFocus();
+  });
+
+  it("com o sistema cuidando ou esperando resposta, não há decisão para onde ir", async () => {
+    await show(caseDetail({ case: { ...todo, tab: "WATCHING" }, stages: [caseStage({ state: "WATCHING" })] }));
+    expect(screen.queryByRole("button", { name: "Ir para a decisão" })).toBeNull();
+  });
+
+  it("caso resolvido não manda fazer nada nem oferece Pegar", async () => {
+    const closed = {
+      at: "2026-12-29T17:05:00.000Z",
+      by: "ADMIN" as const,
+      adminName: "Bruna",
+      label: "Fechou porque a pessoa recebeu advertência",
+    };
+    await show(
+      caseDetail({ case: { ...todo, tab: "CLOSED", closed }, stages: [caseStage({ state: "DONE" })] }),
+    );
+    expect(screen.queryByText(todo.nextAction)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Pegar|Ir para a decisão/ })).toBeNull();
+    expect(screen.queryByText(/Sem responsável/)).toBeNull();
+    cleanup();
+    qc.clear();
+    const owner = { adminId: "adm-2", name: "Fulana" };
+    await show(caseDetail({ case: { tab: "CLOSED", closed, owner } }));
+    expect(screen.queryByRole("button", { name: /Pegar/ })).toBeNull();
+  });
+
+  it("a aba do navegador leva o nome do caso, e volta ao que era", async () => {
+    document.title = "Freela Admin";
+    const view = await show(caseDetail());
+    expect(document.title).toBe("Faltou ou não? Garçom, 28/12, 18h · Freelancer Exemplo · Casos");
+    view.unmount();
+    expect(document.title).toBe("Freela Admin");
+  });
+
+  it("conversa: o título é o assunto, com quem pediu, e a mensagem vem antes do contato", async () => {
+    await show(
+      caseDetail({
+        case: {
+          kind: "CONVERSATION",
+          stage: "CONVERSATION",
+          title: "Pedido de suporte",
+          person: null,
+          request: { subject: "Não recebi o pagamento de sábado", from: "COMPANY", name: "Rita" },
+        },
+        stages: [caseStage({ stage: "CONVERSATION" })],
+      }),
+    );
+    const title = screen.getByRole("heading", { level: 1, name: "Não recebi o pagamento de sábado" });
+    expect(title.nextElementSibling).toHaveTextContent("Empresa · Bar Exemplo · Rita");
+    expect(document.body).not.toHaveTextContent(/Ninguém identificado|Nada registrado\.|O que cada lado disse/);
+    const talk = region("Conversas");
+    const contact = region("Contato");
+    expect(talk.compareDocumentPosition(contact) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("link comprido no texto da empresa quebra, em vez de alargar a tela", async () => {
+    const text = `Escreveu: "https://exemplo.test/${"a".repeat(120)}"`;
+    await show(caseDetail({ facts: [{ side: "COMPANY", text, at: null, known: true }] }));
+    const line = screen.getByText(text);
+    expect(line.className).toContain("[overflow-wrap:anywhere]");
+    const block = line.closest("div")!;
+    expect(block.className).toContain("min-w-0");
+    expect(block.parentElement!.className).toMatch(/\bgrid-cols-1\b/);
+    // Nada do sistema: o bloco dele não aparece vazio.
+    expect(screen.queryByRole("heading", { name: "Sistema" })).toBeNull();
+  });
+
+  it("o contato registrado aparece no lado de quem falou", async () => {
+    const said = (id: string, text: string) => ({ ...lines(1)[0], id, text });
+    await show(
+      caseDetail({
+        facts: [{ side: "PROVIDER", text: "Não respondeu", at: null, known: false }],
+        timeline: [
+          said("c-2", "falou com a empresa por telefone: vai retornar"),
+          said("c-1", "ligou para a empresa e não atenderam"),
+        ],
+      }),
+    );
+    const facts = region("O que cada lado disse");
+    expect(facts).toHaveTextContent(/Fulana falou com a empresa por telefone: vai retornar/);
+    expect(facts).not.toHaveTextContent("ligou para a empresa");
+    expect(facts).not.toHaveTextContent("Nada registrado.");
+  });
+
+  it("Ligar e os botões de contato têm espaço entre eles", async () => {
+    await show(quickDetail());
+    const group = screen.getByRole("group", { name: "Contato com a empresa" });
+    const call = within(group).getByRole("link", { name: /^Ligar/ });
+    expect(call.parentElement!.className).toMatch(/flex-wrap.*gap-2/);
+    expect(call.parentElement).toContainElement(
+      within(group).getByRole("button", { name: "Falei por telefone" }),
+    );
+  });
+
+  it("a conferência de uma decisão diz o que falta e leva ao Financeiro", async () => {
+    await show(
+      caseDetail({
+        stages: [
+          caseStage({
+            nextStep: "Veja no Financeiro por que o pagamento não saiu",
+            signals: [
+              caseSignal({
+                source: "EFFECT_CHECK",
+                label: "O pagamento do freelancer não saiu",
+                today: { label: "Financeiro", path: "/financeiro", warning: null },
+              }),
+            ],
+            choices: [
+              caseChoice({
+                choice: "EFFECT_REVIEWED",
+                label: "Marcar como conferido",
+                confirmLabel: "Marcar como conferido",
+                amountInCents: null,
+              }),
+            ],
+          }),
+        ],
+      }),
+    );
+    const presence = region("Presença");
+    expect(presence).toHaveTextContent("O pagamento do freelancer não saiu");
+    expect(
+      within(presence).getByRole("link", { name: "Ver no Financeiro (abre em outra aba)" }),
+    ).toHaveAttribute("href", "/financeiro");
+    expect(presence).not.toHaveTextContent("Depois de decidir lá");
   });
 });

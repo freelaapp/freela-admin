@@ -8,7 +8,7 @@ import type { CaseChoiceView, CaseGroup } from "@/modules/admin/infrastructure/c
 
 import { DecisionProblem, TOUCH } from "../../_components/case-states";
 import { EffectList } from "./effect-list";
-import { NoteField } from "./note-field";
+import { NoteField, shortNote } from "./note-field";
 
 interface Props {
   caseId: string;
@@ -75,7 +75,10 @@ export function AsideForm(props: AsideProps) {
   if (state.kind === "done") {
     return (
       <div role="status" className="space-y-2">
-        <p>{state.outcome?.message ?? props.sent}</p>
+        {/* Deu certo: os efeitos já dizem o que aconteceu, e a frase repetiria. */}
+        {(state.outcome?.result !== "CONFIRMED" || state.outcome.effects.length === 0) && (
+          <p>{state.outcome?.message ?? props.sent}</p>
+        )}
         {!!state.outcome?.effects.length && <EffectList effects={state.outcome.effects} />}
       </div>
     );
@@ -105,8 +108,9 @@ export function AsideForm(props: AsideProps) {
   };
   const submit = () => {
     if (!option) return;
-    if (note.trim().length < MIN) {
-      setError(`Escreva o motivo, com pelo menos ${MIN} letras.`);
+    const short = shortNote(note, MIN);
+    if (short) {
+      setError(short);
       field.current?.focus();
       return;
     }
@@ -116,6 +120,7 @@ export function AsideForm(props: AsideProps) {
 
   return (
     <form
+      noValidate
       className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();

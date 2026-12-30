@@ -20,6 +20,13 @@ export interface NoteFieldProps {
   onChange: (value: string) => void;
 }
 
+/** "Escreva pelo menos 10 letras. Faltam 4.", ou nulo se já basta. */
+export function shortNote(text: string, min: number): string | null {
+  const missing = min - text.trim().length;
+  if (missing <= 0) return null;
+  return `Escreva pelo menos ${min} letras. ${missing === 1 ? "Falta" : "Faltam"} ${missing}.`;
+}
+
 /** O campo nunca corta o que foi digitado em 500: o teto menor é conferido no envio. */
 const HARD_MAX = 1000;
 

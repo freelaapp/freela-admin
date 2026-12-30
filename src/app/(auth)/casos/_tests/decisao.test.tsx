@@ -107,7 +107,10 @@ const comeBack = async () => {
 const online = (value: boolean) =>
   vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(value);
 
+const scrolled = vi.fn();
 beforeEach(() => {
+  scrolled.mockReset();
+  Element.prototype.scrollIntoView = scrolled;
   qc = new QueryClient();
   Object.values(api).forEach((fn) => fn.mockReset());
 });
@@ -149,10 +152,13 @@ describe("decidir Presença (fatia 4b)", () => {
     fireEvent.click(radio("Faltou"));
     write("  curto  ");
     confirm();
-    expect(
-      screen.getByText("Escreva o que você conferiu, com pelo menos 10 letras."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Escreva pelo menos 10 letras. Faltam 5.")).toBeInTheDocument();
+    // Sem isto o navegador mostra o balão dele, no idioma dele, e a frase da tela não aparece.
+    expect(note().closest("form")).toHaveAttribute("novalidate");
     expect(note()).toHaveFocus();
+    write("nove  let");
+    confirm();
+    expect(screen.getByText("Escreva pelo menos 10 letras. Falta 1.")).toBeInTheDocument();
     expect(api.decideCase).not.toHaveBeenCalled();
   });
 
@@ -229,6 +235,10 @@ describe("decidir Presença (fatia 4b)", () => {
     online(false);
     confirm();
     expect(screen.getByRole("alert")).toHaveTextContent("Nada foi enviado");
+    // No celular o botão fica preso embaixo da tela: o aviso vai preso junto com ele.
+    expect(screen.getByRole("alert").closest('[class*="sticky"]')).toContainElement(
+      screen.getByRole("button", { name: faltou.confirmLabel }),
+    );
     expect(note()).toHaveValue("Falei com a empresa.");
     expect(api.decideCase).not.toHaveBeenCalled();
   });
@@ -252,6 +262,17 @@ describe("decidir Presença (fatia 4b)", () => {
     expect(
       screen.getByText("Esta decisão já tinha sido registrada. Nada foi repetido."),
     ).toBeInTheDocument();
+  });
+
+  it("a recusa que aponta o texto leva o foco para ele", async () => {
+    await show();
+    fill();
+    api.decideCase.mockRejectedValue(
+      httpError(422, "CASE_NOTE_REQUIRED", "Conte o que você conferiu."),
+    );
+    confirm();
+    expect(await screen.findByText("Conte o que você conferiu.")).toBeInTheDocument();
+    await waitFor(() => expect(note()).toHaveFocus());
   });
 
   it("sem resposta, o botão de tentar de novo fica mesmo se a etapa fechar na releitura", async () => {
@@ -400,7 +421,13 @@ describe("decidir Presença (fatia 4b)", () => {
     });
     api.decideCase.mockResolvedValue(answered({}, after));
     confirm();
-    expect(await screen.findByRole("heading", { name: "Pronto" })).toBeInTheDocument();
+    const ready = await screen.findByRole("heading", { name: "Pronto" });
+    // No alto do caso: embaixo, a etapa seguinte aparecia antes do resultado desta.
+    expect(
+      ready.compareDocumentPosition(screen.getByRole("heading", { name: "Presença" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(scrolled).toHaveBeenCalled();
     // Na última linha, o próximo é o anterior.
     const next = screen.getByRole("link", { name: "Próximo caso" });
     expect(next).toHaveAttribute("href", "/casos/caso-0");
@@ -408,6 +435,7 @@ describe("decidir Presença (fatia 4b)", () => {
     expect(screen.getAllByRole("link", { name: "Próximo caso" })).toHaveLength(1);
     expect(screen.getAllByText("A falta foi registrada.")).toHaveLength(1);
     click("Ver este caso");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
     expect(screen.getByText("Última decisão: Faltou, por Bruna", { exact: false })).toBeVisible();
   });
 
@@ -515,7 +543,7 @@ describe("opções travadas", () => {
     expect(screen.getByText(/Não conseguimos calcular o que acontece/)).toBeInTheDocument();
   });
 
-  it("duas pendências: um grupo para cada, e marcar num desmarca o outro", async () => {
+  it("duas pendências: uma pergunta por vez, e a outra fica a um toque", async () => {
     const contest = caseChoice({
       choice: "COMPANY_CONTEST_ANSWERED",
       signalId: "sig-2",
@@ -534,10 +562,47 @@ describe("opções travadas", () => {
         ],
       }),
     );
-    expect(screen.getAllByRole("group", { name: /\?$/ })).toHaveLength(2);
+    const groups = () => screen.getAllByRole("group", { name: /\?$/ });
+    expect(groups()).toHaveLength(1);
+    expect(screen.getAllByRole("radio")).toHaveLength(1);
+    expect(screen.getByText("Este caso tem mais 1 pergunta. Responda uma por vez.")).toBeVisible();
     fireEvent.click(radio("Faltou"));
+
+    click("Já respondeu a reclamação da empresa?");
+    expect(groups()).toHaveLength(1);
+    expect(groups()[0]).toHaveFocus();
+    // O que estava marcado na outra pergunta não sai no envio desta.
+    expect(radio("Marcar a reclamação como respondida")).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Escolha uma resposta" })).toBeDisabled();
+
+    // Quem volta acha a resposta como deixou.
+    click("O freelancer foi?");
+    expect(radio("Faltou")).toBeChecked();
+    click("Já respondeu a reclamação da empresa?");
     fireEvent.click(radio("Marcar a reclamação como respondida"));
-    expect(radio("Faltou")).not.toBeChecked();
+    write();
+    api.decideCase.mockResolvedValue(answered());
+    click("Marcar a reclamação como respondida");
+    await waitFor(() => expect(api.decideCase).toHaveBeenCalledTimes(1));
+    expect(sentBody()).toMatchObject({ choice: "COMPANY_CONTEST_ANSWERED", signalId: "sig-2" });
+  });
+
+  it("o que é igual em todas as respostas é dito uma vez, acima delas", async () => {
+    const free = { money: "Nada muda no dinheiro.", penalty: "Nenhuma." };
+    const one = { ...faltou, effects: { ...faltou.effects, ...free } };
+    const two = { ...compareceu, effects: { ...compareceu.effects, ...free } };
+    await show(stage([one, two]));
+    expect(screen.getAllByText("Nenhuma resposta mexe em dinheiro ou punição.")).toHaveLength(1);
+    expect(screen.queryByText(/^(Dinheiro|Punição):/)).toBeNull();
+    expect(screen.getByRole("group", { name: "O freelancer foi?" })).toHaveAccessibleDescription(
+      "Nenhuma resposta mexe em dinheiro ou punição.",
+    );
+    cleanup();
+    qc.clear();
+    // Só a punição é igual: o dinheiro continua em cada uma.
+    await show(stage([{ ...one, effects: { ...one.effects, money: "Volta R$ 120,00." } }, two]));
+    expect(screen.getByText("Nenhuma resposta mexe em punição.")).toBeInTheDocument();
+    expect(screen.getAllByText(/^Dinheiro:/)).toHaveLength(2);
   });
 
   it("só a conferência da Central: a outra pendência continua com o link de hoje", async () => {

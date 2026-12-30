@@ -25,7 +25,7 @@ const LINES: { key: keyof CaseChoiceView["effects"]; title: string }[] = [
 
 /**
  * "Desfazer esta decisão": só quando a API manda `UNDO_PENALTY`, um por falta. Vale também para
- * decisão tomada em Ocorrências, por isso não depende da "Última decisão" da Central.
+ * decisão tomada em Ocorrências, por isso não depende da "Última decisão" da aba.
  */
 export function UndoForms({ stage, hidden, ...shared }: Props) {
   const options = stage.choices.filter((c) => c.choice === "UNDO_PENALTY" && c.enabled);

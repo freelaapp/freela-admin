@@ -66,7 +66,7 @@ export function supportCaseActions(item: SupportCaseItem, now: Date): SupportCas
 
 // ─── Quem chamar ────────────────────────────────────────────────────────────
 
-type CallSide = "PROVIDER" | "COMPANY";
+export type CallSide = "PROVIDER" | "COMPANY";
 
 export interface CallTarget {
   side: CallSide;
@@ -176,7 +176,7 @@ export function callPlan(detail: SupportCaseDetail, now: Date): CallPlan {
   let afterwards: string | null = null;
   if (noReply) {
     afterwards =
-      "Vai: “Manter o freelancer”. Não vai ou não atende: chame um suplente em “Ações da vaga”.";
+      "Vai: “Manter o freelancer”. Não vai ou não atende: “Chamar um suplente”.";
   } else if (presence) {
     afterwards = "Com a resposta, decida em Presença, nesta página.";
   } else if (reason === "NO_SHOW" && detail.people.some((p) => p.role === "PRINCIPAL" && p.phone)) {

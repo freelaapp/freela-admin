@@ -142,6 +142,8 @@ describe("lista de casos (fatia 3b)", () => {
     await screen.findByRole("link", { name: /Faltou ou não\?/ });
     expect(screen.getByRole("heading", { level: 1, name: "Casos" })).toBeInTheDocument();
     expect(screen.getByText("Mostrando 1 de 115 casos")).toBeInTheDocument();
+    // A aba do navegador diz onde a pessoa está.
+    expect(document.title).toBe("Casos");
     expect(await screen.findByText(/1 é para agora · 3 passaram do prazo/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "O sistema resolveu 4 hoje" })).toHaveAttribute(
       "href",

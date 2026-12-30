@@ -91,7 +91,7 @@ describe("pegar vale na Central e na Fila", () => {
   const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
   const taken = () => screen.findByText("Este caso está com você.");
   const notice = () => screen.queryByText(/Você pegou o caso, mas/);
-  const FAILED = /Você pegou o caso, mas a Fila não atualizou\. Abra a Fila e toque em Assumir\./;
+  const FAILED = /Você pegou o caso, mas a vaga não ficou no seu nome\. Toque em Assumir esta vaga\./;
   const staffing = (...signals: Parameters<typeof caseSignal>[0][]) =>
     caseDetail({
       stages: [
@@ -161,7 +161,7 @@ describe("pegar vale na Central e na Fila", () => {
     expect(await screen.findByText(FAILED)).toBeInTheDocument();
     expect(screen.getByText(/Com você/)).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Abrir na Fila (abre em outra aba)" }),
+      screen.getByRole("link", { name: "Abrir na tela de antes (abre em outra aba)" }),
     ).toHaveAttribute("href", "/fila-do-suporte?caso=fila-1");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(notice()!.closest('[role="status"]')).not.toBeNull();
@@ -188,7 +188,7 @@ describe("pegar vale na Central e na Fila", () => {
     press("Pegar para mim");
     expect(await screen.findAllByText(FAILED)).toHaveLength(1);
     expect(
-      screen.getByRole("link", { name: "Abrir na Fila: Sem suplente (abre em outra aba)" }),
+      screen.getByRole("link", { name: "Abrir na tela de antes: Sem suplente (abre em outra aba)" }),
     ).toHaveAttribute("href", "/fila-do-suporte?caso=al-2");
   });
 
@@ -202,7 +202,7 @@ describe("pegar vale na Central e na Fila", () => {
     await waitFor(() => expect(api.assumeCase).toHaveBeenCalledWith("caso-1", true));
     await waitFor(() => expect(notice()).not.toBeNull());
     expect(notice()).toHaveTextContent(
-      "Você pegou o caso, mas na Fila ele continua com outra pessoa. Fulana já assumiu este caso às 14h05. Avise que agora é com você.",
+      "Você pegou o caso, mas a vaga continua com outra pessoa. Fulana já assumiu este caso às 14h05. Avise que agora é com você.",
     );
     expect(notice()).not.toHaveTextContent("toque em Assumir");
   });
@@ -250,7 +250,7 @@ describe("pegar vale na Central e na Fila", () => {
 
 describe("o caso já é meu, e a Fila ainda está sem dono", () => {
   const mine = { adminId: "adm-1", name: "Bruna Lima" };
-  const button = () => screen.queryByRole("button", { name: "Assumir na Fila" });
+  const button = () => screen.queryByRole("button", { name: "Assumir esta vaga" });
   const notice = () => screen.queryByText(/Você pegou o caso, mas/);
   /** A Fila passa para a pessoa quando aceita o pedido. */
   const queueAccepts = () =>
@@ -292,8 +292,8 @@ describe("o caso já é meu, e a Fila ainda está sem dono", () => {
     );
     queueAccepts();
     const second = within(screen.getByRole("group", { name: "Alarme al-2" }));
-    expect(screen.getAllByRole("button", { name: "Assumir na Fila" })).toHaveLength(1);
-    fireEvent.click(second.getByRole("button", { name: "Assumir na Fila" }));
+    expect(screen.getAllByRole("button", { name: "Assumir esta vaga" })).toHaveLength(1);
+    fireEvent.click(second.getByRole("button", { name: "Assumir esta vaga" }));
     await waitFor(() => expect(queue.assumeSupportCase.mock.calls).toEqual([["al-2"]]));
   });
 
@@ -327,7 +327,7 @@ describe("o caso já é meu, e a Fila ainda está sem dono", () => {
 
 describe("histórico desta pessoa", () => {
   const LINE =
-    "Últimos 90 dias, em Empresas: 2 faltas sem aviso · 1 desistência em cima da hora · 1 suspensão.";
+    "Últimos 90 dias: 2 faltas sem aviso · 1 desistência em cima da hora · 1 suspensão.";
   const occurrence = (over: Parameters<typeof caseSignal>[0] = {}) =>
     caseSignal({ id: "sig-o", source: "OCCURRENCE", sourceId: "falta-1", today: null, ...over });
   const penalty = (signal = occurrence()) =>

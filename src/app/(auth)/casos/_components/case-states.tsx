@@ -21,10 +21,12 @@ import { useAuth } from "@/modules/auth/application/use-auth";
 import type { AdminPermission } from "@/modules/auth/domain/permissions";
 import { cn } from "@/lib/utils";
 
-/** Foco que se vê sobre branco e alvo de 44 px no toque, nas telas da Central. */
+/** Foco que se vê sobre branco e alvo de 44 px no toque, nas telas da aba Casos. */
 export const FOCUS =
   "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#8a5300] focus-visible:ring-0";
-export const TOUCH = `min-h-11 lg:min-h-9 ${FOCUS}`;
+/** Botão desligado que se lê: ele costuma dizer o que falta. */
+const DISABLED = "disabled:bg-[#e5e5e5] disabled:text-[#404040] disabled:opacity-100";
+export const TOUCH = `min-h-11 lg:min-h-9 ${FOCUS} ${DISABLED}`;
 export const LINK_BUTTON = `inline-flex items-center font-medium underline underline-offset-2 ${TOUCH}`;
 
 export function CasesSkeleton() {

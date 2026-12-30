@@ -15,7 +15,7 @@ import {
 import type { CaseSignal, CaseStageView } from "@/modules/admin/infrastructure/cases-api";
 import { cn } from "@/lib/utils";
 
-import { TOUCH } from "../../_components/case-states";
+import { FOCUS, TOUCH } from "../../_components/case-states";
 
 export interface CaseStageProps {
   stage: CaseStageView;
@@ -38,7 +38,10 @@ function useCameBack(clicked: boolean): boolean {
   return back;
 }
 
-/** "Decidir em …", com o aviso antes quando lá a resposta atinge outra pessoa. */
+/** Nestas não se decide na outra tela: vai-se lá conferir. */
+const TO_CHECK = ["EFFECT_CHECK", "REFUND_PENDING"];
+
+/** "Decidir em …" ou "Ver no …", com o aviso antes quando lá a resposta atinge outra pessoa. */
 export function TodayLink({ signal, onOpen }: { signal: CaseSignal; onOpen: () => void }) {
   const today = signal.today;
   if (!today) {
@@ -73,7 +76,7 @@ export function TodayLink({ signal, onOpen }: { signal: CaseSignal; onOpen: () =
           aria-describedby={today.warning ? warningId : undefined}
           onClick={onOpen}
         >
-          Decidir em {today.label}
+          {TO_CHECK.includes(signal.source) ? "Ver no" : "Decidir em"} {today.label}
           <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="sr-only"> (abre em outra aba)</span>
         </Link>
@@ -132,7 +135,7 @@ export function CaseStage({ stage, isCurrent, deciding, children }: CaseStagePro
       className="space-y-3 border-t border-[#e5e5e5] p-4"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id={headingId} tabIndex={-1} className="text-base font-semibold focus:outline-none">
+        <h2 id={headingId} tabIndex={-1} className={`rounded text-base font-semibold ${FOCUS}`}>
           {GROUP_LABELS[stage.stage]}
         </h2>
         <span className="text-[#525252]">{STAGE_STATE_LABELS[stage.state]}</span>
@@ -169,15 +172,23 @@ export function CaseStage({ stage, isCurrent, deciding, children }: CaseStagePro
             {open.map((s) => (
               <li key={s.id} className="space-y-2">
                 <p>{signalLine(s)}</p>
-                {byLink && !covered.has(s.id) && (
-                  <TodayLink signal={s} onOpen={() => setClicked(s.id)} />
+                {/* O que se confere em outra tela leva o link mesmo com a resposta aqui embaixo. */}
+                {byLink && (!covered.has(s.id) || (TO_CHECK.includes(s.source) && s.today)) && (
+                  <TodayLink
+                    signal={s}
+                    onOpen={() => !TO_CHECK.includes(s.source) && setClicked(s.id)}
+                  />
                 )}
               </li>
             ))}
           </ul>
           {byLink &&
             open.some(
-              (s) => !covered.has(s.id) && s.today && s.today.warning !== undefined,
+              (s) =>
+                !covered.has(s.id) &&
+                !TO_CHECK.includes(s.source) &&
+                s.today &&
+                s.today.warning !== undefined,
             ) && (
             <p className="text-[#525252]">
               Abre em outra aba. Depois de decidir lá, este caso se atualiza aqui em cerca de 2
@@ -194,7 +205,10 @@ export function CaseStage({ stage, isCurrent, deciding, children }: CaseStagePro
               <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <div>
                 <p>{stage.blockedReason}</p>
-                <p>Você pode ligar, anotar e pegar o caso.</p>
+                {/* Em Dinheiro a frase da API já diz isto. */}
+                {!stage.blockedReason?.includes("Você pode") && (
+                  <p>Você pode ligar, anotar e pegar o caso.</p>
+                )}
               </div>
             </div>
           )}

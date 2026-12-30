@@ -1,6 +1,7 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { ExternalLink, Lock } from "lucide-react";
 
@@ -9,8 +10,11 @@ import { WithdrawalNotSentCheck } from "@/app/(auth)/financeiro/_components/with
 import {
   legendOf,
   momentLabel,
+  plural,
+  sharedEffects,
   stageModeOf,
   todayOf,
+  type SharedEffects,
 } from "@/modules/admin/application/cases-presentation";
 import {
   missingDetail,
@@ -29,6 +33,7 @@ import { cn } from "@/lib/utils";
 
 import { DecisionProblem, FOCUS, LINK_BUTTON, TOUCH } from "../../_components/case-states";
 import { TodayLink } from "./case-stage";
+import { returnFocus } from "./contact-form";
 import {
   ConversationThread,
   PhotoHint,
@@ -36,7 +41,7 @@ import {
   type Conversation,
 } from "./conversation";
 import { EffectList } from "./effect-list";
-import { NoteField } from "./note-field";
+import { NoteField, shortNote } from "./note-field";
 import { PenaltyFields } from "./penalty-fields";
 import { ReopenForm } from "./reopen-form";
 import { UndoForms } from "./undo-forms";
@@ -54,6 +59,8 @@ export interface DecisionPanelProps {
   links: CaseDetail["links"];
   nextHref: string | null;
   listHref: string;
+  /** O lugar do resultado, no alto do caso. Sem ele, o resultado fica na própria etapa. */
+  resultSlot: HTMLElement | null;
   onDecided: () => void;
 }
 
@@ -74,14 +81,25 @@ const FIELD_NAMES: Record<string, string> = {
 };
 
 const keyOf = (o: { choice: string; signalId: string | null }) => `${o.choice}:${o.signalId}`;
+/** "Já conversou com ele?" vem depois da falta ou da contestação: a resposta delas pode bastar. */
+const LAST = ["TALK_DONE", "LIFT_SUSPENSION"];
+
+/** Uma pergunta por pendência, na ordem de responder. */
+function questionsOf(options: CaseChoiceView[]): CaseChoiceView[][] {
+  const groups = [...new Set(options.map((o) => o.signalId))].map((signalId) =>
+    options.filter((o) => o.signalId === signalId),
+  );
+  const last = (group: CaseChoiceView[]) => Number(group.every((o) => LAST.includes(o.choice)));
+  return groups.sort((a, b) => last(a) - last(b));
+}
 
 /** Uma etapa: decidir, ver por que está travada, a última decisão e reabrir. */
 export function DecisionPanel(props: DecisionPanelProps) {
-  const { caseId, version, stage, nextHref, listHref, onDecided } = props;
+  const { caseId, version, stage, nextHref, listHref, resultSlot, onDecided } = props;
   const decision = useCaseDecision({ caseId, stage: stage.stage, version, onDecided });
   const done = decision.model.state.kind === "done" ? decision.model.state : null;
   const reopen = stage.choices.find((c) => c.choice === "REOPEN") ?? null;
-  // A chamada continua na tela da vaga, com o OK da empresa. O endereço é o que a API mandou.
+  // Chamar suplente ou cancelar é na tela da vaga. O endereço é o que a API mandou.
   const vacancy =
     stage.stage === "STAFFING" && !props.pending && stage.signals.some((s) => s.state === "OPEN")
       ? props.links.find((l) => l.path.startsWith("/jobs?vaga="))
@@ -90,7 +108,16 @@ export function DecisionPanel(props: DecisionPanelProps) {
   return (
     <>
       {done ? (
-        <Done decision={decision} nextHref={nextHref} listHref={listHref} />
+        resultSlot ? (
+          createPortal(
+            <div className="border-t border-[#e5e5e5] p-4">
+              <Done decision={decision} nextHref={nextHref} listHref={listHref} />
+            </div>,
+            resultSlot,
+          )
+        ) : (
+          <Done decision={decision} nextHref={nextHref} listHref={listHref} />
+        )
       ) : (
         <>
           {vacancy && (
@@ -100,7 +127,7 @@ export function DecisionPanel(props: DecisionPanelProps) {
               rel="noopener"
               className={`${LINK_BUTTON} gap-1`}
             >
-              Abrir a vaga para chamar suplente
+              Abrir a vaga
               <ExternalLink className="h-4 w-4" aria-hidden="true" />
               <span className="sr-only"> (abre em outra aba)</span>
             </Link>
@@ -109,11 +136,11 @@ export function DecisionPanel(props: DecisionPanelProps) {
             (stage.stage === "CONVERSATION" ? (
               <ConversationThread stage={stage} reading={stageModeOf(stage) === "decide"}>
                 {(conversation) => (
-                  <Answers {...props} decision={decision} conversation={conversation} />
+                  <Answers {...props} decision={decision} conversation={conversation} vacancy={null} />
                 )}
               </ConversationThread>
             ) : (
-              <Answers {...props} decision={decision} />
+              <Answers {...props} decision={decision} vacancy={vacancy?.path ?? null} />
             ))}
           {stage.lastDecision && <LastDecision last={stage.lastDecision} />}
         </>
@@ -154,19 +181,22 @@ function Done(props: { decision: CaseDecision; nextHref: string | null; listHref
   const { decision, nextHref, listHref } = props;
   const state = decision.model.state;
   const outcome = state.kind === "done" ? state.outcome : null;
+  const box = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const next = useRef<HTMLAnchorElement>(null);
   const confirmed = outcome?.result === "CONFIRMED";
   useEffect(() => {
     // Com efeito pela metade a pessoa precisa ler antes de seguir.
-    (confirmed ? next.current : title.current)?.focus();
+    (confirmed ? next.current : title.current)?.focus({ preventScroll: true });
+    // A decisão foi dada lá embaixo: a tela sobe até o resultado.
+    box.current?.scrollIntoView?.({ block: "center" });
   }, [confirmed]);
   const heading = !outcome ? "Enviado" : confirmed ? "Pronto" : "Ficou faltando uma parte";
 
   return (
-    <div className="space-y-3 rounded-lg bg-[#f7f7f7] p-3">
+    <div ref={box} className="space-y-3 rounded-lg bg-[#f7f7f7] p-3">
       <div role="status" className="space-y-2">
-        <h3 ref={title} tabIndex={-1} className="text-base font-semibold focus:outline-none">
+        <h3 ref={title} tabIndex={-1} className={`rounded text-base font-semibold ${FOCUS}`}>
           {heading}
         </h3>
         {!outcome && (
@@ -185,7 +215,14 @@ function Done(props: { decision: CaseDecision; nextHref: string | null; listHref
             {nextHref ? "Próximo caso" : "Voltar para a lista"}
           </Link>
         </Button>
-        <Button variant="outline" className={TOUCH} onClick={decision.reset}>
+        <Button
+          variant="outline"
+          className={TOUCH}
+          onClick={() => {
+            decision.reset();
+            returnFocus(null);
+          }}
+        >
           Ver este caso
         </Button>
       </div>
@@ -195,11 +232,16 @@ function Done(props: { decision: CaseDecision; nextHref: string | null; listHref
 
 /** O formulário, as opções travadas, ou só o que a pessoa já tinha escrito. */
 function Answers(
-  props: DecisionPanelProps & { decision: CaseDecision; conversation?: Conversation },
+  props: DecisionPanelProps & {
+    decision: CaseDecision;
+    conversation?: Conversation;
+    /** A tela da vaga, na falta de gente. */
+    vacancy: string | null;
+  },
 ) {
   const { caseId, version, stage, pending, nextHref, listHref, decision, conversation } = props;
   const { model } = decision;
-  const { state, picked, note, message, details } = model;
+  const { state, note, message, details } = model;
   const answers = stage.choices.filter((c) => c.choice !== "REOPEN" && c.choice !== "UNDO_PENALTY");
   const options = withThread(answers, conversation);
   const mode = stageModeOf(stage);
@@ -207,6 +249,32 @@ function Answers(
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState<ReturnType<typeof missingDetail>>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const fieldsId = `campos-${caseId}-${stage.stage}`;
+
+  // Uma pergunta por vez: o caso aceita uma resposta, e marcar a segunda apagava a primeira.
+  const [asked, setAsked] = useState<string | null>(null);
+  const question = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    if (asked !== null) question.current?.focus();
+  }, [asked]);
+  const questions = questionsOf(options);
+  const pickedKey = model.picked && keyOf(model.picked);
+  const answered = questions.find((group) => group.some((o) => keyOf(o) === pickedKey));
+  const current =
+    (inFlight ? answered : questions.find((group) => String(group[0].signalId) === asked)) ??
+    answered ??
+    questions.find((group) => group.some((o) => o.enabled)) ??
+    questions[0] ??
+    [];
+  // O que ficou marcado na outra pergunta não vai no envio desta.
+  const picked = answered && answered !== current ? null : model.picked;
+
+  // A API recusou um campo: a pessoa vai para ele, que pode estar longe do botão.
+  useEffect(() => {
+    const refused = state.kind === "editing" ? state.problem?.field : null;
+    if (refused === "note") field.current?.focus();
+    else if (refused) document.querySelector<HTMLElement>(`#${fieldsId}-${refused} input`)?.focus();
+  }, [state, fieldsId]);
 
   if (pending && !inFlight) return null;
   if (state.kind === "applying") {
@@ -249,7 +317,6 @@ function Answers(
     props.personName && props.personName !== "Conta excluída"
       ? props.personName.split(" ")[0]
       : "o freelancer";
-  const fieldsId = `campos-${caseId}-${stage.stage}`;
   const needsDays = !!option?.fields.includes("SUSPENSION_DAYS");
   const term = needsDays
     ? option?.suspensionOptions.find((o) => o.days === details.suspensionDays)
@@ -265,18 +332,13 @@ function Answers(
     }
     if (option.needsNote) {
       const reply = option.choice === REPLY;
-      const length = (reply ? message : note).trim().length;
-      // A resposta é uma mensagem: uma letra basta.
-      const min = reply ? 1 : MIN;
+      const text = (reply ? message : note).trim();
       const max = maxOf(option.choice);
-      if (length < min || length > max) {
-        setError(
-          reply && length < min
-            ? "Escreva a mensagem."
-            : length < min
-              ? `Escreva o que você conferiu, com pelo menos ${MIN} letras.`
-            : `Aqui o texto vai até ${max} letras. Encurte.`,
-        );
+      // A resposta é uma mensagem: uma letra basta.
+      let wrong = reply ? (text ? null : "Escreva a mensagem.") : shortNote(text, MIN);
+      if (text.length > max) wrong = `Aqui o texto vai até ${max} letras. Encurte.`;
+      if (wrong) {
+        setError(wrong);
         field.current?.focus();
         return;
       }
@@ -393,59 +455,87 @@ function Answers(
     );
   }
 
-  const groups = [...new Set(options.map((o) => o.signalId))].map((signalId) =>
-    options.filter((o) => o.signalId === signalId),
-  );
+  const others = inFlight ? [] : questions.filter((group) => group !== current);
+  const shared = sharedEffects(current);
   // Os fatos não dizem de qual falta são: com duas contestações, o destaque poderia trocar de dono.
-  const contests = groups.filter((g) => g[0].choice.startsWith("CONTEST_"));
+  const contests = questions.filter((g) => g[0].choice.startsWith("CONTEST_"));
   const quote = props.facts.find(
     (f) => f.side === "PROVIDER" && f.text.startsWith("Escreveu: "),
   );
+  const labelOf = (group: CaseChoiceView[]) =>
+    groupLabel(stage.signals.find((s) => s.id === group[0].signalId));
   return (
     <form
+      noValidate
       className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
     >
-      {groups.map((group) => (
-        <Fragment key={String(group[0].signalId)}>
-          {quote && contests.length === 1 && group === contests[0] && (
-            <p
-              data-testid="o-que-ele-escreveu"
-              className="rounded-lg border-l-4 border-[#1d1d1b] bg-[#f7f7f7] p-3 font-medium"
-            >
-              {quote.text}
-            </p>
-          )}
-          <fieldset className="space-y-2">
-          <legend className="mb-2 font-semibold">{legendOf(group)}</legend>
-          {groups.length > 1 && (
-            <p className="text-[#525252]">
-              {groupLabel(stage.signals.find((s) => s.id === group[0].signalId))}
-            </p>
-          )}
-          {group.map((o) => (
-            <Option
-              key={keyOf(o)}
-              id={`opcao-${caseId}-${keyOf(o)}`}
-              name={`resposta-${stage.stage}`}
-              option={o}
-              dated={picked && keyOf(picked) === keyOf(o) ? (term?.penalty ?? null) : null}
-              signals={stage.signals}
-              checked={!!picked && keyOf(picked) === keyOf(o)}
-              disabled={!o.enabled || inFlight || !!stale}
-              onPick={() => {
-                setError(null);
-                setMissing(null);
-                decision.pick(o);
-              }}
-            />
-          ))}
-          </fieldset>
-        </Fragment>
-      ))}
+      {quote && contests.length === 1 && current === contests[0] && (
+        <p
+          data-testid="o-que-ele-escreveu"
+          className="rounded-lg border-l-4 border-[#1d1d1b] bg-[#f7f7f7] p-3 font-medium [overflow-wrap:anywhere]"
+        >
+          {quote.text}
+        </p>
+      )}
+      <fieldset
+        ref={question}
+        tabIndex={-1}
+        aria-describedby={shared.text ? `${fieldsId}-igual` : undefined}
+        className={`space-y-2 rounded ${FOCUS}`}
+      >
+        <legend className="mb-2 font-semibold">{legendOf(current)}</legend>
+        {questions.length > 1 && <p className="text-[#525252]">{labelOf(current)}</p>}
+        {shared.text && <p id={`${fieldsId}-igual`}>{shared.text}</p>}
+        {current.map((o) => (
+          <Option
+            key={keyOf(o)}
+            id={`opcao-${caseId}-${keyOf(o)}`}
+            name={`resposta-${stage.stage}`}
+            option={o}
+            same={shared}
+            vacancy={props.vacancy}
+            dated={picked && keyOf(picked) === keyOf(o) ? (term?.penalty ?? null) : null}
+            signals={stage.signals}
+            checked={!!picked && keyOf(picked) === keyOf(o)}
+            disabled={!o.enabled || inFlight || !!stale}
+            onPick={() => {
+              setError(null);
+              setMissing(null);
+              decision.pick(o);
+            }}
+          />
+        ))}
+      </fieldset>
+      {others.length > 0 && (
+        <div className="space-y-2 rounded-lg bg-[#f7f7f7] p-3">
+          <p>
+            {`Este caso tem mais ${plural(others.length, "pergunta", "perguntas")}. Responda uma por vez.`}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {others.map((group) => (
+              <Button
+                key={String(group[0].signalId)}
+                type="button"
+                variant="outline"
+                className={cn("h-auto whitespace-normal py-2 text-left", TOUCH)}
+                onClick={() => {
+                  setError(null);
+                  setMissing(null);
+                  setAsked(String(group[0].signalId));
+                }}
+              >
+                {legendOf(group) === legendOf(current)
+                  ? `${legendOf(group)} ${labelOf(group) ?? ""}`
+                  : legendOf(group)}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
       {conversation?.locked && conversation.link}
       {option && (
         <PenaltyFields
@@ -464,9 +554,11 @@ function Answers(
       )}
       {option && option.effects.notice && (
         <div className="space-y-1">
-          <p>
-            <span className="font-medium">Avisos:</span> {option.effects.notice}
-          </p>
+          {!inOption(option) && (
+            <p>
+              <span className="font-medium">Avisos:</span> {option.effects.notice}
+            </p>
+          )}
           <p>
             <span className="font-medium">Tem volta?</span> {option.effects.undo}
           </p>
@@ -506,32 +598,36 @@ function Answers(
       )}
       {noteField}
       {messageField}
-      {alert}
-      {state.kind !== "unknown" && (
+      {(alert || state.kind !== "unknown") && (
         <div
           className={cn(
-            option &&
+            "space-y-2",
+            // O aviso vai junto do botão: acima da faixa fixa, no celular, ninguém o via.
+            (option || alert) &&
               "sticky bottom-[calc(100vh-100dvh)] -mx-4 border-t border-[#e5e5e5] bg-white px-4 py-3 lg:static lg:mx-0 lg:border-0 lg:p-0",
           )}
         >
-          <Button
-            type="submit"
-            variant={option && RED.includes(option.choice) ? "destructive" : "secondary"}
-            className={cn("h-auto w-full whitespace-normal py-2 sm:w-auto", TOUCH)}
-            disabled={
-              !option?.enabled || !!stale || inFlight || (needsDays && !term) || unconfirmed
-            }
-          >
-            {state.kind === "sending"
-              ? "Registrando…"
-              : !option
-                ? "Escolha uma resposta"
-                : needsDays
-                  ? (term?.confirmLabel ?? "Escolha por quanto tempo")
-                  : unconfirmed
-                    ? "Confirme que o saque não saiu"
-                    : option.confirmLabel}
-          </Button>
+          {alert && <div className="max-h-[40dvh] overflow-y-auto lg:max-h-none">{alert}</div>}
+          {state.kind !== "unknown" && (
+            <Button
+              type="submit"
+              variant={option && RED.includes(option.choice) ? "destructive" : "secondary"}
+              className={cn("h-auto w-full whitespace-normal py-2 sm:w-auto", TOUCH)}
+              disabled={
+                !option?.enabled || !!stale || inFlight || (needsDays && !term) || unconfirmed
+              }
+            >
+              {state.kind === "sending"
+                ? "Registrando…"
+                : !option
+                  ? "Escolha uma resposta"
+                  : needsDays
+                    ? (term?.confirmLabel ?? "Escolha por quanto tempo")
+                    : unconfirmed
+                      ? "Confirme que o saque não saiu"
+                      : option.confirmLabel}
+            </Button>
+          )}
         </div>
       )}
       {financeNote}
@@ -545,10 +641,25 @@ function groupLabel(signal: CaseSignal | undefined) {
   return `${signal.label} · ${momentLabel(signal.openedAt, new Date())}`;
 }
 
-/** As duas linhas do que acontece; o texto é o da API. `dated` = a frase do prazo escolhido. */
-function Effects(props: { option: CaseChoiceView; id?: string; dated?: string | null }) {
+/** Na falta de gente, o aviso diz o que acontece com a vaga: é a diferença entre as respostas. */
+const inOption = (option: CaseChoiceView) => option.choice.startsWith("STAFFING_");
+
+/** O que esta resposta muda: o que é igual em todas foi dito uma vez, acima delas. */
+const ownEffects = (option: CaseChoiceView, same?: SharedEffects) => ({
+  money: same?.money ? null : option.effects.money,
+  penalty: same?.penalty ? null : option.effects.penalty,
+  notice: inOption(option) ? option.effects.notice : null,
+});
+
+/** As linhas do que acontece; o texto é o da API. `dated` = a frase do prazo escolhido. */
+function Effects(props: {
+  option: CaseChoiceView;
+  same?: SharedEffects;
+  id?: string;
+  dated?: string | null;
+}) {
   const { option, id, dated } = props;
-  const { money, penalty } = option.effects;
+  const { money, penalty, notice } = ownEffects(option, props.same);
   return (
     <>
       {money && <span id={id && `${id}-dinheiro`} className="block">{`Dinheiro: ${money}`}</span>}
@@ -558,6 +669,7 @@ function Effects(props: { option: CaseChoiceView; id?: string; dated?: string | 
           {dated && <span className="block font-semibold">{dated}</span>}
         </span>
       )}
+      {notice && <span id={id && `${id}-avisos`} className="block">{notice}</span>}
     </>
   );
 }
@@ -576,6 +688,9 @@ interface OptionProps {
   id: string;
   name: string;
   option: CaseChoiceView;
+  same: SharedEffects;
+  /** A tela da vaga, na falta de gente. */
+  vacancy: string | null;
   signals: CaseSignal[];
   checked: boolean;
   disabled: boolean;
@@ -584,12 +699,13 @@ interface OptionProps {
 }
 
 function Option(props: OptionProps) {
-  const { id, name, option, signals, checked, disabled, dated, onPick } = props;
-  const { money, penalty } = option.effects;
+  const { id, name, option, same, vacancy, signals, checked, disabled, dated, onPick } = props;
+  const { money, penalty, notice } = ownEffects(option, same);
   const reason = option.enabled ? null : option.disabledReason;
   const described = [
     money && `${id}-dinheiro`,
     penalty && `${id}-punicao`,
+    notice && `${id}-avisos`,
     reason && `${id}-motivo`,
   ].filter(Boolean);
   const signal = option.disabledPath ? todayOf(option.signalId, signals) : null;
@@ -611,10 +727,22 @@ function Option(props: OptionProps) {
           <span id={`${id}-nome`} className="block font-semibold">
             {option.label}
           </span>
-          <Effects option={option} id={id} dated={dated} />
+          <Effects option={option} same={same} id={id} dated={dated} />
           <Reason id={`${id}-motivo`} text={reason} />
         </span>
       </label>
+      {vacancy && option.choice === "STAFFING_COMPANY_CANCELLED" && (
+        <Link
+          href={vacancy}
+          target="_blank"
+          rel="noopener"
+          className={`${LINK_BUTTON} gap-1 px-3 pb-2`}
+        >
+          Abrir a vaga para cancelar
+          <ExternalLink className="h-4 w-4" aria-hidden="true" />
+          <span className="sr-only"> (abre em outra aba)</span>
+        </Link>
+      )}
       {signal?.today && option.disabledPath && (
         <div className="space-y-1 px-3 pb-3">
           {signal.today.warning && (

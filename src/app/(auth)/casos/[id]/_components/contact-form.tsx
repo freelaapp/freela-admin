@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { RecordContactDialog } from "@/app/(auth)/fila-do-suporte/_components/record-contact-dialog";
 import { Button } from "@/components/ui/button";
 import { hourLabel, type CaseProblem } from "@/modules/admin/application/cases-presentation";
 import type {
@@ -22,12 +21,10 @@ export interface ContactButtonsProps {
   /** Caso sem pessoa: não há telefone a mostrar, e não é falta de acesso. */
   unknown?: boolean;
   /**
-   * O caso da Fila que recebe o contato. Com ele, os três botões rápidos viram um, que abre o quadro
-   * da Fila: a Central grava só nas tabelas dela, e o relógio da Fila continuaria correndo.
+   * O contato vai para a Fila: os três botões rápidos viram um, que abre o quadro dela. A aba grava
+   * só nas tabelas dela, e o relógio da Fila continuaria correndo.
    */
-  queueCaseId?: string | null;
-  /** A Fila gravou o contato. */
-  onQueueContact?: () => void;
+  onRecord?: ((button: HTMLElement) => void) | null;
   /** O histórico do caso: a hora do contato registrado sai da linha que a API gravou. */
   timeline: CaseTimelineItem[];
   onContact: (body: CaseContactBody) => Promise<CaseProblem | null>;
@@ -73,8 +70,8 @@ function Phone({ contact, name }: { contact: CaseContactPhone; name: string | nu
 
 /** Telefone e o registro do contato em um toque. */
 export function ContactButtons(props: ContactButtonsProps) {
-  const { side, contact, name, unknown, queueCaseId, timeline } = props;
-  const { onContact, onQueueContact, onReload, onWriteNote } = props;
+  const { side, contact, name, unknown, timeline } = props;
+  const { onContact, onRecord, onReload, onWriteNote } = props;
   const words = SIDES[side];
   // Contato é linha na história e não tem volta: a trava segura o clique duplo.
   const busy = useRef(false);
@@ -127,30 +124,20 @@ export function ContactButtons(props: ContactButtonsProps) {
   }, [saved]);
   const at = done ? hourLabel(done.at ?? saved?.at ?? done.clock) : "";
 
-  // Guardado no clique: se a pendência fecha no meio, o quadro aberto não some.
-  const [recording, setRecording] = useState<string | null>(null);
-  const opener = useRef<HTMLButtonElement>(null);
-  const closeRecording = () => {
-    setRecording(null);
-    onReload();
-    returnFocus(opener.current);
-  };
-
   return (
     <div role="group" aria-label={words.group} className="space-y-2">
-      {!unknown && <Phone contact={contact} name={name} />}
-      {queueCaseId ? (
-        <Button
-          ref={opener}
-          variant="outline"
-          className={TOUCH}
-          onClick={() => setRecording(queueCaseId)}
-        >
-          Registrar contato
-        </Button>
-      ) : (
-        <div className="grid grid-cols-2 gap-2">
-          {CHOICES.map((choice) => (
+      <div className="flex flex-wrap items-center gap-2">
+        {!unknown && <Phone contact={contact} name={name} />}
+        {onRecord ? (
+          <Button
+            variant="outline"
+            className={TOUCH}
+            onClick={(event) => onRecord(event.currentTarget)}
+          >
+            Registrar contato
+          </Button>
+        ) : (
+          CHOICES.map((choice) => (
             <Button
               key={choice.label}
               variant="outline"
@@ -160,9 +147,9 @@ export function ContactButtons(props: ContactButtonsProps) {
             >
               {sending === choice.label ? "Registrando…" : choice.label}
             </Button>
-          ))}
-        </div>
-      )}
+          ))
+        )}
+      </div>
       <p role="status">
         {done &&
           (done.talked
@@ -175,14 +162,6 @@ export function ContactButtons(props: ContactButtonsProps) {
         </button>
       )}
       <ProblemNotice problem={problem} onReload={onReload} />
-      {recording && (
-        <RecordContactDialog
-          caseId={recording}
-          person={side === "PROVIDER" ? name : undefined}
-          onRecorded={onQueueContact}
-          onClose={closeRecording}
-        />
-      )}
     </div>
   );
 }

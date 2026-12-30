@@ -252,7 +252,7 @@ describe("Dinheiro (fatia 7b)", () => {
     expect(financeLink()).toBeNull();
   });
 
-  it("uma pergunta por nota, com a data de cada uma; só uma marcada", async () => {
+  it("uma pergunta por nota, uma por vez, com a data de cada uma", async () => {
     await show(
       detail(
         money({
@@ -264,13 +264,15 @@ describe("Dinheiro (fatia 7b)", () => {
         }),
       ),
     );
-    const [older, newer] = screen.getAllByRole("group", { name: "O que fazer com a nota?" });
-    expect(within(older).getByText(/recusou a nota fiscal · 20\/12/)).toBeInTheDocument();
-    expect(within(newer).getByText(/recusou a nota fiscal · 21\/12/)).toBeInTheDocument();
-    const [first, second] = screen.getAllByRole("radio", { name: "Reemitir a nota" });
-    fireEvent.click(first);
-    fireEvent.click(second);
-    expect(first).not.toBeChecked();
+    const group = () => screen.getByRole("group", { name: "O que fazer com a nota?" });
+    expect(within(group()).getByText(/recusou a nota fiscal · 20\/12/)).toBeInTheDocument();
+    fireEvent.click(radio("Reemitir a nota"));
+    expect(button("Reemitir a nota de R$ 10,00")).toBeInTheDocument();
+    // A mesma pergunta duas vezes: o botão diz de qual nota é a outra.
+    fireEvent.click(button(/^O que fazer com a nota\? .*21\/12/));
+    expect(within(group()).getByText(/recusou a nota fiscal · 21\/12/)).toBeInTheDocument();
+    expect(radio("Reemitir a nota")).not.toBeChecked();
+    fireEvent.click(radio("Reemitir a nota"));
     expect(button("Reemitir a nota de R$ 20,00")).toBeInTheDocument();
   });
 

@@ -107,8 +107,12 @@ const radio = (name: string) => screen.getByRole("radio", { name });
 const noteBox = () => screen.queryByRole("textbox", { name: "O que você conferiu?" });
 const write = (value: string) => fireEvent.change(noteBox()!, { target: { value } });
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+/** O link de dentro da etapa. O cabeçalho do caso tem outro igual. */
 const callLink = () =>
-  screen.queryByRole("link", { name: "Abrir a vaga para chamar suplente (abre em outra aba)" });
+  within(document.querySelector<HTMLElement>('[id^="etapa-"]')!.closest("section")!).queryByRole(
+    "link",
+    { name: "Abrir a vaga (abre em outra aba)" },
+  );
 const todayLinks = () => screen.queryAllByRole("link", { name: /Decidir (em|lá)/ });
 const WATCHING =
   "O sistema está procurando alguém. O caso volta para você se faltar pouco para começar e a vaga continuar vazia.";
@@ -150,7 +154,7 @@ describe("falta de gente (fatia 6b)", () => {
     write("curto");
     click("Ninguém assumiu");
     expect(
-      screen.getByText("Escreva o que você conferiu, com pelo menos 10 letras."),
+      screen.getByText("Escreva pelo menos 10 letras. Faltam 5."),
     ).toBeInTheDocument();
     write("a".repeat(501));
     click("Ninguém assumiu");
@@ -174,7 +178,7 @@ describe("falta de gente (fatia 6b)", () => {
     await waitFor(() => expect(api.decideCase.mock.calls[0][1].note).toBe(""));
   });
 
-  it("o link para chamar suplente vem acima da pergunta, em outra aba", async () => {
+  it("o link da vaga vem acima da pergunta, em outra aba", async () => {
     await show();
     const link = callLink()!;
     expect(link).toHaveAttribute("href", "/jobs?vaga=vaga-9");
@@ -185,6 +189,27 @@ describe("falta de gente (fatia 6b)", () => {
     ).toBeTruthy();
   });
 
+  it('"A empresa cancelou" diz que a vaga continua aberta, com o link para cancelar', async () => {
+    const open = "Nenhum aviso sai. A vaga continua aberta. Para cancelar, abra a vaga.";
+    const choices = trio.map((c) =>
+      c.choice === "STAFFING_COMPANY_CANCELLED" ? { ...c, effects: { ...c.effects, notice: open } } : c,
+    );
+    await show(detail({ stages: [stage({ choices })] }));
+    // Antes de escolher: a frase ficava escondida atrás do botão fixo do celular.
+    expect(radio("A empresa cancelou")).toHaveAccessibleDescription(open);
+    expect(
+      screen.getByRole("link", { name: "Abrir a vaga para cancelar (abre em outra aba)" }),
+    ).toHaveAttribute("href", "/jobs?vaga=vaga-9");
+    fireEvent.click(radio("A empresa cancelou"));
+    expect(screen.getAllByText(open)).toHaveLength(1);
+  });
+
+  it("o freelancer não disse se vai: a pergunta é se ele vai", async () => {
+    const choices = [{ ...trio[0], label: "Ele vai", confirmLabel: "Ele vai" }, ...trio.slice(1)];
+    await show(detail({ stages: [stage({ choices })] }));
+    expect(screen.getByRole("group", { name: "Ele vai trabalhar?" })).toBeInTheDocument();
+  });
+
   it("sem a vaga em links, não há link", async () => {
     await show(detail({ links: [] }));
     expect(callLink()).toBeNull();
@@ -193,7 +218,7 @@ describe("falta de gente (fatia 6b)", () => {
   it.each([
     ["etapa resolvida", stage({ state: "DONE", signals: [{ ...alarm("al-1"), state: "CLOSED" }], choices: [] })],
     ["outra etapa", caseStage()],
-  ])("%s: não há link para chamar suplente", async (_, only) => {
+  ])("%s: não há link da vaga", async (_, only) => {
     await show(detail({ stages: [only] }));
     expect(callLink()).toBeNull();
   });

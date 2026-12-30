@@ -10,7 +10,7 @@ import { LINK_BUTTON } from "../../_components/case-states";
 const SHOWN = 10;
 const ORIGIN: Record<CaseTimelineItem["origin"], string> = {
   CASE: "",
-  QUEUE_CONTACT: " · na Fila do suporte",
+  QUEUE_CONTACT: "",
   CHECKLIST: " · no roteiro da vaga",
 };
 
@@ -43,7 +43,11 @@ export function CaseTimeline({
             {entry.noteErased ? (
               <p className="text-[#525252]">Texto removido: conta excluída.</p>
             ) : (
-              entry.note && <p className="whitespace-pre-wrap text-[#525252]">{`"${entry.note}"`}</p>
+              entry.note && (
+                <p className="whitespace-pre-wrap text-[#525252] [overflow-wrap:anywhere]">
+                  {`"${entry.note}"`}
+                </p>
+              )
             )}
           </li>
         ))}

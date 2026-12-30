@@ -342,6 +342,20 @@ describe("decidir Punição (fatia 5b)", () => {
     expect(screen.queryByRole("link", { name: /Decidir em/ })).toBeNull();
   });
 
+  it("a conversa da suspensão vem depois da falta, e só por ela", async () => {
+    await show(
+      detail({
+        signals: [talk, occurrence],
+        choices: [option("TALK_DONE", "Já conversei", { signalId: "sig-t" }), lift, keep, suspend],
+      }),
+    );
+    expect(radio("Manter a suspensão")).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Tirar a suspensão" })).toBeNull();
+    click("Já conversou com o freelancer?");
+    expect(radio("Tirar a suspensão")).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Manter a suspensão" })).toBeNull();
+  });
+
   it("sem a permissão, a etapa fica em leitura com o motivo", async () => {
     await show(
       detail({
@@ -420,6 +434,18 @@ describe("desfazer (10.3)", () => {
       shownAmountInCents: null,
     });
     expect(sentBody()).not.toHaveProperty("details");
+  });
+
+  it("desfeita: a frase aparece uma vez só, com o próximo passo", async () => {
+    await show(done([undo]));
+    click("Desfazer esta decisão");
+    fireEvent.change(screen.getByRole("textbox", { name: "Por que desfazer?" }), {
+      target: { value: "Marquei a falta errada." },
+    });
+    const text = "Decisão desfeita. Escolha outra resposta.";
+    api.decideCase.mockResolvedValue(answered({ message: text, effects: [{ ok: true, text }] }));
+    click("Desfazer a decisão");
+    expect(await screen.findAllByText(text)).toHaveLength(1);
   });
 
   it("vale também quando a decisão foi tomada fora da Central", async () => {

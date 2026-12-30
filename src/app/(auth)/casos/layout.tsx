@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { CasesPane } from "./_components/cases-pane";
 import { CasesSkeleton, CasesUnavailable } from "./_components/case-states";
 import { NoteDraftsProvider } from "./_components/note-drafts";
+import { useTabTitle } from "./_components/use-tab-title";
 
 // No iPhone a barra do Safari cobre o fim da página: a folga fica dentro de cada coluna.
 const PANE =
@@ -45,6 +46,7 @@ function CasesScreen({ children }: { children: React.ReactNode }) {
   const openId = useSelectedLayoutSegment();
   const { isChecking, allowed } = useAnyAreaGuard(CASES_PERMISSIONS);
   const filters = useMemo(() => filtersFromParams(searchParams), [searchParams]);
+  useTabTitle("Casos");
 
   // A busca fica só na memória: nunca no endereço.
   const [search, setSearch] = useState("");
