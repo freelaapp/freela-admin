@@ -1143,7 +1143,7 @@ export function VacancyBoard({
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex max-w-full flex-wrap items-center gap-3">
           {/* Potencial total: o que está em jogo no painel inteiro, somando as
               etapas. Fica no topo porque é o número que a mesa olha primeiro. */}
           <div className="rounded-[10px] border border-[#E2E8F0] bg-white px-4 py-2 text-right">

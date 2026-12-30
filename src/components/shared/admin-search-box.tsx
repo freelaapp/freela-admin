@@ -238,7 +238,7 @@ export function AdminSearchBox() {
             setOpen(true);
           }}
           onKeyDown={onKeyDown}
-          className="h-11 w-full rounded-lg border-none bg-[#f7f7f7] pl-9 pr-11 text-base text-[#1d1d1b] placeholder:text-[#525252] focus:outline-none focus:ring-2 focus:ring-[#1d1d1b] md:h-9 md:text-sm"
+          className="h-11 w-full text-ellipsis rounded-lg border-none bg-[#f7f7f7] pl-9 pr-11 text-base text-[#1d1d1b] placeholder:text-[#525252] focus:outline-none focus:ring-2 focus:ring-[#1d1d1b] md:h-9 md:text-sm"
         />
         {text && (
           <button

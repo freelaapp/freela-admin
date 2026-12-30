@@ -14,8 +14,8 @@ export function PageHeader({
   className,
 }: PageHeaderProps) {
   return (
-    <div className={cn("mb-6 flex items-start justify-between gap-4", className)}>
-      <div>
+    <div className={cn("mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4", className)}>
+      <div className="min-w-0">
         <h1 className="text-2xl font-bold text-[#1d1d1b]" style={{ fontFamily: "var(--font-display)" }}>
           {title}
         </h1>
