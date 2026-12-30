@@ -138,7 +138,9 @@ export function callPlan(detail: SupportCaseDetail, now: Date): CallPlan {
   const start = new Date(toInstant(detail.startTime, detail.tzShiftMinutes));
   const when = dayHourLabel(start, now, detail.tzShiftMinutes);
 
-  const noReply = reason === "PRESTART_NO_REPLY";
+  // Só enquanto falta a resposta. Depois que ele confirma ou a empresa decide, não há o que perguntar
+  // nem o botão "Manter o freelancer": o resumo do caso já conta o que houve.
+  const noReply = supportCaseActions(detail, now).keep;
   const frozen = reason === "NOT_STARTED" || reason === "START_UNPROVEN";
   const presence = frozen || reason === "ATTENDANCE_DISPUTE" || reason === "NOT_ARRIVED_REVIEW";
 
@@ -164,7 +166,7 @@ export function callPlan(detail: SupportCaseDetail, now: Date): CallPlan {
     hint: null,
     message: "",
   };
-  if (noReply && provider) company.hint = "Só se o freelancer não for e não houver suplente.";
+  if (noReply) company.hint = "Só se o freelancer não for e não houver suplente.";
   if (reason === "RESERVE_APPROVAL") company.hint = "Pergunte se aprova o suplente.";
   if (frozen) {
     company.hint = "Pergunte se o freelancer foi.";
@@ -172,11 +174,14 @@ export function callPlan(detail: SupportCaseDetail, now: Date): CallPlan {
   }
 
   let afterwards: string | null = null;
-  if (noReply && provider) {
+  if (noReply) {
     afterwards =
       "Vai: “Manter o freelancer”. Não vai ou não atende: chame um suplente em “Ações da vaga”.";
   } else if (presence) {
     afterwards = "Com a resposta, decida em Presença, nesta página.";
+  } else if (reason === "NO_SHOW" && detail.people.some((p) => p.role === "PRINCIPAL" && p.phone)) {
+    afterwards =
+      "O telefone de quem não apareceu está em “Ações da vaga”. Confira o nome: outra pessoa pode ter entrado no lugar.";
   }
 
   // Motivo que o Admin ainda não conhece (API mais nova): a empresa, que toda vaga tem.

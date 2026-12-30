@@ -184,6 +184,30 @@ describe("callPlan: quem chamar, na ordem", () => {
     );
   });
 
+  it.each([
+    ["ele já confirmou", { checkStatus: "CONFIRMED" }],
+    ["a empresa já decidiu", { contractorDecision: "CALL_RESERVE" }],
+  ])("%s: não há o que perguntar, nem botão para mandar tocar", (_, data) => {
+    const item = prestartNoReplyCaseItem({}, data);
+    expect(supportCaseActions(item, now).keep).toBe(false);
+    const { targets, afterwards } = plan(item);
+    expect(targets.map((t) => [t.side, t.hint, t.message])).toEqual([
+      ["PROVIDER", null, ""],
+      ["COMPANY", null, ""],
+    ]);
+    expect(targets[0].phone).toBe("5511977776666");
+    expect(afterwards).toBeNull();
+  });
+
+  it("quem não apareceu: diz onde está o telefone, que a lista não traz", () => {
+    expect(plan(itemOf("NO_SHOW")).afterwards).toBe(
+      "O telefone de quem não apareceu está em “Ações da vaga”. Confira o nome: outra pessoa pode ter entrado no lugar.",
+    );
+    // Lá só há telefone de quem tem telefone no cadastro.
+    expect(plan(itemOf("NO_SHOW"), [{ ...ANA, phone: null as never }]).afterwards).toBeNull();
+    expect(plan(itemOf("ALL_FAILED")).afterwards).toBeNull();
+  });
+
   it.each(["NOT_STARTED", "START_UNPROVEN"] as const)("%s: as duas mensagens prontas", (reason) => {
     const { targets, afterwards } = plan(itemOf(reason));
     expect(targets.map((t) => t.message)).toEqual([
