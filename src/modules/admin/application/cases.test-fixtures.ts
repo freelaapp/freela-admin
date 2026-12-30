@@ -5,7 +5,7 @@ import type {
   CaseListPage,
 } from "../infrastructure/cases-api";
 
-/** Dados inventados para os testes da Central. */
+/** Dados inventados para os testes da Central. Sem pedir, os campos novos vêm nulos: a API de antes. */
 export function caseItem(over: Partial<CaseListItem> = {}): CaseListItem {
   return {
     id: "caso-1",
@@ -16,6 +16,8 @@ export function caseItem(over: Partial<CaseListItem> = {}): CaseListItem {
     band: "NO_DUE",
     title: "Faltou ou não? Garçom, 28/12, 18h",
     reason: "O freelancer não respondeu",
+    topic: null,
+    nextAction: null,
     isLegacy: false,
     person: { providerGlobalId: "p-1", name: "Freelancer Exemplo" },
     company: { contractorUserId: "emp-1", name: "Bar Exemplo" },
@@ -30,6 +32,23 @@ export function caseItem(over: Partial<CaseListItem> = {}): CaseListItem {
   };
 }
 
+/** Os números por assunto da API nova, batendo com os de `caseCounts`: `caseCounts(CASE_SUBJECT_NUMBERS)`. */
+export const CASE_SUBJECT_NUMBERS = {
+  byTopic: {
+    ATTENDANCE: 3,
+    COMPANY_COMPLAINT: 1,
+    OLD_SERVICE: 0,
+    DISAGREES: 2,
+    FAULT: 1,
+    TALK: 4,
+    WITHDRAWAL: 2,
+    NOTE: 0,
+    REFUND: 0,
+  },
+  lateByGroup: { STAFFING: 1, PRESENCE: 2, PENALTY: 1, MONEY: 0, CONVERSATION: 0 },
+  visibleGroups: ["STAFFING", "PRESENCE", "PENALTY", "MONEY", "CONVERSATION"],
+} satisfies Partial<CaseCounts>;
+
 export function caseCounts(over: Partial<CaseCounts> = {}): CaseCounts {
   return {
     toDo: 15,
@@ -41,6 +60,9 @@ export function caseCounts(over: Partial<CaseCounts> = {}): CaseCounts {
     mine: 3,
     unassigned: 9,
     byGroup: { STAFFING: 1, PRESENCE: 4, PENALTY: 7, MONEY: 2, CONVERSATION: 1 },
+    byTopic: null,
+    lateByGroup: null,
+    visibleGroups: null,
     newSince: 0,
     closedTodayBySystem: 4,
     calculatedAt: "2026-12-29T17:05:00.000Z",

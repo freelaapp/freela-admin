@@ -25,6 +25,7 @@ import {
   type CaseGroup,
   type CaseListItem,
   type CaseListPage,
+  type CaseTopic,
 } from "../infrastructure/cases-api";
 import {
   belongsToList,
@@ -65,14 +66,19 @@ export function useCaseCounts(enabled: boolean) {
 
 /**
  * Os números da lista, com os "casos novos" desde a leitura que está na tela. Com `/casos` aberto
- * são duas leituras por minuto (esta e a do menu): a chave leva `since` e o assunto, que o menu não
- * tem. Aceito de propósito.
+ * são duas leituras por minuto (esta e a do menu): a chave leva `since`, o assunto e a pergunta, que
+ * o menu não tem. Aceito de propósito.
  */
-export function useCaseListCounts(since: string | null, group: CaseGroup | null, enabled: boolean) {
+export function useCaseListCounts(
+  since: string | null,
+  group: CaseGroup | null,
+  enabled: boolean,
+  topic?: CaseTopic | null,
+) {
   return useQuery({
     ...COUNTS_RHYTHM,
-    queryKey: [...CASE_COUNTS_KEY, { group, since }],
-    queryFn: ({ signal }) => getCaseCounts({ since, group }, signal),
+    queryKey: [...CASE_COUNTS_KEY, { group, topic, since }],
+    queryFn: ({ signal }) => getCaseCounts({ since, group, topic }, signal),
     enabled,
     placeholderData: keepPreviousData,
   });

@@ -12,6 +12,7 @@ import type {
   CaseStageView,
   CaseTab,
   CaseTimelineItem,
+  CaseTopic,
 } from "../infrastructure/cases-api";
 
 /** Textos e contas da lista e do caso aberto. Puro: sem React e sem rede. */
@@ -29,6 +30,7 @@ export function isCasesUnavailable(err: unknown): boolean {
 export const DEFAULT_CASE_FILTERS: CaseFilters = {
   tab: "TO_DO",
   group: null,
+  topic: null,
   owner: null,
   legacy: false,
   closedBy: null,
@@ -51,6 +53,23 @@ export const GROUP_LABELS: Record<CaseGroup, string> = {
   MONEY: "Dinheiro",
   CONVERSATION: "Conversas",
 };
+
+/** As perguntas na ordem da tela. Cada uma é de um assunto só. */
+export const CASE_TOPICS: Record<CaseTopic, { group: CaseGroup; label: string }> = {
+  ATTENDANCE: { group: "PRESENCE", label: "Faltou ou não?" },
+  COMPANY_COMPLAINT: { group: "PRESENCE", label: "A empresa reclamou" },
+  OLD_SERVICE: { group: "PRESENCE", label: "Serviço sem fechar" },
+  DISAGREES: { group: "PENALTY", label: "O freelancer discorda" },
+  FAULT: { group: "PENALTY", label: "O que fazer com a falta?" },
+  TALK: { group: "PENALTY", label: "Suspenso, falta conversar" },
+  WITHDRAWAL: { group: "MONEY", label: "Saque com falha" },
+  NOTE: { group: "MONEY", label: "Nota recusada" },
+  REFUND: { group: "MONEY", label: "Devolução parada" },
+};
+/** As perguntas de um assunto. Sem assunto, em "Sem gente" e em "Conversas", nenhuma. */
+export const topicsOf = (group: CaseGroup | null): CaseTopic[] =>
+  (Object.keys(CASE_TOPICS) as CaseTopic[]).filter((topic) => CASE_TOPICS[topic].group === group);
+
 export const BAND_LABELS: Record<CaseBand, string> = {
   NOW: "Agora",
   OVERDUE: "Passou do prazo",
@@ -62,7 +81,7 @@ export const BAND_LABELS: Record<CaseBand, string> = {
 // ---------------------------------------------------------------------------
 // Filtros ↔ endereço. A busca NÃO entra: nome e telefone ficariam no histórico do navegador.
 
-type Param = "situacao" | "assunto" | "dono" | "por";
+type Param = "situacao" | "assunto" | "pergunta" | "dono" | "por";
 const SLUGS: Record<Param, Record<string, string>> = {
   situacao: { WAITING: "esperando", WATCHING: "cuidando", CLOSED: "resolvidos" },
   assunto: {
@@ -71,6 +90,17 @@ const SLUGS: Record<Param, Record<string, string>> = {
     PENALTY: "punicao",
     MONEY: "dinheiro",
     CONVERSATION: "conversas",
+  },
+  pergunta: {
+    ATTENDANCE: "faltou",
+    COMPANY_COMPLAINT: "reclamacao",
+    OLD_SERVICE: "sem-fechar",
+    DISAGREES: "discorda",
+    FAULT: "falta",
+    TALK: "conversa",
+    WITHDRAWAL: "saque",
+    NOTE: "nota",
+    REFUND: "devolucao",
   },
   dono: { me: "eu", none: "ninguem" },
   por: { SYSTEM: "sistema", ADMIN: "equipe" },
@@ -95,16 +125,25 @@ function dayParam(value: string | null): string | null {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value) ? value : null;
 }
 
-/** Aplica a mudança e mantém o que só vale em uma situação. */
+/**
+ * Aplica a mudança e tira o que perdeu o sentido: "resolvido por" fora de Resolvidos e a pergunta
+ * que não é do assunto aberto. Escolher um assunto, mesmo o que já está aberto, mostra ele inteiro.
+ */
 export function withFilters(current: CaseFilters, next: Partial<CaseFilters>): CaseFilters {
-  const merged = { ...current, ...next };
-  return merged.tab === "CLOSED" ? merged : { ...merged, closedBy: null };
+  const merged = { ...current, ...("group" in next && { topic: null }), ...next };
+  const { tab, group, topic } = merged;
+  return {
+    ...merged,
+    closedBy: tab === "CLOSED" ? merged.closedBy : null,
+    topic: topic && CASE_TOPICS[topic].group === group ? topic : null,
+  };
 }
 
 export function filtersFromParams(params: { get(name: string): string | null }): CaseFilters {
   return withFilters(DEFAULT_CASE_FILTERS, {
     tab: valueOf<CaseTab>("situacao", params.get("situacao")) ?? "TO_DO",
     group: valueOf<CaseGroup>("assunto", params.get("assunto")),
+    topic: valueOf<CaseTopic>("pergunta", params.get("pergunta")),
     owner: valueOf<"me" | "none">("dono", params.get("dono")),
     legacy: params.get("antigos") === "1",
     closedBy: valueOf<"SYSTEM" | "ADMIN">("por", params.get("por")),
@@ -123,6 +162,7 @@ export function filtersToQuery(filters: CaseFilters): string {
   };
   put("situacao", SLUGS.situacao[filters.tab]);
   put("assunto", filters.group && SLUGS.assunto[filters.group]);
+  put("pergunta", filters.topic && SLUGS.pergunta[filters.topic]);
   put("dono", filters.owner && SLUGS.dono[filters.owner]);
   put("antigos", filters.legacy ? "1" : null);
   put("por", filters.closedBy && SLUGS.por[filters.closedBy]);
@@ -134,6 +174,7 @@ export function filtersToQuery(filters: CaseFilters): string {
   return query ? `?${query}` : "";
 }
 
+/** A pergunta não conta: é parte do assunto. */
 export function activeFilterCount(filters: CaseFilters, search: string): number {
   const { group, owner, closedBy, companyUserId, cityId, from, to } = filters;
   return [group, owner, closedBy, companyUserId, cityId, from, to, search].filter(Boolean).length;

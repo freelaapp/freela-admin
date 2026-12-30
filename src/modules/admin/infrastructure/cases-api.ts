@@ -18,6 +18,18 @@ const casesApi = createAuthedClient("/v1/bars-restaurants/admin");
 export const CASE_PAGE_SIZE = 50;
 
 const groupSchema = z.enum(["STAFFING", "PRESENCE", "PENALTY", "MONEY", "CONVERSATION"]);
+/** A pergunta dentro do assunto. "Sem gente" e "Conversas" não têm. */
+const topicSchema = z.enum([
+  "ATTENDANCE",
+  "COMPANY_COMPLAINT",
+  "OLD_SERVICE",
+  "DISAGREES",
+  "FAULT",
+  "TALK",
+  "WITHDRAWAL",
+  "NOTE",
+  "REFUND",
+]);
 const tabSchema = z.enum(["TO_DO", "WAITING", "WATCHING", "CLOSED"]);
 const bandSchema = z.enum(["NOW", "OVERDUE", "TODAY", "LATER", "NO_DUE"]);
 
@@ -30,6 +42,9 @@ const itemSchema = z.object({
   band: bandSchema,
   title: z.string(),
   reason: z.string(),
+  /** Nulos com a API de antes; `nextAction` só vem em "Para resolver". */
+  topic: topicSchema.nullable().catch(null),
+  nextAction: z.string().min(1).nullable().catch(null),
   isLegacy: z.boolean(),
   person: z.object({ providerGlobalId: z.string(), name: z.string() }).nullable(),
   company: z.object({ contractorUserId: z.string(), name: z.string() }).nullable(),
@@ -96,6 +111,14 @@ const listSchema = z.object({
   sources: sourcesSchema,
 });
 
+const byGroupSchema = z.object({
+  STAFFING: z.number(),
+  PRESENCE: z.number(),
+  PENALTY: z.number(),
+  MONEY: z.number(),
+  CONVERSATION: z.number(),
+});
+
 const countsSchema = z.object({
   toDo: z.number(),
   now: z.number(),
@@ -105,13 +128,35 @@ const countsSchema = z.object({
   legacy: z.number(),
   mine: z.number(),
   unassigned: z.number(),
-  byGroup: z.object({
-    STAFFING: z.number(),
-    PRESENCE: z.number(),
-    PENALTY: z.number(),
-    MONEY: z.number(),
-    CONVERSATION: z.number(),
-  }),
+  byGroup: byGroupSchema,
+  /** Nulo nestes três = a API de antes, sem o número. Nunca é zero. */
+  byTopic: z
+    .object({
+      ATTENDANCE: z.number(),
+      COMPANY_COMPLAINT: z.number(),
+      OLD_SERVICE: z.number(),
+      DISAGREES: z.number(),
+      FAULT: z.number(),
+      TALK: z.number(),
+      WITHDRAWAL: z.number(),
+      NOTE: z.number(),
+      REFUND: z.number(),
+    })
+    .nullable()
+    .catch(null),
+  /** Os urgentes de cada assunto: para agora ou com o prazo vencido, cada caso uma vez. */
+  lateByGroup: byGroupSchema.nullable().catch(null),
+  /** Os assuntos que esta pessoa vê; nulo = todos. */
+  visibleGroups: z
+    .array(z.unknown())
+    .transform((all) =>
+      all.flatMap((raw) => {
+        const parsed = groupSchema.safeParse(raw);
+        return parsed.success ? [parsed.data] : [];
+      }),
+    )
+    .nullable()
+    .catch(null),
   newSince: z.number().nullable().catch(null),
   closedTodayBySystem: z.number().nullable().catch(null),
   calculatedAt: z.string(),
@@ -119,6 +164,7 @@ const countsSchema = z.object({
 });
 
 export type CaseGroup = z.infer<typeof groupSchema>;
+export type CaseTopic = z.infer<typeof topicSchema>;
 export type CaseTab = z.infer<typeof tabSchema>;
 export type CaseBand = z.infer<typeof bandSchema>;
 export type CaseListItem = z.infer<typeof itemSchema>;
@@ -128,6 +174,8 @@ export type CaseCounts = z.infer<typeof countsSchema>;
 export interface CaseFilters {
   tab: CaseTab;
   group: CaseGroup | null;
+  /** Só vale com o assunto dela em `group`. */
+  topic: CaseTopic | null;
   owner: "me" | "none" | null;
   legacy: boolean;
   closedBy: "SYSTEM" | "ADMIN" | null;
@@ -158,6 +206,7 @@ export async function listCases(
     : {
         tab: filters.tab,
         group: filters.group,
+        topic: filters.topic,
         owner: filters.owner,
         legacy: filters.legacy ? "true" : null,
         closedBy: filters.closedBy,
@@ -188,7 +237,7 @@ export async function listCases(
 }
 
 export async function getCaseCounts(
-  query: { since?: string | null; group?: CaseGroup | null } = {},
+  query: { since?: string | null; group?: CaseGroup | null; topic?: CaseTopic | null } = {},
   signal?: AbortSignal,
 ): Promise<CaseCounts> {
   const params = Object.fromEntries(Object.entries(query).filter(([, value]) => !!value));

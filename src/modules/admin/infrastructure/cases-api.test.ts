@@ -3,7 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/modules/shared/infrastructure/authed-client", () => ({ createAuthedClient: () => http }));
 
-import { caseChoice, caseCounts, caseDetail, caseItem, caseSignal, caseStage } from "../application/cases.test-fixtures";
+import {
+  CASE_SUBJECT_NUMBERS,
+  caseChoice,
+  caseCounts,
+  caseDetail,
+  caseItem,
+  caseSignal,
+  caseStage,
+} from "../application/cases.test-fixtures";
 import {
   addCaseNote,
   assumeCase,
@@ -19,6 +27,7 @@ const answer = (data: unknown) => http.get.mockResolvedValue({ data: { data } })
 const params = {
   tab: "TO_DO" as const,
   group: null,
+  topic: null,
   owner: null,
   legacy: false,
   closedBy: null,
@@ -40,9 +49,22 @@ describe("cases-api", () => {
     });
   });
 
+  it("a pergunta vai junto com o assunto", async () => {
+    answer({ items: [], meta, sources: [] });
+    const filters = { ...params, group: "PENALTY" as const, topic: "DISAGREES" as const };
+    await listCases({ filters, q: "", cursor: null });
+    expect(http.get.mock.calls[0][1].params).toEqual({
+      tab: "TO_DO",
+      group: "PENALTY",
+      topic: "DISAGREES",
+      limit: 50,
+    });
+  });
+
   it("na busca, manda só a busca", async () => {
     answer({ items: [], meta, sources: [] });
-    await listCases({ filters: { ...params, group: "MONEY" }, q: "ana", cursor: "c2" });
+    const filters = { ...params, group: "MONEY" as const, topic: "NOTE" as const };
+    await listCases({ filters, q: "ana", cursor: "c2" });
     expect(http.get.mock.calls[0][1].params).toEqual({ q: "ana", cursor: "c2", limit: 50 });
   });
 
@@ -82,6 +104,66 @@ describe("cases-api", () => {
       params: { since: "2026-12-29T17:00:00.000Z", group: "PENALTY" },
       signal: undefined,
     });
+  });
+
+  it("casos novos também se contam por pergunta", async () => {
+    answer(caseCounts());
+    await getCaseCounts({ since: "2026-12-29T17:00:00.000Z", group: "PENALTY", topic: "TALK" });
+    expect(http.get.mock.calls[0][1].params).toEqual({
+      since: "2026-12-29T17:00:00.000Z",
+      group: "PENALTY",
+      topic: "TALK",
+    });
+  });
+
+  it("a resposta de hoje, sem os campos novos, continua lida; ausente é nulo, nunca zero", async () => {
+    const { topic, nextAction, ...item } = caseItem();
+    void [topic, nextAction];
+    answer({ items: [item], meta, sources: [] });
+    const page = await listCases({ filters: params, q: "", cursor: null });
+    expect(page.unreadable).toBe(0);
+    expect(page.items[0]).toEqual({ ...item, topic: null, nextAction: null });
+
+    const { byTopic, lateByGroup, visibleGroups, ...counts } = caseCounts();
+    void [byTopic, lateByGroup, visibleGroups];
+    answer(counts);
+    expect(await getCaseCounts()).toEqual({
+      ...counts,
+      byTopic: null,
+      lateByGroup: null,
+      visibleGroups: null,
+    });
+  });
+
+  it("lê a pergunta, o que fazer agora e os números por assunto", async () => {
+    const item = caseItem({ topic: "ATTENDANCE", nextAction: "Ligue para os dois e decida" });
+    answer({ items: [item], meta, sources: [] });
+    expect((await listCases({ filters: params, q: "", cursor: null })).items).toEqual([item]);
+    const counts = caseCounts(CASE_SUBJECT_NUMBERS);
+    answer(counts);
+    expect(await getCaseCounts()).toEqual(counts);
+  });
+
+  it("campo novo fora do formato vira nulo e não esconde o caso nem os números", async () => {
+    answer({ items: [{ ...caseItem(), topic: "DO_FUTURO", nextAction: "" }], meta, sources: [] });
+    const page = await listCases({ filters: params, q: "", cursor: null });
+    expect(page.unreadable).toBe(0);
+    expect(page.items[0]).toMatchObject({ topic: null, nextAction: null });
+
+    const { TALK, ...withoutOne } = CASE_SUBJECT_NUMBERS.byTopic;
+    void TALK;
+    answer({ ...caseCounts(), byTopic: withoutOne, lateByGroup: 3, visibleGroups: "PENALTY" });
+    expect(await getCaseCounts()).toMatchObject({
+      toDo: 15,
+      byTopic: null,
+      lateByGroup: null,
+      visibleGroups: null,
+    });
+  });
+
+  it("assunto que esta tela não conhece não libera os que a pessoa não vê", async () => {
+    answer({ ...caseCounts(), visibleGroups: ["PRESENCE", "DO_FUTURO", "MONEY"] });
+    expect((await getCaseCounts()).visibleGroups).toEqual(["PRESENCE", "MONEY"]);
   });
 
   it("resposta sem o total falha em vez de virar zero", async () => {

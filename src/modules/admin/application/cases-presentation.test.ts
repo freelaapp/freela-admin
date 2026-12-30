@@ -2,6 +2,7 @@ import { AxiosError, AxiosHeaders } from "axios";
 import { describe, expect, it } from "vitest";
 
 import {
+  CASE_TOPICS,
   DEFAULT_CASE_FILTERS,
   activeFilterCount,
   bandGroups,
@@ -18,6 +19,7 @@ import {
   filtersToQuery,
   hourLabel,
   isCasesUnavailable,
+  topicsOf,
   withFilters,
 } from "./cases-presentation";
 import { caseChoice, caseCounts, caseDetail, caseItem, caseSignal, caseStage } from "./cases.test-fixtures";
@@ -46,6 +48,7 @@ describe("filtros e endereço", () => {
     expect(filters).toEqual({
       tab: "CLOSED",
       group: "STAFFING",
+      topic: null,
       owner: "me",
       legacy: false,
       closedBy: "SYSTEM",
@@ -69,9 +72,58 @@ describe("filtros e endereço", () => {
     expect(withFilters(closed, { tab: "WAITING" }).closedBy).toBeNull();
   });
 
+  it.each([
+    ["presenca", "faltou", "PRESENCE", "ATTENDANCE", "Faltou ou não?"],
+    ["presenca", "reclamacao", "PRESENCE", "COMPANY_COMPLAINT", "A empresa reclamou"],
+    ["presenca", "sem-fechar", "PRESENCE", "OLD_SERVICE", "Serviço sem fechar"],
+    ["punicao", "discorda", "PENALTY", "DISAGREES", "O freelancer discorda"],
+    ["punicao", "falta", "PENALTY", "FAULT", "O que fazer com a falta?"],
+    ["punicao", "conversa", "PENALTY", "TALK", "Suspenso, falta conversar"],
+    ["dinheiro", "saque", "MONEY", "WITHDRAWAL", "Saque com falha"],
+    ["dinheiro", "nota", "MONEY", "NOTE", "Nota recusada"],
+    ["dinheiro", "devolucao", "MONEY", "REFUND", "Devolução parada"],
+  ] as const)("a pergunta vai e volta no endereço: %s, %s", (subject, slug, group, topic, label) => {
+    const query = `?assunto=${subject}&pergunta=${slug}`;
+    const filters = read(query);
+    expect(filters).toEqual({ ...DEFAULT_CASE_FILTERS, group, topic });
+    expect(filtersToQuery(filters)).toBe(query);
+    expect(CASE_TOPICS[topic].label).toBe(label);
+    expect(topicsOf(group)).toContain(topic);
+  });
+
+  it("as perguntas saem na ordem da tela, e dois assuntos não têm nenhuma", () => {
+    expect(topicsOf("PRESENCE")).toEqual(["ATTENDANCE", "COMPANY_COMPLAINT", "OLD_SERVICE"]);
+    expect(topicsOf("PENALTY")).toEqual(["DISAGREES", "FAULT", "TALK"]);
+    expect(topicsOf("MONEY")).toEqual(["WITHDRAWAL", "NOTE", "REFUND"]);
+    expect(topicsOf("STAFFING")).toEqual([]);
+    expect(topicsOf("CONVERSATION")).toEqual([]);
+    expect(topicsOf(null)).toEqual([]);
+  });
+
+  it("pergunta estranha, sem assunto ou de outro assunto é ignorada", () => {
+    const penalty = { ...DEFAULT_CASE_FILTERS, group: "PENALTY" };
+    expect(read("assunto=punicao&pergunta=x")).toEqual(penalty);
+    expect(read("assunto=punicao&pergunta=saque")).toEqual(penalty);
+    expect(read("pergunta=discorda")).toEqual(DEFAULT_CASE_FILTERS);
+    expect(read("assunto=y&pergunta=discorda")).toEqual(DEFAULT_CASE_FILTERS);
+  });
+
+  it("trocar o assunto limpa a pergunta; os outros filtros não mexem nela", () => {
+    const open = read("assunto=punicao&pergunta=discorda");
+    expect(withFilters(open, { group: "MONEY" })).toMatchObject({ group: "MONEY", topic: null });
+    expect(withFilters(open, { group: null }).topic).toBeNull();
+    expect(withFilters(open, { tab: "WAITING", owner: "me" }).topic).toBe("DISAGREES");
+    expect(withFilters(open, { topic: "TALK" }).topic).toBe("TALK");
+    expect(withFilters(open, { group: "MONEY", topic: "NOTE" }).topic).toBe("NOTE");
+    // O botão do assunto mostra o número do assunto inteiro: tocar nele de novo abre tudo.
+    expect(withFilters(open, { group: "PENALTY" })).toMatchObject({ group: "PENALTY", topic: null });
+  });
+
   it("conta os filtros ligados (a situação e os antigos não são filtro)", () => {
     expect(activeFilterCount(read("situacao=esperando&antigos=1"), "")).toBe(0);
     expect(activeFilterCount(read("assunto=presenca&dono=ninguem"), "ana")).toBe(3);
+    // A pergunta é parte do assunto: não conta de novo.
+    expect(activeFilterCount(read("assunto=presenca&pergunta=faltou"), "")).toBe(1);
   });
 });
 
