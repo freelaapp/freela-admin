@@ -20,12 +20,17 @@ import {
 import { ApproveOnBehalfDialog } from "@/app/(auth)/fila-do-suporte/_components/approve-on-behalf-dialog";
 import { CaseMessagesDialog } from "@/app/(auth)/fila-do-suporte/_components/case-messages-dialog";
 import { CaseToolsDialog } from "@/app/(auth)/fila-do-suporte/_components/case-tools-dialog";
+import { NOT_ARRIVED_TONE } from "@/app/(auth)/fila-do-suporte/_components/not-arrived-review-section";
 import { PrestartKeepDialog } from "@/app/(auth)/fila-do-suporte/_components/prestart-keep-dialog";
 import { RecordContactDialog } from "@/app/(auth)/fila-do-suporte/_components/record-contact-dialog";
 import type { SupportCaseDialog } from "@/app/(auth)/fila-do-suporte/_components/support-case-card";
 import { useNow } from "@/app/(auth)/fila-do-suporte/solicitacoes/_components/use-now";
 import { whatsappLink } from "@/app/(auth)/jobs/_components/support-messages";
 import { Button } from "@/components/ui/button";
+import {
+  notArrivedFacts,
+  notArrivedOutcomeText,
+} from "@/modules/admin/application/not-arrived-review-presentation";
 import {
   callPlan,
   supportCaseActions,
@@ -42,6 +47,7 @@ import {
 } from "@/modules/admin/application/support-queue-presentation";
 import {
   supportCaseQueryOptions,
+  useNotArrivedVacancyOperations,
   useSupportCase,
   useSupportCases,
 } from "@/modules/admin/application/use-support-cases";
@@ -245,6 +251,43 @@ function AssumeButton({ onAssume }: { onAssume: () => Promise<void> }) {
   );
 }
 
+/**
+ * O que o cartão da Fila mostra antes de confirmar uma falta e o quadro "O que cada lado disse" não
+ * traz: o suplente, o sinal de chegada do celular e a falta que já existe. Só leitura. Fica de fora a
+ * dica da Fila sobre os botões dela: aqui a decisão tem outros nomes.
+ */
+function NotArrivedFacts({ item, now }: { item: SupportCaseDetail; now: Date }) {
+  const review = item.notArrivedReview ?? null;
+  const operations = useNotArrivedVacancyOperations(item.vacancyId, review?.state === "PENDING");
+  if (!review) return <p>Não achamos o “Não chegou” desta vaga. Confira na Fila antes de decidir.</p>;
+  const outcome = notArrivedOutcomeText(review, now, item.tzShiftMinutes);
+  if (outcome) return <p>{outcome}</p>;
+  return (
+    <div className="space-y-2">
+      <p className="font-semibold">O que já se sabe</p>
+      <ul aria-label="O que já se sabe" className="space-y-1">
+        {notArrivedFacts(review, operations.data, now, item.tzShiftMinutes).map((fact) => (
+          <li key={fact.key} className={NOT_ARRIVED_TONE[fact.tone]}>
+            {fact.text}
+          </li>
+        ))}
+      </ul>
+      {operations.isError && !operations.data && (
+        <>
+          <p>
+            Não conseguimos ler se o suplente foi chamado nem o sinal de chegada do celular. Confira
+            na vaga antes de decidir.
+          </p>
+          <NewTabLink
+            href={`/jobs?vaga=${encodeURIComponent(item.vacancyId)}`}
+            label="Abrir a vaga"
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
 interface ToolsProps {
   item: SupportCaseDetail;
   now: Date;
@@ -282,6 +325,7 @@ function Tools({ item, now, onAssume, onOpen }: ToolsProps) {
           {escalated}
         </p>
       )}
+      {item.reason === "NOT_ARRIVED_REVIEW" && <NotArrivedFacts item={item} now={now} />}
       {targets.length > 0 && (
         <div className="space-y-2">
           <p className="font-semibold">Quem chamar</p>

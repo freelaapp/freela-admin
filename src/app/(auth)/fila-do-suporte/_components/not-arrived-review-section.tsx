@@ -16,7 +16,8 @@ import {
   isActive,
 } from "@/modules/admin/application/support-queue-presentation";
 
-const TONE: Record<NotArrivedTone, string> = {
+/** A cor de cada fato, também em Casos. */
+export const NOT_ARRIVED_TONE: Record<NotArrivedTone, string> = {
   neutral: "text-[#1d1d1b]",
   bad: "text-red-700",
   ok: "text-emerald-700",
@@ -82,7 +83,7 @@ export function NotArrivedReviewSection({
       )}
       <ul className="space-y-0.5 text-xs">
         {facts.map((f) => (
-          <li key={f.key} className={TONE[f.tone]}>
+          <li key={f.key} className={NOT_ARRIVED_TONE[f.tone]}>
             {f.text}
           </li>
         ))}

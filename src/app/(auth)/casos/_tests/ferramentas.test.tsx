@@ -8,6 +8,7 @@ import { caseDetail, caseSignal, caseStage } from "@/modules/admin/application/c
 import {
   brt,
   notArrivedCaseItem,
+  notArrivedReview,
   prestartNoReplyCaseItem,
   supportCaseDetail,
   supportCaseItem,
@@ -35,6 +36,11 @@ const queue = vi.hoisted(() => ({
   decideNotArrivedReview: vi.fn(),
 }));
 vi.mock("@/modules/admin/infrastructure/support-cases-api", () => queue);
+const vacancyOps = vi.hoisted(() => ({ getVacancyOperations: vi.fn() }));
+vi.mock("@/modules/admin/infrastructure/vacancy-ops-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/modules/admin/infrastructure/vacancy-ops-api")>()),
+  ...vacancyOps,
+}));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "caso-1" }),
   useSearchParams: () => new URLSearchParams(),
@@ -141,6 +147,8 @@ beforeEach(() => {
   qc = new QueryClient();
   auth.permissions = ["JOBS", "FREELANCERS"];
   [...Object.values(api), ...Object.values(queue)].forEach((fn) => fn.mockReset());
+  // A chave do detalhe da vaga desligada, como na Fila.
+  vacancyOps.getVacancyOperations.mockReset().mockResolvedValue(null);
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
 });
 afterEach(() => {
@@ -268,6 +276,87 @@ describe("quem chamar", () => {
     );
     expect(inTools().getByRole("link", { name: "Ligar para Carla" })).toBeInTheDocument();
     expect(inTools().queryByRole("link", { name: /WhatsApp/ })).toBeNull();
+  });
+});
+
+describe("não chegou: o que a Fila mostra antes de decidir", () => {
+  const known = () =>
+    within(inTools().getByRole("list", { name: "O que já se sabe" }))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent);
+  const operations = {
+    arrivalCheck: { answer: "NOT_ARRIVED", outcome: "CALLED" },
+    principal: { candidacyId: "cand-1", name: "Ana Souza" },
+    arrivalSignal: { text: "Chegou às 18h31, a 40 m (app)", status: "INSIDE" },
+  };
+  const FAILED = /Não conseguimos ler se o suplente foi chamado nem o sinal de chegada/;
+
+  it("o suplente, o sinal de chegada do celular e a falta que já existe", async () => {
+    vacancyOps.getVacancyOperations.mockResolvedValue(operations);
+    await show(
+      presence(),
+      notArrivedCaseItem({
+        notArrivedReview: notArrivedReview({
+          infraction: {
+            id: "inf-1",
+            type: "NO_SHOW",
+            status: "PENDING",
+            pointsLost: 5,
+            createdBy: "attendance_v2",
+            fromThisReport: false,
+          },
+        }),
+      }),
+    );
+    expect(vacancyOps.getVacancyOperations.mock.calls[0][0]).toBe("vac-na");
+    await waitFor(() => expect(known().length).toBeGreaterThan(3));
+    const lines = known();
+    expect(lines).toContain("Suplente: foi chamado logo depois do “Não chegou”.");
+    expect(lines).toContain("Sinal de chegada do app de Ana: Chegou às 18h31, a 40 m (app)");
+    expect(lines.some((line) => /^Ana já tem uma falta deste serviço/.test(line!))).toBe(true);
+    expect(tools()).not.toHaveTextContent(FAILED);
+    // Aqui os botões da decisão têm outros nomes: a dica da Fila mandaria procurar o que não há.
+    expect(tools()).not.toHaveTextContent("Decida a falta neste caso");
+  });
+
+  it("o detalhe da vaga não veio: diz que falta essa prova e onde ver", async () => {
+    vacancyOps.getVacancyOperations.mockRejectedValue(httpError(500, "X"));
+    await show(presence(), notArrivedCaseItem());
+    await waitFor(() => expect(tools()).toHaveTextContent(FAILED));
+    expect(known()[0]).toMatch(/^Freelancer: Ana Souza/);
+    expect(inTools().getByRole("link", { name: "Abrir a vaga (abre em outra aba)" })).toHaveAttribute(
+      "href",
+      "/jobs?vaga=vac-na",
+    );
+  });
+
+  it("com a chave desse detalhe desligada, só o que a Fila também mostra", async () => {
+    await show(presence(), notArrivedCaseItem());
+    expect(known().join(" ")).not.toMatch(/Suplente:|Sinal de chegada/);
+    expect(tools()).not.toHaveTextContent(FAILED);
+  });
+
+  it("já decidido na Fila: como terminou, no lugar dos fatos", async () => {
+    await show(
+      presence(),
+      notArrivedCaseItem({
+        notArrivedReview: notArrivedReview({
+          state: "DISMISSED",
+          canDecide: false,
+          closedBy: "SUPPORT",
+          decidedBy: { adminId: "adm-2", name: "Fulana" },
+        }),
+      }),
+    );
+    expect(tools()).toHaveTextContent("Não foi falta, decidido por Fulana.");
+    expect(inTools().queryByRole("list", { name: "O que já se sabe" })).toBeNull();
+    expect(vacancyOps.getVacancyOperations).not.toHaveBeenCalled();
+  });
+
+  it("nos outros motivos não há essa lista, nem o pedido", async () => {
+    await show(presence(), supportCaseItem({ reason: "NOT_STARTED" }));
+    expect(inTools().queryByRole("list", { name: "O que já se sabe" })).toBeNull();
+    expect(vacancyOps.getVacancyOperations).not.toHaveBeenCalled();
   });
 });
 
