@@ -142,38 +142,92 @@ export function CasesError({ text, onRetry }: { text: string; onRetry: () => voi
   );
 }
 
-const TODAY_SCREENS: { label: string; path: string; permission: AdminPermission }[] = [
-  { label: "Fila do suporte", path: "/fila-do-suporte", permission: "JOBS" },
-  { label: "Verificação de serviços", path: "/verificacao-servicos", permission: "JOBS" },
-  { label: "Ocorrências", path: "/ocorrencias", permission: "FREELANCERS" },
-  { label: "Suspensões", path: "/suspensoes", permission: "FREELANCERS" },
-  { label: "Contestações", path: "/contestacoes", permission: "JOBS" },
-  { label: "Solicitações", path: "/fila-do-suporte/solicitacoes", permission: "JOBS" },
-  { label: "Financeiro", path: "/financeiro", permission: "FINANCE" },
+interface TodayScreen {
+  label: string;
+  path: string;
+  permission: AdminPermission;
+  /** As fontes da Central que se decidem nela (`today-screens.ts` da API). */
+  sources: string[];
+}
+
+const TODAY_SCREENS: TodayScreen[] = [
+  {
+    label: "Fila do suporte",
+    path: "/fila-do-suporte",
+    permission: "JOBS",
+    sources: ["QUEUE_STAFFING", "QUEUE_PRESENCE"],
+  },
+  {
+    label: "Verificação de serviços",
+    path: "/verificacao-servicos",
+    permission: "JOBS",
+    sources: ["ATTENDANCE_FLOW"],
+  },
+  {
+    label: "Ocorrências",
+    path: "/ocorrencias",
+    permission: "FREELANCERS",
+    sources: ["OCCURRENCE", "PENALTY_CONTEST"],
+  },
+  {
+    label: "Suspensões",
+    path: "/suspensoes",
+    permission: "FREELANCERS",
+    sources: ["SUSPENSION_TALK"],
+  },
+  {
+    label: "Contestações",
+    path: "/contestacoes",
+    permission: "JOBS",
+    sources: ["COMPANY_CONTEST"],
+  },
+  {
+    label: "Solicitações",
+    path: "/fila-do-suporte/solicitacoes",
+    permission: "JOBS",
+    sources: ["SUPPORT_REQUEST"],
+  },
+  {
+    label: "Financeiro",
+    path: "/financeiro",
+    permission: "FINANCE",
+    sources: ["WITHDRAWAL", "FISCAL_NOTE"],
+  },
 ];
 
-export function CasesUnavailable() {
+/** As telas de hoje que esta pessoa abre. */
+function useTodayScreens(): TodayScreen[] {
   const { hasPermission } = useAuth();
   // "Solicitações" tem chave própria na API: sem ela, o menu também não mostra.
   const { enabled: requests } = useSupportRequestsEnabled(hasPermission("JOBS"));
-  const screens = TODAY_SCREENS.filter(
+  return TODAY_SCREENS.filter(
     (s) =>
       hasPermission(s.permission) && (s.path !== "/fila-do-suporte/solicitacoes" || requests),
   );
+}
+
+/** O caminho sem a Central. Com ela no menu, as telas de antes não estão mais lá. */
+export function TodayScreens() {
+  return (
+    <ul aria-label="Telas de hoje" className="text-sm">
+      {useTodayScreens().map((s) => (
+        <li key={s.path}>
+          <Link href={s.path} className={LINK_BUTTON}>
+            {s.label}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function CasesUnavailable() {
   return (
     <div className="space-y-3 text-[#1d1d1b]">
       <h1 className="text-2xl font-bold">Casos</h1>
       <p className="font-medium">A Central ainda não está ligada.</p>
       <p className="text-sm">Por enquanto, use as telas de hoje:</p>
-      <ul className="text-sm">
-        {screens.map((s) => (
-          <li key={s.path}>
-            <Link href={s.path} className={LINK_BUTTON}>
-              {s.label}
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <TodayScreens />
     </div>
   );
 }
@@ -184,9 +238,24 @@ export function SourceNotices({ sources }: { sources: CaseSourceHealth[] }) {
       {sources
         .filter((s) => s.label)
         .map((s) => (
-          <Notice key={s.source}>{s.label}</Notice>
+          <SourceNotice key={s.source} source={s} />
         ))}
     </>
+  );
+}
+
+/** Fonte atrasada: o que falta aqui está na tela dona dela. Fonte sem tela fica só com o aviso. */
+function SourceNotice({ source }: { source: CaseSourceHealth }) {
+  const screen = useTodayScreens().find((s) => s.sources.includes(source.source));
+  return (
+    <Notice>
+      {source.label}{" "}
+      {screen && (
+        <Link href={screen.path} className={LINK_BUTTON}>
+          Abrir {screen.label}
+        </Link>
+      )}
+    </Notice>
   );
 }
 

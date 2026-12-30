@@ -32,6 +32,7 @@ import {
   Notice,
   SourceNotices,
   TOUCH,
+  TodayScreens,
 } from "./case-states";
 import { CaseSubjects, seesGroup } from "./case-subjects";
 import { CaseTabs } from "./case-tabs";
@@ -312,14 +313,19 @@ export function CasesPane(props: CasesPaneProps) {
 
       {!first ? (
         list.isError ? (
-          <CasesError
-            text={
-              isUnreadableCase(list.error)
-                ? "Não conseguimos ler os casos. Avise quem cuida do sistema. As telas de hoje continuam funcionando."
-                : "Não conseguimos carregar os casos. Confira a conexão e toque em Tentar de novo. As telas de hoje continuam funcionando."
-            }
-            onRetry={refresh}
-          />
+          <>
+            <CasesError
+              text={
+                isUnreadableCase(list.error)
+                  ? "Não conseguimos ler os casos. Avise quem cuida do sistema. As telas de hoje continuam funcionando."
+                  : "Não conseguimos carregar os casos. Confira a conexão e toque em Tentar de novo. As telas de hoje continuam funcionando."
+              }
+              onRetry={refresh}
+            />
+            <div className="px-4 pb-4 text-[#1d1d1b]">
+              <TodayScreens />
+            </div>
+          </>
         ) : (
           <CasesSkeleton />
         )

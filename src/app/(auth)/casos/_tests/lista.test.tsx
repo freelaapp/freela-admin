@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AxiosError, AxiosHeaders } from "axios";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -49,7 +49,10 @@ vi.mock("next/navigation", () => ({
   },
   useRouter: () => ({ replace: (url: string) => nav.go(url), push: (url: string) => nav.go(url) }),
 }));
-const auth = vi.hoisted(() => ({ permissions: ["JOBS", "FREELANCERS", "FINANCE"] }));
+const auth = vi.hoisted(() => ({
+  permissions: ["JOBS", "FREELANCERS", "FINANCE"],
+  requests: false,
+}));
 vi.mock("@/modules/auth/application/use-auth", () => ({
   useAuth: () => ({
     user: { id: "adm-1", name: "Bruna" },
@@ -60,7 +63,10 @@ vi.mock("@/modules/auth/application/use-any-area-guard", () => ({
   useAnyAreaGuard: () => ({ isChecking: false, allowed: true }),
 }));
 vi.mock("@/modules/admin/application/use-support-requests", () => ({
-  useSupportRequestsEnabled: () => ({ enabled: false, isLoading: false }),
+  useSupportRequestsEnabled: (enabled: boolean) => ({
+    enabled: enabled && auth.requests,
+    isLoading: false,
+  }),
 }));
 vi.mock("@/modules/admin/application/use-cities-catalog", () => ({
   useCitiesCatalog: () => ({ data: [{ name: "Campinas", uf: "SP" }] }),
@@ -99,6 +105,7 @@ beforeEach(() => {
   nav.url = "/casos";
   nav.segment = null;
   auth.permissions = ["JOBS", "FREELANCERS", "FINANCE"];
+  auth.requests = false;
   api.listCases.mockReset().mockResolvedValue(casePage([caseItem()], { total: 115 }));
   api.getCaseCounts.mockReset().mockResolvedValue(caseCounts());
 });
@@ -448,6 +455,37 @@ describe("estados da lista", () => {
     expect(screen.queryByText(/conexão/)).toBeNull();
   });
 
+  // Com os números respondendo, as telas de antes já saíram do menu: o caminho tem de estar aqui.
+  it.each([
+    ["não carregou", httpError(500), /Não conseguimos carregar os casos\./],
+    ["fora do formato", new ZodError([]), /Não conseguimos ler os casos\./],
+  ])("lista que %s, com os números no ar, leva às telas de hoje que a pessoa abre", async (_n, err, text) => {
+    const paths = () =>
+      within(screen.getByRole("list", { name: "Telas de hoje" }))
+        .getAllByRole("link")
+        .map((l) => l.getAttribute("href"));
+    auth.permissions = ["JOBS"];
+    auth.requests = true;
+    api.listCases.mockRejectedValue(err);
+    renderScreen();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Para resolver 15" })).toBeInTheDocument();
+    expect(paths()).toEqual([
+      "/fila-do-suporte",
+      "/verificacao-servicos",
+      "/contestacoes",
+      "/fila-do-suporte/solicitacoes",
+    ]);
+    // O aviso é lido inteiro de uma vez: a lista de links fica fora dele.
+    expect(within(screen.getByRole("alert")).queryByRole("link")).toBeNull();
+
+    cleanup();
+    auth.permissions = ["FREELANCERS"];
+    renderScreen();
+    await screen.findByText(text);
+    expect(paths()).toEqual(["/ocorrencias", "/suspensoes"]);
+  });
+
   it("erro ao atualizar mantém a lista e diz de que hora ela é", async () => {
     renderScreen();
     await screen.findByRole("link", { name: /Faltou ou não\?/ });
@@ -481,6 +519,37 @@ describe("estados da lista", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/Saque: não atualiza desde 14h10/)).toBeInTheDocument();
     expect(screen.queryByText("Nada para resolver agora.")).not.toBeInTheDocument();
+  });
+
+  it("fonte parada leva à tela dona, que já saiu do menu, só para quem a abre", async () => {
+    const stale = (source: string, label: string) => ({
+      source,
+      state: "STALE" as const,
+      lastOkAt: null,
+      label: `${label}: ainda não foi lida.`,
+    });
+    api.listCases.mockResolvedValue(
+      casePage([caseItem()], {
+        sources: [
+          stale("QUEUE_PRESENCE", "Fila do suporte: presença"),
+          stale("PENALTY_CONTEST", "Contestação de punição"),
+          stale("SUPPORT_REQUEST", "Solicitação"),
+          stale("WITHDRAWAL", "Saque"),
+          stale("FONTE_NOVA", "Fonte nova"),
+          { ...stale("SUSPENSION_TALK", ""), state: "OFF", label: null },
+        ],
+      }),
+    );
+    auth.permissions = ["JOBS", "FREELANCERS"];
+    auth.requests = true;
+    renderScreen();
+    await screen.findByText(/Fonte nova: ainda não foi lida/);
+    const links = screen.getAllByRole("link", { name: /^Abrir / });
+    expect(links.map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
+      ["Abrir Fila do suporte", "/fila-do-suporte"],
+      ["Abrir Ocorrências", "/ocorrencias"],
+      ["Abrir Solicitações", "/fila-do-suporte/solicitacoes"],
+    ]);
   });
 
   it("cursor recusado relê do começo, sem erro na tela", async () => {
