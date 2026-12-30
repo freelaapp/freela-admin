@@ -5,6 +5,8 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
+  DIALOG_BODY,
+  DIALOG_FIT,
   Dialog,
   DialogClose,
   DialogContent,
@@ -79,7 +81,7 @@ export function PrestartKeepDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && closeIfIdle()}>
-      <DialogContent role="dialog" aria-label={copy.title}>
+      <DialogContent role="dialog" aria-label={copy.title} className={DIALOG_FIT}>
         <DialogClose onClick={closeIfIdle} />
         <DialogHeader>
           <DialogTitle>{copy.title}</DialogTitle>
@@ -87,7 +89,7 @@ export function PrestartKeepDialog({
 
         <div
           data-testid="manter-freelancer-dialogo"
-          className="max-h-[55vh] space-y-4 overflow-y-auto pr-1"
+          className={`space-y-4 ${DIALOG_BODY}`}
         >
           <p className="text-xs text-[#737373]">
             {item.vacancy.title}
@@ -117,14 +119,15 @@ export function PrestartKeepDialog({
         <DialogFooter className="flex-col gap-2 sm:flex-row">
           <Button
             variant="outline"
-            className="min-h-11 sm:min-h-0"
+            className="min-h-11 lg:min-h-0"
             onClick={closeIfIdle}
             disabled={confirm.isPending}
           >
             Voltar
           </Button>
           <Button
-            className="min-h-11 sm:min-h-0"
+            variant="secondary"
+            className="min-h-11 lg:min-h-0"
             onClick={submit}
             disabled={!keep || confirm.isPending}
           >

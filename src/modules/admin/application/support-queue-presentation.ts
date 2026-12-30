@@ -351,6 +351,16 @@ export const CONTACT_RESULT_OPTIONS: Array<{
   { value: "OTHER", label: "Outro" },
 ];
 
+/** "Vai" e "Não vai" são respostas do freelancer: a empresa, ou quem atendeu, fala, não atende ou retorna. */
+export const COMPANY_RESULT_OPTIONS: Array<{
+  value: SupportContactResult;
+  label: string;
+}> = [
+  { value: "OTHER", label: "Falou" },
+  { value: "NO_ANSWER", label: "Não atendeu" },
+  { value: "THINKING", label: "Vai retornar" },
+];
+
 export const CLOSE_OUTCOME_OPTIONS: Array<{
   value: SupportCaseCloseOutcome;
   label: string;

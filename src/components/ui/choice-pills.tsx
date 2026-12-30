@@ -7,7 +7,8 @@ export type ChoicePillOption<T extends string> = { value: T; label: string };
 
 interface ChoicePillsProps<T extends string> {
   options: ChoicePillOption<T>[];
-  value: T;
+  /** Nulo = nada marcado ainda. */
+  value: T | null;
   onChange: (value: T) => void;
   disabled?: boolean;
   /** Rótulo acessível do grupo (radiogroup). */

@@ -4,6 +4,8 @@ import { Copy, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
+  DIALOG_BODY,
+  DIALOG_FIT,
   Dialog,
   DialogClose,
   DialogContent,
@@ -54,7 +56,7 @@ export function CaseMessagesDialog({
       onOpenChange={(open) => !open && onClose()}
       className="max-w-2xl"
     >
-      <DialogContent role="dialog" aria-label="Mensagens prontas">
+      <DialogContent role="dialog" aria-label="Mensagens prontas" className={DIALOG_FIT}>
         <DialogClose onClick={onClose} />
         <DialogHeader>
           <DialogTitle>Mensagens prontas</DialogTitle>
@@ -74,19 +76,20 @@ export function CaseMessagesDialog({
             Não foi possível carregar o caso. Feche e tente de novo.
           </p>
         )}
-        <div className="max-h-[55vh] space-y-3 overflow-y-auto pr-1">
+        <div className={`space-y-3 ${DIALOG_BODY}`}>
           {messages.map((m) => (
             <section
               key={m.key}
               className="rounded-lg border border-[#e5e5e5] p-3"
             >
               <div className="flex items-start justify-between gap-2">
-                <p className="text-xs font-semibold uppercase tracking-wide text-[#737373]">
+                <p className="text-xs font-semibold uppercase tracking-wide text-[#525252]">
                   {m.key} · {m.title}
                 </p>
                 <Button
                   size="sm"
                   variant="outline"
+                  className="min-h-11 lg:min-h-8"
                   onClick={() => copy(m.text)}
                 >
                   <Copy className="h-3.5 w-3.5" aria-hidden="true" />

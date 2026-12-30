@@ -30,12 +30,15 @@ import { RotationReleaseHost, type RotationReleaseRequest } from "./rotation-rel
 export function CompatibleInviteSection({
   vacancyId,
   vacancyDay,
+  startOpen = false,
 }: {
   vacancyId: string;
   /** O dia da vaga (AAAA-MM-DD): a liberação do rodízio abre valendo até ele. */
   vacancyDay?: string | null;
+  /** Já com a lista à vista: quem abriu veio para convidar. */
+  startOpen?: boolean;
 }) {
-  const [aberto, setAberto] = useState(false);
+  const [aberto, setAberto] = useState(startOpen);
   const [desmarcados, setDesmarcados] = useState<Set<string>>(new Set());
   const [textoEditado, setTextoEditado] = useState<string | null>(null);
 

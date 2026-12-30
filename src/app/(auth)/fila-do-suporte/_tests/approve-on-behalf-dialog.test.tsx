@@ -302,11 +302,20 @@ describe("ApproveOnBehalfDialog (F2, E6)", () => {
     ).toBeInTheDocument();
   });
 
-  it("o corpo do diálogo limita a altura (max-h-[55vh] overflow-y-auto)", async () => {
+  it("o corpo rola e o rodapé fica à vista, com ou sem o teclado do celular", async () => {
     renderDialog();
     const body = (await screen.findByTestId("approve-dialog-body")) as HTMLElement;
-    expect(body.className).toContain("max-h-[55vh]");
-    expect(body.className).toContain("overflow-y-auto");
+    expect(body).toHaveClass("min-h-0", "flex-1", "overflow-y-auto");
+    await fill();
+    const frame = screen.getByRole("dialog", { name: "Aprovar em nome da empresa" });
+    expect(frame.className).toContain("max-h-[calc(var(--dialog-h,100dvh)-1.5rem)]");
+    const buttons = ["Aprovar Bruno", "Voltar"].map((name) => screen.getByRole("button", { name }));
+    for (const button of buttons) {
+      expect(body).not.toContainElement(button);
+      expect(button).toHaveClass("min-h-11");
+    }
+    // Branco sobre mostarda não dá para ler: a ação principal é preta.
+    expect(buttons[0]).toHaveClass("bg-[#1d1d1b]");
   });
 
   it("pedido que já não existe (API sem a chave): avisa e só deixa Voltar", async () => {

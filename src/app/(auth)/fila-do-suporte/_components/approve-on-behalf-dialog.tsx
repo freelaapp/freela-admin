@@ -5,6 +5,8 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
+  DIALOG_BODY,
+  DIALOG_FIT,
   Dialog,
   DialogClose,
   DialogContent,
@@ -163,7 +165,7 @@ export function ApproveOnBehalfDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !approve.isPending && !open && onClose()}>
-      <DialogContent role="dialog" aria-label="Aprovar em nome da empresa">
+      <DialogContent role="dialog" aria-label="Aprovar em nome da empresa" className={DIALOG_FIT}>
         <DialogClose onClick={onClose} />
         <DialogHeader>
           <DialogTitle>
@@ -171,7 +173,7 @@ export function ApproveOnBehalfDialog({
           </DialogTitle>
         </DialogHeader>
 
-        <div data-testid="approve-dialog-body" className="max-h-[55vh] space-y-4 overflow-y-auto pr-1">
+        <div data-testid="approve-dialog-body" className={`space-y-4 ${DIALOG_BODY}`}>
           {view.isLoading && <Loader2 className="h-4 w-4 animate-spin text-neutral-400" aria-label="Carregando" />}
           {view.isError && (
             <p role="alert" className="text-xs text-red-600">
@@ -218,7 +220,7 @@ export function ApproveOnBehalfDialog({
                         role="radio"
                         aria-checked={selected}
                         onClick={() => setChosenId(o.candidacyId)}
-                        className={`flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm ${selected ? "border-amber-300 bg-amber-50" : "border-[#e5e5e5] bg-white"}`}
+                        className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm ${selected ? "border-amber-300 bg-amber-50" : "border-[#e5e5e5] bg-white"}`}
                       >
                         <span className="min-w-0 truncate">{optionLine(o)}</span>
                         {o.suggested && <span className="shrink-0 text-[11px] text-[#737373]">Sugerido</span>}
@@ -264,18 +266,18 @@ export function ApproveOnBehalfDialog({
           {live && (
             <Button
               variant="outline"
-              className="min-h-11 sm:min-h-0"
+              className="min-h-11 lg:min-h-0"
               onClick={() => setPicking((v) => !v)}
               disabled={approve.isPending}
             >
               Escolher outra opção
             </Button>
           )}
-          <Button variant="outline" className="min-h-11 sm:min-h-0" onClick={onClose} disabled={approve.isPending}>
+          <Button variant="outline" className="min-h-11 lg:min-h-0" onClick={onClose} disabled={approve.isPending}>
             Voltar
           </Button>
           {live && (
-            <Button className="min-h-11 sm:min-h-0" onClick={submit} disabled={!canSubmit}>
+            <Button variant="secondary" className="min-h-11 lg:min-h-0" onClick={submit} disabled={!canSubmit}>
               {approve.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
               {`Aprovar ${personFirst}`}
             </Button>

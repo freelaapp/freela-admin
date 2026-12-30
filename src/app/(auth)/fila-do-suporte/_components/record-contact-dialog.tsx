@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { ChoicePills } from "@/components/ui/choice-pills";
 import { Input } from "@/components/ui/input";
 import {
+  DIALOG_BODY,
+  DIALOG_FIT,
   Dialog,
   DialogClose,
   DialogContent,
@@ -20,6 +22,7 @@ import {
   useSupportCase,
 } from "@/modules/admin/application/use-support-cases";
 import {
+  COMPANY_RESULT_OPTIONS,
   CONTACT_CHANNEL_OPTIONS,
   CONTACT_RESULT_OPTIONS,
 } from "@/modules/admin/application/support-queue-presentation";
@@ -30,6 +33,8 @@ import type {
 
 const COMPANY = "company";
 const OTHER = "other";
+/** 44 px no toque. As pílulas são de outras telas também: o tamanho muda só aqui. */
+const PILLS = "[&_button]:min-h-11 lg:[&_button]:min-h-0";
 
 /**
  * "Registrar contato" (designer §5.3): com quem (a empresa, alguém da lista da vaga ou outra
@@ -43,8 +48,8 @@ export function RecordContactDialog({
 }: {
   caseId: string;
   /**
-   * O freelancer que já vem marcado, pelo nome (Central de casos). Se não está na lista da vaga ou
-   * se dois têm o mesmo nome, ninguém vem marcado. Sem o campo, a empresa, como sempre.
+   * O freelancer que já vem marcado, pelo nome (aba Casos). Se não está na lista da vaga, se dois
+   * têm o mesmo nome ou se vier nulo, ninguém vem marcado. Sem o campo, a empresa, como sempre.
    */
   person?: string | null;
   /** Só quando a Fila gravou. O `onClose` vem também de Cancelar. */
@@ -55,8 +60,9 @@ export function RecordContactDialog({
   const record = useRecordSupportContact();
   const [picked, setTarget] = useState<string | null>(null);
   const [otherName, setOtherName] = useState("");
-  const [channel, setChannel] = useState<SupportContactChannel>("CALL");
-  const [result, setResult] = useState<SupportContactResult>("NO_ANSWER");
+  // Nada vem marcado: com "Não atendeu" já escolhido, um toque a mais gravava um contato errado.
+  const [channel, setChannel] = useState<SupportContactChannel | null>(null);
+  const [marked, setResult] = useState<SupportContactResult | null>(null);
   const [note, setNote] = useState("");
 
   const people = detail.data?.people ?? [];
@@ -72,10 +78,19 @@ export function RecordContactDialog({
     })),
     { value: OTHER, label: "Outra pessoa" },
   ];
-  const incomplete = !target || (target === OTHER && !otherName.trim());
+  const isPerson = people.some((p) => p.candidacyId === target);
+  const results = isPerson || !target ? CONTACT_RESULT_OPTIONS : COMPANY_RESULT_OPTIONS;
+  // O que valia para o freelancer pode não valer para a empresa: aí se marca de novo.
+  const result = results.some((o) => o.value === marked) ? marked : null;
+  const missing = [
+    !target && "com quem",
+    target === OTHER && !otherName.trim() && "o nome",
+    !channel && "como",
+    !result && "o resultado",
+  ].filter((name): name is string => !!name);
 
   async function submit() {
-    if (incomplete) return;
+    if (missing.length > 0 || !channel || !result) return;
     try {
       await record.mutateAsync({
         id: caseId,
@@ -107,25 +122,23 @@ export function RecordContactDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent role="dialog" aria-label="Registrar contato">
+      <DialogContent role="dialog" aria-label="Registrar contato" className={DIALOG_FIT}>
         <DialogClose onClick={onClose} />
         <DialogHeader>
           <DialogTitle>Registrar contato</DialogTitle>
         </DialogHeader>
-        <div className="max-h-[55vh] space-y-4 overflow-y-auto pr-1">
+        <div className={`space-y-4 ${DIALOG_BODY}`}>
           <div>
             <p className="mb-1.5 text-xs font-semibold text-[#1d1d1b]">
               Com quem?
             </p>
             <ChoicePills
               aria-label="Com quem?"
+              className={PILLS}
               options={targets}
               value={target}
               onChange={setTarget}
             />
-            {!target && !detail.isLoading && (
-              <p className="mt-2 text-xs text-[#1d1d1b]">Escolha com quem você falou.</p>
-            )}
             {target === OTHER && (
               <Input
                 className="mt-2"
@@ -141,6 +154,7 @@ export function RecordContactDialog({
             <p className="mb-1.5 text-xs font-semibold text-[#1d1d1b]">Como?</p>
             <ChoicePills
               aria-label="Como?"
+              className={PILLS}
               options={CONTACT_CHANNEL_OPTIONS}
               value={channel}
               onChange={setChannel}
@@ -152,7 +166,8 @@ export function RecordContactDialog({
             </p>
             <ChoicePills
               aria-label="Resultado"
-              options={CONTACT_RESULT_OPTIONS}
+              className={PILLS}
+              options={results}
               value={result}
               onChange={setResult}
             />
@@ -170,15 +185,26 @@ export function RecordContactDialog({
               maxLength={500}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              className="w-full rounded-md border border-[#e5e5e5] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#eca826]/30"
+              className="w-full rounded-md border border-[#e5e5e5] px-3 py-2 text-base focus:outline-none lg:text-sm focus:ring-2 focus:ring-[#eca826]/30"
             />
           </div>
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+        {missing.length > 0 && (
+          <p id="contact-missing" className="mt-3 text-sm text-[#1d1d1b]">
+            {`Falta marcar: ${missing.join(", ")}.`}
+          </p>
+        )}
+        <DialogFooter className="mt-4">
+          <Button variant="outline" className="min-h-11 lg:min-h-0" onClick={onClose}>
             Cancelar
           </Button>
-          <Button onClick={submit} disabled={record.isPending || incomplete}>
+          <Button
+            variant="secondary"
+            className="min-h-11 lg:min-h-0"
+            onClick={submit}
+            disabled={record.isPending || missing.length > 0}
+            aria-describedby={missing.length > 0 ? "contact-missing" : undefined}
+          >
             {record.isPending && (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             )}

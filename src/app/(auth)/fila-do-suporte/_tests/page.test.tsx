@@ -289,10 +289,13 @@ describe("Fila do suporte (admin)", () => {
         name: "Ana Souza (escolhido)",
       }),
     );
+    // Como foi e o que deu não vêm marcados: um toque a mais gravava "Não atendeu".
+    const submit = within(dialog).getByRole("button", { name: "Registrar contato" });
+    expect(submit).toBeDisabled();
+    expect(submit).toHaveClass("bg-[#1d1d1b]", "min-h-11");
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Ligação" }));
     fireEvent.click(within(dialog).getByRole("radio", { name: "Vai" }));
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Registrar contato" }),
-    );
+    fireEvent.click(submit);
     await waitFor(() =>
       expect(recordSupportContact).toHaveBeenCalledWith("case-1", {
         kind: "PROVIDER",
