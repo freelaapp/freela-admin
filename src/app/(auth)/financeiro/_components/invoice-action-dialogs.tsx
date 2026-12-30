@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -81,7 +81,10 @@ export function actionErrorMessage(err: unknown): string {
   return message ?? "Não foi possível concluir. Tente de novo.";
 }
 
-/** Id do pedido (uuid v4) do ajuste e da operação de fatura;, gerado uma vez por abertura do diálogo. */
+/**
+ * Id do pedido (uuid v4). No ajuste, um por abertura do diálogo; na operação de
+ * fatura, um por corpo enviado, guardado enquanto o servidor não responder.
+ */
 export function newRequestId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
@@ -208,6 +211,54 @@ export function ReasonField({
   );
 }
 
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])';
+
+/**
+ * Teclado do diálogo: o foco entra ao abrir, o Tab fica dentro, Escape fecha e,
+ * ao sair, o foco volta para quem abriu. O `Dialog` base não faz nada disso.
+ */
+function useDialogKeyboard(panelId: string, onEscape: () => void) {
+  // Lido na primeira renderização: o `autoFocus` de um campo vem antes dos efeitos.
+  const [opener] = useState(() => (typeof document === "undefined" ? null : document.activeElement));
+  const escape = useRef(onEscape);
+  useEffect(() => {
+    escape.current = onEscape;
+  });
+  useEffect(() => {
+    const panel = document.getElementById(panelId);
+    if (!panel) return;
+    // No painel (e não no primeiro campo): o título é lido e a tela não pula.
+    if (!panel.contains(document.activeElement)) panel.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        escape.current();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = panel.querySelectorAll<HTMLElement>(FOCUSABLE);
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (!first) return;
+      const active = document.activeElement;
+      const outside = !panel.contains(active);
+      if (event.shiftKey && (outside || active === first || active === panel)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (outside || active === last)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, [panelId, opener]);
+}
+
 export function ActionDialog({
   title,
   description,
@@ -242,19 +293,26 @@ export function ActionDialog({
   closeLabel?: string;
 }) {
   const titleId = useId();
+  const panelId = useId();
+  const dismiss = () => {
+    if (!pending) onClose();
+  };
+  useDialogKeyboard(panelId, dismiss);
   return (
     <Dialog
       open
       onOpenChange={(value) => {
-        if (!value && !pending) onClose();
+        if (!value) dismiss();
       }}
       className="max-w-md"
     >
       <DialogContent
+        id={panelId}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="max-h-[88vh] overflow-y-auto"
+        className="max-h-[88vh] overflow-y-auto outline-none"
       >
         <h2
           id={titleId}
@@ -264,7 +322,8 @@ export function ActionDialog({
           {title}
         </h2>
         {description && <div className="mt-1 text-sm text-[#525252]">{description}</div>}
-        <div className="mt-4 space-y-4">{children}</div>
+        {/* O miolo rola: título, erro e botões ficam sempre à vista. */}
+        <div className="-mx-1 mt-4 max-h-[55vh] space-y-4 overflow-y-auto px-1">{children}</div>
         {error && (
           <p
             role="alert"
@@ -312,7 +371,7 @@ export function ActionDialog({
 
 const CHANNEL_LABEL: Record<ResendChannel, string> = { push: "push", email: "e-mail" };
 
-function ResendDialog({ detail, onClose }: DialogProps) {
+export function ResendDialog({ detail, onClose }: DialogProps) {
   const mutation = useResendInvoice(detail.invoice.id);
   const { reason, setReason, valid } = useReason();
   const [channels, setChannels] = useState<Record<ResendChannel, boolean>>({ push: true, email: true });

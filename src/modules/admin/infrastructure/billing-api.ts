@@ -445,6 +445,13 @@ export interface AdminInvoiceDetail {
    * paga cuja nota ainda não foi pedida, ou com a API anterior ao campo.
    */
   nfse: AdminInvoiceNfse | null;
+  /**
+   * A operação de juntar ou cancelar aberta, ou a última (contrato 07, 9.7).
+   * Só com `INVOICE_OPERATIONS_ENABLED` na API: ausente = tela de hoje.
+   */
+  operation?: InvoiceOperationView | null;
+  /** A fatura que ficou no lugar desta. */
+  mergedInto?: InvoiceRef | null;
   /** Ausente = API anterior ao campo. Lista vazia = fatura sem mensalidade. */
   subscriptionNfse?: AdminInvoiceSubscriptionNfse[];
   /**
@@ -764,6 +771,8 @@ export async function getAdminInvoice(id: string): Promise<AdminInvoiceDetail> {
     ...(detail?.actions?.merge === undefined && detail?.actions?.cancel === undefined
       ? {}
       : { actions: operationActionsOf(detail.actions) }),
+    ...(detail?.operation === undefined ? {} : { operation: operationViewOf(detail.operation) }),
+    ...(detail?.mergedInto === undefined ? {} : { mergedInto: invoiceRefOf(detail.mergedInto) }),
   };
 }
 
@@ -956,8 +965,27 @@ export interface InvoiceOperationResult {
   /** `null` = a API mandou outra coisa (a tela não afirma o resultado). */
   status: InvoiceOperationStatus | null;
   steps: Array<{ key: string; label: string; state: string; detail: string | null }>;
-  sourceInvoice: { id: string; number: string } | null;
-  targetInvoice: { id: string; number: string } | null;
+  sourceInvoice: InvoiceRef | null;
+  targetInvoice: InvoiceRef | null;
+}
+
+export interface InvoiceRef {
+  id: string;
+  number: string;
+}
+
+/** O andamento como o painel o mostra: textos, passos e botões são os da API. */
+export interface InvoiceOperationView extends InvoiceOperationResult {
+  id: string;
+  kind: InvoiceOperationKind | null;
+  statusLabel: string | null;
+  requestedBy: string | null;
+  reason: string | null;
+  createdAt: string | null;
+  finishedAt: string | null;
+  canRetry: boolean;
+  canAbandon: boolean;
+  canClose: boolean;
 }
 
 const OPERATION_STATUSES: ReadonlySet<string> = new Set([
@@ -1033,13 +1061,14 @@ function previewOf(raw: unknown): InvoiceOperationPreview {
   };
 }
 
+function invoiceRefOf(value: unknown): InvoiceRef | null {
+  const id = textOrNull(recordOf(value).id);
+  const number = textOrNull(recordOf(value).number);
+  return id && number ? { id, number } : null;
+}
+
 function operationResultOf(raw: unknown): InvoiceOperationResult {
   const r = recordOf(raw);
-  const invoice = (value: unknown) => {
-    const id = textOrNull(recordOf(value).id);
-    const number = textOrNull(recordOf(value).number);
-    return id && number ? { id, number } : null;
-  };
   return {
     status:
       typeof r.status === "string" && OPERATION_STATUSES.has(r.status)
@@ -1054,10 +1083,56 @@ function operationResultOf(raw: unknown): InvoiceOperationResult {
         detail: textOrNull(s.detail),
       };
     }),
-    sourceInvoice: invoice(r.sourceInvoice),
-    targetInvoice: invoice(r.targetInvoice),
+    sourceInvoice: invoiceRefOf(r.sourceInvoice),
+    targetInvoice: invoiceRefOf(r.targetInvoice),
   };
 }
+
+/** Sem `id` não há o que mostrar nem o que pedir: `null`. */
+function operationViewOf(raw: unknown): InvoiceOperationView | null {
+  const r = recordOf(raw);
+  const id = textOrNull(r.id);
+  if (!id) return null;
+  return {
+    ...operationResultOf(r),
+    id,
+    kind: r.kind === "MERGE" || r.kind === "CANCEL" ? r.kind : null,
+    statusLabel: textOrNull(r.statusLabel),
+    requestedBy: textOrNull(r.requestedBy),
+    reason: textOrNull(r.reason),
+    createdAt: textOrNull(r.createdAt),
+    finishedAt: textOrNull(r.finishedAt),
+    canRetry: r.canRetry === true,
+    canAbandon: r.canAbandon === true,
+    canClose: r.canClose === true,
+  };
+}
+
+export type InvoiceOperationDecision = "retry" | "abandon" | "close";
+
+async function decideInvoiceOperation(
+  operationId: string,
+  decision: InvoiceOperationDecision,
+  reason: string,
+): Promise<InvoiceOperationView | null> {
+  const res = await billingApi.post(
+    `/billing/invoice-operations/${encodeURIComponent(operationId)}/${decision}`,
+    { reason: reason.trim() },
+  );
+  return operationViewOf(res.data?.data);
+}
+
+/** "Tentar de novo": continua a operação parada. */
+export const retryInvoiceOperation = (operationId: string, input: { reason: string }) =>
+  decideInvoiceOperation(operationId, "retry", input.reason);
+
+/** "Desistir": só antes de as faturas mudarem. */
+export const abandonInvoiceOperation = (operationId: string, input: { reason: string }) =>
+  decideInvoiceOperation(operationId, "abandon", input.reason);
+
+/** "Encerrar com pendência": nada mais é feito sozinho. */
+export const closeInvoiceOperation = (operationId: string, input: { reason: string }) =>
+  decideInvoiceOperation(operationId, "close", input.reason);
 
 /** O que aconteceria. Não grava nada. */
 export async function previewInvoiceOperation(

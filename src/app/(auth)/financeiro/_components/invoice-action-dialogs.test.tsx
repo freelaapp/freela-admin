@@ -1,8 +1,8 @@
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AxiosError, AxiosHeaders } from "axios";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -75,6 +75,8 @@ function renderActions(detail: AdminInvoiceDetail = DETAIL) {
 const REASON_HINT = "Escreva o motivo (pelo menos 5 caracteres).";
 const dialog = () => screen.getByRole("dialog");
 const reason = () => within(dialog()).getByLabelText("Motivo (obrigatório)");
+
+afterEach(cleanup);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -441,6 +443,65 @@ describe("Diálogos das ações — acessibilidade", () => {
     });
     expect(panel).toHaveClass("rounded-xl");
     expect(panel).toHaveAttribute("aria-modal", "true");
+  });
+
+  const openFrom = (name: string) => {
+    renderActions();
+    const trigger = screen.getByRole("button", { name });
+    trigger.focus();
+    fireEvent.click(trigger);
+    return trigger;
+  };
+  const press = (key: string, options: { shiftKey?: boolean } = {}) =>
+    fireEvent.keyDown(document.activeElement ?? document.body, { key, ...options });
+
+  it("o foco entra no diálogo, Escape fecha e o foco volta ao botão", () => {
+    const trigger = openFrom("Reenviar cobrança");
+    expect(dialog()).toHaveFocus();
+
+    press("Escape");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it("campo com autoFocus fica com o foco e o fechar ainda devolve ao botão", () => {
+    const trigger = openFrom("Dar baixa manual");
+    expect(within(dialog()).getByLabelText("Data do pagamento")).toHaveFocus();
+
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Cancelar" }));
+    expect(trigger).toHaveFocus();
+  });
+
+  it("Tab não sai do diálogo", () => {
+    openFrom("Reenviar cobrança");
+    const first = within(dialog()).getAllByRole("checkbox")[0];
+    // O botão de reenviar está desabilitado sem motivo: o último é o "Cancelar".
+    const last = within(dialog()).getByRole("button", { name: "Cancelar" });
+
+    press("Tab", { shiftKey: true });
+    expect(last).toHaveFocus();
+    press("Tab");
+    expect(first).toHaveFocus();
+  });
+
+  it("com o pedido no ar, Escape não fecha", async () => {
+    vi.mocked(resendInvoice).mockReturnValue(new Promise(() => {}));
+    openFrom("Reenviar cobrança");
+    fireEvent.change(reason(), { target: { value: "cliente pediu de novo" } });
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Reenviar por push e e-mail" }));
+    await waitFor(() => expect(resendInvoice).toHaveBeenCalled());
+    await within(dialog()).findByText("Salvando...");
+
+    press("Escape");
+    expect(dialog()).toBeInTheDocument();
+  });
+
+  it("o miolo rola em 55vh", () => {
+    openFrom("Reenviar cobrança");
+
+    const body = reason().closest(".overflow-y-auto");
+    expect(body).toHaveClass("max-h-[55vh]");
+    expect(body).not.toBe(dialog());
   });
 });
 

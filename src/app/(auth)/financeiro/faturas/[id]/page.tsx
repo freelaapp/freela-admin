@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { AlertTriangle, ChevronLeft, Copy, Download, ExternalLink, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,11 @@ import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
 import { InvoiceDebitNoteBlock } from "../../_components/invoice-debit-note-block";
 import { InvoiceActions, NfseReissueAction } from "../../_components/invoice-action-dialogs";
 import { InvoiceOperationActions } from "../../_components/invoice-operation-dialog";
+import {
+  announceFinished,
+  InvoiceOperationProgress,
+  MergedIntoNotice,
+} from "../../_components/invoice-operation-progress";
 import { InvoiceNfseBlock, InvoiceSubscriptionNfseList } from "../../_components/invoice-nfse-block";
 import { InvoiceSituationBadge } from "../../_components/invoice-situation-badge";
 
@@ -75,7 +80,13 @@ export default function InvoiceDetailPage() {
   const { isChecking, allowed } = useAreaGuard("FINANCE");
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
-  const invoice = useAdminInvoice(allowed ? id : "");
+  const router = useRouter();
+  const invoice = useAdminInvoice(allowed ? id : "", {
+    onOperationFinished: (operation) =>
+      announceFinished(operation, (target) =>
+        router.push(`/financeiro/faturas/${encodeURIComponent(target)}`),
+      ),
+  });
 
   if (isChecking || !allowed) {
     return (
@@ -96,10 +107,25 @@ export default function InvoiceDetailPage() {
       </Link>
       {invoice.isLoading ? (
         <DetailSkeleton />
-      ) : invoice.isError || !invoice.data ? (
+      ) : !invoice.data || (invoice.isError && !invoice.data.operation) ? (
         <DetailError error={invoice.error} onRetry={() => invoice.refetch()} />
       ) : (
-        <InvoiceDetail detail={invoice.data} />
+        <>
+          {invoice.isError && (
+            // Com operação (a tela se relê sozinha), uma falha não apaga o que já está
+            // na tela. Sem ela, é o erro de sempre.
+            <div
+              role="status"
+              className="flex flex-wrap items-center gap-2 rounded-xl border border-[#fde68a] bg-[#fffbeb] p-3 text-sm text-[#b45309]"
+            >
+              <p>Não deu para atualizar agora. Os dados abaixo são da última leitura.</p>
+              <Button variant="outline" size="sm" onClick={() => invoice.refetch()}>
+                Atualizar
+              </Button>
+            </div>
+          )}
+          <InvoiceDetail detail={invoice.data} />
+        </>
       )}
     </div>
   );
@@ -306,6 +332,14 @@ function InvoiceDetail({ detail }: { detail: AdminInvoiceDetail }) {
           </div>
         </div>
       ))}
+
+      {detail.mergedInto && <MergedIntoNotice invoice={detail.mergedInto} />}
+
+      {detail.operation && (
+        <Section title="Andamento da operação">
+          <InvoiceOperationProgress detail={detail} operation={detail.operation} />
+        </Section>
+      )}
 
       <Section title="Total">
         <p
