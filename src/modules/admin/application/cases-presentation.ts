@@ -310,9 +310,19 @@ export function caseRefetchMs(data: CaseDetail | undefined, error: unknown): num
   return data?.case.tab === "CLOSED" ? false : 60_000;
 }
 
-/** A linha continua na lista carregada? Situação, "Antigos" e "Sem responsável". */
-export function belongsToList(item: CaseListItem, filters: CaseFilters): boolean {
+/**
+ * A linha continua na lista carregada? Assunto, pergunta, situação, "Antigos" e "Sem responsável".
+ * `before` = a linha que estava lá: sem pergunta agora e com uma antes, o caso saiu dela; sem pergunta
+ * nem antes, é a API que não a manda, e a linha fica.
+ */
+export function belongsToList(
+  item: CaseListItem,
+  filters: CaseFilters,
+  before?: CaseListItem,
+): boolean {
   if (filters.owner === "none" && item.owner) return false;
+  if (filters.group && item.stage !== filters.group) return false;
+  if (filters.topic && item.topic !== filters.topic && (item.topic || before?.topic)) return false;
   if (filters.legacy) return item.isLegacy && item.tab !== "CLOSED";
   if (item.tab !== filters.tab) return false;
   return filters.tab === "CLOSED" || !item.isLegacy;

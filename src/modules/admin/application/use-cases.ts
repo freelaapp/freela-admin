@@ -135,10 +135,11 @@ export function useCase(id: string, enabled: boolean) {
 function patchLists(queryClient: QueryClient, item: CaseListItem) {
   const lists = queryClient.getQueriesData<InfiniteData<CaseListPage>>({ queryKey: CASE_LIST_KEY });
   for (const [key, data] of lists) {
-    if (!data || !data.pages.some((p) => p.items.some((i) => i.id === item.id))) continue;
+    const before = data?.pages.flatMap((p) => p.items).find((i) => i.id === item.id);
+    if (!data || !before) continue;
     const scope = key[CASE_LIST_KEY.length] as CaseFilters | { q: string };
     // Na busca a situação não filtra: a linha fica.
-    const stays = "q" in scope || belongsToList(item, scope);
+    const stays = "q" in scope || belongsToList(item, scope, before);
     queryClient.setQueryData<InfiniteData<CaseListPage>>(key, {
       ...data,
       pages: data.pages.map((page) => ({

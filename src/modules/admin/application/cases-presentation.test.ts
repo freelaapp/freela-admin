@@ -347,6 +347,37 @@ describe("caso aberto: contas", () => {
     ).toBe(true);
   });
 
+  it("a linha também sai quando o caso muda de assunto ou de pergunta", () => {
+    const penalty = { ...DEFAULT_CASE_FILTERS, group: "PENALTY" as const };
+    const topic = { ...penalty, topic: "DISAGREES" as const };
+    const item = (over: Parameters<typeof caseItem>[0] = {}) =>
+      caseItem({ stage: "PENALTY", topic: "DISAGREES", ...over });
+
+    expect(belongsToList(item(), penalty)).toBe(true);
+    expect(belongsToList(item({ stage: "MONEY", topic: "REFUND" }), penalty)).toBe(false);
+    expect(belongsToList(item({ topic: "TALK" }), penalty)).toBe(true);
+
+    expect(belongsToList(item(), topic, item())).toBe(true);
+    expect(belongsToList(item({ topic: "TALK" }), topic, item())).toBe(false);
+    // Nos Antigos e em Resolvidos, igual.
+    const old = { isLegacy: true, topic: "TALK" as const };
+    expect(belongsToList(item(old), { ...topic, legacy: true })).toBe(false);
+    expect(belongsToList(item({ ...old, tab: "CLOSED" }), { ...topic, tab: "CLOSED" })).toBe(false);
+  });
+
+  it("caso sem pergunta: com a API de antes a linha fica; se ele tinha uma e perdeu, sai", () => {
+    const filters = {
+      ...DEFAULT_CASE_FILTERS,
+      group: "PENALTY" as const,
+      topic: "DISAGREES" as const,
+    };
+    const none = caseItem({ stage: "PENALTY", topic: null });
+    expect(belongsToList(none, filters)).toBe(true);
+    expect(belongsToList(none, filters, none)).toBe(true);
+    // "Conferência de decisão" fica só no assunto.
+    expect(belongsToList(none, filters, { ...none, topic: "DISAGREES" })).toBe(false);
+  });
+
   it("código do endereço: só o que parece um código", () => {
     expect(idFromSearch("?caso=abc-123", "caso")).toBe("abc-123");
     expect(idFromSearch("?caso=<x>", "caso")).toBeNull();
