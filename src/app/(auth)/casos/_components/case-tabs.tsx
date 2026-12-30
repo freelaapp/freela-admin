@@ -12,8 +12,9 @@ import { TOUCH } from "./case-states";
 const TABS: CaseTab[] = ["TO_DO", "WAITING", "WATCHING", "CLOSED"];
 
 /**
- * A situação: no celular, uma lista de escolher; de 640 px para cima, os botões. "Resolvidos" não
- * tem número; sem os números, nenhuma tem (nunca "0" no lugar de erro).
+ * A situação: no celular, uma lista de escolher, na linha inteira para o número caber; de 640 px para
+ * cima, os botões. "Resolvidos" não tem número; sem os números, nenhuma tem (nunca "0" no lugar de
+ * erro).
  */
 export function CaseTabs({
   tab,
@@ -32,7 +33,7 @@ export function CaseTabs({
     : {};
   return (
     <>
-      <div className="min-w-36 flex-[3] sm:hidden">
+      <div className="sm:hidden">
         <label htmlFor={id} className="text-sm text-[#525252]">
           Situação
         </label>

@@ -102,10 +102,7 @@ function CityField({
   );
 }
 
-/**
- * Dono, busca e "Mais filtros". No celular o botão divide a linha com a situação, e o quadro abre na
- * linha de baixo: por isso são dois irmãos, sem uma caixa em volta.
- */
+/** Dono, busca e "Mais filtros". No celular, dentro do quadro que o botão abre. */
 export function CaseFilters({ filters, counts, search, onChange, onSearch }: CaseFiltersProps) {
   const [open, setOpen] = useState(false);
   const [more, setMore] = useState(() => !!(filters.cityId || filters.from || filters.to));
@@ -121,7 +118,7 @@ export function CaseFilters({ filters, counts, search, onChange, onSearch }: Cas
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "flex min-w-28 flex-[2] items-center justify-between gap-1 rounded-lg border border-[#d4d4d4] px-3 text-left text-sm leading-tight font-medium sm:hidden",
+          "flex items-center justify-between gap-1 rounded-lg border border-[#d4d4d4] px-3 text-left text-sm font-medium sm:hidden",
           TOUCH,
         )}
       >
@@ -132,7 +129,7 @@ export function CaseFilters({ filters, counts, search, onChange, onSearch }: Cas
         />
       </button>
 
-      <div className={cn("w-full space-y-2 sm:block", open ? "block" : "hidden")}>
+      <div className={cn("space-y-2 sm:block", open ? "block" : "hidden")}>
         <div role="group" aria-label="Responsável" className="flex flex-wrap gap-2">
           <Pill
             label="Comigo"

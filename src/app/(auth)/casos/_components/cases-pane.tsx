@@ -228,9 +228,9 @@ export function CasesPane(props: CasesPaneProps) {
       </div>
 
       <div className="space-y-2 border-b border-[#e5e5e5] px-3 py-3">
-        <div className="flex flex-wrap items-end gap-2 sm:block sm:space-y-2">
+        <div className="flex flex-col gap-2">
           {filters.legacy ? (
-            <div className="w-full space-y-1 text-sm text-[#1d1d1b]">
+            <div className="space-y-1 text-sm text-[#1d1d1b]">
               <h2 className="text-lg font-semibold">Antigos</h2>
               <p>
                 Já estavam parados havia muito tempo quando a Central começou. Não têm prazo e não

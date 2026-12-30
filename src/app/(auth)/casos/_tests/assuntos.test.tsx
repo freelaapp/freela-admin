@@ -297,7 +297,12 @@ describe("situação", () => {
     expect(select).toHaveValue("TO_DO");
     // Menor que 16 px, o Safari do iPhone dá zoom ao focar o campo.
     expect(select).toHaveClass("text-base");
-    expect(select.closest(".sm\\:hidden")).not.toBeNull();
+    // A linha é toda dela: dividida com "Buscar e filtrar", em 360 px o número saía cortado.
+    const box = select.closest(".sm\\:hidden")!;
+    expect(box.parentElement).toHaveClass("flex-col");
+    expect(box.parentElement).toBe(
+      screen.getByRole("button", { name: "Buscar e filtrar" }).parentElement,
+    );
     const buttons = group("Situação dos casos");
     expect(buttons).toHaveClass("hidden", "sm:grid");
     expect(buttons).not.toHaveClass("overflow-x-auto");
