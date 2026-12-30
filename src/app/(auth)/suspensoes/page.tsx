@@ -358,7 +358,9 @@ export default function SuspensoesPage() {
       )}
 
       {data && shown.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-[#e5e5e5] bg-white">
+        // `relative`: o texto só para leitor de tela (absoluto) fica preso na tabela; sem isso, ele
+        // esticava a página inteira para o lado.
+        <div className="relative overflow-x-auto rounded-lg border border-[#e5e5e5] bg-white">
           <table className="w-full min-w-[960px] border-collapse">
             <thead className="border-b border-[#e5e5e5] bg-[#fafafa]">
               <tr>

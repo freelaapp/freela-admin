@@ -332,7 +332,7 @@ export default function FilaDoSuportePage() {
 
       {cases.isLoading && (
         <div
-          className="grid gap-3"
+          className="grid grid-cols-1 gap-3"
           aria-label="Carregando a fila"
           aria-busy="true"
         >
@@ -375,7 +375,7 @@ export default function FilaDoSuportePage() {
       )}
 
       {data && visible.length > 0 && (
-        <div className="grid gap-3">
+        <div className="grid grid-cols-1 gap-3">
           {groupSupportCases(visible).map((group) => {
             const cards = group.items.map((item) => {
               const card = (
@@ -409,7 +409,7 @@ export default function FilaDoSuportePage() {
               <section
                 key={`lot-${group.lot.id}`}
                 data-testid="support-lot-group"
-                className="grid gap-3 rounded-lg border border-[#eca826]/50 bg-[#fffaf0] p-3"
+                className="grid grid-cols-1 gap-3 rounded-lg border border-[#eca826]/50 bg-[#fffaf0] p-3"
               >
                 <p className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-[#1d1d1b]">
                   <span>{lotGroupLabel(group.lot, group.items.length)}</span>
