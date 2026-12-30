@@ -20,9 +20,8 @@ vi.mock("@/modules/shared/infrastructure/authed-client", () => ({
 }));
 const api = vi.hoisted(() => ({ listCases: vi.fn(), getCaseCounts: vi.fn() }));
 vi.mock("@/modules/admin/infrastructure/cases-api", () => ({ ...api, CASE_PAGE_SIZE: 50 }));
-vi.mock("@/modules/admin/infrastructure/suspensions-api", () => ({
-  listSuspensions: () => Promise.resolve({ items: [], legalNotice: "" }),
-}));
+const suspensions = vi.hoisted(() => ({ listSuspensions: vi.fn() }));
+vi.mock("@/modules/admin/infrastructure/suspensions-api", () => suspensions);
 
 const nav = vi.hoisted(() => ({ url: "/casos/lote" }));
 vi.mock("next/navigation", () => ({
@@ -167,6 +166,7 @@ beforeEach(() => {
   http.post.mockReset().mockImplementation(allOk);
   api.listCases.mockReset().mockResolvedValue(casePage());
   api.getCaseCounts.mockReset().mockResolvedValue(caseCounts(CASE_SUBJECT_NUMBERS));
+  suspensions.listSuspensions.mockReset().mockResolvedValue({ items: [], legalNotice: "" });
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -603,6 +603,35 @@ describe("o envio", () => {
     expect(screen.queryByText(/Too Many Requests/)).toBeNull();
     for (const n of [1, 6]) expect(line(n)).toHaveTextContent("Este não foi decidido.");
     expect(screen.getByRole("heading", { name: "0 de 6 casos resolvidos." })).toBeInTheDocument();
+  });
+
+  // Uma leitura com a sessão vencida apaga a sessão e leva ao login (`authed-client.ts`).
+  it("sessão vencida no meio: nada é lido, e o resultado fica na tela", async () => {
+    http.get.mockResolvedValue(answer(items(12)));
+    http.post.mockImplementationOnce(allOk).mockRejectedValueOnce(httpError(401));
+    nav.url = "/casos/lote?assunto=punicao&tipo=sem-contestacao";
+    render(
+      <QueryClientProvider client={qc}>
+        <CasesLayout>
+          <CaseBatchPage />
+        </CasesLayout>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(suspensions.listSuspensions).toHaveBeenCalled());
+    await settle();
+    const reads = () =>
+      [http.get, api.listCases, api.getCaseCounts, suspensions.listSuspensions].map(
+        (read) => read.mock.calls.length,
+      );
+    const before = reads();
+    await sendAll(12);
+    expect(http.post).toHaveBeenCalledTimes(2);
+    expect(reads()).toEqual(before);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /^Sua sessão acabou\. Entre de novo e abra o lote: o que já valeu não aparece mais na lista\.$/,
+    );
+    expect(line(5)).toHaveTextContent("A decisão ficou registrada em Ocorrências.");
+    for (const n of [6, 12]) expect(line(n)).toHaveTextContent("Este não foi decidido.");
   });
 
   it("quem sai da tela no meio não deixa o resto sendo decidido sozinho", async () => {

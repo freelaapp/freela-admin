@@ -111,11 +111,14 @@ const isUnanswered = (err: unknown) => {
   return status === null || status >= 500;
 };
 
+const isSessionOver = (err: unknown) => apiErrorOf(err).status === 401;
+
 function stopReason(err: unknown): string {
   if (isUnanswered(err)) return "Não tivemos resposta. Paramos aqui.";
   if (isBatchUnavailable(err)) return BATCH_UNAVAILABLE;
-  return apiErrorOf(err).status === 401
-    ? "Sua sessão acabou. Entre de novo em outra aba e toque em Tentar de novo."
+  // Não promete o "Tentar de novo": o contador do menu leva ao login em até um minuto.
+  return isSessionOver(err)
+    ? "Sua sessão acabou. Entre de novo e abra o lote: o que já valeu não aparece mais na lista."
     : "Não deu para enviar agora. Espere um minuto e toque em Tentar de novo.";
 }
 
@@ -152,6 +155,7 @@ export function useCaseBatch(kind: CaseBatchKind) {
       lines.set(id, next(lines.get(id)!));
     let sent = 0;
     let asked = false;
+    let sessionOver = false;
     let problem: string | null = null;
     const show = (sending: boolean) => {
       if (!alive.current) return;
@@ -183,6 +187,7 @@ export function useCaseBatch(kind: CaseBatchKind) {
       } catch (err) {
         if (isUnanswered(err)) for (const id of block) change(id, (l) => ({ ...l, unsure: true }));
         problem = stopReason(err);
+        sessionOver = isSessionOver(err);
       }
     }
     for (const id of queue) {
@@ -194,7 +199,8 @@ export function useCaseBatch(kind: CaseBatchKind) {
     }
     busy.current = false;
     show(false);
-    if (!asked) return;
+    // Sessão vencida: qualquer leitura leva ao login na hora, e o resultado sumiria sem ser lido.
+    if (!asked || sessionOver) return;
     void queryClient.invalidateQueries({ queryKey: CASE_COUNTS_KEY });
     // A API não devolve os casos decididos: a lista ao lado é relida para eles saírem dela.
     void queryClient.invalidateQueries({ queryKey: CASE_LIST_KEY });
