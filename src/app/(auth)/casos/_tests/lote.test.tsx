@@ -216,6 +216,16 @@ describe("a lista", () => {
     expect(screen.getByText(/Mostrando os 3 mais antigos de 100 ou mais\./)).toBeInTheDocument();
   });
 
+  // Nas faltas, a API corta em 100 e só depois tira as que ainda estão no prazo: o total cai.
+  it.each([
+    ["a API diz que há mais", { total: 97, hasMore: true }, "97 ou mais"],
+    ["a API diz que são só esses", { total: 100, hasMore: false }, "100"],
+  ])("%s: vale o que ela diz, e não a conta com 100", async (_name, over, total) => {
+    http.get.mockResolvedValue(answer(items(3), over));
+    await open();
+    expect(screen.getByText(new RegExp(`Mostrando os 3 mais antigos de ${total}\\.`))).toBeInTheDocument();
+  });
+
   it("linha que não dá para ler não some calada", async () => {
     http.get.mockResolvedValue(answer([item(1), { caseId: "caso-2" }]));
     await open();

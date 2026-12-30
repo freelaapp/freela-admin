@@ -7,11 +7,7 @@ import { AlertTriangle, CheckCircle2, Clock, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { plural } from "@/modules/admin/application/cases-presentation";
 import type { BatchLine, BatchRun } from "@/modules/admin/application/use-case-batch";
-import {
-  BATCH_TOTAL_CAP,
-  type CaseBatchItem,
-  type CaseBatchKind,
-} from "@/modules/admin/infrastructure/case-batch-api";
+import type { CaseBatchItem, CaseBatchKind } from "@/modules/admin/infrastructure/case-batch-api";
 import { cn } from "@/lib/utils";
 
 import { FOCUS, LINK_BUTTON, TOUCH } from "../../_components/case-states";
@@ -38,13 +34,15 @@ function CaseLink({ item }: { item: CaseBatchItem }) {
 export interface BatchListProps {
   items: CaseBatchItem[];
   total: number;
+  /** Há mais do que `total`. */
+  hasMore: boolean;
   /** As pendências marcadas (`signalId`). */
   marked: ReadonlySet<string>;
   onChange: (marked: Set<string>) => void;
 }
 
 /** Quem dá para resolver junto. Abre com nada marcado: entra só quem a pessoa marcar. */
-export function BatchList({ items, total, marked, onChange }: BatchListProps) {
+export function BatchList({ items, total, hasMore, marked, onChange }: BatchListProps) {
   const all = marked.size === items.length;
   const toggle = (id: string) => {
     const next = new Set(marked);
@@ -53,9 +51,9 @@ export function BatchList({ items, total, marked, onChange }: BatchListProps) {
   };
   return (
     <div className="space-y-2">
-      {total > items.length && (
+      {(hasMore || total > items.length) && (
         <p className="text-[#525252]">
-          {`Mostrando os ${items.length} mais antigos de ${total}${total >= BATCH_TOTAL_CAP ? " ou mais" : ""}. `}
+          {`Mostrando os ${items.length} mais antigos de ${total}${hasMore ? " ou mais" : ""}. `}
           Os outros aparecem depois que você resolver estes.
         </p>
       )}

@@ -14,8 +14,8 @@ export type CaseBatchKind = "NO_CONTEST" | "TALK_WAITED";
 
 /** A suspensão do 1º turno não tem data: entra no lote depois destes dias. A API aceita de 3 a 30. */
 export const BATCH_TALK_DAYS = 3;
-/** A API lê até aqui: com este total, pode haver mais. */
-export const BATCH_TOTAL_CAP = 100;
+/** A API lê até aqui: com este total, pode haver mais. Só para a API que não manda `hasMore`. */
+const TOTAL_CAP = 100;
 
 const itemSchema = z.object({
   caseId: z.string().min(1),
@@ -43,6 +43,7 @@ const choiceSchema = z.object({
 
 const optionsSchema = z.object({
   total: z.number(),
+  hasMore: z.boolean().optional().catch(undefined),
   items: z.array(z.unknown()),
   choices: z
     .array(z.unknown())
@@ -69,6 +70,8 @@ export type CaseBatchResult = z.infer<typeof resultSchema>;
 
 export interface CaseBatchOptions {
   total: number;
+  /** A leitura parou no limite. Em faltas, o total pode vir abaixo dele: a API ainda tira quem está no prazo. */
+  hasMore: boolean;
   items: CaseBatchItem[];
   /** Linhas que não deu para ler: a tela diz quantas são. */
   unreadable: number;
@@ -91,6 +94,7 @@ export async function getCaseBatchOptions(
   });
   return {
     total: body.total,
+    hasMore: body.hasMore ?? body.total >= TOTAL_CAP,
     items,
     unreadable: body.items.length - items.length,
     choices: body.choices,

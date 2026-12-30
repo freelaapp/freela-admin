@@ -139,7 +139,7 @@ interface BatchFormProps {
 }
 
 function BatchForm({ kind, options, onSubmit }: BatchFormProps) {
-  const { items, total, unreadable, choices } = options;
+  const { items, total, hasMore, unreadable, choices } = options;
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
   const chosen = items.filter((i) => marked.has(i.signalId));
   return (
@@ -155,7 +155,13 @@ function BatchForm({ kind, options, onSubmit }: BatchFormProps) {
         unreadable === 0 && <p className="font-medium">{KINDS[kind].empty}</p>
       ) : (
         <>
-          <BatchList items={items} total={total} marked={marked} onChange={setMarked} />
+          <BatchList
+            items={items}
+            total={total}
+            hasMore={hasMore}
+            marked={marked}
+            onChange={setMarked}
+          />
           <BatchConfirm
             choices={choices}
             items={chosen}
