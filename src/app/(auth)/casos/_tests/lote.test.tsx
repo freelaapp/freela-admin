@@ -257,6 +257,14 @@ describe("a lista", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
+  it("suspensos: explica por que o número pode ser maior que o da pergunta da lista", async () => {
+    http.get.mockResolvedValue(talk(items(2)));
+    await open("/casos/lote?tipo=conversa");
+    expect(
+      screen.getByText(/pode ser maior que o de “Suspenso, falta conversar”/),
+    ).toBeInTheDocument();
+  });
+
   it("carregando: o molde, sem nenhum número", async () => {
     http.get.mockReturnValue(new Promise(() => {}));
     await open();
@@ -457,7 +465,7 @@ describe("antes do botão", () => {
     press("Dar advertência para 1 pessoa");
     expect(http.post).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Escreva o que você conferiu, com pelo menos 10 letras.",
+      "Escreva pelo menos 10 letras. Faltam 5.",
     );
     expect(screen.getByRole("textbox")).toHaveFocus();
   });
@@ -570,6 +578,11 @@ describe("o envio", () => {
     expect(within(line(3)).getByRole("link", { name: /Abrir o caso de Pessoa 3/ })).toHaveAttribute(
       "href",
       "/casos/caso-3",
+    );
+    // Antes de confirmar a tela promete desfazer dentro do caso: o que deu certo também tem o link.
+    expect(within(line(2)).getByRole("link", { name: /Abrir o caso de Pessoa 2/ })).toHaveAttribute(
+      "href",
+      "/casos/caso-2",
     );
     const [first] = sentItems(0);
 

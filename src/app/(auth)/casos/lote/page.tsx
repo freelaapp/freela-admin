@@ -28,7 +28,7 @@ import type { CaseFilters } from "@/modules/admin/infrastructure/cases-api";
 import { useAuth } from "@/modules/auth/application/use-auth";
 import { cn } from "@/lib/utils";
 
-import { CasesError, CasesSkeleton, LINK_BUTTON, Notice } from "../_components/case-states";
+import { CasesError, CasesSkeleton, FOCUS, LINK_BUTTON, Notice } from "../_components/case-states";
 import { BatchConfirm } from "./_components/batch-confirm";
 import { BatchList, BatchResult } from "./_components/batch-list";
 
@@ -44,7 +44,7 @@ const KINDS: Record<CaseBatchKind, { label: string; who: string; empty: string }
   },
   TALK_WAITED: {
     label: "Suspensos esperando conversa",
-    who: `Só entram suspensões feitas pelo sistema: as que já cumpriram a data e as do 1º turno, que não têm data, depois de ${BATCH_TALK_DAYS} dias.`,
+    who: `Só entram suspensões feitas pelo sistema: as que já cumpriram a data e as do 1º turno, que não têm data, depois de ${BATCH_TALK_DAYS} dias. Quem ainda tem falta a decidir também entra: por isso o número pode ser maior que o de “Suspenso, falta conversar”.`,
     empty: "Nenhum suspenso esperando conversa para resolver em lote.",
   },
 };
@@ -110,7 +110,7 @@ function BatchScreen({ kind, filters }: { kind: CaseBatchKind; filters: CaseFilt
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Voltar para a lista
       </Link>
-      <h1 ref={title} tabIndex={-1} className="text-xl font-bold focus:outline-none">
+      <h1 ref={title} tabIndex={-1} className={`rounded text-xl font-bold ${FOCUS}`}>
         Resolver vários de uma vez
       </h1>
       {/* Trocar de lote para o envio: enquanto manda, não se oferece. */}

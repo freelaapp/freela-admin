@@ -132,7 +132,7 @@ export function BatchResult({ run, onRetry, onReload }: BatchResultProps) {
 
   return (
     <div className="space-y-3">
-      <h2 ref={title} tabIndex={-1} className="text-lg font-semibold focus:outline-none">
+      <h2 ref={title} tabIndex={-1} className={`rounded text-lg font-semibold ${FOCUS}`}>
         {heading}
       </h2>
       <p aria-live="polite">{sending && `${run.sent} de ${run.total}`}</p>
@@ -172,7 +172,8 @@ export function BatchResult({ run, onRetry, onReload }: BatchResultProps) {
                   {message ?? "Esperando a vez."}
                 </p>
               </div>
-              {state === "failed" && <CaseLink item={item} />}
+              {/* No que deu certo também: é dentro do caso que se desfaz. */}
+              {state !== "waiting" && <CaseLink item={item} />}
             </li>
           );
         })}

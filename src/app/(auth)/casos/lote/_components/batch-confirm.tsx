@@ -10,7 +10,7 @@ import type {
 } from "@/modules/admin/infrastructure/case-batch-api";
 import { cn } from "@/lib/utils";
 
-import { NoteField } from "../../[id]/_components/note-field";
+import { NoteField, shortNote } from "../../[id]/_components/note-field";
 import { FOCUS, TOUCH } from "../../_components/case-states";
 
 const MIN = 10;
@@ -83,8 +83,9 @@ export function BatchConfirm({ choices, items, onSubmit }: BatchConfirmProps) {
     event.preventDefault();
     if (!ready || !choice) return;
     const text = note.trim();
-    if (text.length < MIN) {
-      setError(`Escreva o que você conferiu, com pelo menos ${MIN} letras.`);
+    const short = shortNote(text, MIN);
+    if (short) {
+      setError(short);
       field.current?.focus();
       return;
     }
@@ -92,7 +93,7 @@ export function BatchConfirm({ choices, items, onSubmit }: BatchConfirmProps) {
   };
 
   return (
-    <form onSubmit={submit} className="space-y-3 border-t border-[#e5e5e5] pt-4">
+    <form noValidate onSubmit={submit} className="space-y-3 border-t border-[#e5e5e5] pt-4">
       {only ? (
         <div className="space-y-1">
           <h2 className="font-semibold">{only.label}</h2>
