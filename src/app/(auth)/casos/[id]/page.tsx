@@ -13,9 +13,18 @@ import {
   isCasesUnavailable,
   isUnreadableCase,
 } from "@/modules/admin/application/cases-presentation";
+import { isActive } from "@/modules/admin/application/support-queue-presentation";
 import { useCase, useCaseWrites, useListedCase } from "@/modules/admin/application/use-cases";
+import {
+  useAssumeSupportCase,
+  useSupportCase,
+} from "@/modules/admin/application/use-support-cases";
 import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
-import type { CaseDetail, CaseListItem } from "@/modules/admin/infrastructure/cases-api";
+import type {
+  CaseDetail,
+  CaseListItem,
+  CaseSignal,
+} from "@/modules/admin/infrastructure/cases-api";
 import { useAuth } from "@/modules/auth/application/use-auth";
 
 import {
@@ -31,7 +40,13 @@ import { CaseStage } from "./_components/case-stage";
 import { CaseTimeline } from "./_components/case-timeline";
 import { DecisionPanel } from "./_components/decision-panel";
 import { NoteForm, type NoteSeed } from "./_components/note-form";
-import { QueueTools, useQueueContact, useQueueSignals } from "./_components/queue-tools";
+import { PersonHistory } from "./_components/person-history";
+import {
+  NewTabLink,
+  QueueTools,
+  useQueueContact,
+  useQueueSignals,
+} from "./_components/queue-tools";
 
 /**
  * O caso aberto: quem e o quê, o que cada lado disse, o que falta, a decisão e o histórico. A chave
@@ -186,6 +201,63 @@ function useJustSolved(data: CaseDetail): string[] {
   return solved;
 }
 
+/** A frase quando a Fila não ficou com quem pegou o caso, ou nulo se não há nada a fazer lá. */
+function queueAssumeProblem(err: unknown): string | null {
+  const { code, message } = apiErrorOf(err);
+  // As "Ferramentas da vaga" já dizem que a Fila fechou esta parte ou está desligada.
+  if (code === "SUPPORT_CASE_CLOSED" || code === "FEATURE_DISABLED") return null;
+  // A Fila não troca de pessoa: "toque em Assumir" não daria em nada.
+  if (code === "SUPPORT_CASE_ALREADY_ASSUMED") {
+    const who = message ? ` ${message}` : "";
+    return `Você pegou o caso, mas na Fila ele continua com outra pessoa.${who} Avise que agora é com você.`;
+  }
+  return "Você pegou o caso, mas a Fila não atualizou. Abra a Fila e toque em Assumir.";
+}
+
+/**
+ * Pegar o caso também na Fila: a Central grava só nas tabelas dela, e a Fila continuaria dizendo que
+ * ninguém assumiu. `problems` traz a frase de cada pendência em que não deu, pelo código da Fila.
+ */
+function useQueueAssume(signals: CaseSignal[]) {
+  const { mutateAsync } = useAssumeSupportCase();
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const assume = () => {
+    setProblems({});
+    for (const { sourceId } of signals) {
+      mutateAsync(sourceId).catch((err) => {
+        const text = queueAssumeProblem(err);
+        if (text) setProblems((old) => ({ ...old, [sourceId]: text }));
+      });
+    }
+  };
+  return { assume, problems };
+}
+
+interface QueueAssumeNoticeProps {
+  /** O código do caso na Fila. */
+  queueCaseId: string;
+  text: string;
+  linkLabel: string;
+  myAdminId: string | null;
+}
+
+/** Sai sozinho quando a Fila passa para a pessoa ou fecha a parte dela. */
+function QueueAssumeNotice(props: QueueAssumeNoticeProps) {
+  const { queueCaseId, text, linkLabel, myAdminId } = props;
+  const { data } = useSupportCase(queueCaseId);
+  const mine = !!myAdminId && data?.assignedTo?.adminId === myAdminId;
+  if (mine || (data && !isActive(data))) return null;
+  return (
+    <Notice>
+      <p>{text}</p>
+      <NewTabLink
+        href={`/fila-do-suporte?caso=${encodeURIComponent(queueCaseId)}`}
+        label={linkLabel}
+      />
+    </Notice>
+  );
+}
+
 interface ContentProps {
   data: CaseDetail;
   backHref: string;
@@ -203,11 +275,18 @@ function CaseContent({ data, backHref, nextHref, readAt, stale, onRetry }: Conte
   const solved = useJustSolved(data);
   const queueSignals = useQueueSignals(data);
   const queueCaseId = useQueueContact(queueSignals);
+  const queueAssume = useQueueAssume(queueSignals);
   const [seed, setSeed] = useState<NoteSeed | null>(null);
   // Decidi aqui: o "Pronto" da decisão já diz o resultado e tem o próprio "Próximo caso".
   const [decided, setDecided] = useState(false);
   const item = data.case;
   const pending = data.pendingDecision;
+  // Sem esperar a Fila: o caso já é da pessoa, e uma Fila lenta não pode segurar o botão.
+  const assume = async (takeOver: boolean) => {
+    const problem = await writes.assume(takeOver);
+    if (!problem) queueAssume.assume();
+    return problem;
+  };
   const companyFilterHref = item.company
     ? `/casos${filtersToQuery({ ...DEFAULT_CASE_FILTERS, companyUserId: item.company.contractorUserId })}`
     : null;
@@ -227,9 +306,22 @@ function CaseContent({ data, backHref, nextHref, readAt, stale, onRetry }: Conte
         myAdminId={user?.id ?? null}
         backHref={backHref}
         companyFilterHref={companyFilterHref}
-        onAssume={writes.assume}
+        onAssume={assume}
         onReload={writes.reload}
       />
+      <div role="status">
+        {queueSignals
+          .filter((s) => queueAssume.problems[s.sourceId])
+          .map((s) => (
+            <QueueAssumeNotice
+              key={s.id}
+              queueCaseId={s.sourceId}
+              text={queueAssume.problems[s.sourceId]}
+              linkLabel={queueSignals.length > 1 ? `Abrir na Fila: ${s.label}` : "Abrir na Fila"}
+              myAdminId={user?.id ?? null}
+            />
+          ))}
+      </div>
       <div role="status">
         {solved.length > 0 && !decided && (
           <div className="space-y-1 border-t border-[#e5e5e5] bg-[#f7f7f7] p-4">
@@ -259,6 +351,7 @@ function CaseContent({ data, backHref, nextHref, readAt, stale, onRetry }: Conte
           isCurrent={stage.stage === item.stage}
           deciding={pending !== null}
         >
+          {stage.stage === "PENALTY" && <PersonHistory signals={stage.signals} />}
           <DecisionPanel
             caseId={item.id}
             version={item.version}

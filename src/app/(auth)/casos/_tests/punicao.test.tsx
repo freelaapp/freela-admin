@@ -26,6 +26,10 @@ vi.mock("@/modules/admin/infrastructure/cases-api", () => ({ ...api, CASE_PAGE_S
 vi.mock("@/modules/admin/infrastructure/support-cases-api", () => ({
   getSupportCase: () => new Promise(() => {}),
 }));
+// O histórico da pessoa também (pegar-e-historico.test.tsx).
+vi.mock("@/modules/admin/infrastructure/occurrences-api", () => ({
+  getOccurrence: () => new Promise(() => {}),
+}));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "caso-1" }),
   useSearchParams: () => new URLSearchParams(),

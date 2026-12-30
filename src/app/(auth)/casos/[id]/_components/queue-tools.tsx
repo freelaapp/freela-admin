@@ -176,7 +176,7 @@ function QueueTool({ signal, titled, readAt, onOpen }: QueueToolProps) {
   );
 }
 
-function NewTabLink({ href, label }: { href: string; label: string }) {
+export function NewTabLink({ href, label }: { href: string; label: string }) {
   return (
     <Link href={href} target="_blank" rel="noopener" className={`${LINK_BUTTON} gap-1`}>
       {label}
