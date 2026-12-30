@@ -28,8 +28,6 @@ import {
   contactsLabel,
   escalatedLabel,
   isActive,
-  isOpenAttendanceDispute,
-  isOpenNotArrivedReview,
   newsClock,
   prestartNoReplyView,
   reasonLabel,
@@ -37,7 +35,8 @@ import {
   statusLabel,
   whenLabel,
 } from "@/modules/admin/application/support-queue-presentation";
-import { absenceAlreadyConfirmed, notArrivedCallTarget } from "@/modules/admin/application/not-arrived-review-presentation";
+import { supportCaseActions } from "@/modules/admin/application/support-case-actions";
+import { absenceAlreadyConfirmed } from "@/modules/admin/application/not-arrived-review-presentation";
 import { NotArrivedReviewSection } from "./not-arrived-review-section";
 
 export type SupportCaseDialog =
@@ -80,23 +79,10 @@ export function SupportCaseCard({
     .join(" · ");
   const status = statusLabel(item, myAdminId);
   const approvalSummary = reserveApprovalSummary(item, now);
-  // F2: só com o pedido vivo no cartão (a API manda `reserveApproval`); sem ele, o cartão é o de sempre.
-  const canApproveOnBehalf =
-    active && item.reason === "RESERVE_APPROVAL" && !!item.reserveApproval;
-  // Presença R5/R6 (lote de 30/11): a contestação decide-se na Verificação de serviços e fecha
-  // sozinha depois da decisão — a API recusa o "Fechar caso" à mão.
-  const openDispute = isOpenAttendanceDispute(item);
-  // Item 4 (01/12): o "Não chegou" a conferir decide-se no próprio cartão; a API recusa o "Fechar
-  // caso" comum, e as ferramentas de resgate não servem (o resgate da vaga é outro caso).
+  // As condições de cada botão, as mesmas das "Ferramentas da vaga" da Central de casos.
+  const can = supportCaseActions(item, now);
   const notArrived = item.reason === "NOT_ARRIVED_REVIEW";
-  const openNotArrived = isOpenNotArrivedReview(item);
-  const canDecideNotArrived = openNotArrived && item.notArrivedReview?.canDecide === true;
-  const callFreelancer = openNotArrived ? notArrivedCallTarget(item) : null;
-  const rescueTools = !openDispute && !openNotArrived;
-  // 17/12: a confirmação do dia sem resposta. O titular continua na vaga: as mensagens prontas
-  // ("estou procurando alguém") não servem; "Ações da vaga" fica (é onde se chama o suplente).
   const prestart = prestartNoReplyView(item, now);
-  const readyMessages = rescueTools && !prestart;
   const escalated = escalatedLabel(item, now);
 
   return (
@@ -150,7 +136,7 @@ export function SupportCaseCard({
         </p>
       )}
 
-      {openDispute && (
+      {can.decideAttendance && (
         <p className="mt-1 text-xs text-[#737373]">{ATTENDANCE_DISPUTE_CLOSE_HINT}</p>
       )}
 
@@ -190,7 +176,7 @@ export function SupportCaseCard({
       )}
 
       <div className="mt-3 flex flex-wrap gap-2">
-        {item.status === "OPEN" && (
+        {can.assume && (
           <Button size="sm" onClick={onAssume} disabled={assuming}>
             {assuming ? (
               <Loader2
@@ -203,7 +189,7 @@ export function SupportCaseCard({
             Assumir
           </Button>
         )}
-        {canDecideNotArrived && (
+        {can.decideNotArrived && (
           <>
             <Button size="sm" variant="destructive" onClick={() => onOpenDialog("not-arrived-confirm")}>
               <ShieldX className="h-3.5 w-3.5" aria-hidden="true" />
@@ -215,29 +201,21 @@ export function SupportCaseCard({
             </Button>
           </>
         )}
-        {prestart?.canKeep && (
+        {can.keep && (
           <Button size="sm" onClick={() => onOpenDialog("prestart-keep")}>
             <UserRoundCheck className="h-3.5 w-3.5" aria-hidden="true" />
             Manter o freelancer
           </Button>
         )}
-        {prestart?.call && (
+        {can.callFreelancer && (
           <Button size="sm" variant="outline" asChild>
-            <a href={`tel:${prestart.call.phone}`}>
+            <a href={`tel:${can.callFreelancer.phone}`}>
               <Phone className="h-3.5 w-3.5" aria-hidden="true" />
-              {prestart.call.label}
+              {can.callFreelancer.label}
             </a>
           </Button>
         )}
-        {callFreelancer && (
-          <Button size="sm" variant="outline" asChild>
-            <a href={`tel:${callFreelancer.phone}`}>
-              <Phone className="h-3.5 w-3.5" aria-hidden="true" />
-              {callFreelancer.label}
-            </a>
-          </Button>
-        )}
-        {openDispute && (
+        {can.decideAttendance && (
           <Button size="sm" asChild>
             <Link href={attendanceReviewHref(item)}>
               <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
@@ -251,65 +229,44 @@ export function SupportCaseCard({
             Abrir a vaga
           </Link>
         </Button>
-        {active && item.contractor.phone && (
+        {can.callCompany && (
           <Button size="sm" variant="outline" asChild>
-            <a href={`tel:${item.contractor.phone}`}>
+            <a href={`tel:${can.callCompany}`}>
               <Phone className="h-3.5 w-3.5" aria-hidden="true" />
               Ligar para a empresa
             </a>
           </Button>
         )}
-        {canApproveOnBehalf && (
+        {can.approve && (
           <Button size="sm" onClick={() => onOpenDialog("approve")}>
             <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
             Aprovar em nome da empresa
           </Button>
         )}
-        {active && (
-          <>
-            {/* As mensagens prontas e as ações da vaga são de resgate ("estou procurando
-                alguém"): não servem para a contestação de presença nem para conferir a falta
-                do "Não chegou". */}
-            {rescueTools && (
-              <>
-                {readyMessages && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => onOpenDialog("messages")}
-                  >
-                    <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
-                    Mensagens prontas
-                  </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => onOpenDialog("tools")}
-                >
-                  <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
-                  Ações da vaga
-                </Button>
-              </>
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => onOpenDialog("contact")}
-            >
-              <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
-              Registrar contato
-            </Button>
-            {rescueTools && (
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => onOpenDialog("close")}
-              >
-                Fechar caso
-              </Button>
-            )}
-          </>
+        {/* As mensagens prontas e as ações da vaga são de resgate ("estou procurando alguém"): não
+            servem para a contestação de presença nem para conferir a falta do "Não chegou". */}
+        {can.messages && (
+          <Button size="sm" variant="outline" onClick={() => onOpenDialog("messages")}>
+            <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
+            Mensagens prontas
+          </Button>
+        )}
+        {can.tools && (
+          <Button size="sm" variant="outline" onClick={() => onOpenDialog("tools")}>
+            <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
+            Ações da vaga
+          </Button>
+        )}
+        {can.contact && (
+          <Button size="sm" variant="outline" onClick={() => onOpenDialog("contact")}>
+            <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
+            Registrar contato
+          </Button>
+        )}
+        {can.close && (
+          <Button size="sm" variant="secondary" onClick={() => onOpenDialog("close")}>
+            Fechar caso
+          </Button>
         )}
       </div>
     </article>
