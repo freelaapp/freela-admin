@@ -11,7 +11,7 @@ import {
   Users,
 } from "lucide-react";
 
-import { TAB_LABELS, dayLabel } from "@/modules/admin/application/cases-presentation";
+import { TAB_LABELS, dayLabel, whoLabel } from "@/modules/admin/application/cases-presentation";
 import type { CaseGroup, CaseListItem } from "@/modules/admin/infrastructure/cases-api";
 import { cn } from "@/lib/utils";
 
@@ -57,9 +57,7 @@ function situation(item: CaseListItem): string {
 export function CaseRow({ item, href, selected, myAdminId, showTab }: CaseRowProps) {
   const Icon = ICONS[item.stage];
   const overdue = item.tab !== "CLOSED" && !!item.due?.overdue;
-  // Vaga sem gente não tem pessoa mesmo: dizer que não se sabe quem é faria procurar por ela.
-  const nobody = item.stage === "STAFFING" ? null : "Ninguém identificado";
-  const who = [item.person?.name ?? nobody, item.company?.name].filter(Boolean).join(" · ");
+  const who = whoLabel(item);
   const tags = [
     showTab ? situation(item) : null,
     item.isLegacy ? "Antigo" : null,

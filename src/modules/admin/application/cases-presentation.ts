@@ -206,6 +206,13 @@ export const hourLabel = (at: string | number) => HOUR.format(new Date(at)).repl
 /** "27/12", no dia de Brasília. */
 export const dayLabel = (at: string | number) => DAY.format(new Date(at));
 
+/** Pessoa e empresa do caso, na lista e no topo do caso. Vazio se não há nenhuma das duas. */
+export function whoLabel(item: Pick<CaseListItem, "stage" | "person" | "company">): string {
+  // Vaga sem gente não tem pessoa mesmo: dizer que não se sabe quem é faria procurar por ela.
+  const nobody = item.stage === "STAFFING" ? null : "Ninguém identificado";
+  return [item.person?.name ?? nobody, item.company?.name].filter(Boolean).join(" · ");
+}
+
 /** Uma faixa nova sempre que `band` muda. Nunca reordena: a ordem é da API. */
 export function bandGroups(items: CaseListItem[]): { band: CaseBand; items: CaseListItem[] }[] {
   const groups: { band: CaseBand; items: CaseListItem[] }[] = [];

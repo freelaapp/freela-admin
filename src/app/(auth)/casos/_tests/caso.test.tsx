@@ -388,6 +388,7 @@ describe("caso aberto (fatia 3c)", () => {
     // Sem pessoa, a API também manda o contato dela nulo: não é falta de acesso.
     const contacts = { person: null, company: { name: "Bar Exemplo", phone: "11933334444" } };
     await show(caseDetail({ case: { person: null, contacts } }));
+    expect(screen.getByText("Ninguém identificado · Bar Exemplo")).toBeInTheDocument();
     expect(screen.getByText(/Não sabemos quem estava nesta vaga/)).toBeInTheDocument();
     expect(screen.queryByText("Seu acesso não mostra este telefone.")).toBeNull();
     expect(screen.getByRole("group", { name: "Contato com o freelancer" })).toBeInTheDocument();
@@ -396,6 +397,20 @@ describe("caso aberto (fatia 3c)", () => {
     await show(caseDetail({ case: { person: null, kind: "STAFFING" } }));
     expect(screen.queryByText(/Não sabemos quem estava nesta vaga/)).toBeNull();
     expect(screen.queryByRole("group", { name: "Contato com o freelancer" })).toBeNull();
+  });
+
+  it("falta de gente não tem pessoa: o topo mostra só a empresa, como a linha da lista", async () => {
+    const stage = "STAFFING" as const;
+    await show(caseDetail({ case: { person: null, kind: stage, stage } }));
+    const title = screen.getByRole("heading", { level: 1 });
+    expect(title.nextElementSibling).toHaveTextContent(/^Bar Exemplo$/);
+    expect(screen.queryByText(/Ninguém identificado/)).toBeNull();
+    cleanup();
+    qc.clear();
+    // Sem empresa também, não sobra linha vazia.
+    await show(caseDetail({ case: { person: null, company: null, kind: stage, stage } }));
+    const next = screen.getByRole("heading", { level: 1 }).nextElementSibling;
+    expect(next).not.toBeEmptyDOMElement();
   });
 
   it("histórico: texto apagado, de onde veio, dez primeiro e o aviso de corte", async () => {

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import {
   momentLabel,
   ownerSince,
+  whoLabel,
   type CaseProblem,
 } from "@/modules/admin/application/cases-presentation";
 import type { CaseDetail } from "@/modules/admin/infrastructure/cases-api";
@@ -89,6 +90,7 @@ export function CaseHeader(props: CaseHeaderProps) {
     item.reopenCount === 1 ? "Reaberto" : null,
     item.reopenCount > 1 ? `Reaberto ${item.reopenCount} vezes` : null,
   ].filter((tag): tag is string => tag !== null);
+  const who = whoLabel(item);
   const takeName = conflict?.ownerName ?? other?.name ?? "quem está com ele";
 
   return (
@@ -100,11 +102,7 @@ export function CaseHeader(props: CaseHeaderProps) {
       <h1 ref={title} tabIndex={-1} className="text-xl font-bold focus:outline-none">
         {item.title}
       </h1>
-      <p className="text-[#525252]">
-        {[item.person?.name ?? "Ninguém identificado", item.company?.name]
-          .filter(Boolean)
-          .join(" · ")}
-      </p>
+      {who && <p className="text-[#525252]">{who}</p>}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <p>
           <span className={overdue ? "text-[#b91c1c]" : undefined}>{situation}</span> · {owner}
