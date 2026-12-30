@@ -267,9 +267,9 @@ export function revokedLine(d: OccurrenceDecisionRecord): string | null {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** "Últimos 90 dias, em Empresas: 2 faltas sem aviso · 1 desistência em cima da hora · 1 suspensão." */
+/** "Últimos 90 dias: 2 faltas sem aviso · 1 desistência em cima da hora · 1 suspensão." */
 export function historyLine(h: OccurrenceDetail["history"]): string {
-  return `Últimos ${h.days} dias, em Empresas: ${plural(h.noShows, "falta sem aviso", "faltas sem aviso")} · ${plural(
+  return `Últimos ${h.days} dias: ${plural(h.noShows, "falta sem aviso", "faltas sem aviso")} · ${plural(
     h.lateWithdrawals,
     "desistência em cima da hora",
     "desistências em cima da hora",

@@ -122,7 +122,7 @@ describe("ocorrências: textos do caso", () => {
 
   it("histórico com plural certo", () => {
     expect(historyLine({ days: 90, noShows: 1, lateWithdrawals: 0, suspensions: 2 })).toBe(
-      "Últimos 90 dias, em Empresas: 1 falta sem aviso · 0 desistências em cima da hora · 2 suspensões.",
+      "Últimos 90 dias: 1 falta sem aviso · 0 desistências em cima da hora · 2 suspensões.",
     );
   });
 });

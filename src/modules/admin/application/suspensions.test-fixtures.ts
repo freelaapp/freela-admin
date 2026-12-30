@@ -45,6 +45,6 @@ export function suspensionList(items: SuspensionItem[] = [suspensionItem()]): Su
   return {
     items,
     legalNotice:
-      "A chave PENALTY_LADDER_V2_ENABLED não pode ser ligada antes do OK do jurídico (Q6): a regra tira acesso e precisa estar nos termos de uso.",
+      "Estas suspensões tiram o acesso de pessoas às vagas: a regra precisa do OK do jurídico e tem de estar nos termos de uso.",
   };
 }

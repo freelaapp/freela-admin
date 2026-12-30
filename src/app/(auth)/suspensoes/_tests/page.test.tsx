@@ -111,7 +111,7 @@ describe("Suspensões (admin)", () => {
     vi.mocked(listSuspensions).mockResolvedValue(suspensionList());
     renderPage();
     expect(await screen.findByText("Ana Souza")).toBeInTheDocument();
-    expect(screen.getByText(/não pode ser ligada antes do OK do jurídico/)).toBeInTheDocument();
+    expect(screen.getByText(/a regra precisa do OK do jurídico/)).toBeInTheDocument();
     const row = screen.getByText("Ana Souza").closest("tr")!;
     expect(within(row).getByText("Falta sem aviso")).toBeInTheDocument();
     expect(within(row).getByText("sáb 14/11, depois da conversa")).toBeInTheDocument();

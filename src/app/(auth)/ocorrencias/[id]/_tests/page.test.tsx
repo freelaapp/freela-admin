@@ -76,7 +76,7 @@ describe("Ocorrência (D5, fatia C2): o caso", () => {
     );
     expect(
       screen.getByText(
-        "Últimos 90 dias, em Empresas: 2 faltas sem aviso · 1 desistência em cima da hora · 1 suspensão.",
+        "Últimos 90 dias: 2 faltas sem aviso · 1 desistência em cima da hora · 1 suspensão.",
       ),
     ).toBeInTheDocument();
   });
