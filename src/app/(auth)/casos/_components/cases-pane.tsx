@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import {
   BAND_LABELS,
   DEFAULT_CASE_FILTERS,
-  activeFilterCount,
   bandGroups,
   casesLabel,
   countsSummary,
@@ -23,7 +22,7 @@ import type { CaseFilters as Filters, CaseListItem } from "@/modules/admin/infra
 import { useAuth } from "@/modules/auth/application/use-auth";
 import { cn } from "@/lib/utils";
 
-import { CaseFilters } from "./case-filters";
+import { CaseFilters, panelFilterCount } from "./case-filters";
 import { CaseRow } from "./case-row";
 import {
   CasesEmpty,
@@ -34,7 +33,9 @@ import {
   SourceNotices,
   TOUCH,
 } from "./case-states";
+import { CaseSubjects, seesGroup } from "./case-subjects";
 import { CaseTabs } from "./case-tabs";
+import { CaseTopics } from "./case-topics";
 
 export interface CasesPaneProps {
   filters: Filters;
@@ -61,7 +62,7 @@ const rowsOf = (root: HTMLElement | null) => [
   ...(root?.querySelectorAll<HTMLElement>("[data-case-id]") ?? []),
 ];
 
-/** A coluna da lista: topo, situação, filtros, linhas e "Carregar mais". */
+/** A coluna da lista: topo, assuntos, situação, filtros, linhas e "Carregar mais". */
 export function CasesPane(props: CasesPaneProps) {
   const { filters, search, q, list, openId, onChange, onSearch } = props;
   const { user } = useAuth();
@@ -79,11 +80,14 @@ export function CasesPane(props: CasesPaneProps) {
     first?.meta.readAt ?? null,
     filters.group,
     !list.isPending,
+    filters.topic,
   );
   const counts = countsQuery.data ?? null;
   const summary = counts && countsSummary(counts);
-  const toDoView = !searching && filters.tab === "TO_DO" && !filters.legacy;
-  // "Novo" só faz sentido no recorte que a API conta: a aba inteira, ou um assunto.
+  const toDo = filters.tab === "TO_DO" && !filters.legacy;
+  const toDoView = toDo && !searching;
+  const inGroup = filters.group && seesGroup(counts, filters.group) ? filters.group : null;
+  // "Novo" só faz sentido no recorte que a API conta: a aba inteira, um assunto ou uma pergunta.
   const narrowed = !!(
     filters.owner ||
     filters.companyUserId ||
@@ -200,35 +204,61 @@ export function CasesPane(props: CasesPaneProps) {
         )}
       </header>
 
-      <div className="space-y-2 border-b border-[#e5e5e5] px-2 pb-3">
-        {filters.legacy ? (
-          <div className="space-y-1 px-1 text-sm text-[#1d1d1b]">
-            <h2 className="text-lg font-semibold">Antigos</h2>
-            <p>
-              Já estavam parados havia muito tempo quando a Central começou. Não têm prazo e não
-              entram no número do menu.
-            </p>
-            <button type="button" className={LINK_BUTTON} onClick={() => onChange({ legacy: false })}>
-              Voltar para os de agora
-            </button>
-          </div>
-        ) : (
-          <CaseTabs
-            tab={filters.tab}
+      <div className="space-y-2 border-b border-[#e5e5e5] px-3 pb-3">
+        <CaseSubjects
+          group={filters.group}
+          counts={counts}
+          showNumbers={toDoView}
+          disabled={searching}
+          onChange={(group) => onChange({ group })}
+        />
+        {inGroup && (
+          <CaseTopics
+            group={inGroup}
+            topic={filters.topic}
             counts={counts}
+            toDo={toDo}
             disabled={searching}
-            onChange={(tab) => onChange({ tab })}
+            onChange={(topic) => onChange({ topic })}
           />
         )}
-        <CaseFilters
-          filters={filters}
-          counts={counts}
-          search={search}
-          onChange={onChange}
-          onSearch={onSearch}
-        />
+      </div>
+
+      <div className="space-y-2 border-b border-[#e5e5e5] px-3 py-3">
+        <div className="flex flex-wrap items-end gap-2 sm:block sm:space-y-2">
+          {filters.legacy ? (
+            <div className="w-full space-y-1 text-sm text-[#1d1d1b]">
+              <h2 className="text-lg font-semibold">Antigos</h2>
+              <p>
+                Já estavam parados havia muito tempo quando a Central começou. Não têm prazo e não
+                entram no número do menu.
+              </p>
+              <button
+                type="button"
+                className={LINK_BUTTON}
+                onClick={() => onChange({ legacy: false })}
+              >
+                Voltar para os de agora
+              </button>
+            </div>
+          ) : (
+            <CaseTabs
+              tab={filters.tab}
+              counts={counts}
+              disabled={searching}
+              onChange={(tab) => onChange({ tab })}
+            />
+          )}
+          <CaseFilters
+            filters={filters}
+            counts={counts}
+            search={search}
+            onChange={onChange}
+            onSearch={onSearch}
+          />
+        </div>
         {filters.companyUserId && !searching && (
-          <p className="flex items-center gap-2 px-1 text-sm text-[#1d1d1b]">
+          <p className="flex items-center gap-2 text-sm text-[#1d1d1b]">
             <span className="rounded bg-[#e5e5e5] px-2 py-1">
               {companyName ? `Só casos de ${companyName}` : "Só casos de uma empresa"}
             </span>
@@ -242,13 +272,13 @@ export function CasesPane(props: CasesPaneProps) {
           </p>
         )}
         {searching && (
-          <p className="px-1 text-sm text-[#525252]">
+          <p className="text-sm text-[#525252]">
             Buscando em todas as situações, inclusive resolvidos e antigos.
           </p>
         )}
         {/* Sem nenhum resultado, o "Limpar busca" é o do aviso de vazio. */}
         {search && !(searching && first && items.length === 0) && (
-          <button type="button" className={cn("px-1 text-sm", LINK_BUTTON)} onClick={() => onSearch("")}>
+          <button type="button" className={cn("text-sm", LINK_BUTTON)} onClick={() => onSearch("")}>
             Limpar busca
           </button>
         )}
@@ -295,18 +325,26 @@ export function CasesPane(props: CasesPaneProps) {
           aria-busy={list.isPlaceholderData}
           className={cn(list.isPlaceholderData && "opacity-50")}
         >
-          {items.length === 0 && unreadable === 0 && (
+          {/* Enquanto o filtro novo não responde, a lista vazia ainda é a do filtro de antes. */}
+          {items.length === 0 && unreadable === 0 && list.isPlaceholderData && <CasesSkeleton />}
+          {items.length === 0 && unreadable === 0 && !list.isPlaceholderData && (
             <CasesEmpty
               tab={filters.tab}
               legacyView={filters.legacy}
               search={q}
-              filtered={activeFilterCount(filters, "") > 0}
+              filtered={panelFilterCount(filters, "") > 0}
+              group={filters.group}
+              seesGroup={inGroup !== null}
+              inTopic={filters.topic !== null}
               watching={counts?.watching ?? 0}
               legacy={counts?.legacy ?? 0}
               onClearSearch={() => onSearch("")}
-              onClearFilters={() =>
-                onChange({ ...DEFAULT_CASE_FILTERS, tab: filters.tab, legacy: filters.legacy })
-              }
+              onClearFilters={() => {
+                const { tab, legacy, group, topic } = filters;
+                onChange({ ...DEFAULT_CASE_FILTERS, tab, legacy, group, topic });
+              }}
+              onSeeAll={() => onChange({ group: null })}
+              onSeeGroup={() => onChange({ topic: null })}
               onSeeWatching={() => onChange({ tab: "WATCHING" })}
               onSeeLegacy={() => onChange({ ...DEFAULT_CASE_FILTERS, legacy: true })}
             />

@@ -3,13 +3,9 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 
-import { GROUP_LABELS, activeFilterCount } from "@/modules/admin/application/cases-presentation";
+import { activeFilterCount } from "@/modules/admin/application/cases-presentation";
 import { useCitiesCatalog } from "@/modules/admin/application/use-cities-catalog";
-import type {
-  CaseCounts,
-  CaseFilters as Filters,
-  CaseGroup,
-} from "@/modules/admin/infrastructure/cases-api";
+import type { CaseCounts, CaseFilters as Filters } from "@/modules/admin/infrastructure/cases-api";
 import { cn } from "@/lib/utils";
 
 import { TOUCH } from "./case-states";
@@ -22,13 +18,16 @@ export interface CaseFiltersProps {
   onSearch: (text: string) => void;
 }
 
-const FIELD = cn(
+export const FIELD = cn(
   "w-full rounded-lg border border-[#d4d4d4] bg-white px-3 text-base lg:text-sm text-[#1d1d1b] disabled:opacity-50",
   TOUCH,
 );
-const GROUPS = Object.keys(GROUP_LABELS) as CaseGroup[];
 
-function Pill({
+/** O assunto não conta: fica à vista, fora deste quadro. */
+export const panelFilterCount = (filters: Filters, search: string) =>
+  activeFilterCount({ ...filters, group: null }, search);
+
+export function Pill({
   pressed,
   disabled,
   onClick,
@@ -103,50 +102,37 @@ function CityField({
   );
 }
 
-/** Assunto, dono, busca e "Mais filtros". No celular, tudo abre ali mesmo. */
+/**
+ * Dono, busca e "Mais filtros". No celular o botão divide a linha com a situação, e o quadro abre na
+ * linha de baixo: por isso são dois irmãos, sem uma caixa em volta.
+ */
 export function CaseFilters({ filters, counts, search, onChange, onSearch }: CaseFiltersProps) {
   const [open, setOpen] = useState(false);
   const [more, setMore] = useState(() => !!(filters.cityId || filters.from || filters.to));
   const searching = search.trim().length >= 2;
-  const active = activeFilterCount(filters, search.trim());
+  const active = panelFilterCount(filters, search.trim());
   // A API só conta estes recortes em "Para resolver".
   const numbers = !searching && filters.tab === "TO_DO" && !filters.legacy ? counts : null;
 
   return (
-    <div className="space-y-2 px-1">
+    <>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "flex w-full items-center justify-between rounded-lg border border-[#e5e5e5] px-3 text-sm font-medium sm:hidden",
+          "flex min-w-28 flex-[2] items-center justify-between gap-1 rounded-lg border border-[#d4d4d4] px-3 text-left text-sm leading-tight font-medium sm:hidden",
           TOUCH,
         )}
       >
         {active ? `Buscar e filtrar (${active})` : "Buscar e filtrar"}
-        <ChevronDown className={cn("h-4 w-4", open && "rotate-180")} aria-hidden="true" />
+        <ChevronDown
+          className={cn("h-4 w-4 shrink-0", open && "rotate-180")}
+          aria-hidden="true"
+        />
       </button>
 
-      <div className={cn("space-y-2 sm:block", open ? "block" : "hidden")}>
-        <div role="group" aria-label="Assunto" className="flex flex-wrap gap-2">
-          <Pill
-            label="Todos"
-            count={numbers?.toDo}
-            pressed={filters.group === null}
-            disabled={searching}
-            onClick={() => onChange({ group: null })}
-          />
-          {GROUPS.map((group) => (
-            <Pill
-              key={group}
-              label={GROUP_LABELS[group]}
-              count={numbers?.byGroup[group]}
-              pressed={filters.group === group}
-              disabled={searching}
-              onClick={() => onChange({ group })}
-            />
-          ))}
-        </div>
+      <div className={cn("w-full space-y-2 sm:block", open ? "block" : "hidden")}>
         <div role="group" aria-label="Responsável" className="flex flex-wrap gap-2">
           <Pill
             label="Comigo"
@@ -231,6 +217,6 @@ export function CaseFilters({ filters, counts, search, onChange, onSearch }: Cas
           </div>
         )}
       </div>
-    </div>
+    </>
   );
 }

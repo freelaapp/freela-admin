@@ -6,11 +6,16 @@ import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSupportRequestsEnabled } from "@/modules/admin/application/use-support-requests";
 import {
+  GROUP_LABELS,
   casesLabel,
   plural,
   type CaseProblem,
 } from "@/modules/admin/application/cases-presentation";
-import type { CaseSourceHealth, CaseTab } from "@/modules/admin/infrastructure/cases-api";
+import type {
+  CaseGroup,
+  CaseSourceHealth,
+  CaseTab,
+} from "@/modules/admin/infrastructure/cases-api";
 import { useAuth } from "@/modules/auth/application/use-auth";
 import type { AdminPermission } from "@/modules/auth/domain/permissions";
 
@@ -38,11 +43,18 @@ interface EmptyProps {
   tab: CaseTab;
   legacyView: boolean;
   search: string;
+  /** Filtro do quadro "Buscar e filtrar": o assunto e a pergunta têm o aviso deles. */
   filtered: boolean;
+  group: CaseGroup | null;
+  /** Falso só num link para um assunto que não é da área desta pessoa. */
+  seesGroup: boolean;
+  inTopic: boolean;
   watching: number;
   legacy: number;
   onClearSearch: () => void;
   onClearFilters: () => void;
+  onSeeAll: () => void;
+  onSeeGroup: () => void;
   onSeeWatching: () => void;
   onSeeLegacy: () => void;
 }
@@ -73,6 +85,24 @@ export function CasesEmpty(props: EmptyProps) {
       <>
         <p className="font-medium">Nenhum caso com esses filtros.</p>
         {action("Limpar filtros", props.onClearFilters)}
+      </>
+    );
+  } else if (props.group && props.seesGroup && props.inTopic) {
+    content = (
+      <>
+        <p className="font-medium">Nenhum caso nesta pergunta.</p>
+        {action(`Ver tudo de ${GROUP_LABELS[props.group]}`, props.onSeeGroup)}
+      </>
+    );
+  } else if (props.group) {
+    const subject = GROUP_LABELS[props.group];
+    let text = `Nenhum caso em ${subject} nesta situação.`;
+    if (!props.seesGroup) text = `Você não tem acesso aos casos de ${subject}.`;
+    else if (props.tab === "TO_DO" && !props.legacyView) text = `Nada para resolver em ${subject}.`;
+    content = (
+      <>
+        <p className="font-medium">{text}</p>
+        {action("Ver todos os casos", props.onSeeAll)}
       </>
     );
   } else if (props.legacyView) {

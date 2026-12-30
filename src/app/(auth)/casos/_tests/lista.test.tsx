@@ -304,6 +304,7 @@ describe("lista de casos (fatia 3b)", () => {
     const button = await screen.findByRole("button", { name: "3 casos novos. Mostrar" });
     expect(api.getCaseCounts.mock.calls.at(-1)![0]).toEqual({
       group: null,
+      topic: null,
       since: "2026-12-29T17:05:00.000Z",
     });
     fireEvent.click(button);
@@ -394,7 +395,8 @@ describe("estados da lista", () => {
     ["/casos?situacao=esperando", "Ninguém está devendo resposta."],
     ["/casos?situacao=cuidando", "O sistema não está cuidando de nenhum caso agora."],
     ["/casos?situacao=resolvidos", "Nenhum caso resolvido ainda."],
-    ["/casos?assunto=dinheiro", "Nenhum caso com esses filtros."],
+    ["/casos?assunto=dinheiro", "Nada para resolver em Dinheiro."],
+    ["/casos?dono=eu", "Nenhum caso com esses filtros."],
   ])("vazio em %s", async (url, text) => {
     nav.url = url;
     api.listCases.mockResolvedValue(empty());
