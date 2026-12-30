@@ -219,7 +219,14 @@ describe("os botões", () => {
     );
     expect(tools()).toHaveTextContent("Notícia atrasada há 10 min");
     expect(tools()).toHaveTextContent("Escalado às 14h");
-    expect(tools()).toHaveTextContent("Contatos: 2");
+    // Os do próprio caso estão no histórico, e não entram nesta conta.
+    expect(tools()).toHaveTextContent("Contatos registrados na Fila: 2");
+    expect(tools()).not.toHaveTextContent("Contatos: 2");
+  });
+
+  it("nenhum contato na Fila: diz que é só na Fila", async () => {
+    await show(presence(), supportCaseItem({ contactsCount: 0 }));
+    expect(tools()).toHaveTextContent("Contatos registrados na Fila: nenhum");
   });
 
   it("todo alvo tem 44 px no toque", async () => {

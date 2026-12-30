@@ -37,7 +37,6 @@ import {
   type CallTarget,
 } from "@/modules/admin/application/support-case-actions";
 import {
-  contactsLabel,
   escalatedLabel,
   isActive,
   isSupportQueueDisabled,
@@ -348,7 +347,10 @@ function Tools({ item, now, onAssume, onOpen }: ToolsProps) {
           {clock.text}
         </p>
       )}
-      <p className="text-[#525252]">{contactsLabel(item.contactsCount)}</p>
+      {/* Só os da Fila: o histórico do caso mistura estes com os registrados na Central. */}
+      <p className="text-[#525252]">
+        {`Contatos registrados na Fila: ${item.contactsCount || "nenhum"}`}
+      </p>
       <div className="flex flex-wrap gap-2">
         {can.assume && onAssume && <AssumeButton onAssume={onAssume} />}
         {can.keep && button("prestart-keep", "Manter o freelancer", UserRoundCheck, true)}
