@@ -129,7 +129,7 @@ describe("callPlan: quem chamar, na ordem", () => {
     ["START_UNPROVEN", ["COMPANY Carla Souza", "PROVIDER Ana Souza"]],
     ["ATTENDANCE_DISPUTE", ["PROVIDER Ana Souza", "COMPANY Carla Souza"]],
     ["NOT_ARRIVED_REVIEW", ["PROVIDER Ana Souza", "COMPANY Carla Souza"]],
-    ["NO_SHOW", ["PROVIDER Ana Souza", "COMPANY Carla Souza"]],
+    ["NO_SHOW", ["COMPANY Carla Souza"]],
     ["RESERVE_APPROVAL", ["COMPANY Carla Souza"]],
     ["NO_CANDIDATES", ["COMPANY Carla Souza"]],
     ["QUEUE_EMPTY", ["COMPANY Carla Souza"]],
@@ -160,8 +160,10 @@ describe("callPlan: quem chamar, na ordem", () => {
     expect(plan(item).afterwards).toBeNull();
   });
 
-  it("sem escolhido na vaga, sobra a empresa", () => {
+  it("sem escolhido, ou com dois na mesma vaga (não se sabe de qual é o caso), sobra a empresa", () => {
     expect(order(itemOf("NOT_STARTED"), [])).toEqual(["COMPANY Carla Souza"]);
+    const two = [ANA, { ...ANA, candidacyId: "cand-2", name: "Outra Pessoa" }];
+    expect(order(itemOf("NOT_STARTED"), two)).toEqual(["COMPANY Carla Souza"]);
   });
 
   it("a empresa sem nome de contato aparece com o nome da loja", () => {

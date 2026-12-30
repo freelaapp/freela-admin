@@ -89,9 +89,10 @@ const CALL_ORDER: Record<SupportCaseReason, CallSide[]> = {
   PRESTART_NO_REPLY: ["PROVIDER", "COMPANY"],
   ATTENDANCE_DISPUTE: ["PROVIDER", "COMPANY"],
   NOT_ARRIVED_REVIEW: ["PROVIDER", "COMPANY"],
-  NO_SHOW: ["PROVIDER", "COMPANY"],
   NOT_STARTED: ["COMPANY", "PROVIDER"],
   START_UNPROVEN: ["COMPANY", "PROVIDER"],
+  // Depois do resgate, o escolhido da vaga pode já ser quem entrou no lugar: só a empresa.
+  NO_SHOW: ["COMPANY"],
   RESERVE_APPROVAL: ["COMPANY"],
   NO_ONE_AVAILABLE: ["COMPANY"],
   ALL_FAILED: ["COMPANY"],
@@ -120,7 +121,9 @@ function freelancerOf(detail: SupportCaseDetail): { name: string | null; phone: 
     return person?.stillChosen ? person : null;
   }
   if (detail.reason === "NOT_ARRIVED_REVIEW") return detail.notArrivedReview?.freelancer ?? null;
-  return detail.people.find((p) => p.role === "PRINCIPAL") ?? null;
+  // Vaga com dois escolhidos: a Fila não diz de qual deles é o caso.
+  const chosen = detail.people.filter((p) => p.role === "PRINCIPAL");
+  return chosen.length === 1 ? chosen[0] : null;
 }
 
 /** Quem chamar, na ordem, com o que perguntar e o que fazer com a resposta (contrato 04, seção 7.6). */
@@ -152,8 +155,6 @@ export function callPlan(detail: SupportCaseDetail, now: Date): CallPlan {
   } else if (provider && presence) {
     provider.hint = "Pergunte se foi ao serviço.";
     provider.message = `${hello(freelancer)} Você foi ao serviço de ${vacancy.title}${at} em ${day}?`;
-  } else if (provider && reason === "NO_SHOW") {
-    provider.hint = "Ligue uma vez. Se não atender, chame outra pessoa.";
   }
 
   const company: CallTarget = {
