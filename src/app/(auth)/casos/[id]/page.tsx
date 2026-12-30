@@ -287,6 +287,11 @@ function CaseContent({ data, backHref, nextHref, readAt, stale, onRetry }: Conte
     if (!problem) queueAssume.assume();
     return problem;
   };
+  // O contato da Fila só dá dono lá. Sem dono aqui, o caso fica com quem ligou, como no contato do
+  // próprio caso. Se falhar, o contato continua gravado e "Pegar para mim" continua na tela.
+  const ownAfterContact = () => {
+    if (!item.owner) void writes.assume(false);
+  };
   const companyFilterHref = item.company
     ? `/casos${filtersToQuery({ ...DEFAULT_CASE_FILTERS, companyUserId: item.company.contractorUserId })}`
     : null;
@@ -334,11 +339,17 @@ function CaseContent({ data, backHref, nextHref, readAt, stale, onRetry }: Conte
           </div>
         )}
       </div>
-      <QueueTools signals={queueSignals} readAt={readAt} onReload={writes.reload} />
+      <QueueTools
+        signals={queueSignals}
+        readAt={readAt}
+        onContact={ownAfterContact}
+        onReload={writes.reload}
+      />
       <CaseFacts
         data={data}
         queueCaseId={queueCaseId}
         onContact={writes.contact}
+        onQueueContact={ownAfterContact}
         onReload={writes.reload}
         onWriteNote={(text) => setSeed((old) => ({ text, key: (old?.key ?? 0) + 1 }))}
       />

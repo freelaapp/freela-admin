@@ -38,6 +38,7 @@ const OTHER = "other";
 export function RecordContactDialog({
   caseId,
   person,
+  onRecorded,
   onClose,
 }: {
   caseId: string;
@@ -46,6 +47,8 @@ export function RecordContactDialog({
    * se dois têm o mesmo nome, ninguém vem marcado. Sem o campo, a empresa, como sempre.
    */
   person?: string | null;
+  /** Só quando a Fila gravou. O `onClose` vem também de Cancelar. */
+  onRecorded?: () => void;
   onClose: () => void;
 }) {
   const detail = useSupportCase(caseId);
@@ -93,6 +96,7 @@ export function RecordContactDialog({
         },
       });
       toast.success("Contato registrado.");
+      onRecorded?.();
       onClose();
     } catch (err) {
       toast.error(

@@ -430,6 +430,65 @@ describe("registrar contato grava na Fila", () => {
   });
 });
 
+describe("o contato gravado na Fila dá dono ao caso também na Central", () => {
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  const PATHS: [string, () => void][] = [
+    ["pelas ferramentas", () => press("Registrar contato")],
+    ["pelo botão de um lado", () => fireEvent.click(side("a empresa").getByRole("button"))],
+  ];
+  const inDialog = (name: string) =>
+    fireEvent.click(within(dialog("Registrar contato")).getByRole("button", { name }));
+  const owned = (adminId: string, name: string) =>
+    presence({ case: { person: { providerGlobalId: "p-1", name: "Ana Souza" }, owner: { adminId, name } } });
+
+  beforeEach(() => {
+    queue.recordSupportContact.mockResolvedValue(supportCaseDetail());
+    api.assumeCase.mockResolvedValue(owned("adm-1", "Bruna Lima"));
+  });
+
+  it.each(PATHS)("%s, caso sem dono: fica com quem ligou", async (_, openIt) => {
+    await show(presence());
+    openIt();
+    inDialog("Registrar contato");
+    expect(await screen.findByText(/Com você/)).toBeInTheDocument();
+    expect(queue.recordSupportContact).toHaveBeenCalledTimes(1);
+    expect(api.assumeCase.mock.calls).toEqual([["caso-1", false]]);
+  });
+
+  it.each(PATHS)("%s, caso com dono: a Central não muda", async (_, openIt) => {
+    await show(owned("adm-2", "Fulana"));
+    openIt();
+    inDialog("Registrar contato");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await settle();
+    expect(queue.recordSupportContact).toHaveBeenCalledTimes(1);
+    expect(api.assumeCase).not.toHaveBeenCalled();
+  });
+
+  it.each(PATHS)("%s, cancelar ou a Fila recusar: ninguém pega o caso", async (_, openIt) => {
+    await show(presence());
+    openIt();
+    queue.recordSupportContact.mockRejectedValue(httpError(500, "X"));
+    inDialog("Registrar contato");
+    await waitFor(() => expect(queue.recordSupportContact).toHaveBeenCalled());
+    await settle();
+    inDialog("Cancelar");
+    await settle();
+    expect(api.assumeCase).not.toHaveBeenCalled();
+  });
+
+  it("a Central falhou: o contato fica gravado, e Pegar para mim continua na tela", async () => {
+    await show(presence());
+    api.assumeCase.mockRejectedValue(httpError(500, "X"));
+    press("Registrar contato");
+    inDialog("Registrar contato");
+    await waitFor(() => expect(api.assumeCase).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Pegar para mim" })).toBeEnabled();
+  });
+});
+
 describe("quando as ferramentas não aparecem", () => {
   const expectQuick = (who: "a empresa" | "o freelancer") =>
     expect(side(who).getAllByRole("button").map((b) => b.textContent)).toEqual(QUICK);

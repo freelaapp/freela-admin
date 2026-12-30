@@ -79,11 +79,13 @@ export interface QueueToolsProps {
   signals: CaseSignal[];
   /** Quando o caso foi lido. As ferramentas são relidas junto com ele. */
   readAt: number;
+  /** A Fila gravou um contato. */
+  onContact: () => void;
   onReload: () => void;
 }
 
 /** "Ferramentas da vaga": quem chamar e o que a Fila deixa fazer, sem sair do caso. */
-export function QueueTools({ signals, readAt, onReload }: QueueToolsProps) {
+export function QueueTools({ signals, readAt, onContact, onReload }: QueueToolsProps) {
   // Mora aqui, e não em cada pendência: se ela fecha no meio, o que a pessoa escrevia não se perde.
   const [opened, setOpened] = useState<{ kind: ToolDialog; item: SupportCaseDetail } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -119,7 +121,14 @@ export function QueueTools({ signals, readAt, onReload }: QueueToolsProps) {
           ))}
         </section>
       )}
-      {opened && <ToolDialogs kind={opened.kind} item={opened.item} onClose={close} />}
+      {opened && (
+        <ToolDialogs
+          kind={opened.kind}
+          item={opened.item}
+          onContact={onContact}
+          onClose={close}
+        />
+      )}
     </>
   );
 }
@@ -312,17 +321,18 @@ interface ToolDialogProps {
   kind: ToolDialog;
   /** O retrato do clique: vale se o caso não puder ser relido. */
   item: SupportCaseDetail;
+  onContact: () => void;
   onClose: () => void;
 }
 
 /** Os quadros da Fila, como ela os abre: com o caso de agora. */
-function ToolDialogs({ kind, item, onClose }: ToolDialogProps) {
+function ToolDialogs({ kind, item, onContact, onClose }: ToolDialogProps) {
   const current = useSupportCase(item.id).data ?? item;
   switch (kind) {
     case "messages":
       return <MessagesDialog caseId={item.id} onClose={onClose} />;
     case "contact":
-      return <RecordContactDialog caseId={item.id} onClose={onClose} />;
+      return <RecordContactDialog caseId={item.id} onRecorded={onContact} onClose={onClose} />;
     case "tools":
       return <CaseToolsDialog item={current} onClose={onClose} />;
     case "prestart-keep":

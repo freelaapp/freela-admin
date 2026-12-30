@@ -26,6 +26,8 @@ export interface ContactButtonsProps {
    * da Fila: a Central grava só nas tabelas dela, e o relógio da Fila continuaria correndo.
    */
   queueCaseId?: string | null;
+  /** A Fila gravou o contato. */
+  onQueueContact?: () => void;
   /** O histórico do caso: a hora do contato registrado sai da linha que a API gravou. */
   timeline: CaseTimelineItem[];
   onContact: (body: CaseContactBody) => Promise<CaseProblem | null>;
@@ -72,7 +74,7 @@ function Phone({ contact, name }: { contact: CaseContactPhone; name: string | nu
 /** Telefone e o registro do contato em um toque. */
 export function ContactButtons(props: ContactButtonsProps) {
   const { side, contact, name, unknown, queueCaseId, timeline } = props;
-  const { onContact, onReload, onWriteNote } = props;
+  const { onContact, onQueueContact, onReload, onWriteNote } = props;
   const words = SIDES[side];
   // Contato é linha na história e não tem volta: a trava segura o clique duplo.
   const busy = useRef(false);
@@ -177,6 +179,7 @@ export function ContactButtons(props: ContactButtonsProps) {
         <RecordContactDialog
           caseId={recording}
           person={side === "PROVIDER" ? name : undefined}
+          onRecorded={onQueueContact}
           onClose={closeRecording}
         />
       )}
