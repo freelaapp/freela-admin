@@ -248,6 +248,83 @@ describe("pegar vale na Central e na Fila", () => {
   });
 });
 
+describe("o caso já é meu, e a Fila ainda está sem dono", () => {
+  const mine = { adminId: "adm-1", name: "Bruna Lima" };
+  const button = () => screen.queryByRole("button", { name: "Assumir na Fila" });
+  const notice = () => screen.queryByText(/Você pegou o caso, mas/);
+  /** A Fila passa para a pessoa quando aceita o pedido. */
+  const queueAccepts = () =>
+    queue.assumeSupportCase.mockImplementation(async (id: string) => {
+      const taken = supportCaseDetail({ id, status: "IN_PROGRESS", assignedTo: mine });
+      queue.getSupportCase.mockResolvedValue(taken);
+      return taken;
+    });
+
+  it("dá para assumir lá sem sair do caso: um pedido, e o botão sai com o foco no título", async () => {
+    await show(caseDetail({ case: { owner: mine } }));
+    queueAccepts();
+    button()!.focus();
+    fireEvent.click(button()!);
+    fireEvent.click(screen.getByRole("button", { name: "Registrando…" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Assumir|Registrando/ })).toBeNull());
+    expect(queue.assumeSupportCase.mock.calls).toEqual([["fila-1"]]);
+    expect(api.assumeCase).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+  });
+
+  it("com dois alarmes, só o que está sem dono tem o botão", async () => {
+    queue.getSupportCase.mockImplementation(async (id: string) =>
+      supportCaseDetail(
+        id === "al-1" ? { id, status: "IN_PROGRESS", assignedTo: mine } : { id },
+      ),
+    );
+    await show(
+      caseDetail({
+        case: { owner: mine },
+        stages: [
+          caseStage({
+            signals: ["al-1", "al-2"].map((id) =>
+              caseSignal({ id: `s-${id}`, sourceId: id, label: `Alarme ${id}` }),
+            ),
+          }),
+        ],
+      }),
+    );
+    queueAccepts();
+    const second = within(screen.getByRole("group", { name: "Alarme al-2" }));
+    expect(screen.getAllByRole("button", { name: "Assumir na Fila" })).toHaveLength(1);
+    fireEvent.click(second.getByRole("button", { name: "Assumir na Fila" }));
+    await waitFor(() => expect(queue.assumeSupportCase.mock.calls).toEqual([["al-2"]]));
+  });
+
+  it("a Fila recusou: o aviso diz por quê, e o botão continua ali", async () => {
+    await show(caseDetail({ case: { owner: mine } }));
+    queue.assumeSupportCase.mockRejectedValue(httpError(500, "X"));
+    fireEvent.click(button()!);
+    await waitFor(() => expect(notice()).not.toBeNull());
+    expect(button()).toBeEnabled();
+  });
+
+  it.each([
+    ["sem dono", null],
+    ["de outra pessoa", { adminId: "adm-2", name: "Fulana" }],
+  ])("caso %s em Casos: o botão é o do topo", async (_, owner) => {
+    await show(caseDetail({ case: { owner } }));
+    expect(button()).toBeNull();
+  });
+
+  it("logo depois de Pegar para mim, o pedido já saiu: o botão não aparece", async () => {
+    await show(caseDetail());
+    api.assumeCase.mockResolvedValue(caseDetail({ case: { owner: mine } }));
+    queue.assumeSupportCase.mockReturnValue(new Promise(() => {}));
+    fireEvent.click(screen.getByRole("button", { name: "Pegar para mim" }));
+    await screen.findByText("Este caso está com você.");
+    await settle();
+    expect(queue.assumeSupportCase).toHaveBeenCalledTimes(1);
+    expect(button()).toBeNull();
+  });
+});
+
 describe("histórico desta pessoa", () => {
   const LINE =
     "Últimos 90 dias, em Empresas: 2 faltas sem aviso · 1 desistência em cima da hora · 1 suspensão.";

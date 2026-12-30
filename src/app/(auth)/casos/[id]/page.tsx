@@ -216,21 +216,30 @@ function queueAssumeProblem(err: unknown): string | null {
 
 /**
  * Pegar o caso também na Fila: a Central grava só nas tabelas dela, e a Fila continuaria dizendo que
- * ninguém assumiu. `problems` traz a frase de cada pendência em que não deu, pelo código da Fila.
+ * ninguém assumiu. `problems` traz a frase de cada pendência em que não deu, e `sending`, as que
+ * ainda esperam a resposta de "Pegar para mim", pelo código da Fila.
  */
 function useQueueAssume(signals: CaseSignal[]) {
   const { mutateAsync } = useAssumeSupportCase();
   const [problems, setProblems] = useState<Record<string, string>>({});
-  const assume = () => {
-    setProblems({});
-    for (const { sourceId } of signals) {
-      mutateAsync(sourceId).catch((err) => {
-        const text = queueAssumeProblem(err);
-        if (text) setProblems((old) => ({ ...old, [sourceId]: text }));
-      });
+  const [sending, setSending] = useState<string[]>([]);
+  const assume = async (sourceId: string) => {
+    setProblems((old) => ({ ...old, [sourceId]: "" }));
+    try {
+      await mutateAsync(sourceId);
+    } catch (err) {
+      const text = queueAssumeProblem(err);
+      if (text) setProblems((old) => ({ ...old, [sourceId]: text }));
     }
   };
-  return { assume, problems };
+  const assumeAll = () => {
+    const ids = signals.map((s) => s.sourceId);
+    setSending(ids);
+    for (const id of ids) {
+      void assume(id).then(() => setSending((old) => old.filter((other) => other !== id)));
+    }
+  };
+  return { assume, assumeAll, problems, sending };
 }
 
 interface QueueAssumeNoticeProps {
@@ -281,10 +290,11 @@ function CaseContent({ data, backHref, nextHref, readAt, stale, onRetry }: Conte
   const [decided, setDecided] = useState(false);
   const item = data.case;
   const pending = data.pendingDecision;
+  const mine = !!user && item.owner?.adminId === user.id;
   // Sem esperar a Fila: o caso já é da pessoa, e uma Fila lenta não pode segurar o botão.
   const assume = async (takeOver: boolean) => {
     const problem = await writes.assume(takeOver);
-    if (!problem) queueAssume.assume();
+    if (!problem) queueAssume.assumeAll();
     return problem;
   };
   // O contato da Fila só dá dono lá. Sem dono aqui, o caso fica com quem ligou, como no contato do
@@ -342,6 +352,8 @@ function CaseContent({ data, backHref, nextHref, readAt, stale, onRetry }: Conte
       <QueueTools
         signals={queueSignals}
         readAt={readAt}
+        onAssume={mine ? queueAssume.assume : null}
+        assuming={queueAssume.sending}
         onContact={ownAfterContact}
         onReload={writes.reload}
       />

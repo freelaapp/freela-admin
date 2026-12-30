@@ -7,6 +7,7 @@ import {
   CircleArrowUp,
   Clock,
   ExternalLink,
+  Hand,
   MessageSquareText,
   Phone,
   PhoneCall,
@@ -88,13 +89,18 @@ export interface QueueToolsProps {
   signals: CaseSignal[];
   /** Quando o caso foi lido. As ferramentas são relidas junto com ele. */
   readAt: number;
+  /** Assumir uma pendência na Fila. Nulo enquanto o caso não é da pessoa: aí é "Pegar para mim". */
+  onAssume: ((sourceId: string) => Promise<void>) | null;
+  /** As que "Pegar para mim" já está assumindo. */
+  assuming: string[];
   /** A Fila gravou um contato. */
   onContact: () => void;
   onReload: () => void;
 }
 
 /** "Ferramentas da vaga": quem chamar e o que a Fila deixa fazer, sem sair do caso. */
-export function QueueTools({ signals, readAt, onContact, onReload }: QueueToolsProps) {
+export function QueueTools(props: QueueToolsProps) {
+  const { signals, readAt, onAssume, assuming, onContact, onReload } = props;
   // Mora aqui, e não em cada pendência: se ela fecha no meio, o que a pessoa escrevia não se perde.
   const [opened, setOpened] = useState<{ kind: ToolDialog; item: SupportCaseDetail } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -125,6 +131,11 @@ export function QueueTools({ signals, readAt, onContact, onReload }: QueueToolsP
               signal={signal}
               titled={signals.length > 1}
               readAt={readAt}
+              onAssume={
+                onAssume && !assuming.includes(signal.sourceId)
+                  ? () => onAssume(signal.sourceId)
+                  : null
+              }
               onOpen={open}
             />
           ))}
@@ -147,10 +158,11 @@ interface QueueToolProps {
   /** Com mais de uma pendência, cada bloco diz de qual é. */
   titled: boolean;
   readAt: number;
+  onAssume: (() => Promise<void>) | null;
   onOpen: OpenDialog;
 }
 
-function QueueTool({ signal, titled, readAt, onOpen }: QueueToolProps) {
+function QueueTool({ signal, titled, readAt, onAssume, onOpen }: QueueToolProps) {
   const query = useSupportCase(signal.sourceId);
   const { data, error, isError, refetch } = query;
   const now = useNow(30_000);
@@ -159,7 +171,7 @@ function QueueTool({ signal, titled, readAt, onOpen }: QueueToolProps) {
   }, [readAt, refetch]);
 
   let content;
-  if (data) content = <Tools item={data} now={now} onOpen={onOpen} />;
+  if (data) content = <Tools item={data} now={now} onAssume={onAssume} onOpen={onOpen} />;
   else if (isSupportQueueDisabled(error)) content = <p>A Fila do suporte está desligada.</p>;
   else if (isError) {
     content = (
@@ -204,7 +216,43 @@ export function NewTabLink({ href, label }: { href: string; label: string }) {
   );
 }
 
-function Tools({ item, now, onOpen }: { item: SupportCaseDetail; now: Date; onOpen: OpenDialog }) {
+/**
+ * O caso já é da pessoa (uma nota ou a decisão também dão dono), mas na Fila ainda está sem ninguém,
+ * com o relógio correndo.
+ */
+function AssumeButton({ onAssume }: { onAssume: () => Promise<void> }) {
+  const [sending, setSending] = useState(false);
+  const clicked = useRef(false);
+  // Deu certo: o botão sai da tela, e o foco que estava nele vai para o título do caso.
+  useEffect(
+    () => () => {
+      if (clicked.current && document.activeElement === document.body) returnFocus(null);
+    },
+    [],
+  );
+  const assume = async () => {
+    if (sending) return;
+    clicked.current = true;
+    setSending(true);
+    await onAssume();
+    setSending(false);
+  };
+  return (
+    <Button variant="outline" className={TOUCH} aria-disabled={sending} onClick={assume}>
+      <Hand className="h-4 w-4 shrink-0" aria-hidden="true" />
+      {sending ? "Registrando…" : "Assumir na Fila"}
+    </Button>
+  );
+}
+
+interface ToolsProps {
+  item: SupportCaseDetail;
+  now: Date;
+  onAssume: (() => Promise<void>) | null;
+  onOpen: OpenDialog;
+}
+
+function Tools({ item, now, onAssume, onOpen }: ToolsProps) {
   if (!isActive(item)) {
     return <p>A Fila já fechou esta parte. Este caso se atualiza aqui em cerca de 2 minutos.</p>;
   }
@@ -258,6 +306,7 @@ function Tools({ item, now, onOpen }: { item: SupportCaseDetail; now: Date; onOp
       )}
       <p className="text-[#525252]">{contactsLabel(item.contactsCount)}</p>
       <div className="flex flex-wrap gap-2">
+        {can.assume && onAssume && <AssumeButton onAssume={onAssume} />}
         {can.keep && button("prestart-keep", "Manter o freelancer", UserRoundCheck, true)}
         {can.approve && button("approve", "Aprovar em nome da empresa", ShieldCheck, true)}
         {can.messages && button("messages", "Mensagens prontas", MessageSquareText)}
