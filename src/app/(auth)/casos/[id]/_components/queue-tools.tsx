@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useQueries } from "@tanstack/react-query";
 import {
   CircleArrowUp,
   Clock,
@@ -38,7 +39,11 @@ import {
   prestartNoReplyView,
   reserveApprovalSummary,
 } from "@/modules/admin/application/support-queue-presentation";
-import { useSupportCase, useSupportCases } from "@/modules/admin/application/use-support-cases";
+import {
+  supportCaseQueryOptions,
+  useSupportCase,
+  useSupportCases,
+} from "@/modules/admin/application/use-support-cases";
 import type { CaseDetail, CaseSignal } from "@/modules/admin/infrastructure/cases-api";
 import type { SupportCaseDetail } from "@/modules/admin/infrastructure/support-cases-api";
 import { useAuth } from "@/modules/auth/application/use-auth";
@@ -59,14 +64,18 @@ export function useQueueSignals(data: CaseDetail): CaseSignal[] {
 }
 
 /**
- * O caso da Fila que recebe o contato: o da primeira pendência. Nulo com a Fila desligada ou com ele
- * já fechado lá (a Central leva até 2 minutos para ver): aí o contato fica no próprio caso.
+ * O caso da Fila que recebe o contato: o da primeira pendência que ainda está aberta lá (a Central
+ * leva até 2 minutos para ver que uma fechou). Nulo com todas fechadas, com a Fila desligada ou sem
+ * resposta dela: aí o contato fica no próprio caso, que está de pé.
  */
 export function useQueueContact(signals: CaseSignal[]): string | null {
-  const id = signals[0]?.sourceId ?? null;
-  const { data, error } = useSupportCase(id);
-  if (isSupportQueueDisabled(error) || (data && !isActive(data))) return null;
-  return id;
+  const cases = useQueries({ queries: signals.map((s) => supportCaseQueryOptions(s.sourceId)) });
+  const open = signals.find((_, i) => {
+    const { data, error, isError } = cases[i];
+    if (isSupportQueueDisabled(error)) return false;
+    return data ? isActive(data) : !isError;
+  });
+  return open?.sourceId ?? null;
 }
 
 type ToolDialog = Extract<

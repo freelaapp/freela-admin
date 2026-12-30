@@ -430,6 +430,67 @@ describe("registrar contato grava na Fila", () => {
   });
 });
 
+describe("qual pendência recebe o contato rápido", () => {
+  const ONE = ["Registrar contato"];
+  const labels = (who: "a empresa" | "o freelancer") =>
+    side(who).getAllByRole("button").map((b) => b.textContent);
+  /** Cada alarme responde do seu jeito. */
+  const showWith = async (data: CaseDetail, answers: Record<string, () => Promise<unknown>>) => {
+    api.getCase.mockResolvedValue(data);
+    queue.getSupportCase.mockImplementation((id: string) => answers[id]());
+    await open();
+  };
+  const active = (id: string) => async () => supportCaseDetail({ people: [ANA], id });
+
+  it.each<[string, () => Promise<unknown>]>([
+    [
+      "já fechou na Fila",
+      async () => supportCaseDetail({ id: "al-1", status: "SAVED", closeReason: "SYSTEM_RESOLVED" }),
+    ],
+    ["não carregou", async () => Promise.reject(httpError(500, "X"))],
+  ])("o primeiro alarme %s: vale o seguinte, que ainda está aberto", async (_, first) => {
+    await showWith(staffing("al-1", "al-2"), { "al-1": first, "al-2": active("al-2") });
+    queue.recordSupportContact.mockResolvedValue(supportCaseDetail());
+    expect(labels("a empresa")).toEqual(ONE);
+    fireEvent.click(side("a empresa").getByRole("button"));
+    fireEvent.click(
+      within(dialog("Registrar contato")).getByRole("button", { name: "Registrar contato" }),
+    );
+    await waitFor(() => expect(queue.recordSupportContact).toHaveBeenCalled());
+    expect(queue.recordSupportContact.mock.calls[0][0]).toBe("al-2");
+  });
+
+  it("a Fila não responde: os botões rápidos voltam, e o contato fica no caso", async () => {
+    await showWith(presence(), { "fila-1": async () => Promise.reject(httpError(500, "X")) });
+    expect(labels("a empresa")).toEqual(QUICK);
+    expect(labels("o freelancer")).toEqual(QUICK);
+    api.registerCaseContact.mockResolvedValue(presence());
+    fireEvent.click(side("a empresa").getByRole("button", { name: "Não atendeu" }));
+    await waitFor(() =>
+      expect(api.registerCaseContact).toHaveBeenCalledWith("caso-1", {
+        with: "COMPANY",
+        channel: "CALL",
+        result: "NO_ANSWER",
+      }),
+    );
+  });
+
+  it("carregando, ou com a releitura falhando, o contato continua indo para a Fila", async () => {
+    await showWith(presence(), { "fila-1": () => new Promise(() => {}) });
+    expect(labels("a empresa")).toEqual(ONE);
+    cleanup();
+    qc.clear();
+    await showWith(presence(), { "fila-1": active("fila-1") });
+    queue.getSupportCase.mockRejectedValue(httpError(500, "X"));
+    const before = queue.getSupportCase.mock.calls.length;
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ["admin", "support-cases"] });
+    });
+    expect(queue.getSupportCase.mock.calls.length).toBeGreaterThan(before);
+    expect(labels("a empresa")).toEqual(ONE);
+  });
+});
+
 describe("o contato gravado na Fila dá dono ao caso também na Central", () => {
   const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
   const PATHS: [string, () => void][] = [

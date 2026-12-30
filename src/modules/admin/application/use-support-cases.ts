@@ -58,7 +58,12 @@ export function supportCasesQueryOptions(
 
 /** Um caso (contatos, quem está na lista e os dados das mensagens), quando um diálogo abre. */
 export function useSupportCase(id: string | null) {
-  return useQuery({
+  return useQuery(supportCaseQueryOptions(id));
+}
+
+/** As opções de um caso (exportadas para ler vários de uma vez com o mesmo pedido). */
+export function supportCaseQueryOptions(id: string | null) {
+  return queryOptions({
     queryKey: [...KEY, "detail", id],
     queryFn: () => getSupportCase(id as string),
     enabled: !!id,
