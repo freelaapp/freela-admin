@@ -12,7 +12,12 @@ import {
   type DecisionDetails,
 } from "../infrastructure/cases-api";
 import { caseProblemOf, type CaseProblem } from "./cases-presentation";
-import { CASE_COUNTS_KEY, CASE_DETAIL_KEY, showSavedCase } from "./use-cases";
+import {
+  CASE_COUNTS_KEY,
+  CASE_DETAIL_KEY,
+  refreshPenaltyScreens,
+  showSavedCase,
+} from "./use-cases";
 
 export type DecisionState =
   | { kind: "editing"; problem: CaseProblem | null }
@@ -258,6 +263,10 @@ export function useCaseDecision(input: {
   const busy = useRef(false);
   const reload = () =>
     queryClient.invalidateQueries({ queryKey: [...CASE_DETAIL_KEY, caseId] });
+  /** Presença também: marcar "Faltou" cria a falta. */
+  const refreshOwners = () => {
+    if (stage === "PENALTY" || stage === "PRESENCE") refreshPenaltyScreens(queryClient);
+  };
 
   const send = async (body: CaseDecisionBody) => {
     if (busy.current) return;
@@ -275,12 +284,15 @@ export function useCaseDecision(input: {
       if (stage === "CONVERSATION") {
         void queryClient.invalidateQueries({ queryKey: ["admin", "support-requests"] });
       }
+      refreshOwners();
       if (detail) await showSavedCase(queryClient, caseId, detail);
       else void reload();
       void queryClient.invalidateQueries({ queryKey: CASE_COUNTS_KEY });
     } catch (err) {
       const problem = caseProblemOf(err, true, "decision");
       dispatch({ type: "failed", problem });
+      // Sem resposta, a decisão pode ter valido.
+      if (problem.unknown) refreshOwners();
       // A recusa do dono já subiu a versão do caso: sem reler, o segundo clique daria "mudou".
       if (problem.code === "CASE_NOT_FOUND" || problem.code === "CASE_OWNER_REFUSED") {
         void reload();

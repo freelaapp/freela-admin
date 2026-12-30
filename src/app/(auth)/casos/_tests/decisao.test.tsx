@@ -156,6 +156,18 @@ describe("decidir Presença (fatia 4b)", () => {
     expect(api.decideCase).not.toHaveBeenCalled();
   });
 
+  it("a falta marcada aqui nasce em Ocorrências: a lista de lá fica velha", async () => {
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    await show();
+    fill();
+    api.decideCase.mockResolvedValue(answered());
+    confirm();
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ["admin", "occurrences"] }),
+    );
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["admin", "suspensions"] });
+  });
+
   it("os atalhos acrescentam a frase sem apagar", async () => {
     await show();
     fireEvent.click(radio("Faltou"));

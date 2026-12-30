@@ -219,6 +219,36 @@ describe("decidir Punição (fatia 5b)", () => {
     expect(api.decideCase).not.toHaveBeenCalled();
   });
 
+  // As duas telas ainda existem e guardam a lista por 5 minutos.
+  it.each([
+    ["valeu", () => Promise.resolve(answered())],
+    ["ficou sem resposta, e pode ter valido", () => Promise.reject(new AxiosError("caiu"))],
+  ])("%s: as listas de Suspensões e de Ocorrências ficam velhas", async (_, answer) => {
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    await show();
+    choose("Manter a suspensão");
+    choose("Não tentei");
+    write();
+    api.decideCase.mockImplementation(answer);
+    click("Manter a suspensão");
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ["admin", "suspensions"] }),
+    );
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["admin", "occurrences"] });
+  });
+
+  it("sessão vencida: não relê nada, porque a leitura levaria ao login e apagaria o texto", async () => {
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    await show();
+    choose("Manter a suspensão");
+    choose("Não tentei");
+    write();
+    api.decideCase.mockRejectedValue(httpError(401, "UNAUTHORIZED", "x"));
+    click("Manter a suspensão");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para registrar.");
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
   it("manda os campos da opção, e nada do que ficou escondido", async () => {
     await show();
     choose("Suspender");

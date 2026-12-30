@@ -166,6 +166,15 @@ export async function showSavedCase(queryClient: QueryClient, id: string, detail
 }
 
 /**
+ * As telas Suspensões e Ocorrências guardam por alguns minutos o que já leram: depois de decidir, a
+ * lista de lá é lida de novo. As mesmas chaves de `use-suspensions` e `use-occurrences`.
+ */
+export function refreshPenaltyScreens(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: ["admin", "suspensions"] });
+  void queryClient.invalidateQueries({ queryKey: ["admin", "occurrences"] });
+}
+
+/**
  * Pegar, contato e nota. Sem `useMutation` de propósito: ele segura o pedido sem internet e manda
  * depois, e contato é linha na história. Aqui: sem internet nada sai, e nada se repete sozinho.
  * Devolve `null` quando valeu, ou o problema a escrever.

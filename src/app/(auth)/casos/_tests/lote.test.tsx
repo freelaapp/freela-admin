@@ -456,13 +456,15 @@ describe("o envio", () => {
     expect(http.post).toHaveBeenCalledTimes(1);
   });
 
-  it("ao terminar, relê os números e a lista de casos; a lista do lote volta nova, sem marcas", async () => {
+  it("ao terminar, relê os números, a lista e as telas de Punição; a do lote volta nova, sem marcas", async () => {
     const invalidate = vi.spyOn(qc, "invalidateQueries");
     await open();
     await sendAll(3);
     expect(invalidate.mock.calls.map(([f]) => f?.queryKey)).toEqual([
       ["admin", "cases", "counts"],
       ["admin", "cases", "list"],
+      ["admin", "suspensions"],
+      ["admin", "occurrences"],
     ]);
     http.get.mockResolvedValue(answer([item(9)]));
     press("Ver o que falta");

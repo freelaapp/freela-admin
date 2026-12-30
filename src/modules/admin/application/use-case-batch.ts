@@ -14,7 +14,7 @@ import {
 } from "../infrastructure/case-batch-api";
 import type { CaseFilters } from "../infrastructure/cases-api";
 import { filtersToQuery } from "./cases-presentation";
-import { CASE_COUNTS_KEY, CASE_LIST_KEY } from "./use-cases";
+import { CASE_COUNTS_KEY, CASE_LIST_KEY, refreshPenaltyScreens } from "./use-cases";
 
 const KEY = ["admin", "cases", "batch"] as const;
 
@@ -198,6 +198,7 @@ export function useCaseBatch(kind: CaseBatchKind) {
     void queryClient.invalidateQueries({ queryKey: CASE_COUNTS_KEY });
     // A API não devolve os casos decididos: a lista ao lado é relida para eles saírem dela.
     void queryClient.invalidateQueries({ queryKey: CASE_LIST_KEY });
+    refreshPenaltyScreens(queryClient);
   };
 
   return {
