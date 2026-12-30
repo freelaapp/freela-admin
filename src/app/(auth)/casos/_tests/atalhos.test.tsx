@@ -178,7 +178,7 @@ describe("telas de antes", () => {
     ]);
     expect(screen.getByText("Telas de antes").closest("details")).not.toHaveAttribute("open");
     expect(
-      screen.getByText("O que foi decidido antes da Central está nestas telas."),
+      screen.getByText("O que foi decidido antes de a aba Casos existir está nestas telas."),
     ).toBeInTheDocument();
     // No fim: depois da última linha da lista.
     expect(

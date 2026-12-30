@@ -2,8 +2,13 @@
 
 import { useId } from "react";
 
-import { TAB_LABELS } from "@/modules/admin/application/cases-presentation";
-import type { CaseCounts, CaseTab } from "@/modules/admin/infrastructure/cases-api";
+import { TAB_LABELS, tabNumbers } from "@/modules/admin/application/cases-presentation";
+import type {
+  CaseCounts,
+  CaseGroup,
+  CaseTab,
+  CaseTopic,
+} from "@/modules/admin/infrastructure/cases-api";
 import { cn } from "@/lib/utils";
 
 import { FIELD } from "./case-filters";
@@ -12,29 +17,31 @@ import { TOUCH } from "./case-states";
 const TABS: CaseTab[] = ["TO_DO", "WAITING", "WATCHING", "CLOSED"];
 
 /**
- * A situação: no celular, uma lista de escolher, na linha inteira para o número caber; de 640 px para
- * cima, os botões. "Resolvidos" não tem número; sem os números, nenhuma tem (nunca "0" no lugar de
- * erro).
+ * A situação: no celular e na coluna de 380 px do computador, uma lista de escolher, na mesma linha do
+ * botão de buscar; entre as duas larguras, os botões. O número é o do assunto aberto. "Resolvidos" não
+ * tem número; sem os números, nenhuma tem (nunca "0" no lugar de erro).
  */
 export function CaseTabs({
   tab,
+  group,
+  topic,
   counts,
   onChange,
   disabled,
 }: {
   tab: CaseTab;
+  group: CaseGroup | null;
+  topic: CaseTopic | null;
   counts: CaseCounts | null;
   onChange: (tab: CaseTab) => void;
   disabled?: boolean;
 }) {
   const id = useId();
-  const numbers: Partial<Record<CaseTab, number>> = counts
-    ? { TO_DO: counts.toDo, WAITING: counts.waiting, WATCHING: counts.watching }
-    : {};
+  const numbers = counts ? tabNumbers(counts, group, topic) : {};
   return (
     <>
-      <div className="sm:hidden">
-        <label htmlFor={id} className="text-sm text-[#525252]">
+      <div className="min-w-0 flex-1 sm:hidden xl:block">
+        <label htmlFor={id} className="sr-only">
           Situação
         </label>
         <select
@@ -42,7 +49,7 @@ export function CaseTabs({
           value={tab}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value as CaseTab)}
-          className={cn("mt-1", FIELD)}
+          className={cn("font-medium", FIELD)}
         >
           {TABS.map((value) => (
             <option key={value} value={value}>
@@ -54,7 +61,7 @@ export function CaseTabs({
       <div
         role="group"
         aria-label="Situação dos casos"
-        className="hidden grid-cols-2 gap-2 sm:grid"
+        className="hidden w-full grid-cols-4 gap-2 sm:grid xl:hidden"
       >
         {TABS.map((value) => (
           <button

@@ -45,6 +45,19 @@ const itemSchema = z.object({
   /** Nulos com a API de antes; `nextAction` só vem em "Para resolver". */
   topic: topicSchema.nullable().catch(null),
   nextAction: z.string().min(1).nullable().catch(null),
+  /** A segunda pergunta aberta do caso ("Também espera conversa"). */
+  also: z.string().min(1).nullable().catch(null),
+  /** "Esperando há 10 dias"; nulo no caso fechado. */
+  waited: z.string().min(1).nullable().catch(null),
+  /** Só na conversa: o assunto que a pessoa escreveu e de que lado ela é. */
+  request: z
+    .object({
+      subject: z.string().min(1),
+      from: z.enum(["COMPANY", "PROVIDER"]),
+      name: z.string(),
+    })
+    .nullable()
+    .catch(null),
   isLegacy: z.boolean(),
   person: z.object({ providerGlobalId: z.string(), name: z.string() }).nullable(),
   company: z.object({ contractorUserId: z.string(), name: z.string() }).nullable(),
@@ -129,7 +142,7 @@ const countsSchema = z.object({
   mine: z.number(),
   unassigned: z.number(),
   byGroup: byGroupSchema,
-  /** Nulo nestes três = a API de antes, sem o número. Nunca é zero. */
+  /** Nulo daqui até `visibleGroups` = a API de antes, sem o número. Nunca é zero. */
   byTopic: z
     .object({
       ATTENDANCE: z.number(),
@@ -146,6 +159,10 @@ const countsSchema = z.object({
     .catch(null),
   /** Os urgentes de cada assunto: para agora ou com o prazo vencido, cada caso uma vez. */
   lateByGroup: byGroupSchema.nullable().catch(null),
+  /** As outras situações, por assunto. */
+  waitingByGroup: byGroupSchema.nullable().catch(null),
+  watchingByGroup: byGroupSchema.nullable().catch(null),
+  legacyByGroup: byGroupSchema.nullable().catch(null),
   /** Os assuntos que esta pessoa vê; nulo = todos. */
   visibleGroups: z
     .array(z.unknown())

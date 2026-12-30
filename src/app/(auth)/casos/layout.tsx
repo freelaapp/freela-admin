@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { usePathname, useRouter, useSearchParams, useSelectedLayoutSegment } from "next/navigation";
+import { usePathname, useSearchParams, useSelectedLayoutSegment } from "next/navigation";
 
 import {
   filtersFromParams,
@@ -40,7 +40,6 @@ export default function CasesLayout({ children }: { children: React.ReactNode })
 }
 
 function CasesScreen({ children }: { children: React.ReactNode }) {
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const openId = useSelectedLayoutSegment();
@@ -76,8 +75,14 @@ function CasesScreen({ children }: { children: React.ReactNode }) {
     return <CasesUnavailable />;
   }
 
+  // Pelo histórico, e não pelo roteador: ele busca a página no servidor, e sem internet o filtro
+  // não trocava nem dizia por quê. O Next acompanha o endereço do mesmo jeito.
   const change = (next: Partial<CaseFilters>) =>
-    router.replace(`${pathname}${filtersToQuery(withFilters(filters, next))}`, { scroll: false });
+    window.history.replaceState(
+      null,
+      "",
+      `${pathname}${filtersToQuery(withFilters(filters, next))}`,
+    );
 
   return (
     <div className="absolute inset-0 overflow-hidden bg-white xl:grid xl:grid-cols-[380px_minmax(0,1fr)] xl:grid-rows-[minmax(0,1fr)] print:static">

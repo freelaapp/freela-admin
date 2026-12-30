@@ -20,6 +20,7 @@ import {
   hourLabel,
   isCasesUnavailable,
   topicsOf,
+  whoLabel,
   withFilters,
 } from "./cases-presentation";
 import { caseChoice, caseCounts, caseDetail, caseItem, caseSignal, caseStage } from "./cases.test-fixtures";
@@ -131,7 +132,7 @@ describe("números e textos", () => {
   it("o resumo só diz o que é maior que zero", () => {
     expect(countsSummary(caseCounts({ now: 1, overdue: 3, closedTodayBySystem: 4 }))).toEqual({
       urgent: ["1 é para agora", "3 passaram do prazo"],
-      system: "o sistema resolveu 4 hoje",
+      system: "O sistema resolveu 4 hoje",
     });
     expect(countsSummary(caseCounts({ now: 2, overdue: 1, closedTodayBySystem: null }))).toEqual({
       urgent: ["2 são para agora", "1 passou do prazo"],
@@ -141,6 +142,19 @@ describe("números e textos", () => {
       urgent: [],
       system: null,
     });
+  });
+
+  it("quem é, na conversa: de que lado escreve, a empresa e o nome de quem escreveu", () => {
+    const request = { subject: "x", from: "COMPANY" as const, name: "Rita" };
+    const talk = { stage: "CONVERSATION" as const, person: null };
+    expect(whoLabel(caseItem({ ...talk, request }))).toBe("Empresa · Bar Exemplo · Rita");
+    // A conta da empresa costuma ter o nome dela: uma vez basta.
+    expect(whoLabel(caseItem({ ...talk, request: { ...request, name: "Bar Exemplo" } }))).toBe(
+      "Empresa · Bar Exemplo",
+    );
+    expect(
+      whoLabel(caseItem({ ...talk, company: null, request: { ...request, from: "PROVIDER" } })),
+    ).toBe("Freelancer · Rita");
   });
 
   it("hora e dia são os de Brasília", () => {

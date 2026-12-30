@@ -8,6 +8,7 @@ import { useSupportRequestsEnabled } from "@/modules/admin/application/use-suppo
 import {
   GROUP_LABELS,
   casesLabel,
+  momentLabel,
   plural,
   type CaseProblem,
 } from "@/modules/admin/application/cases-presentation";
@@ -18,6 +19,7 @@ import type {
 } from "@/modules/admin/infrastructure/cases-api";
 import { useAuth } from "@/modules/auth/application/use-auth";
 import type { AdminPermission } from "@/modules/auth/domain/permissions";
+import { cn } from "@/lib/utils";
 
 /** Foco que se vê sobre branco e alvo de 44 px no toque, nas telas da Central. */
 export const FOCUS =
@@ -43,7 +45,7 @@ interface EmptyProps {
   tab: CaseTab;
   legacyView: boolean;
   search: string;
-  /** Filtro do quadro "Buscar e filtrar": o assunto e a pergunta têm o aviso deles. */
+  /** Filtro do quadro de filtros: o assunto e a pergunta têm o aviso deles. */
   filtered: boolean;
   group: CaseGroup | null;
   /** Falso só num link para um assunto que não é da área desta pessoa. */
@@ -191,7 +193,7 @@ const TODAY_SCREENS: TodayScreen[] = [
     label: "Financeiro",
     path: "/financeiro",
     permission: "FINANCE",
-    sources: ["WITHDRAWAL", "FISCAL_NOTE"],
+    sources: ["WITHDRAWAL", "FISCAL_NOTE", "REFUND_PENDING"],
   },
 ];
 
@@ -225,38 +227,72 @@ export function CasesUnavailable() {
   return (
     <div className="space-y-3 text-[#1d1d1b]">
       <h1 className="text-2xl font-bold">Casos</h1>
-      <p className="font-medium">A Central ainda não está ligada.</p>
+      <p className="font-medium">A aba Casos ainda não está ligada.</p>
       <p className="text-sm">Por enquanto, use as telas de hoje:</p>
       <TodayScreens />
     </div>
   );
 }
 
-export function SourceNotices({ sources }: { sources: CaseSourceHealth[] }) {
+/** A frase que a API de antes punha em cada aviso: com duas fontes paradas, uma desmentia a outra. */
+const REST_IS_FINE = " O resto da lista está certo.";
+const ownText = (source: CaseSourceHealth) => (source.label ?? "").replace(REST_IS_FINE, "");
+
+/**
+ * Fonte atrasada. Uma só: o aviso dela. Mais de uma: um aviso só, e o que parou fica recolhido.
+ * `inCase` = dentro do caso, onde só vêm as fontes dele.
+ */
+export function SourceNotices({
+  sources,
+  now,
+  inCase = false,
+}: {
+  sources: CaseSourceHealth[];
+  now: Date;
+  inCase?: boolean;
+}) {
+  const stopped = sources.filter((s) => s.label);
+  if (stopped.length === 0) return null;
+  if (stopped.length === 1) {
+    return (
+      <Notice>
+        {ownText(stopped[0])}
+        {inCase ? " Pode faltar alguma coisa neste caso." : REST_IS_FINE}{" "}
+        <SourceLink source={stopped[0]} />
+      </Notice>
+    );
+  }
+  const times = stopped.map((s) => s.lastOkAt);
+  const since = times.every((at) => at !== null) ? [...times].sort()[0] : null;
   return (
-    <>
-      {sources
-        .filter((s) => s.label)
-        .map((s) => (
-          <SourceNotice key={s.source} source={s} />
-        ))}
-    </>
+    <Notice>
+      <p>
+        {inCase ? "Este caso está parado" : "A lista está parada"}
+        {since && ` desde ${momentLabel(since, now)}`}.{" "}
+        {inCase ? "Pode faltar alguma coisa aqui." : "Pode faltar caso novo."}
+      </p>
+      <details>
+        <summary className={cn("cursor-pointer py-3 lg:py-1", FOCUS)}>Ver o que parou</summary>
+        <ul className="space-y-1">
+          {stopped.map((s) => (
+            <li key={s.source}>
+              {ownText(s)} <SourceLink source={s} />
+            </li>
+          ))}
+        </ul>
+      </details>
+    </Notice>
   );
 }
 
-/** Fonte atrasada: o que falta aqui está na tela dona dela. Fonte sem tela fica só com o aviso. */
-function SourceNotice({ source }: { source: CaseSourceHealth }) {
+/** O que falta aqui está na tela dona da fonte. Fonte sem tela fica só com o aviso. */
+function SourceLink({ source }: { source: CaseSourceHealth }) {
   const screen = useTodayScreens().find((s) => s.sources.includes(source.source));
-  return (
-    <Notice>
-      {source.label}{" "}
-      {screen && (
-        <Link href={screen.path} className={LINK_BUTTON}>
-          Abrir {screen.label}
-        </Link>
-      )}
-    </Notice>
-  );
+  return screen ? (
+    <Link href={screen.path} className={LINK_BUTTON}>
+      Abrir {screen.label}
+    </Link>
+  ) : null;
 }
 
 export function Notice({ children }: { children: React.ReactNode }) {

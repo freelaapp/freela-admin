@@ -117,26 +117,35 @@ describe("cases-api", () => {
   });
 
   it("a resposta de hoje, sem os campos novos, continua lida; ausente é nulo, nunca zero", async () => {
-    const { topic, nextAction, ...item } = caseItem();
-    void [topic, nextAction];
+    const { topic, nextAction, also, waited, request, ...item } = caseItem();
+    void [topic, nextAction, also, waited, request];
     answer({ items: [item], meta, sources: [] });
     const page = await listCases({ filters: params, q: "", cursor: null });
     expect(page.unreadable).toBe(0);
-    expect(page.items[0]).toEqual({ ...item, topic: null, nextAction: null });
+    expect(page.items[0]).toEqual(caseItem());
 
-    const { byTopic, lateByGroup, visibleGroups, ...counts } = caseCounts();
-    void [byTopic, lateByGroup, visibleGroups];
+    const {
+      byTopic,
+      lateByGroup,
+      waitingByGroup,
+      watchingByGroup,
+      legacyByGroup,
+      visibleGroups,
+      ...counts
+    } = caseCounts();
+    void [byTopic, lateByGroup, waitingByGroup, watchingByGroup, legacyByGroup, visibleGroups];
     answer(counts);
-    expect(await getCaseCounts()).toEqual({
-      ...counts,
-      byTopic: null,
-      lateByGroup: null,
-      visibleGroups: null,
-    });
+    expect(await getCaseCounts()).toEqual(caseCounts());
   });
 
   it("lê a pergunta, o que fazer agora e os números por assunto", async () => {
-    const item = caseItem({ topic: "ATTENDANCE", nextAction: "Ligue para os dois e decida" });
+    const item = caseItem({
+      topic: "ATTENDANCE",
+      nextAction: "Ligue para os dois e decida",
+      also: "Também espera conversa",
+      waited: "Esperando há 10 dias",
+      request: { subject: "Cadê a nota?", from: "COMPANY", name: "Rita" },
+    });
     answer({ items: [item], meta, sources: [] });
     expect((await listCases({ filters: params, q: "", cursor: null })).items).toEqual([item]);
     const counts = caseCounts(CASE_SUBJECT_NUMBERS);
@@ -145,10 +154,16 @@ describe("cases-api", () => {
   });
 
   it("campo novo fora do formato vira nulo e não esconde o caso nem os números", async () => {
-    answer({ items: [{ ...caseItem(), topic: "DO_FUTURO", nextAction: "" }], meta, sources: [] });
+    const odd = { topic: "DO_FUTURO", nextAction: "", also: 1, request: { subject: "x", from: "Y" } };
+    answer({ items: [{ ...caseItem(), ...odd }], meta, sources: [] });
     const page = await listCases({ filters: params, q: "", cursor: null });
     expect(page.unreadable).toBe(0);
-    expect(page.items[0]).toMatchObject({ topic: null, nextAction: null });
+    expect(page.items[0]).toMatchObject({
+      topic: null,
+      nextAction: null,
+      also: null,
+      request: null,
+    });
 
     const { TALK, ...withoutOne } = CASE_SUBJECT_NUMBERS.byTopic;
     void TALK;

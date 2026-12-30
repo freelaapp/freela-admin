@@ -187,13 +187,50 @@ export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 
 export const casesLabel = (n: number) => plural(n, "caso", "casos");
 export const newCasesLabel = (n: number) => plural(n, "caso novo", "casos novos");
 
+/**
+ * O número de cada situação, no recorte que está na tela: a aba inteira ou o assunto aberto. Sem a
+ * conta daquele recorte (a API de antes, ou uma pergunta fora de "Para resolver"), nenhum número.
+ */
+export function tabNumbers(
+  counts: CaseCounts,
+  group: CaseGroup | null,
+  topic: CaseTopic | null,
+): Partial<Record<CaseTab, number>> {
+  if (topic) return { TO_DO: counts.byTopic?.[topic] };
+  if (group) {
+    return {
+      TO_DO: counts.byGroup[group],
+      WAITING: counts.waitingByGroup?.[group],
+      WATCHING: counts.watchingByGroup?.[group],
+    };
+  }
+  return { TO_DO: counts.toDo, WAITING: counts.waiting, WATCHING: counts.watching };
+}
+
+/** O número de cada assunto na situação aberta. Nulo = esta situação não tem conta por assunto. */
+export function subjectNumbers(
+  counts: CaseCounts,
+  { tab, legacy }: Pick<CaseFilters, "tab" | "legacy">,
+): { total: number; byGroup: Record<CaseGroup, number> } | null {
+  const of = (total: number, byGroup: Record<CaseGroup, number> | null) =>
+    byGroup && { total, byGroup };
+  if (legacy) return of(counts.legacy, counts.legacyByGroup);
+  if (tab === "TO_DO") return of(counts.toDo, counts.byGroup);
+  if (tab === "WAITING") return of(counts.waiting, counts.waitingByGroup);
+  return tab === "WATCHING" ? of(counts.watching, counts.watchingByGroup) : null;
+}
+
+/** O prazo; sem ele, há quanto tempo o caso espera (a API de antes não diz). */
+export const dueLabel = (item: Pick<CaseListItem, "due" | "waited">): string =>
+  item.due?.label ?? item.waited ?? "Sem prazo definido";
+
 export function countsSummary(counts: CaseCounts): { urgent: string[]; system: string | null } {
   const urgent = [
     counts.now > 0 ? plural(counts.now, "é para agora", "são para agora") : null,
     counts.overdue > 0 ? plural(counts.overdue, "passou do prazo", "passaram do prazo") : null,
   ].filter((text): text is string => text !== null);
   const solved = counts.closedTodayBySystem ?? 0;
-  return { urgent, system: solved > 0 ? `o sistema resolveu ${solved} hoje` : null };
+  return { urgent, system: solved > 0 ? `O sistema resolveu ${solved} hoje` : null };
 }
 
 const brasilia = (options: Intl.DateTimeFormatOptions) =>
@@ -207,7 +244,15 @@ export const hourLabel = (at: string | number) => HOUR.format(new Date(at)).repl
 export const dayLabel = (at: string | number) => DAY.format(new Date(at));
 
 /** Pessoa e empresa do caso, na lista e no topo do caso. Vazio se não há nenhuma das duas. */
-export function whoLabel(item: Pick<CaseListItem, "stage" | "person" | "company">): string {
+export function whoLabel(
+  item: Pick<CaseListItem, "stage" | "person" | "company" | "request">,
+): string {
+  if (item.request) {
+    const { from, name } = item.request;
+    const company = from === "COMPANY" ? item.company?.name : null;
+    const parts = [from === "COMPANY" ? "Empresa" : "Freelancer", company, name];
+    return [...new Set(parts.filter(Boolean))].join(" · ");
+  }
   // Vaga sem gente não tem pessoa mesmo: dizer que não se sabe quem é faria procurar por ela.
   const nobody = item.stage === "STAFFING" ? null : "Ninguém identificado";
   return [item.person?.name ?? nobody, item.company?.name].filter(Boolean).join(" · ");

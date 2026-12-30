@@ -9,7 +9,7 @@ import { useAuth } from "@/modules/auth/application/use-auth";
 import { LINK_BUTTON } from "./case-states";
 
 /**
- * O que foi decidido antes da Central não virou caso: continua nas telas que saíram do menu.
+ * O que foi decidido antes da aba não virou caso: continua nas telas que saíram do menu.
  * Verificação de serviços e Financeiro não entram: elas seguem no menu.
  */
 export function OldScreens() {
@@ -24,7 +24,7 @@ export function OldScreens() {
   return (
     <details className="px-3 pb-3 text-sm text-[#1d1d1b]">
       <summary className="cursor-pointer py-3 lg:py-1">Telas de antes</summary>
-      <p className="text-[#525252]">O que foi decidido antes da Central está nestas telas.</p>
+      <p className="text-[#525252]">O que foi decidido antes de a aba Casos existir está nestas telas.</p>
       <ul aria-label="Telas de antes">
         {screens.map((s) => (
           <li key={s.path}>

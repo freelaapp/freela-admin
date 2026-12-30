@@ -365,7 +365,7 @@ function CaseContent({ data, backHref, nextHref, readAt, stale, onRetry }: Conte
         onReload={writes.reload}
         onWriteNote={(text) => setSeed((old) => ({ text, key: (old?.key ?? 0) + 1 }))}
       />
-      <SourceNotices sources={data.sources} />
+      <SourceNotices sources={data.sources} now={new Date()} inCase />
       {pending && <PendingNotice pending={pending} />}
       {data.stages.map((stage) => (
         <CaseStage

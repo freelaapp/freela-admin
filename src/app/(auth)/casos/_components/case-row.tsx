@@ -11,7 +11,12 @@ import {
   Users,
 } from "lucide-react";
 
-import { TAB_LABELS, dayLabel, whoLabel } from "@/modules/admin/application/cases-presentation";
+import {
+  TAB_LABELS,
+  dayLabel,
+  dueLabel,
+  whoLabel,
+} from "@/modules/admin/application/cases-presentation";
 import type { CaseGroup, CaseListItem } from "@/modules/admin/infrastructure/cases-api";
 import { cn } from "@/lib/utils";
 
@@ -45,7 +50,7 @@ function whenLine(item: CaseListItem, showTab: boolean): string {
     return showTab ? item.closed.label : `${item.closed.label} · ${dayLabel(item.closed.at)}`;
   }
   if (item.tab === "WAITING" && item.waiting) return item.waiting.label;
-  return item.due?.label ?? "Sem prazo definido";
+  return dueLabel(item);
 }
 
 function situation(item: CaseListItem): string {
@@ -79,7 +84,9 @@ export function CaseRow({ item, href, selected, myAdminId, showTab }: CaseRowPro
       >
         <span className="flex gap-2 font-semibold">
           <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{item.title}</span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            {item.request?.subject ?? item.title}
+          </span>
         </span>
         {who && <span className="block text-[#525252]">{who}</span>}
         {item.nextAction ? (
@@ -90,6 +97,7 @@ export function CaseRow({ item, href, selected, myAdminId, showTab }: CaseRowPro
         ) : (
           <span className="block text-[#525252]">{item.reason}</span>
         )}
+        {item.also && <span className="block text-[#525252]">{item.also}</span>}
         <span className={cn("block", overdue ? "text-[#b91c1c]" : "text-[#525252]")}>
           {overdue && <AlertTriangle className="mr-1 inline h-4 w-4" aria-hidden="true" />}
           {`${whenLine(item, showTab)} · ${ownerLabel(item, myAdminId)}`}

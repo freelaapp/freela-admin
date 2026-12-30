@@ -9,12 +9,14 @@ import {
   DEFAULT_CASE_FILTERS,
   bandGroups,
   casesLabel,
+  GROUP_LABELS,
   countsSummary,
   filtersToQuery,
   hourLabel,
   isUnreadableCase,
   newCasesLabel,
   plural,
+  subjectNumbers,
 } from "@/modules/admin/application/cases-presentation";
 import { updatedAgoLabel } from "@/modules/admin/application/support-queue-presentation";
 import { useCaseListCounts, type useCaseList } from "@/modules/admin/application/use-cases";
@@ -27,6 +29,7 @@ import { CaseRow } from "./case-row";
 import {
   CasesEmpty,
   CasesError,
+  FOCUS,
   CasesSkeleton,
   LINK_BUTTON,
   Notice,
@@ -39,6 +42,7 @@ import { CaseTabs } from "./case-tabs";
 import { CaseTopics } from "./case-topics";
 import { OldScreens } from "./old-screens";
 import { PenaltyShortcuts } from "./penalty-shortcuts";
+import { useOnline } from "./use-online";
 
 export interface CasesPaneProps {
   filters: Filters;
@@ -58,7 +62,7 @@ function UpdatedAgo({ at }: { at: number }) {
     const timer = setInterval(() => setNow(new Date()), 5_000);
     return () => clearInterval(timer);
   }, []);
-  return <p className="text-sm sm:text-xs text-[#737373]">{updatedAgoLabel(at, now)}</p>;
+  return <p>{updatedAgoLabel(at, now)}</p>;
 }
 
 const rowsOf = (root: HTMLElement | null) => [
@@ -71,6 +75,7 @@ export function CasesPane(props: CasesPaneProps) {
   const { user } = useAuth();
   const root = useRef<HTMLDivElement>(null);
   const searching = q !== "";
+  const online = useOnline();
 
   const pages = list.data?.pages ?? [];
   const first = pages[0];
@@ -89,6 +94,9 @@ export function CasesPane(props: CasesPaneProps) {
   const summary = counts && countsSummary(counts);
   const toDo = filters.tab === "TO_DO" && !filters.legacy;
   const toDoView = toDo && !searching;
+  const numbers = counts && !searching ? subjectNumbers(counts, filters) : null;
+  // Dentro do assunto, os antigos dele; sem a conta por assunto (API de antes), nenhum número.
+  const legacyCount = filters.group ? counts?.legacyByGroup?.[filters.group] : counts?.legacy;
   const inGroup = filters.group && seesGroup(counts, filters.group) ? filters.group : null;
   // "Novo" só faz sentido no recorte que a API conta: a aba inteira, um assunto ou uma pergunta.
   const narrowed = !!(
@@ -180,7 +188,7 @@ export function CasesPane(props: CasesPaneProps) {
         {announcement}
       </p>
 
-      <header className="space-y-2 p-3 pb-2">
+      <header className="px-3 pt-3">
         <div className="flex items-center justify-between gap-2">
           <h1
             ref={title}
@@ -193,39 +201,45 @@ export function CasesPane(props: CasesPaneProps) {
             Atualizar
           </Button>
         </div>
-        {first && <UpdatedAgo at={first.fetchedAt} />}
-        {counts && summary && (
-          <>
-            <p className="text-sm text-[#1d1d1b]">
-              {summary.urgent.join(" · ")}
-              {summary.urgent.length > 0 && summary.system && " · "}
+        {counts && summary ? (
+          // O que não é caso cabe numa linha: a conta, a hora e o que o sistema fez abrem dela.
+          <details className="text-sm">
+            <summary className={cn("cursor-pointer py-3 text-[#1d1d1b] lg:py-2", FOCUS)}>
+              {summary.urgent.join(" · ") || "Nada com pressa agora."}
+            </summary>
+            <div className="space-y-1 pb-3 text-[#525252]">
               {summary.system && (
-                <Link
-                  href="/casos?situacao=resolvidos&por=sistema"
-                  className="inline-flex min-h-11 items-center underline underline-offset-2 lg:min-h-0"
-                >
+                <Link href="/casos?situacao=resolvidos&por=sistema" className={LINK_BUTTON}>
                   {summary.system}
                 </Link>
               )}
-              {summary.urgent.length === 0 && !summary.system && "Nada com pressa agora."}
-            </p>
-            <details className="text-sm sm:text-xs text-[#737373]">
-              <summary className="cursor-pointer py-3 lg:py-0">De onde vêm estes números</summary>
               <p>{counts.howItCounts}</p>
               {counts.lateByGroup && (
                 <p>Urgente: é para agora ou passou do prazo. Cada caso conta uma vez.</p>
               )}
-              <p>Atualizado às {hourLabel(counts.calculatedAt)}.</p>
-            </details>
-          </>
+              <p>Números das {hourLabel(counts.calculatedAt)}.</p>
+              {first && <UpdatedAgo at={first.fetchedAt} />}
+            </div>
+          </details>
+        ) : (
+          <div className="py-2 text-sm text-[#525252]">
+            {first && <UpdatedAgo at={first.fetchedAt} />}
+          </div>
         )}
       </header>
 
-      <div className="space-y-2 border-b border-[#e5e5e5] px-3 pb-3">
+      <div
+        className={cn(
+          "space-y-2 border-b border-[#e5e5e5] px-3 pb-3",
+          // No celular, o resultado da busca vem logo abaixo do campo.
+          searching && "hidden sm:block",
+        )}
+      >
         <CaseSubjects
           group={filters.group}
           counts={counts}
-          showNumbers={toDoView}
+          numbers={numbers}
+          showLate={toDoView}
           disabled={searching}
           onChange={(group) => onChange({ group })}
         />
@@ -242,13 +256,19 @@ export function CasesPane(props: CasesPaneProps) {
         {inGroup === "PENALTY" && <PenaltyShortcuts />}
       </div>
 
-      <div className="space-y-2 border-b border-[#e5e5e5] px-3 py-3">
-        <div className="flex flex-col gap-2">
+      <div className="space-y-2 border-b border-[#e5e5e5] px-3 py-2">
+        <CaseFilters
+          filters={filters}
+          counts={counts}
+          search={search}
+          onChange={onChange}
+          onSearch={onSearch}
+        >
           {filters.legacy ? (
-            <div className="space-y-1 text-sm text-[#1d1d1b]">
+            <div className="w-full space-y-1 text-sm text-[#1d1d1b]">
               <h2 className="text-lg font-semibold">Antigos</h2>
               <p>
-                Já estavam parados havia muito tempo quando a Central começou. Não têm prazo e não
+                Já estavam parados havia muito tempo quando a aba Casos começou. Não têm prazo e não
                 entram no número do menu.
               </p>
               <button
@@ -262,19 +282,14 @@ export function CasesPane(props: CasesPaneProps) {
           ) : (
             <CaseTabs
               tab={filters.tab}
+              group={filters.group}
+              topic={filters.topic}
               counts={counts}
               disabled={searching}
               onChange={(tab) => onChange({ tab })}
             />
           )}
-          <CaseFilters
-            filters={filters}
-            counts={counts}
-            search={search}
-            onChange={onChange}
-            onSearch={onSearch}
-          />
-        </div>
+        </CaseFilters>
         {filters.companyUserId && !searching && (
           <p className="flex items-center gap-2 text-sm text-[#1d1d1b]">
             <span className="rounded bg-[#e5e5e5] px-2 py-1">
@@ -309,7 +324,14 @@ export function CasesPane(props: CasesPaneProps) {
           </Button>
         </div>
       )}
-      {updateFailed && (
+      {first && !online && (
+        <Notice>
+          {`Sem internet. Esta lista é das ${hourLabel(first.fetchedAt)}${
+            list.isPlaceholderData ? ", de antes do filtro novo" : ""
+          }. Tente de novo quando a conexão voltar.`}
+        </Notice>
+      )}
+      {updateFailed && online && (
         <Notice>
           Não conseguimos atualizar. Você está vendo a lista de {hourLabel(first.fetchedAt)}.{" "}
           <button type="button" className={LINK_BUTTON} onClick={refresh}>
@@ -317,7 +339,7 @@ export function CasesPane(props: CasesPaneProps) {
           </button>
         </Notice>
       )}
-      <SourceNotices sources={first?.sources ?? []} />
+      {first && <SourceNotices sources={first.sources} now={new Date(first.fetchedAt)} />}
       {unreadable > 0 && (
         <Notice>
           {plural(unreadable, "caso não pôde ser mostrado", "casos não puderam ser mostrados")}.
@@ -326,11 +348,13 @@ export function CasesPane(props: CasesPaneProps) {
       )}
 
       {!first ? (
-        list.isError ? (
+        list.isError || !online ? (
           <>
             <CasesError
               text={
-                isUnreadableCase(list.error)
+                !online
+                  ? "Você está sem internet. A lista aparece quando a conexão voltar."
+                  : isUnreadableCase(list.error)
                   ? "Não conseguimos ler os casos. Avise quem cuida do sistema. As telas de hoje continuam funcionando."
                   : "Não conseguimos carregar os casos. Confira a conexão e toque em Tentar de novo. As telas de hoje continuam funcionando."
               }
@@ -346,10 +370,12 @@ export function CasesPane(props: CasesPaneProps) {
       ) : (
         <div
           aria-busy={list.isPlaceholderData}
-          className={cn(list.isPlaceholderData && "opacity-50")}
+          className={cn(list.isPlaceholderData && online && "opacity-50")}
         >
           {/* Enquanto o filtro novo não responde, a lista vazia ainda é a do filtro de antes. */}
-          {items.length === 0 && unreadable === 0 && list.isPlaceholderData && <CasesSkeleton />}
+          {items.length === 0 && unreadable === 0 && list.isPlaceholderData && online && (
+            <CasesSkeleton />
+          )}
           {items.length === 0 && unreadable === 0 && !list.isPlaceholderData && (
             <CasesEmpty
               tab={filters.tab}
@@ -375,12 +401,12 @@ export function CasesPane(props: CasesPaneProps) {
           {toDoView ? (
             bandGroups(items).map((group) => (
               <div key={`${group.band}-${group.items[0].id}`}>
-                <h2 className="px-3 pt-3 text-sm sm:text-xs font-semibold uppercase text-[#525252]">
+                <h2 className="px-3 pt-2 text-sm sm:text-xs font-semibold uppercase text-[#525252]">
                   {BAND_LABELS[group.band]}
                 </h2>
                 {group.band === "NOW" && (
                   <p className="px-3 text-sm sm:text-xs text-[#737373]">
-                    Vaga paga que vai começar sem ninguém.
+                    Vaga paga sem ninguém, que já começou ou vai começar.
                   </p>
                 )}
                 <ul>{group.items.map(row)}</ul>
@@ -416,14 +442,21 @@ export function CasesPane(props: CasesPaneProps) {
               )}
             </div>
           )}
-          {toDoView && !!counts?.legacy && (
+          {toDoView && !!counts?.legacy && legacyCount !== 0 && (
             <div className="px-3 pb-3 text-sm">
               <button
                 type="button"
                 className={LINK_BUTTON}
-                onClick={() => onChange({ ...DEFAULT_CASE_FILTERS, legacy: true })}
+                onClick={() =>
+                  onChange({ ...DEFAULT_CASE_FILTERS, legacy: true, group: filters.group })
+                }
               >
-                Antigos: {casesLabel(counts.legacy)} <span aria-hidden="true">›</span>
+                {legacyCount === undefined && filters.group
+                  ? `Antigos de ${GROUP_LABELS[filters.group]}`
+                  : `Antigos: ${casesLabel(legacyCount ?? counts.legacy)}`}
+                <span aria-hidden="true" className="ml-1">
+                  ›
+                </span>
               </button>
             </div>
           )}

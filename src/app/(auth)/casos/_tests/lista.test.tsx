@@ -6,7 +6,12 @@ import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
 
-import { caseCounts, caseItem, casePage } from "@/modules/admin/application/cases.test-fixtures";
+import {
+  CASE_SUBJECT_NUMBERS,
+  caseCounts,
+  caseItem,
+  casePage,
+} from "@/modules/admin/application/cases.test-fixtures";
 
 const api = vi.hoisted(() => ({ listCases: vi.fn(), getCaseCounts: vi.fn() }));
 vi.mock("@/modules/admin/infrastructure/cases-api", () => ({ ...api, CASE_PAGE_SIZE: 50 }));
@@ -47,7 +52,7 @@ vi.mock("next/navigation", () => ({
     useUrl();
     return nav.segment;
   },
-  useRouter: () => ({ replace: (url: string) => nav.go(url), push: (url: string) => nav.go(url) }),
+  useRouter: () => ({ push: (url: string) => nav.go(url) }),
 }));
 const auth = vi.hoisted(() => ({
   permissions: ["JOBS", "FREELANCERS", "FINANCE"],
@@ -96,8 +101,21 @@ function renderScreen() {
   );
 }
 
+/** O filtro troca o endereço pelo histórico: sem internet, o roteador não responderia. */
+beforeEach(() => {
+  vi.spyOn(window.history, "replaceState").mockImplementation((_state, _title, url) =>
+    nav.go(String(url)),
+  );
+});
+function onLine(value: boolean) {
+  vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(value);
+  window.dispatchEvent(new Event(value ? "online" : "offline"));
+}
+
 const lastList = () => api.listCases.mock.calls.at(-1)![0];
 const row = (title: string) => screen.getByRole("link", { name: new RegExp(title) });
+const openFilters = () =>
+  fireEvent.click(screen.getByRole("button", { name: /^Buscar e filtrar/ }));
 const list = () => screen.getByRole("region", { name: "Lista de casos" });
 const open = () => screen.getByRole("region", { name: "Caso aberto" });
 
@@ -110,6 +128,7 @@ beforeEach(() => {
   api.getCaseCounts.mockReset().mockResolvedValue(caseCounts());
 });
 afterEach(() => {
+  act(() => onLine(true));
   cleanup();
   vi.useRealTimers();
   focusManager.setFocused(undefined);
@@ -124,7 +143,7 @@ describe("lista de casos (fatia 3b)", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Casos" })).toBeInTheDocument();
     expect(screen.getByText("Mostrando 1 de 115 casos")).toBeInTheDocument();
     expect(await screen.findByText(/1 é para agora · 3 passaram do prazo/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "o sistema resolveu 4 hoje" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "O sistema resolveu 4 hoje" })).toHaveAttribute(
       "href",
       "/casos?situacao=resolvidos&por=sistema",
     );
@@ -134,10 +153,17 @@ describe("lista de casos (fatia 3b)", () => {
     );
     expect(screen.getByRole("button", { name: "Resolvidos" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Punição 7" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sem responsável 9" })).not.toBeInTheDocument();
+    openFilters();
     expect(screen.getByRole("button", { name: "Sem responsável 9" })).toBeInTheDocument();
     expect(screen.getByText(/Fonte: central de casos/)).toBeInTheDocument();
-    // No celular o resumo quebra a linha: cortado, o link sairia da tela.
-    expect(screen.getByText(/1 é para agora/)).not.toHaveClass("truncate");
+    // Tudo o que não é caso cabe numa linha: a conta, a hora e o que o sistema fez abrem dela.
+    const line = screen.getByText(/1 é para agora/).closest("summary")!;
+    const more = line.closest("details")!;
+    expect(more).not.toHaveAttribute("open");
+    for (const text of [/Fonte: central de casos/, /^Atualizado /, "O sistema resolveu 4 hoje"]) {
+      expect(more).toContainElement(screen.getAllByText(text)[0]);
+    }
     expect(open()).toHaveTextContent("Escolha um caso na lista.");
   });
 
@@ -168,6 +194,43 @@ describe("lista de casos (fatia 3b)", () => {
     expect(row("Saque com falha")).toHaveTextContent("Sem prazo definido · Sem responsável");
   });
 
+  // "Sem prazo definido" não dizia o que importa: quanto tempo a pessoa já espera.
+  it("sem prazo, a linha diz há quanto tempo espera; e a outra pergunta do caso aparece", async () => {
+    api.listCases.mockResolvedValue(
+      casePage([caseItem({ waited: "Esperando há 10 dias", also: "Também espera conversa" })]),
+    );
+    renderScreen();
+    const line = await screen.findByRole("link", { name: /Faltou ou não\?/ });
+    expect(line).toHaveTextContent("Esperando há 10 dias · Sem responsável");
+    expect(line).toHaveTextContent("Também espera conversa");
+    expect(line).not.toHaveTextContent("Sem prazo definido");
+  });
+
+  it("conversa: o assunto que a pessoa escreveu, quem escreveu e de que lado é", async () => {
+    const talk = {
+      stage: "CONVERSATION" as const,
+      title: "Pedido de suporte",
+      person: null,
+      waited: "Esperando há 5 h",
+    };
+    api.listCases.mockResolvedValue(
+      casePage([
+        caseItem({ ...talk, request: { subject: "Cadê a nota?", from: "COMPANY", name: "Rita" } }),
+        caseItem({
+          ...talk,
+          id: "caso-2",
+          company: null,
+          request: { subject: "Meu Pix não caiu", from: "PROVIDER", name: "Ivo" },
+        }),
+      ]),
+    );
+    renderScreen();
+    const company = await screen.findByRole("link", { name: /Cadê a nota\?/ });
+    expect(company).toHaveTextContent("Empresa · Bar Exemplo · Rita");
+    expect(company).not.toHaveTextContent("Ninguém identificado");
+    expect(row("Meu Pix não caiu")).toHaveTextContent("Freelancer · Ivo");
+  });
+
   it("abre a faixa na ordem recebida, e o assunto não tem número fora de Para resolver", async () => {
     api.listCases.mockResolvedValue(
       casePage([
@@ -182,12 +245,13 @@ describe("lista de casos (fatia 3b)", () => {
       "Agora",
       "Depois",
     ]);
-    expect(screen.getByText("Vaga paga que vai começar sem ninguém.")).toBeInTheDocument();
+    expect(screen.getByText("Vaga paga sem ninguém, que já começou ou vai começar.")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Esperando resposta 2" }));
     await waitFor(() => expect(lastList().filters.tab).toBe("WAITING"));
     expect(nav.url).toBe("/casos?situacao=esperando");
     expect(screen.getByRole("button", { name: "Punição" })).toBeInTheDocument();
+    openFilters();
     expect(screen.getByRole("button", { name: "Comigo" })).toBeInTheDocument();
   });
 
@@ -317,6 +381,7 @@ describe("lista de casos (fatia 3b)", () => {
     fireEvent.click(button);
     await waitFor(() => expect(api.listCases).toHaveBeenCalledTimes(2));
 
+    openFilters();
     fireEvent.click(screen.getByRole("button", { name: /Comigo/ }));
     await waitFor(() => expect(lastList().filters.owner).toBe("me"));
     expect(screen.queryByRole("button", { name: /casos novos/ })).not.toBeInTheDocument();
@@ -336,6 +401,27 @@ describe("lista de casos (fatia 3b)", () => {
     const hidden = api.getCaseCounts.mock.calls.length;
     await act(() => vi.advanceTimersByTimeAsync(180_000));
     expect(api.getCaseCounts.mock.calls.length).toBe(hidden);
+  });
+
+  it("antigos dentro do assunto: o número é o dele, e abre dentro dele", async () => {
+    nav.url = "/casos?assunto=punicao";
+    api.getCaseCounts.mockResolvedValue(caseCounts(CASE_SUBJECT_NUMBERS));
+    renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: "Antigos: 50 casos" }));
+    expect(nav.url).toBe("/casos?assunto=punicao&antigos=1");
+    await waitFor(() =>
+      expect(lastList().filters).toMatchObject({ legacy: true, group: "PENALTY" }),
+    );
+    expect(await screen.findByRole("button", { name: "Todos 57" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dinheiro 7" })).toBeInTheDocument();
+  });
+
+  it("antigos, com a API de antes: dentro do assunto não há número para mostrar", async () => {
+    nav.url = "/casos?assunto=punicao";
+    renderScreen();
+    expect(await screen.findByRole("button", { name: /^Antigos\b/ })).toHaveTextContent(
+      /^Antigos de Punição\s*›$/,
+    );
   });
 
   it("antigos: o link no fim, a explicação e a volta", async () => {
@@ -368,18 +454,21 @@ describe("lista de casos (fatia 3b)", () => {
     await waitFor(() =>
       expect(row("Faltou")).toHaveTextContent("Fechou porque a vaga começou com alguém · 27/12"),
     );
+    openFilters();
     fireEvent.click(screen.getByRole("button", { name: "Pela equipe" }));
     await waitFor(() => expect(lastList().filters.closedBy).toBe("ADMIN"));
   });
 
-  it("mais filtros: cidade pelo nome, período, e a etiqueta da empresa com Tirar", async () => {
+  it("filtrar: cidade pelo nome, período, e a etiqueta da empresa com Tirar", async () => {
     nav.url = "/casos?empresa=emp-1";
     renderScreen();
     expect(await screen.findByText("Só casos de Bar Exemplo")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Buscar e filtrar (1)" })).toBeInTheDocument();
 
-    const more = screen.getByRole("button", { name: "Mais filtros" });
+    // Um botão só abre tudo: dono, período e cidade.
+    const more = screen.getByRole("button", { name: "Buscar e filtrar (1)" });
     expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: /^Comigo/ })).not.toBeInTheDocument();
     fireEvent.click(more);
     // Menor que 16 px, o Safari do iPhone dá zoom ao focar o campo.
     for (const label of ["Buscar pessoa, empresa ou telefone", "De", "Cidade"]) {
@@ -392,6 +481,21 @@ describe("lista de casos (fatia 3b)", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Tirar" }));
     await waitFor(() => expect(lastList().filters.companyUserId).toBeNull());
+  });
+
+  it("no celular, buscando, só ficam o campo e o resultado: assuntos e filtros saem da frente", async () => {
+    renderScreen();
+    await screen.findByRole("link", { name: /Faltou ou não\?/ });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar e filtrar" }));
+    expect(screen.getByLabelText("Cidade")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Buscar pessoa, empresa ou telefone"), {
+      target: { value: "ana" },
+    });
+    await waitFor(() => expect(lastList().q).toBe("ana"));
+    const subjects = screen.getByRole("group", { name: "Assunto" }).parentElement!;
+    expect(subjects).toHaveClass("hidden", "sm:block");
+    expect(screen.queryByLabelText("Cidade")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Comigo/ })).not.toBeInTheDocument();
   });
 });
 
@@ -497,6 +601,75 @@ describe("estados da lista", () => {
     expect(row("Faltou")).toBeInTheDocument();
   });
 
+  // Sem internet, trocar o filtro ia pelo servidor: a tela ficava parada e sem explicação.
+  it("sem internet: a lista fica, diz de que hora é, e o filtro troca sem apagar nada", async () => {
+    renderScreen();
+    await screen.findByRole("link", { name: /Faltou ou não\?/ });
+    act(() => onLine(false));
+    expect(
+      await screen.findByText(
+        /^Sem internet\. Esta lista é das \d\dh\d\d\. Tente de novo quando a conexão voltar\.$/,
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Punição/ }));
+    expect(nav.url).toBe("/casos?assunto=punicao");
+    expect(row("Faltou")).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Sem internet\. Esta lista é das \d\dh\d\d, de antes do filtro novo\./),
+    ).toBeInTheDocument();
+    act(() => onLine(true));
+    await waitFor(() => expect(screen.queryByText(/^Sem internet/)).not.toBeInTheDocument());
+  });
+
+  it("sem internet antes de a lista vir: diz isso, em vez de carregar para sempre", async () => {
+    onLine(false);
+    renderScreen();
+    expect(await screen.findByText(/^Você está sem internet\./)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Carregando os casos")).not.toBeInTheDocument();
+  });
+
+  it("uma fonte parada: o aviso dela, e que o resto está certo", async () => {
+    api.listCases.mockResolvedValue(
+      casePage([caseItem()], {
+        sources: [
+          { source: "WITHDRAWAL", state: "STALE", lastOkAt: null, label: "Saque: não atualiza desde 14h10." },
+        ],
+      }),
+    );
+    renderScreen();
+    expect(
+      await screen.findByText(/Saque: não atualiza desde 14h10\. O resto da lista está certo\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Ver o que parou")).not.toBeInTheDocument();
+  });
+
+  // Com o coletor parado eram onze avisos, cada um dizendo que "o resto da lista está certo".
+  it("várias fontes paradas: um aviso só, desde quando, e o que parou fica recolhido", async () => {
+    const stale = (source: string, lastOkAt: string) => ({
+      source,
+      state: "STALE" as const,
+      lastOkAt,
+      label: `${source}: não atualiza.`,
+    });
+    api.listCases.mockResolvedValue(
+      casePage([caseItem()], {
+        fetchedAt: Date.parse("2026-12-29T23:00:00.000Z"),
+        sources: [
+          stale("WITHDRAWAL", "2026-12-29T21:45:00.000Z"),
+          stale("OCCURRENCE", "2026-12-29T21:41:00.000Z"),
+        ],
+      }),
+    );
+    renderScreen();
+    expect(
+      await screen.findByText("A lista está parada desde 18h41. Pode faltar caso novo."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/O resto da lista está certo/)).not.toBeInTheDocument();
+    const details = screen.getByText("Ver o que parou").closest("details")!;
+    expect(details).not.toHaveAttribute("open");
+    expect(within(details).getByText(/WITHDRAWAL: não atualiza\./)).toBeInTheDocument();
+  });
+
   it("fonte parada e item ilegível aparecem escritos", async () => {
     api.listCases.mockResolvedValue(
       casePage([], {
@@ -507,7 +680,7 @@ describe("estados da lista", () => {
             source: "WITHDRAWAL",
             state: "STALE",
             lastOkAt: null,
-            label: "Saque: não atualiza desde 14h10. O resto da lista está certo.",
+            label: "Saque: não atualiza desde 14h10.",
           },
           { source: "ISSUE_REPORT", state: "OFF", lastOkAt: null, label: null },
         ],
@@ -572,7 +745,7 @@ describe("estados da lista", () => {
     api.listCases.mockRejectedValue(err);
     api.getCaseCounts.mockRejectedValue(err);
     renderScreen();
-    expect(await screen.findByText("A Central ainda não está ligada.")).toBeInTheDocument();
+    expect(await screen.findByText("A aba Casos ainda não está ligada.")).toBeInTheDocument();
     expect(screen.getByText("Por enquanto, use as telas de hoje:")).toBeInTheDocument();
     expect(screen.getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/financeiro"]);
     expect(screen.queryByRole("region", { name: "Lista de casos" })).not.toBeInTheDocument();

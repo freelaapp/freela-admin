@@ -17,15 +17,17 @@ export const seesGroup = (counts: CaseCounts | null, group: CaseGroup) =>
 export interface CaseSubjectsProps {
   group: CaseGroup | null;
   counts: CaseCounts | null;
-  /** A API só conta os assuntos em "Para resolver": nas outras listas eles ficam sem número. */
-  showNumbers: boolean;
+  /** Os da situação aberta; nulo (Resolvidos, busca, API de antes) = sem número nenhum. */
+  numbers: { total: number; byGroup: Record<CaseGroup, number> } | null;
+  /** Os urgentes são os de "Para resolver": nas outras situações não aparecem. */
+  showLate: boolean;
   disabled: boolean;
   onChange: (group: CaseGroup | null) => void;
 }
 
 /** Os assuntos, sempre à vista e na mesma ordem: a pessoa acha pelo lugar. */
-export function CaseSubjects({ group, counts, showNumbers, disabled, onChange }: CaseSubjectsProps) {
-  const numbers = showNumbers ? counts : null;
+export function CaseSubjects(props: CaseSubjectsProps) {
+  const { group, counts, numbers, showLate, disabled, onChange } = props;
   const button = (value: CaseGroup | null, label: string, count?: number, late = 0) => {
     const pressed = group === value;
     return (
@@ -75,13 +77,13 @@ export function CaseSubjects({ group, counts, showNumbers, disabled, onChange }:
       aria-label="Assunto"
       className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
     >
-      {button(null, "Todos", numbers?.toDo)}
+      {button(null, "Todos", numbers?.total)}
       {GROUPS.filter((value) => seesGroup(counts, value)).map((value) =>
         button(
           value,
           GROUP_LABELS[value],
           numbers?.byGroup[value],
-          numbers?.lateByGroup?.[value],
+          showLate ? counts?.lateByGroup?.[value] : 0,
         ),
       )}
     </div>

@@ -46,7 +46,6 @@ vi.mock("next/navigation", () => ({
   usePathname: () => useUrl().split("?")[0],
   useSearchParams: () => new URLSearchParams(useUrl().split("?")[1] ?? ""),
   useSelectedLayoutSegment: () => null,
-  useRouter: () => ({ replace: (url: string) => nav.go(url) }),
 }));
 vi.mock("@/modules/auth/application/use-auth", () => ({
   useAuth: () => ({ user: { id: "adm-1", name: "Bruna" }, hasPermission: () => true }),
@@ -86,6 +85,9 @@ const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("butto
 const empty = () => void api.listCases.mockResolvedValue(casePage([], { total: 0 }));
 
 beforeEach(() => {
+  vi.spyOn(window.history, "replaceState").mockImplementation((_state, _title, url) =>
+    nav.go(String(url)),
+  );
   api.listCases.mockReset().mockResolvedValue(casePage([caseItem()], { total: 15 }));
   api.getCaseCounts.mockReset().mockResolvedValue(caseCounts(CASE_SUBJECT_NUMBERS));
 });
@@ -159,7 +161,50 @@ describe("assuntos", () => {
     expect(names("Pergunta")).toEqual(["Saque com falha", "Nota recusada", "Devolução parada"]);
   });
 
-  it("fora de Para resolver, e na busca, ficam sem número: a conta é de outra lista", async () => {
+  // Com o assunto aberto, "Para resolver 15" contava a aba inteira ao lado de uma lista de 4.
+  it("a situação mostra o número do assunto aberto, e os assuntos o da situação aberta", async () => {
+    await open("/casos?assunto=presenca");
+    expect(names("Situação dos casos")).toEqual([
+      "Para resolver 4",
+      "Esperando resposta 2",
+      "Sistema cuidando 0",
+      "Resolvidos",
+    ]);
+    press("Esperando resposta 2");
+    await waitFor(() => expect(lastFilters().tab).toBe("WAITING"));
+    // Sem os urgentes: eles são os de "Para resolver".
+    expect(names("Assunto")).toEqual([
+      "Todos 2",
+      "Sem gente 0",
+      "Presença 2",
+      "Punição 0",
+      "Dinheiro 0",
+      "Conversas 0",
+    ]);
+  });
+
+  it("numa pergunta, só Para resolver tem número: a API não conta as outras por pergunta", async () => {
+    await open("/casos?assunto=presenca&pergunta=reclamacao");
+    expect(names("Situação dos casos")).toEqual([
+      "Para resolver 1",
+      "Esperando resposta",
+      "Sistema cuidando",
+      "Resolvidos",
+    ]);
+  });
+
+  it("com a API de antes, a situação de um assunto fica sem o número que ela não manda", async () => {
+    api.getCaseCounts.mockResolvedValue(caseCounts());
+    await open("/casos?assunto=presenca");
+    expect(names("Situação dos casos")).toEqual([
+      "Para resolver 4",
+      "Esperando resposta",
+      "Sistema cuidando",
+      "Resolvidos",
+    ]);
+  });
+
+  it("em Resolvidos, e na busca, ficam sem número: a conta é de outra lista", async () => {
     await open("/casos?situacao=resolvidos");
     expect(names("Assunto")).toContain("Punição");
     press(/^Punição/);
@@ -296,22 +341,23 @@ describe("situação", () => {
     await open("/casos?assunto=presenca");
     const select = screen.getByRole("combobox", { name: "Situação" });
     expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "Para resolver 15",
+      "Para resolver 4",
       "Esperando resposta 2",
-      "Sistema cuidando 2",
+      "Sistema cuidando 0",
       "Resolvidos",
     ]);
     expect(select).toHaveValue("TO_DO");
     // Menor que 16 px, o Safari do iPhone dá zoom ao focar o campo.
     expect(select).toHaveClass("text-base");
-    // A linha é toda dela: dividida com "Buscar e filtrar", em 360 px o número saía cortado.
-    const box = select.closest(".sm\\:hidden")!;
-    expect(box.parentElement).toHaveClass("flex-col");
-    expect(box.parentElement).toBe(
-      screen.getByRole("button", { name: "Buscar e filtrar" }).parentElement,
-    );
+    // Numa linha só com o botão curto ("Buscar"), que não corta o número em 360 px. Na coluna estreita
+    // de 1280 px volta a lista de escolher.
+    const box = select.parentElement!;
+    expect(box).toHaveClass("min-w-0", "flex-1", "sm:hidden", "xl:block");
+    const button = screen.getByRole("button", { name: "Buscar e filtrar" });
+    expect(box.parentElement).toBe(button.parentElement);
+    expect(button).toHaveTextContent(/^Buscar/);
     const buttons = group("Situação dos casos");
-    expect(buttons).toHaveClass("hidden", "sm:grid");
+    expect(buttons).toHaveClass("hidden", "sm:grid", "xl:hidden");
     expect(buttons).not.toHaveClass("overflow-x-auto");
 
     fireEvent.change(select, { target: { value: "CLOSED" } });
