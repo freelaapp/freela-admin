@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowRight,
   CalendarCheck,
   DollarSign,
   Gavel,
@@ -56,9 +57,9 @@ function situation(item: CaseListItem): string {
 export function CaseRow({ item, href, selected, myAdminId, showTab }: CaseRowProps) {
   const Icon = ICONS[item.stage];
   const overdue = item.tab !== "CLOSED" && !!item.due?.overdue;
-  const who = [item.person?.name ?? "Ninguém identificado", item.company?.name]
-    .filter(Boolean)
-    .join(" · ");
+  // Vaga sem gente não tem pessoa mesmo: dizer que não se sabe quem é faria procurar por ela.
+  const nobody = item.stage === "STAFFING" ? null : "Ninguém identificado";
+  const who = [item.person?.name ?? nobody, item.company?.name].filter(Boolean).join(" · ");
   const tags = [
     showTab ? situation(item) : null,
     item.isLegacy ? "Antigo" : null,
@@ -82,8 +83,15 @@ export function CaseRow({ item, href, selected, myAdminId, showTab }: CaseRowPro
           <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{item.title}</span>
         </span>
-        <span className="block text-[#525252]">{who}</span>
-        <span className="block text-[#525252]">{item.reason}</span>
+        {who && <span className="block text-[#525252]">{who}</span>}
+        {item.nextAction ? (
+          <span className="flex gap-2 font-semibold">
+            <ArrowRight className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{item.nextAction}</span>
+          </span>
+        ) : (
+          <span className="block text-[#525252]">{item.reason}</span>
+        )}
         <span className={cn("block", overdue ? "text-[#b91c1c]" : "text-[#525252]")}>
           {overdue && <AlertTriangle className="mr-1 inline h-4 w-4" aria-hidden="true" />}
           {`${whenLine(item, showTab)} · ${ownerLabel(item, myAdminId)}`}

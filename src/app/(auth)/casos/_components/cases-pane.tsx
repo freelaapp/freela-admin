@@ -37,6 +37,8 @@ import {
 import { CaseSubjects, seesGroup } from "./case-subjects";
 import { CaseTabs } from "./case-tabs";
 import { CaseTopics } from "./case-topics";
+import { OldScreens } from "./old-screens";
+import { PenaltyShortcuts } from "./penalty-shortcuts";
 
 export interface CasesPaneProps {
   filters: Filters;
@@ -226,6 +228,7 @@ export function CasesPane(props: CasesPaneProps) {
             onChange={(topic) => onChange({ topic })}
           />
         )}
+        {inGroup === "PENALTY" && <PenaltyShortcuts />}
       </div>
 
       <div className="space-y-2 border-b border-[#e5e5e5] px-3 py-3">
@@ -413,6 +416,7 @@ export function CasesPane(props: CasesPaneProps) {
               </button>
             </div>
           )}
+          {!searching && (filters.legacy || filters.tab === "CLOSED") && <OldScreens />}
         </div>
       )}
     </div>

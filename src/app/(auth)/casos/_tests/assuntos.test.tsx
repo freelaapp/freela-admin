@@ -13,6 +13,9 @@ import {
 
 const api = vi.hoisted(() => ({ listCases: vi.fn(), getCaseCounts: vi.fn() }));
 vi.mock("@/modules/admin/infrastructure/cases-api", () => ({ ...api, CASE_PAGE_SIZE: 50 }));
+vi.mock("@/modules/admin/infrastructure/suspensions-api", () => ({
+  listSuspensions: () => Promise.resolve({ items: [], legalNotice: "" }),
+}));
 
 /** Um endereço de mentira que re-renderiza quando muda, como o do Next. */
 const nav = vi.hoisted(() => {
