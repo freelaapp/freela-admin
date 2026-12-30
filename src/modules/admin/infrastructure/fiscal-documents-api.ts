@@ -25,8 +25,10 @@ export interface FiscalDocumentItem {
   /** "Fatura (faturado)", "Vaga (pré-pago)", "Mensalidade (assinatura)". */
   kindLabel: string;
   status: FiscalDocumentStatus;
-  /** "Na prefeitura", "Emitida", "Recusada". */
+  /** "Na prefeitura", "Emitida", "Recusada", "Cancelada na prefeitura". */
   statusLabel: string;
+  /** Cancelada de propósito: `status` continua `FAILED`, mas não é recusa. */
+  cancelled?: true;
   /** Número da prefeitura (só a emitida). */
   number: string | null;
   failureReason: string | null;
@@ -68,6 +70,8 @@ export interface FiscalDocumentList {
   summary: {
     total: FiscalDocumentFigure;
     byStatus: Array<FiscalDocumentFigure & { status: FiscalDocumentStatus }>;
+    /** Só vem quando há canceladas de propósito no período. */
+    cancelled?: FiscalDocumentFigure;
   };
 }
 

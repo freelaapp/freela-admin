@@ -376,3 +376,58 @@ describe("Notas fiscais: recusadas de qualquer data (fatia 1c)", () => {
     expect(await screen.findByText("Mostrando todas as notas recusadas, de qualquer data.")).toBeInTheDocument();
   });
 });
+
+describe("Notas fiscais: cancelada de propósito não é recusada", () => {
+  const CANCELLED = {
+    ...VACANCY_FAILED,
+    id: "fd-canc",
+    cancelled: true as const,
+    statusLabel: "Cancelada na prefeitura",
+    failureReason: "Cancelada a pedido",
+  };
+  const withCancelled = () => {
+    const base = LIST([CANCELLED]);
+    return {
+      ...base,
+      summary: {
+        ...base.summary,
+        cancelled: { count: 1, label: "Canceladas na prefeitura", calc: "1 = …de propósito", source: "fonte" },
+      },
+    };
+  };
+  beforeEach(() => window.history.replaceState(null, "", "/financeiro"));
+
+  it("tem cartão próprio e a linha não fala em recusa", async () => {
+    vi.mocked(listAdminFiscalDocuments).mockResolvedValue(withCancelled());
+    renderView();
+
+    const card = await screen.findByTestId("fiscal-kpi-cancelled");
+    expect(card).toHaveTextContent("Canceladas na prefeitura");
+    expect(card).toHaveTextContent("1");
+    const [status] = screen.getAllByText("Cancelada na prefeitura");
+    expect(status.className).not.toContain("b91c1c");
+    expect(screen.getAllByText("Motivo: Cancelada a pedido")[0].className).not.toContain("b91c1c");
+  });
+
+  it("reemitir avisa que a nota foi cancelada e que sai outra", async () => {
+    vi.mocked(listAdminFiscalDocuments).mockResolvedValue(withCancelled());
+    renderView();
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Reemitir nota" }))[0]);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Esta nota foi cancelada de propósito. Reemitir cria uma nota nova.");
+    expect(dialog).not.toHaveTextContent("recusa da prefeitura");
+  });
+
+  it("nas recusadas de qualquer data, e com a API anterior, não há cartão delas", async () => {
+    vi.mocked(listAdminFiscalDocuments).mockResolvedValue(LIST([ISSUED]));
+    renderView();
+    await screen.findByTestId("fiscal-kpi-FAILED");
+    expect(screen.queryByTestId("fiscal-kpi-cancelled")).not.toBeInTheDocument();
+
+    vi.mocked(listAdminFiscalDocuments).mockResolvedValue(withCancelled());
+    fireEvent.click(screen.getByRole("button", { name: "Recusadas, de qualquer data" }));
+    await screen.findAllByText("Cancelada na prefeitura");
+    expect(screen.queryByTestId("fiscal-kpi-cancelled")).not.toBeInTheDocument();
+  });
+});

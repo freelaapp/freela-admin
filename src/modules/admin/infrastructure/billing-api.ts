@@ -252,7 +252,7 @@ export interface AdminInvoiceSubscriptionNfse {
   source: string;
   /** Só o painel recebe o motivo da falha. */
   failureReason: string | null;
-  /** Cancelada na prefeitura de propósito (a API ainda não manda na mensalidade). */
+  /** Cancelada na prefeitura de propósito. */
   cancelled?: true;
 }
 
@@ -805,6 +805,12 @@ export async function downloadAdminInvoiceDebitNoteVersionPdf(
   return res.data;
 }
 
+export interface DebitNoteRefreshInput {
+  reason: string;
+  /** As frases de `outdated` que a tela mostrou: diferente do de agora, a API recusa (409 `INVOICE_CHANGED`). */
+  expected: { changes: string[] };
+}
+
 export interface DebitNoteRefreshResult {
   /** `null` = a API mandou outra coisa (a tela só recarrega). */
   status: "UPDATED" | "UNCHANGED" | null;
@@ -817,10 +823,11 @@ export interface DebitNoteRefreshResult {
 /** "Atualizar Nota de Débito" (FINANCE): a versão de agora fica guardada na API. */
 export async function refreshInvoiceDebitNote(
   id: string,
-  input: { reason: string },
+  input: DebitNoteRefreshInput,
 ): Promise<DebitNoteRefreshResult> {
   const res = await billingApi.post(`${invoicePath(id)}/debit-note/refresh`, {
     reason: input.reason.trim(),
+    expected: input.expected,
   });
   const raw = (res.data?.data ?? {}) as Record<string, unknown>;
   return {

@@ -1442,7 +1442,11 @@ describe("Detalhe da fatura — Nota de Débito", () => {
         { description: "Vencimento: 22/12/2026 → 28/12/2026" },
       ),
     );
-    expect(refreshInvoiceDebitNote).toHaveBeenCalledWith("inv-123", { reason: "Vencimento mudou" });
+    // A API confere, na hora de gravar, se a mudança ainda é a que a tela mostrou.
+    expect(refreshInvoiceDebitNote).toHaveBeenCalledWith("inv-123", {
+      reason: "Vencimento mudou",
+      expected: { changes: OUTDATED_NOTE.outdated },
+    });
     // Abrir a página, conferir antes de mandar e recarregar depois.
     await waitFor(() => expect(getAdminInvoice).toHaveBeenCalledTimes(3));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -1520,6 +1524,7 @@ describe("Detalhe da fatura — Nota de Débito", () => {
 
   it.each([
     [404, "FEATURE_DISABLED", "Atualizar a Nota de Débito está desligado no servidor."],
+    [409, "INVOICE_CHANGED", "A fatura mudou desde que você abriu esta tela. Confira e confirme de novo."],
     [409, "DEBIT_NOTE_MISMATCH", "A soma dos itens não fecha com a fatura. Nada foi trocado; fale com a tecnologia."],
   ])("erro %s %s: mostra a mensagem da API no diálogo", async (status, code, message) => {
     vi.mocked(refreshInvoiceDebitNote).mockRejectedValue(apiError(status, code, message));

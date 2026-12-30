@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, Clock, ExternalLink, FileText, Info } from "lucide-react";
+import { AlertTriangle, Ban, CheckCircle2, Clock, ExternalLink, FileText, Info } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { KpiCard } from "@/components/shared/kpi-card";
@@ -61,6 +61,8 @@ const STATUS_STYLE: Record<FiscalDocumentStatus, string> = {
   PENDING: "bg-[#fffbeb] text-[#b45309]",
   FAILED: "bg-[#fef2f2] text-[#b91c1c]",
 };
+
+const CANCELLED_STYLE = "bg-[#f2f2f2] text-[#525252]";
 
 const STATUS_CARD: Record<FiscalDocumentStatus, { icon: React.ElementType; color: string }> = {
   FAILED: { icon: AlertTriangle, color: "text-[#b91c1c]" },
@@ -177,13 +179,18 @@ export function FiscalDocumentsView() {
           <span
             className={cn(
               "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
-              STATUS_STYLE[doc.status],
+              doc.cancelled ? CANCELLED_STYLE : STATUS_STYLE[doc.status],
             )}
           >
             {doc.statusLabel}
           </span>
           {doc.status === "FAILED" && (
-            <p className="mt-1 max-w-[260px] break-words text-xs text-[#b91c1c]">
+            <p
+              className={cn(
+                "mt-1 max-w-[260px] break-words text-xs",
+                doc.cancelled ? "text-[#525252]" : "text-[#b91c1c]",
+              )}
+            >
               {`Motivo: ${doc.failureReason ?? "a emissora não informou"}`}
             </p>
           )}
@@ -354,6 +361,20 @@ export function FiscalDocumentsView() {
                 />
               </div>
             ))}
+            {!refusedOnly && data.summary.cancelled && (
+              <div data-testid="fiscal-kpi-cancelled">
+                <KpiCard
+                  className="h-full"
+                  title={data.summary.cancelled.label}
+                  value={String(data.summary.cancelled.count)}
+                  icon={Ban}
+                  details={{
+                    calc: data.summary.cancelled.calc,
+                    source: data.summary.cancelled.source,
+                  }}
+                />
+              </div>
+            )}
           </section>
 
           {data.items.length === 0 ? (
@@ -439,12 +460,18 @@ function ReissueDialog({ doc, onClose }: { doc: FiscalDocumentItem; onClose: () 
       title={`Reemitir a nota fiscal: ${doc.subject.label}`}
       description={
         <div className="space-y-3">
-          <div className="rounded-lg border border-[#fecaca] bg-[#fef2f2] p-2.5">
-            <p className="text-xs font-medium text-[#b91c1c]">Motivo da recusa da prefeitura</p>
-            <p className="mt-0.5 break-words text-[#1d1d1b]">
-              {doc.failureReason ?? "a emissora não informou o motivo"}
+          {doc.cancelled ? (
+            <p className="rounded-lg border border-[#fde68a] bg-[#fffbeb] p-2.5 text-[#b45309]">
+              Esta nota foi cancelada de propósito. Reemitir cria uma nota nova.
             </p>
-          </div>
+          ) : (
+            <div className="rounded-lg border border-[#fecaca] bg-[#fef2f2] p-2.5">
+              <p className="text-xs font-medium text-[#b91c1c]">Motivo da recusa da prefeitura</p>
+              <p className="mt-0.5 break-words text-[#1d1d1b]">
+                {doc.failureReason ?? "a emissora não informou o motivo"}
+              </p>
+            </div>
+          )}
           <p>{`${doc.company.name ?? "Empresa sem nome"} · ${doc.amount.formatted}`}</p>
           <p>{REISSUE_TEXT}</p>
         </div>

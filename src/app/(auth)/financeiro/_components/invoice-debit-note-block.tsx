@@ -29,8 +29,8 @@ type Props = { detail: AdminInvoiceDetail; debitNote: AdminInvoiceDebitNote };
 const joined = (changes: string[]) => changes.map((c) => c.replace(/\.$/, "")).join("; ");
 
 /**
- * O que a troca usa e a admin viu: o aviso, o total e as linhas. A API recalcula
- * com o que houver na hora e ainda não recebe o que a tela mostrou.
+ * O que a troca usa e a pessoa viu: o aviso, o total e as linhas. A API confere só
+ * as frases do aviso (`expected`); o resto a tela confere antes de mandar.
  */
 function seenBy({ invoice, report, debitNote }: AdminInvoiceDetail): string {
   const lines = [
@@ -134,7 +134,10 @@ function RefreshDialog({
         onClose();
         return;
       }
-      const result = await mutation.mutateAsync({ reason: reason.trim() });
+      const result = await mutation.mutateAsync({
+        reason: reason.trim(),
+        expected: { changes: fresh.debitNote?.outdated ?? [] },
+      });
       if (result.status === "UPDATED") {
         toast.success(updatedText(result), { description: joined(result.changes) || undefined });
       } else if (result.status === "UNCHANGED") {

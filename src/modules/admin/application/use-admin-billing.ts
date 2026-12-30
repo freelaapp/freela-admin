@@ -35,6 +35,7 @@ import {
   waiveInvoiceBlock,
   type AdjustmentInput,
   type AdminInvoiceListParams,
+  type DebitNoteRefreshInput,
   type ResendChannel,
   type SummaryPeriod,
 } from "../infrastructure/billing-api";
@@ -266,7 +267,7 @@ export function useReissueInvoiceNfse(id: string) {
 export function useRefreshDebitNote(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { reason: string }) => refreshInvoiceDebitNote(id, input),
+    mutationFn: (input: DebitNoteRefreshInput) => refreshInvoiceDebitNote(id, input),
     onSuccess: () => invalidateAfterAction(qc),
     onError: (error) => refreshIfStale(qc, error),
   });
