@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AxiosError, AxiosHeaders } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -158,6 +158,12 @@ const line = (n: number) =>
     .find((li) => li.textContent!.startsWith(`Pessoa ${n} `))!;
 const setOnline = (value: boolean) =>
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(value);
+/** Sem internet também para as leituras, que ficam em pausa até ela voltar. */
+const connection = (value: boolean) =>
+  act(async () => {
+    setOnline(value);
+    onlineManager.setOnline(value);
+  });
 
 beforeEach(() => {
   qc = new QueryClient();
@@ -168,7 +174,10 @@ beforeEach(() => {
   api.getCaseCounts.mockReset().mockResolvedValue(caseCounts(CASE_SUBJECT_NUMBERS));
   suspensions.listSuspensions.mockReset().mockResolvedValue({ items: [], legalNotice: "" });
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(async () => {
+  await connection(true);
+  vi.restoreAllMocks();
+});
 
 describe("a lista", () => {
   it("abre com nada marcado e sem escolha; o botão não envia", async () => {
@@ -257,6 +266,15 @@ describe("a lista", () => {
     press("Tentar de novo");
     await settle();
     expect(boxes()).toHaveLength(3);
+  });
+
+  it("aberta sem internet: diz que é a internet", async () => {
+    await connection(false);
+    await open();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Você está sem internet. Não conseguimos carregar a lista.",
+    );
+    expect(http.get).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -654,6 +672,35 @@ describe("o envio", () => {
     expect(screen.queryByText(/Too Many Requests/)).toBeNull();
     for (const n of [1, 6]) expect(line(n)).toHaveTextContent("Este não foi decidido.");
     expect(screen.getByRole("heading", { name: "0 de 6 faltas decididas." })).toBeInTheDocument();
+  });
+
+  it("a internet caiu no meio: 'Ver o que falta' não mostra a lista velha como se fosse nova", async () => {
+    http.get.mockResolvedValue(answer(items(7)));
+    http.post.mockImplementationOnce(async (_path: string, body: { items: Sent[] }) => {
+      await connection(false);
+      return results(body.items);
+    });
+    await open();
+    await sendAll(7);
+    expect(screen.getByRole("alert")).toHaveTextContent("Você está sem internet. Paramos aqui.");
+
+    press("Ver o que falta");
+    await settle();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Você está sem internet. Não conseguimos carregar a lista.",
+    );
+    press("Tentar de novo");
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("Você está sem internet.");
+    expect(http.get).toHaveBeenCalledTimes(1);
+
+    // A internet voltou: a leitura em pausa anda sozinha, e só ficam os que faltam.
+    http.get.mockResolvedValue(answer([item(6), item(7)]));
+    await connection(true);
+    await settle();
+    expect(http.get).toHaveBeenCalledTimes(2);
+    expect(boxes()).toHaveLength(2);
   });
 
   // Uma leitura com a sessão vencida apaga a sessão e leva ao login (`authed-client.ts`).

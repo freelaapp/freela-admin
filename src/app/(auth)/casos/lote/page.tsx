@@ -88,17 +88,14 @@ function BatchScreen({ kind, filters }: { kind: CaseBatchKind; filters: CaseFilt
     );
   } else if (query.isFetching) {
     content = <CasesSkeleton />;
-  } else if (!query.data || query.isError) {
-    content = (
-      <CasesError
-        text={
-          isUnreadableCase(query.error)
-            ? "Não conseguimos ler a lista. Avise quem cuida do sistema."
-            : "Não conseguimos carregar a lista."
-        }
-        onRetry={() => void query.refetch()}
-      />
-    );
+  } else if (query.isPaused || !query.data || query.isError) {
+    let text = "Não conseguimos carregar a lista.";
+    // Sem internet a releitura fica em pausa, com a lista velha no lugar. Quando volta, anda sozinha.
+    if (query.isPaused) text = `Você está sem internet. ${text}`;
+    else if (isUnreadableCase(query.error)) {
+      text = "Não conseguimos ler a lista. Avise quem cuida do sistema.";
+    }
+    content = <CasesError text={text} onRetry={() => void query.refetch()} />;
   } else {
     content = <BatchForm kind={kind} options={query.data} onSubmit={batch.start} />;
   }
