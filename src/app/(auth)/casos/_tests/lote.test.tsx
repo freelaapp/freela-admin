@@ -324,6 +324,47 @@ describe("os dois lotes", () => {
       { timeout: 60_000 },
     ]);
   });
+
+  it("suspensos: diz quantas suspensões saíram, e que o caso continua se a falta espera decisão", async () => {
+    http.get.mockResolvedValue(talk(items(2)));
+    http.post.mockImplementationOnce(async (_path: string, body: { items: Sent[] }) =>
+      results(body.items, {
+        "caso-2": { ok: false, code: "BATCH_ITEM_FAILED", message: "Tente de novo." },
+      }),
+    );
+    await open("/casos/lote?tipo=conversa");
+    press("Marcar todos desta lista");
+    write(NOTE);
+    press("Tirar a suspensão de 2 pessoas");
+    await settle();
+    const stays = "Se a falta ainda não foi decidida, o caso continua em Punição.";
+    expect(screen.getByRole("heading", { name: "1 de 2 suspensões tiradas." })).toHaveFocus();
+    expect(screen.getByText(stays)).toBeInTheDocument();
+    press("Tentar de novo os que falharam");
+    await settle();
+    expect(screen.getByRole("heading", { name: "Pronto: 2 suspensões tiradas." })).toBeInTheDocument();
+    expect(screen.getByText(stays)).toBeInTheDocument();
+  });
+
+  it("nenhuma suspensão tirada: não fala do caso que continua", async () => {
+    http.get.mockResolvedValue(talk(items(1)));
+    http.post.mockRejectedValueOnce(httpError(429));
+    await open("/casos/lote?tipo=conversa");
+    mark(0);
+    write(NOTE);
+    press("Tirar a suspensão de 1 pessoa");
+    await settle();
+    expect(screen.getByRole("heading", { name: "0 de 1 suspensão tirada." })).toBeInTheDocument();
+    expect(screen.queryByText(/o caso continua em Punição/)).toBeNull();
+  });
+
+  it("faltas: diz quantas foram decididas", async () => {
+    http.get.mockResolvedValue(answer(items(1)));
+    await open();
+    await sendAll(1);
+    expect(screen.getByRole("heading", { name: "Pronto: 1 falta decidida." })).toBeInTheDocument();
+    expect(screen.queryByText(/o caso continua em Punição/)).toBeNull();
+  });
 });
 
 describe("antes do botão", () => {
@@ -437,7 +478,7 @@ describe("o envio", () => {
       note: NOTE,
       items: expect.any(Array),
     });
-    expect(screen.getByRole("heading", { name: "Pronto: 12 casos resolvidos." })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Pronto: 12 faltas decididas." })).toHaveFocus();
     expect(line(12)).toHaveTextContent("A decisão ficou registrada em Ocorrências.");
     expect(screen.queryByRole("button", { name: /Tentar de novo/ })).toBeNull();
   });
@@ -490,7 +531,7 @@ describe("o envio", () => {
     );
     await open();
     await sendAll(3);
-    expect(screen.getByRole("heading", { name: "1 de 3 casos resolvidos." })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "1 de 3 faltas decididas." })).toBeInTheDocument();
     expect(line(1)).toHaveTextContent("Não deu para decidir este caso agora. Tente de novo.");
     expect(line(3)).toHaveTextContent("Este caso mudou. Abra e decida um a um.");
     expect(within(line(3)).getByRole("link", { name: /Abrir o caso de Pessoa 3/ })).toHaveAttribute(
@@ -504,7 +545,7 @@ describe("o envio", () => {
     // O que mudou não vai de novo: a versão é a mesma, e a resposta também seria.
     expect(sentItems(1)).toEqual([first]);
     expect(http.post.mock.calls[1][1]).toMatchObject({ choice: "WARNING", note: NOTE });
-    expect(screen.getByRole("heading", { name: "2 de 3 casos resolvidos." })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "2 de 3 faltas decididas." })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Tentar de novo/ })).toBeNull();
   });
 
@@ -541,7 +582,7 @@ describe("o envio", () => {
     await settle();
     expect(sentItems(1)).toEqual(before);
     expect(sentItems(2).map((i) => i.caseId)).toEqual(["caso-6", "caso-7"]);
-    expect(screen.getByRole("heading", { name: "Pronto: 7 casos resolvidos." })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Pronto: 7 faltas decididas." })).toBeInTheDocument();
   });
 
   it("resposta sem um dos casos, ou ilegível: aquele fica sem se saber", async () => {
@@ -602,7 +643,7 @@ describe("o envio", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(text);
     expect(screen.queryByText(/Too Many Requests/)).toBeNull();
     for (const n of [1, 6]) expect(line(n)).toHaveTextContent("Este não foi decidido.");
-    expect(screen.getByRole("heading", { name: "0 de 6 casos resolvidos." })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "0 de 6 faltas decididas." })).toBeInTheDocument();
   });
 
   // Uma leitura com a sessão vencida apaga a sessão e leva ao login (`authed-client.ts`).

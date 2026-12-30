@@ -10,6 +10,7 @@ import type { BatchLine, BatchRun } from "@/modules/admin/application/use-case-b
 import {
   BATCH_TOTAL_CAP,
   type CaseBatchItem,
+  type CaseBatchKind,
 } from "@/modules/admin/infrastructure/case-batch-api";
 import { cn } from "@/lib/utils";
 
@@ -101,6 +102,12 @@ const LINE_ICON = {
   failed: { Icon: AlertTriangle, color: "text-[#b91c1c]" },
 } satisfies Record<BatchLine["state"], unknown>;
 
+/** O que foi feito, e não "caso resolvido": o caso pode ter outra pendência aberta. */
+const DONE: Record<CaseBatchKind, (n: number) => string> = {
+  NO_CONTEST: (n) => plural(n, "falta decidida", "faltas decididas"),
+  TALK_WAITED: (n) => plural(n, "suspensão tirada", "suspensões tiradas"),
+};
+
 export interface BatchResultProps {
   run: BatchRun;
   onRetry: () => void;
@@ -118,8 +125,8 @@ export function BatchResult({ run, onRetry, onReload }: BatchResultProps) {
   }, [sending]);
 
   const done = lines.filter((l) => l.state === "done").length;
-  const solved = plural(lines.length, "caso resolvido", "casos resolvidos");
-  let heading = done === lines.length ? `Pronto: ${solved}.` : `${done} de ${solved}.`;
+  const all = DONE[run.kind](lines.length);
+  let heading = done === lines.length ? `Pronto: ${all}.` : `${done} de ${all}.`;
   if (sending) heading = "Enviando…";
   const shown = sending
     ? lines
@@ -132,6 +139,9 @@ export function BatchResult({ run, onRetry, onReload }: BatchResultProps) {
       </h2>
       <p aria-live="polite">{sending && `${run.sent} de ${run.total}`}</p>
       {sending && <p>Fique nesta tela até terminar. Se sair agora, os que faltam não são enviados.</p>}
+      {!sending && run.kind === "TALK_WAITED" && done > 0 && (
+        <p>Se a falta ainda não foi decidida, o caso continua em Punição.</p>
+      )}
       {run.problem && (
         <p role="alert" className="text-[#b91c1c]">
           {run.problem}
