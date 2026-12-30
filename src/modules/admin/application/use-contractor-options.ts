@@ -105,7 +105,12 @@ export function useContractorNames(ids: readonly string[], source: ContractorSou
       const found = optionOf(id);
       if (found) return contractorLabel(found);
       if (results.some((r) => r.isPending)) return "Carregando empresa…";
-      if (results.some((r) => r.isError)) return "Não conseguimos buscar o nome da empresa";
+      const errors = results.filter((r) => r.isError);
+      // Sem a área de empresas não é falha: tentar de novo não resolve.
+      if (errors.length > 0 && errors.every((r) => apiErrorOf(r.error).status === 403)) {
+        return "Seu acesso não mostra o nome da empresa";
+      }
+      if (errors.length > 0) return "Não conseguimos buscar o nome da empresa";
       return "Empresa não encontrada (pode ter sido excluída)";
     },
     isLoading: results.some((r) => r.isPending),
