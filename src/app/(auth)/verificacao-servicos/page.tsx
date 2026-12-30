@@ -382,7 +382,7 @@ function WhatsAppChipsSection() {
           Nenhum chip retornado pela API.
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2" data-testid="whatsapp-chips">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2" data-testid="whatsapp-chips">
           {(chips.data ?? []).map((chip) => (
             <WhatsAppChipCard key={chip.key} chip={chip} />
           ))}
@@ -654,7 +654,7 @@ export default function VerificacaoServicosPage() {
           </div>
 
           {/* Canais */}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {dados.channels.map((canal) => (
               <ChannelCard key={canal.channel} canal={canal} />
             ))}
@@ -665,7 +665,7 @@ export default function VerificacaoServicosPage() {
           <WhatsAppChipsSection />
 
           {/* Nota + presença */}
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div className="rounded-lg border border-[#e5e5e5] bg-white p-4">
               <div className="mb-2 flex items-center gap-2">
                 <Star className="h-5 w-5 text-[#eca826]" />

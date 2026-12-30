@@ -796,7 +796,7 @@ export default function OperacaoPage() {
         <select
           value={cidade}
           onChange={(e) => setCidade(e.target.value)}
-          className="h-9 px-3 rounded-lg bg-white border border-[#e5e5e5] text-sm text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-[#eca826]/30"
+          className="h-9 max-w-full px-3 rounded-lg bg-white border border-[#e5e5e5] text-sm text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-[#eca826]/30"
         >
           <option value="">Cidade: Todas</option>
           {(m.filterOptions?.cities ?? []).map((c) => (
@@ -808,7 +808,7 @@ export default function OperacaoPage() {
         <select
           value={cargo}
           onChange={(e) => setCargo(e.target.value)}
-          className="h-9 px-3 rounded-lg bg-white border border-[#e5e5e5] text-sm text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-[#eca826]/30"
+          className="h-9 max-w-full px-3 rounded-lg bg-white border border-[#e5e5e5] text-sm text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-[#eca826]/30"
         >
           <option value="">Cargo: Todos</option>
           {(m.filterOptions?.roles ?? []).map((r) => (
