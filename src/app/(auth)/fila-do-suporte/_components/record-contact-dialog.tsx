@@ -37,20 +37,30 @@ const OTHER = "other";
  */
 export function RecordContactDialog({
   caseId,
+  person,
   onClose,
 }: {
   caseId: string;
+  /**
+   * O freelancer que já vem marcado, pelo nome (Central de casos). Se não está na lista da vaga ou
+   * se dois têm o mesmo nome, ninguém vem marcado. Sem o campo, a empresa, como sempre.
+   */
+  person?: string | null;
   onClose: () => void;
 }) {
   const detail = useSupportCase(caseId);
   const record = useRecordSupportContact();
-  const [target, setTarget] = useState<string>(COMPANY);
+  const [picked, setTarget] = useState<string | null>(null);
   const [otherName, setOtherName] = useState("");
   const [channel, setChannel] = useState<SupportContactChannel>("CALL");
   const [result, setResult] = useState<SupportContactResult>("NO_ANSWER");
   const [note, setNote] = useState("");
 
   const people = detail.data?.people ?? [];
+  const named = person?.trim() ? people.filter((p) => p.name?.trim() === person.trim()) : [];
+  const preset =
+    person === undefined ? COMPANY : named.length === 1 ? named[0].candidacyId : "";
+  const target = picked ?? preset;
   const targets = [
     { value: COMPANY, label: "Empresa" },
     ...people.map((p) => ({
@@ -59,10 +69,10 @@ export function RecordContactDialog({
     })),
     { value: OTHER, label: "Outra pessoa" },
   ];
-  const missingName = target === OTHER && !otherName.trim();
+  const incomplete = !target || (target === OTHER && !otherName.trim());
 
   async function submit() {
-    if (missingName) return;
+    if (incomplete) return;
     try {
       await record.mutateAsync({
         id: caseId,
@@ -109,6 +119,9 @@ export function RecordContactDialog({
               value={target}
               onChange={setTarget}
             />
+            {!target && !detail.isLoading && (
+              <p className="mt-2 text-xs text-[#1d1d1b]">Escolha com quem você falou.</p>
+            )}
             {target === OTHER && (
               <Input
                 className="mt-2"
@@ -161,7 +174,7 @@ export function RecordContactDialog({
           <Button variant="outline" onClick={onClose}>
             Cancelar
           </Button>
-          <Button onClick={submit} disabled={record.isPending || missingName}>
+          <Button onClick={submit} disabled={record.isPending || incomplete}>
             {record.isPending && (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             )}

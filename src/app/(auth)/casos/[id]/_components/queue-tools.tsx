@@ -1,0 +1,354 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  CircleArrowUp,
+  Clock,
+  ExternalLink,
+  MessageSquareText,
+  Phone,
+  PhoneCall,
+  ShieldCheck,
+  UserRoundCheck,
+  Wrench,
+  XCircle,
+} from "lucide-react";
+
+import { ApproveOnBehalfDialog } from "@/app/(auth)/fila-do-suporte/_components/approve-on-behalf-dialog";
+import { CaseMessagesDialog } from "@/app/(auth)/fila-do-suporte/_components/case-messages-dialog";
+import { CaseToolsDialog } from "@/app/(auth)/fila-do-suporte/_components/case-tools-dialog";
+import { PrestartKeepDialog } from "@/app/(auth)/fila-do-suporte/_components/prestart-keep-dialog";
+import { RecordContactDialog } from "@/app/(auth)/fila-do-suporte/_components/record-contact-dialog";
+import type { SupportCaseDialog } from "@/app/(auth)/fila-do-suporte/_components/support-case-card";
+import { useNow } from "@/app/(auth)/fila-do-suporte/solicitacoes/_components/use-now";
+import { whatsappLink } from "@/app/(auth)/jobs/_components/support-messages";
+import { Button } from "@/components/ui/button";
+import {
+  callPlan,
+  supportCaseActions,
+  type CallTarget,
+} from "@/modules/admin/application/support-case-actions";
+import {
+  contactsLabel,
+  escalatedLabel,
+  isActive,
+  isSupportQueueDisabled,
+  newsClock,
+  prestartNoReplyView,
+  reserveApprovalSummary,
+} from "@/modules/admin/application/support-queue-presentation";
+import { useSupportCase, useSupportCases } from "@/modules/admin/application/use-support-cases";
+import type { CaseDetail, CaseSignal } from "@/modules/admin/infrastructure/cases-api";
+import type { SupportCaseDetail } from "@/modules/admin/infrastructure/support-cases-api";
+import { useAuth } from "@/modules/auth/application/use-auth";
+import { formatPhoneBr } from "@/lib/utils";
+
+import { LINK_BUTTON, TOUCH } from "../../_components/case-states";
+import { returnFocus, telHref } from "./contact-form";
+
+const QUEUE_SOURCES = ["QUEUE_STAFFING", "QUEUE_PRESENCE"];
+
+/** As pendências da Fila abertas neste caso. Sem a área Vagas, nenhuma: a Fila recusaria tudo. */
+export function useQueueSignals(data: CaseDetail): CaseSignal[] {
+  const allowed = useAuth().hasPermission("JOBS");
+  if (!allowed) return [];
+  return data.stages
+    .flatMap((stage) => stage.signals)
+    .filter((s) => s.state === "OPEN" && QUEUE_SOURCES.includes(s.source));
+}
+
+/**
+ * O caso da Fila que recebe o contato: o da primeira pendência. Nulo com a Fila desligada ou com ele
+ * já fechado lá (a Central leva até 2 minutos para ver): aí o contato fica no próprio caso.
+ */
+export function useQueueContact(signals: CaseSignal[]): string | null {
+  const id = signals[0]?.sourceId ?? null;
+  const { data, error } = useSupportCase(id);
+  if (isSupportQueueDisabled(error) || (data && !isActive(data))) return null;
+  return id;
+}
+
+type ToolDialog = Extract<
+  SupportCaseDialog,
+  "messages" | "contact" | "tools" | "approve" | "prestart-keep"
+>;
+type OpenDialog = (kind: ToolDialog, item: SupportCaseDetail, button: HTMLElement) => void;
+
+export interface QueueToolsProps {
+  signals: CaseSignal[];
+  /** Quando o caso foi lido. As ferramentas são relidas junto com ele. */
+  readAt: number;
+  onReload: () => void;
+}
+
+/** "Ferramentas da vaga": quem chamar e o que a Fila deixa fazer, sem sair do caso. */
+export function QueueTools({ signals, readAt, onReload }: QueueToolsProps) {
+  // Mora aqui, e não em cada pendência: se ela fecha no meio, o que a pessoa escrevia não se perde.
+  const [opened, setOpened] = useState<{ kind: ToolDialog; item: SupportCaseDetail } | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  if (signals.length === 0 && !opened) return null;
+
+  const open: OpenDialog = (kind, item, button) => {
+    opener.current = button;
+    setOpened({ kind, item });
+  };
+  const close = () => {
+    setOpened(null);
+    onReload();
+    returnFocus(opener.current);
+  };
+  return (
+    <>
+      {signals.length > 0 && (
+        <section
+          aria-labelledby="ferramentas-da-vaga"
+          className="space-y-4 border-t border-[#e5e5e5] p-4"
+        >
+          <h2 id="ferramentas-da-vaga" className="text-base font-semibold">
+            Ferramentas da vaga
+          </h2>
+          {signals.map((signal) => (
+            <QueueTool
+              key={signal.id}
+              signal={signal}
+              titled={signals.length > 1}
+              readAt={readAt}
+              onOpen={open}
+            />
+          ))}
+        </section>
+      )}
+      {opened && <ToolDialogs kind={opened.kind} item={opened.item} onClose={close} />}
+    </>
+  );
+}
+
+interface QueueToolProps {
+  signal: CaseSignal;
+  /** Com mais de uma pendência, cada bloco diz de qual é. */
+  titled: boolean;
+  readAt: number;
+  onOpen: OpenDialog;
+}
+
+function QueueTool({ signal, titled, readAt, onOpen }: QueueToolProps) {
+  const query = useSupportCase(signal.sourceId);
+  const { data, error, isError, refetch } = query;
+  const now = useNow(30_000);
+  useEffect(() => {
+    void refetch({ cancelRefetch: false });
+  }, [readAt, refetch]);
+
+  let content;
+  if (data) content = <Tools item={data} now={now} onOpen={onOpen} />;
+  else if (isSupportQueueDisabled(error)) content = <p>A Fila do suporte está desligada.</p>;
+  else if (isError) {
+    content = (
+      <>
+        <p>Não conseguimos carregar as ferramentas desta vaga.</p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Button variant="outline" className={TOUCH} onClick={() => void refetch()}>
+            Tentar de novo
+          </Button>
+          <NewTabLink
+            href={`/fila-do-suporte?caso=${encodeURIComponent(signal.sourceId)}`}
+            label="Abrir na Fila"
+          />
+        </div>
+      </>
+    );
+  } else {
+    content = (
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label="Carregando as ferramentas da vaga"
+        className="h-11 animate-pulse rounded bg-[#e5e5e5] motion-reduce:animate-none"
+      />
+    );
+  }
+  return (
+    <div role="group" aria-label={signal.label} className="space-y-3">
+      {titled && <h3 className="font-semibold">{signal.label}</h3>}
+      {content}
+    </div>
+  );
+}
+
+function NewTabLink({ href, label }: { href: string; label: string }) {
+  return (
+    <Link href={href} target="_blank" rel="noopener" className={`${LINK_BUTTON} gap-1`}>
+      {label}
+      <ExternalLink className="h-4 w-4" aria-hidden="true" />
+      <span className="sr-only"> (abre em outra aba)</span>
+    </Link>
+  );
+}
+
+function Tools({ item, now, onOpen }: { item: SupportCaseDetail; now: Date; onOpen: OpenDialog }) {
+  if (!isActive(item)) {
+    return <p>A Fila já fechou esta parte. Este caso se atualiza aqui em cerca de 2 minutos.</p>;
+  }
+  const can = supportCaseActions(item, now);
+  const { targets, afterwards } = callPlan(item, now);
+  const summary = prestartNoReplyView(item, now)?.summary ?? reserveApprovalSummary(item, now);
+  const escalated = escalatedLabel(item, now);
+  const clock = newsClock(item.newsDueAt, now, item.tzShiftMinutes);
+  const ClockIcon = clock?.late ? XCircle : Clock;
+
+  const button = (kind: ToolDialog, label: string, Icon: typeof Phone, main = false) => (
+    <Button
+      variant={main ? "secondary" : "outline"}
+      className={`h-auto whitespace-normal ${TOUCH}`}
+      onClick={(event) => onOpen(kind, item, event.currentTarget)}
+    >
+      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+      {label}
+    </Button>
+  );
+  return (
+    <>
+      {summary && <p>{summary}</p>}
+      {escalated && (
+        <p className="flex gap-2 font-medium text-[#b91c1c]">
+          <CircleArrowUp className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          {escalated}
+        </p>
+      )}
+      {targets.length > 0 && (
+        <div className="space-y-2">
+          <p className="font-semibold">Quem chamar</p>
+          <ol aria-label="Quem chamar" className="space-y-4">
+            {targets.map((target, i) => (
+              <CallRow
+                key={target.side}
+                target={target}
+                place={targets.length > 1 ? i + 1 : null}
+                vacancyId={item.vacancyId}
+              />
+            ))}
+          </ol>
+          {afterwards && <p>{afterwards}</p>}
+        </div>
+      )}
+      {clock && (
+        <p className={`flex gap-2 ${clock.late ? "text-[#b91c1c]" : ""}`}>
+          <ClockIcon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          {clock.text}
+        </p>
+      )}
+      <p className="text-[#525252]">{contactsLabel(item.contactsCount)}</p>
+      <div className="flex flex-wrap gap-2">
+        {can.keep && button("prestart-keep", "Manter o freelancer", UserRoundCheck, true)}
+        {can.approve && button("approve", "Aprovar em nome da empresa", ShieldCheck, true)}
+        {can.messages && button("messages", "Mensagens prontas", MessageSquareText)}
+        {can.tools && button("tools", "Ações da vaga", Wrench)}
+        {can.contact && button("contact", "Registrar contato", PhoneCall)}
+      </div>
+    </>
+  );
+}
+
+const SIDES = {
+  PROVIDER: { title: "Freelancer", the: "o freelancer" },
+  COMPANY: { title: "Empresa", the: "a empresa" },
+};
+
+/** Quem, o número escrito e os dois jeitos de falar. */
+function CallRow({
+  target,
+  place,
+  vacancyId,
+}: {
+  target: CallTarget;
+  place: number | null;
+  vacancyId: string;
+}) {
+  const { title, the } = SIDES[target.side];
+  const who = target.name ?? the;
+  // Número que não é de celular nem fixo com DDD: sem conversa para abrir.
+  const chat = whatsappLink(target.phone, target.message);
+  return (
+    <li className="space-y-1">
+      <p className="font-medium">{[place, title, target.name].filter(Boolean).join(" · ")}</p>
+      {target.phone ? (
+        <>
+          <p>{formatPhoneBr(target.phone)}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" className={TOUCH}>
+              <a href={telHref(target.phone)} aria-label={`Ligar para ${who}`}>
+                <Phone className="h-4 w-4" aria-hidden="true" />
+                Ligar
+              </a>
+            </Button>
+            {chat && (
+              <Button asChild variant="outline" className={TOUCH}>
+                <a
+                  href={chat}
+                  target="_blank"
+                  rel="noopener"
+                  aria-label={`WhatsApp de ${who} (abre em outra aba)`}
+                >
+                  <MessageSquareText className="h-4 w-4" aria-hidden="true" />
+                  WhatsApp
+                </a>
+              </Button>
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="text-[#525252]">Sem telefone no cadastro.</p>
+          <NewTabLink href={`/jobs?vaga=${encodeURIComponent(vacancyId)}`} label="Abrir a vaga" />
+        </>
+      )}
+      {target.hint && <p className="text-[#525252]">{target.hint}</p>}
+    </li>
+  );
+}
+
+interface ToolDialogProps {
+  kind: ToolDialog;
+  /** O retrato do clique: vale se o caso não puder ser relido. */
+  item: SupportCaseDetail;
+  onClose: () => void;
+}
+
+/** Os quadros da Fila, como ela os abre: com o caso de agora. */
+function ToolDialogs({ kind, item, onClose }: ToolDialogProps) {
+  const current = useSupportCase(item.id).data ?? item;
+  switch (kind) {
+    case "messages":
+      return <MessagesDialog caseId={item.id} onClose={onClose} />;
+    case "contact":
+      return <RecordContactDialog caseId={item.id} onClose={onClose} />;
+    case "tools":
+      return <CaseToolsDialog item={current} onClose={onClose} />;
+    case "prestart-keep":
+      return <PrestartKeepDialog item={current} onClose={onClose} />;
+    case "approve":
+      return (
+        <ApproveOnBehalfDialog
+          vacancyId={item.vacancyId}
+          requestId={item.reserveApproval?.requestId ?? null}
+          tzShiftMinutes={item.tzShiftMinutes}
+          onClose={onClose}
+        />
+      );
+  }
+}
+
+/** O prazo da notícia só vem na lista da Fila, que se relê de 30 em 30 s: só com o quadro aberto. */
+function MessagesDialog({ caseId, onClose }: { caseId: string; onClose: () => void }) {
+  const { user } = useAuth();
+  const { data } = useSupportCases("open", true);
+  return (
+    <CaseMessagesDialog
+      caseId={caseId}
+      myName={user?.name ?? null}
+      firstNewsMinutes={data?.firstNewsMinutes ?? 30}
+      onClose={onClose}
+    />
+  );
+}

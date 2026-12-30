@@ -31,6 +31,7 @@ import { CaseStage } from "./_components/case-stage";
 import { CaseTimeline } from "./_components/case-timeline";
 import { DecisionPanel } from "./_components/decision-panel";
 import { NoteForm, type NoteSeed } from "./_components/note-form";
+import { QueueTools, useQueueContact, useQueueSignals } from "./_components/queue-tools";
 
 /**
  * O caso aberto: quem e o quê, o que cada lado disse, o que falta, a decisão e o histórico. A chave
@@ -101,7 +102,8 @@ function CaseScreen({ id }: { id: string }) {
       data={query.data}
       backHref={backHref}
       nextHref={nextRef.current ? caseHref(nextRef.current.id) : null}
-      staleSince={query.isError ? query.dataUpdatedAt : null}
+      readAt={query.dataUpdatedAt}
+      stale={query.isError}
       onRetry={() => void query.refetch()}
     />
   );
@@ -188,15 +190,19 @@ interface ContentProps {
   data: CaseDetail;
   backHref: string;
   nextHref: string | null;
-  /** A releitura falhou: a hora do que está na tela. */
-  staleSince: number | null;
+  /** A hora do que está na tela. */
+  readAt: number;
+  /** A releitura falhou. */
+  stale: boolean;
   onRetry: () => void;
 }
 
-function CaseContent({ data, backHref, nextHref, staleSince, onRetry }: ContentProps) {
+function CaseContent({ data, backHref, nextHref, readAt, stale, onRetry }: ContentProps) {
   const { user } = useAuth();
   const writes = useCaseWrites(data.case.id);
   const solved = useJustSolved(data);
+  const queueSignals = useQueueSignals(data);
+  const queueCaseId = useQueueContact(queueSignals);
   const [seed, setSeed] = useState<NoteSeed | null>(null);
   // Decidi aqui: o "Pronto" da decisão já diz o resultado e tem o próprio "Próximo caso".
   const [decided, setDecided] = useState(false);
@@ -208,9 +214,9 @@ function CaseContent({ data, backHref, nextHref, staleSince, onRetry }: ContentP
 
   return (
     <article className="mx-auto max-w-5xl break-words text-sm text-[#1d1d1b]">
-      {staleSince !== null && (
+      {stale && (
         <Notice>
-          Não conseguimos atualizar. Você está vendo o caso de {hourLabel(staleSince)}.{" "}
+          Não conseguimos atualizar. Você está vendo o caso de {hourLabel(readAt)}.{" "}
           <button type="button" className={LINK_BUTTON} onClick={onRetry}>
             Tentar de novo
           </button>
@@ -236,8 +242,10 @@ function CaseContent({ data, backHref, nextHref, staleSince, onRetry }: ContentP
           </div>
         )}
       </div>
+      <QueueTools signals={queueSignals} readAt={readAt} onReload={writes.reload} />
       <CaseFacts
         data={data}
+        queueCaseId={queueCaseId}
         onContact={writes.contact}
         onReload={writes.reload}
         onWriteNote={(text) => setSeed((old) => ({ text, key: (old?.key ?? 0) + 1 }))}

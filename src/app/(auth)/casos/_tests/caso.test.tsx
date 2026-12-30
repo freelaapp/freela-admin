@@ -24,6 +24,10 @@ const api = vi.hoisted(() => ({
   getCaseCounts: vi.fn(),
 }));
 vi.mock("@/modules/admin/infrastructure/cases-api", () => ({ ...api, CASE_PAGE_SIZE: 50 }));
+// As ferramentas da Fila têm teste próprio (ferramentas.test.tsx): aqui ficam carregando.
+vi.mock("@/modules/admin/infrastructure/support-cases-api", () => ({
+  getSupportCase: () => new Promise(() => {}),
+}));
 
 const nav = vi.hoisted(() => ({ id: "caso-1", query: "" }));
 vi.mock("next/navigation", () => ({
@@ -82,6 +86,13 @@ const lines = (n: number) =>
     noteErased: false,
     origin: "CASE" as const,
   }));
+
+/** Sem pendência da Fila: com ela, os três botões rápidos viram um (ferramentas.test.tsx). */
+const quickDetail = (over: Parameters<typeof caseDetail>[0] = {}) =>
+  caseDetail({
+    stages: [caseStage({ signals: [caseSignal({ source: "ATTENDANCE_FLOW" })] })],
+    ...over,
+  });
 
 beforeEach(() => {
   qc = new QueryClient();
@@ -147,7 +158,7 @@ describe("caso aberto (fatia 3c)", () => {
 
   it("telefone vazio, sem permissão e conta excluída dizem coisas diferentes", async () => {
     await show(
-      caseDetail({
+      quickDetail({
         case: { contacts: { person: { name: "Freelancer Exemplo", phone: null }, company: null } },
       }),
     );
@@ -158,7 +169,7 @@ describe("caso aberto (fatia 3c)", () => {
     cleanup();
     qc.clear();
     await show(
-      caseDetail({
+      quickDetail({
         case: { contacts: { person: { name: "Conta excluída", phone: null }, company: null } },
       }),
     );
@@ -166,7 +177,7 @@ describe("caso aberto (fatia 3c)", () => {
   });
 
   it("contato em um clique, e o clique duplo manda um só", async () => {
-    await show(caseDetail());
+    await show(quickDetail());
     let done: (value: CaseDetail) => void = () => {};
     api.registerCaseContact.mockReturnValue(new Promise((resolve) => (done = resolve)));
     const company = screen.getByRole("group", { name: "Contato com a empresa" });
@@ -181,7 +192,7 @@ describe("caso aberto (fatia 3c)", () => {
     document.body.tabIndex = -1;
     document.body.focus();
     expect(document.body).toHaveFocus();
-    await act(async () => done(caseDetail({ case: { owner: { adminId: "adm-1", name: "Bruna" } } })));
+    await act(async () => done(quickDetail({ case: { owner: { adminId: "adm-1", name: "Bruna" } } })));
     expect(api.registerCaseContact).toHaveBeenCalledTimes(1);
     expect(api.registerCaseContact).toHaveBeenCalledWith("caso-1", {
       with: "COMPANY",
@@ -201,9 +212,9 @@ describe("caso aberto (fatia 3c)", () => {
 
   it("a hora do contato é a que a API gravou, e não a do aparelho", async () => {
     const old = { ...lines(1)[0], id: "velho", at: "2026-12-29T12:00:00.000Z", text: "falou com a empresa por telefone" };
-    await show(caseDetail({ timeline: [old] }));
+    await show(quickDetail({ timeline: [old] }));
     api.registerCaseContact.mockResolvedValue(
-      caseDetail({
+      quickDetail({
         timeline: [
           { ...old, id: "novo", at: "2026-12-29T17:05:00.000Z", text: "ligou para a empresa e não atenderam" },
           old,
@@ -218,16 +229,16 @@ describe("caso aberto (fatia 3c)", () => {
   });
 
   it("a hora do contato não muda quando a releitura traz outro contato", async () => {
-    await show(caseDetail());
+    await show(quickDetail());
     const mine = { ...lines(1)[0], id: "meu", at: "2026-12-29T17:05:00.000Z", text: "falou com a empresa por telefone" };
-    api.registerCaseContact.mockResolvedValue(caseDetail({ timeline: [mine] }));
+    api.registerCaseContact.mockResolvedValue(quickDetail({ timeline: [mine] }));
     const company = screen.getByRole("group", { name: "Contato com a empresa" });
     fireEvent.click(within(company).getByRole("button", { name: "Falei por telefone" }));
     const sentence = "Registrado: você falou com a empresa às 14h05.";
     expect(await within(company).findByText(sentence)).toBeInTheDocument();
 
     const later = { ...mine, id: "de-outra-pessoa", at: "2026-12-29T18:30:00.000Z", who: "Fulana" };
-    api.getCase.mockResolvedValue(caseDetail({ timeline: [later, mine] }));
+    api.getCase.mockResolvedValue(quickDetail({ timeline: [later, mine] }));
     await comeBack();
     await screen.findAllByText(/Fulana/);
     expect(within(company).getByText(sentence)).toBeInTheDocument();
@@ -237,8 +248,8 @@ describe("caso aberto (fatia 3c)", () => {
     ["Falei no WhatsApp", "WHATSAPP", "TALKED"],
     ["Não atendeu", "CALL", "NO_ANSWER"],
   ])("%s manda o canal e o resultado certos", async (name, channel, result) => {
-    await show(caseDetail());
-    api.registerCaseContact.mockResolvedValue(caseDetail());
+    await show(quickDetail());
+    api.registerCaseContact.mockResolvedValue(quickDetail());
     const group = screen.getByRole("group", { name: "Contato com o freelancer" });
     fireEvent.click(within(group).getByRole("button", { name }));
     await waitFor(() =>
@@ -251,7 +262,7 @@ describe("caso aberto (fatia 3c)", () => {
   });
 
   it("sem internet, o contato não é enviado", async () => {
-    await show(caseDetail());
+    await show(quickDetail());
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     fireEvent.click(screen.getAllByRole("button", { name: "Falei por telefone" })[0]);
     expect(await screen.findByText(/Nada foi enviado/)).toBeInTheDocument();

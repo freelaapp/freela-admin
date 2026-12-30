@@ -25,6 +25,10 @@ const api = vi.hoisted(() => ({
   getCaseCounts: vi.fn(),
 }));
 vi.mock("@/modules/admin/infrastructure/cases-api", () => ({ ...api, CASE_PAGE_SIZE: 50 }));
+// As ferramentas da Fila têm teste próprio (ferramentas.test.tsx): aqui ficam carregando.
+vi.mock("@/modules/admin/infrastructure/support-cases-api", () => ({
+  getSupportCase: () => new Promise(() => {}),
+}));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "caso-1" }),
   useSearchParams: () => new URLSearchParams(),
@@ -356,7 +360,7 @@ describe("decidir Presença (fatia 4b)", () => {
     );
     expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.getByText(/sendo aplicada desde/)).toHaveTextContent("por você");
-    expect(screen.getByText(/Está demorando mais que o normal/)).toBeInTheDocument();
+    expect(await screen.findByText(/Está demorando mais que o normal/)).toBeInTheDocument();
   });
 
   it("deu tudo certo: Pronto, os efeitos e o foco no Próximo caso", async () => {

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { RecordContactDialog } from "@/app/(auth)/fila-do-suporte/_components/record-contact-dialog";
 import { Button } from "@/components/ui/button";
 import { hourLabel, type CaseProblem } from "@/modules/admin/application/cases-presentation";
 import type {
@@ -20,6 +21,11 @@ export interface ContactButtonsProps {
   name: string | null;
   /** Caso sem pessoa: não há telefone a mostrar, e não é falta de acesso. */
   unknown?: boolean;
+  /**
+   * O caso da Fila que recebe o contato. Com ele, os três botões rápidos viram um, que abre o quadro
+   * da Fila: a Central grava só nas tabelas dela, e o relógio da Fila continuaria correndo.
+   */
+  queueCaseId?: string | null;
   /** O histórico do caso: a hora do contato registrado sai da linha que a API gravou. */
   timeline: CaseTimelineItem[];
   onContact: (body: CaseContactBody) => Promise<CaseProblem | null>;
@@ -39,10 +45,16 @@ const SIDES = {
 };
 
 /** `+55` na frente do que vier do cadastro, com ou sem o código do país. */
-function telHref(phone: string): string {
+export function telHref(phone: string): string {
   const digits = phone.replace(/\D/g, "");
   const local = digits.length >= 12 && digits.startsWith("55") ? digits.slice(2) : digits;
   return `tel:+55${local}`;
+}
+
+/** O Dialog não devolve o foco a quem o abriu. Se o botão já não existe, vai para o título do caso. */
+export function returnFocus(button: HTMLElement | null) {
+  const target = button?.isConnected ? button : document.querySelector<HTMLElement>("article h1");
+  target?.focus();
 }
 
 function Phone({ contact, name }: { contact: CaseContactPhone; name: string | null }) {
@@ -59,7 +71,8 @@ function Phone({ contact, name }: { contact: CaseContactPhone; name: string | nu
 
 /** Telefone e o registro do contato em um toque. */
 export function ContactButtons(props: ContactButtonsProps) {
-  const { side, contact, name, unknown, timeline, onContact, onReload, onWriteNote } = props;
+  const { side, contact, name, unknown, queueCaseId, timeline } = props;
+  const { onContact, onReload, onWriteNote } = props;
   const words = SIDES[side];
   // Contato é linha na história e não tem volta: a trava segura o clique duplo.
   const busy = useRef(false);
@@ -112,22 +125,42 @@ export function ContactButtons(props: ContactButtonsProps) {
   }, [saved]);
   const at = done ? hourLabel(done.at ?? saved?.at ?? done.clock) : "";
 
+  // Guardado no clique: se a pendência fecha no meio, o quadro aberto não some.
+  const [recording, setRecording] = useState<string | null>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const closeRecording = () => {
+    setRecording(null);
+    onReload();
+    returnFocus(opener.current);
+  };
+
   return (
     <div role="group" aria-label={words.group} className="space-y-2">
       {!unknown && <Phone contact={contact} name={name} />}
-      <div className="grid grid-cols-2 gap-2">
-        {CHOICES.map((choice) => (
-          <Button
-            key={choice.label}
-            variant="outline"
-            className={`h-auto whitespace-normal ${TOUCH}`}
-            disabled={sending !== null}
-            onClick={(event) => register(choice, event.currentTarget)}
-          >
-            {sending === choice.label ? "Registrando…" : choice.label}
-          </Button>
-        ))}
-      </div>
+      {queueCaseId ? (
+        <Button
+          ref={opener}
+          variant="outline"
+          className={TOUCH}
+          onClick={() => setRecording(queueCaseId)}
+        >
+          Registrar contato
+        </Button>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          {CHOICES.map((choice) => (
+            <Button
+              key={choice.label}
+              variant="outline"
+              className={`h-auto whitespace-normal ${TOUCH}`}
+              disabled={sending !== null}
+              onClick={(event) => register(choice, event.currentTarget)}
+            >
+              {sending === choice.label ? "Registrando…" : choice.label}
+            </Button>
+          ))}
+        </div>
+      )}
       <p role="status">
         {done &&
           (done.talked
@@ -140,6 +173,13 @@ export function ContactButtons(props: ContactButtonsProps) {
         </button>
       )}
       <ProblemNotice problem={problem} onReload={onReload} />
+      {recording && (
+        <RecordContactDialog
+          caseId={recording}
+          person={side === "PROVIDER" ? name : undefined}
+          onClose={closeRecording}
+        />
+      )}
     </div>
   );
 }

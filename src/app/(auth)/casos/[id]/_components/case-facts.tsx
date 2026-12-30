@@ -13,6 +13,8 @@ import { ContactButtons } from "./contact-form";
 
 export interface CaseFactsProps {
   data: CaseDetail;
+  /** O caso da Fila que recebe o contato, ou nulo: o contato fica no caso. */
+  queueCaseId: string | null;
   onContact: (body: CaseContactBody) => Promise<CaseProblem | null>;
   onReload: () => void;
   onWriteNote: (text: string) => void;
@@ -25,11 +27,12 @@ const SIDES: { side: CaseFact["side"]; title: string }[] = [
 ];
 
 /** O que cada lado disse, com o telefone e o contato embaixo de quem tem. */
-export function CaseFacts({ data, onContact, onReload, onWriteNote }: CaseFactsProps) {
+export function CaseFacts(props: CaseFactsProps) {
+  const { data, queueCaseId, onContact, onReload, onWriteNote } = props;
   const { facts } = data;
   const { contacts, person, company, kind } = data.case;
   const now = new Date();
-  const shared = { timeline: data.timeline, onContact, onReload, onWriteNote };
+  const shared = { queueCaseId, timeline: data.timeline, onContact, onReload, onWriteNote };
 
   return (
     <section aria-labelledby="case-facts" className="space-y-3 border-t border-[#e5e5e5] p-4">

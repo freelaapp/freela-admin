@@ -22,6 +22,10 @@ const api = vi.hoisted(() => ({
   getCaseCounts: vi.fn(),
 }));
 vi.mock("@/modules/admin/infrastructure/cases-api", () => ({ ...api, CASE_PAGE_SIZE: 50 }));
+// As ferramentas da Fila têm teste próprio (ferramentas.test.tsx): aqui ficam carregando.
+vi.mock("@/modules/admin/infrastructure/support-cases-api", () => ({
+  getSupportCase: () => new Promise(() => {}),
+}));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "caso-1" }),
   useSearchParams: () => new URLSearchParams(),

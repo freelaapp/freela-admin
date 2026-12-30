@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -21,6 +21,10 @@ const api = vi.hoisted(() => ({
   getCaseCounts: vi.fn(),
 }));
 vi.mock("@/modules/admin/infrastructure/cases-api", () => ({ ...api, CASE_PAGE_SIZE: 50 }));
+// As ferramentas da Fila têm teste próprio (ferramentas.test.tsx): aqui ficam carregando.
+vi.mock("@/modules/admin/infrastructure/support-cases-api", () => ({
+  getSupportCase: () => new Promise(() => {}),
+}));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "caso-1" }),
   useSearchParams: () => new URLSearchParams(),
@@ -196,7 +200,8 @@ describe("falta de gente (fatia 6b)", () => {
 
   it("dois alarmes na vaga: a resposta vale para os dois, sem atalho sobrando", async () => {
     await show(detail({ stages: [stage({ signals: [alarm("al-1"), alarm("al-2")] })] }));
-    expect(screen.getByText(/Alarme al-2/)).toBeInTheDocument();
+    const staffing = within(screen.getByRole("region", { name: "Sem gente" }));
+    expect(staffing.getByText(/Alarme al-2/)).toBeInTheDocument();
     expect(screen.getAllByRole("radio")).toHaveLength(3);
     expect(todayLinks()).toHaveLength(0);
   });
@@ -240,10 +245,10 @@ describe("falta de gente (fatia 6b)", () => {
     expect(todayLinks()).toHaveLength(0);
   });
 
-  it("vaga sem ninguém: a empresa continua com os botões de contato", async () => {
+  it("vaga sem ninguém: dá para registrar o contato com a empresa, e ele vai para a Fila", async () => {
     await show();
-    for (const name of ["Falei por telefone", "Falei no WhatsApp", "Não atendeu"]) {
-      expect(screen.getByRole("button", { name })).toBeInTheDocument();
-    }
+    const company = within(screen.getByRole("group", { name: "Contato com a empresa" }));
+    expect(company.getByRole("link", { name: /^Ligar/ })).toBeInTheDocument();
+    expect(company.getAllByRole("button").map((b) => b.textContent)).toEqual(["Registrar contato"]);
   });
 });
