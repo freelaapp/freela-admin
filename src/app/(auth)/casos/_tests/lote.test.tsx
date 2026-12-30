@@ -243,12 +243,17 @@ describe("a lista", () => {
   });
 
   it.each([
-    ["sem-contestacao", answer([]), "Nenhuma falta sem contestação esperando."],
-    ["conversa", talk([]), "Ninguém espera conversa há 3 dias ou mais."],
-  ])("vazia em %s", async (slug, body, text) => {
+    ["sem-contestacao", answer([]), "Nenhuma falta sem contestação para resolver em lote."],
+    ["conversa", talk([]), "Nenhum suspenso esperando conversa para resolver em lote."],
+  ])("vazia em %s: não diz que não há nenhum, e conta quem fica de fora", async (slug, body, text) => {
     http.get.mockResolvedValue(body);
     await open(`/casos/lote?tipo=${slug}`);
     expect(screen.getByText(text)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Ficam de fora os casos que estão com outra pessoa e os que têm outra pendência aberta, como presença, dinheiro ou contestação\.$/,
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 

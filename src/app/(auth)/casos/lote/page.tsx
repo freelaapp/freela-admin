@@ -32,16 +32,20 @@ import { CasesError, CasesSkeleton, LINK_BUTTON, Notice } from "../_components/c
 import { BatchConfirm } from "./_components/batch-confirm";
 import { BatchList, BatchResult } from "./_components/batch-list";
 
+/** A API corta estes dos dois lotes: sem dizer, a lista vazia pareceria "não há nenhum". */
+const LEFT_OUT =
+  "Ficam de fora os casos que estão com outra pessoa e os que têm outra pendência aberta, como presença, dinheiro ou contestação.";
+
 const KINDS: Record<CaseBatchKind, { label: string; who: string; empty: string }> = {
   NO_CONTEST: {
     label: "Faltas que ninguém contestou",
     who: "Só entram faltas com o prazo de contestar já acabado, que ninguém decidiu e que não deixam a pessoa suspensa agora.",
-    empty: "Nenhuma falta sem contestação esperando.",
+    empty: "Nenhuma falta sem contestação para resolver em lote.",
   },
   TALK_WAITED: {
     label: "Suspensos esperando conversa",
     who: `Só entram suspensões feitas pelo sistema: as que já cumpriram a data e as do 1º turno, que não têm data, depois de ${BATCH_TALK_DAYS} dias.`,
-    empty: `Ninguém espera conversa há ${BATCH_TALK_DAYS} dias ou mais.`,
+    empty: "Nenhum suspenso esperando conversa para resolver em lote.",
   },
 };
 
@@ -141,7 +145,7 @@ function BatchForm({ kind, options, onSubmit }: BatchFormProps) {
   const chosen = items.filter((i) => marked.has(i.signalId));
   return (
     <>
-      <p className="text-[#525252]">{KINDS[kind].who}</p>
+      <p className="text-[#525252]">{`${KINDS[kind].who} ${LEFT_OUT}`}</p>
       {unreadable > 0 && (
         <Notice>
           {plural(unreadable, "caso não pôde ser mostrado", "casos não puderam ser mostrados")}. Se
