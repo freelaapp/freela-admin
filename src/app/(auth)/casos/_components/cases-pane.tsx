@@ -46,7 +46,7 @@ export interface CasesPaneProps {
   search: string;
   q: string;
   list: ReturnType<typeof useCaseList>;
-  /** O caso aberto, quando há. */
+  /** O caso aberto, quando há; "lote" em `/casos/lote`. */
   openId: string | null;
   onChange: (next: Partial<Filters>) => void;
   onSearch: (text: string) => void;
@@ -101,10 +101,15 @@ export function CasesPane(props: CasesPaneProps) {
   const newCount =
     toDoView && !narrowed && !countsQuery.isPlaceholderData ? (counts?.newSince ?? 0) : 0;
 
-  // Voltar do caso: o foco vai para a linha de onde se saiu.
+  // Voltar do caso: o foco vai para a linha de onde se saiu. Do lote: para o link dele, que some em
+  // outro assunto ou com o lote desligado; aí, para o título.
+  const title = useRef<HTMLHeadingElement>(null);
   const previous = useRef(openId);
   useEffect(() => {
-    if (previous.current && !openId) {
+    if (previous.current === "lote" && !openId) {
+      const link = root.current?.querySelector<HTMLElement>("[data-batch-link]");
+      (link ?? title.current)?.focus();
+    } else if (previous.current && !openId) {
       rowsOf(root.current)
         .find((row) => row.dataset.caseId === previous.current)
         ?.focus({ preventScroll: true });
@@ -177,7 +182,13 @@ export function CasesPane(props: CasesPaneProps) {
 
       <header className="space-y-2 p-3 pb-2">
         <div className="flex items-center justify-between gap-2">
-          <h1 className="text-2xl font-bold text-[#1d1d1b]">Casos</h1>
+          <h1
+            ref={title}
+            tabIndex={-1}
+            className="text-2xl font-bold text-[#1d1d1b] focus:outline-none"
+          >
+            Casos
+          </h1>
           <Button variant="outline" className={TOUCH} onClick={refresh} disabled={list.isFetching}>
             Atualizar
           </Button>

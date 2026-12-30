@@ -52,6 +52,8 @@ export function PenaltyShortcuts() {
         <Link
           href={batchHref(filters.topic === "TALK" ? "TALK_WAITED" : "NO_CONTEST", filters)}
           className={LINK_BUTTON}
+          // A volta do lote traz o foco para cá (`cases-pane.tsx`).
+          data-batch-link
         >
           Resolver vários de uma vez
           <span aria-hidden="true" className="ml-1">

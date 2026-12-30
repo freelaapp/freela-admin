@@ -27,7 +27,7 @@ const nav = vi.hoisted(() => ({ url: "/casos/lote" }));
 vi.mock("next/navigation", () => ({
   usePathname: () => nav.url.split("?")[0],
   useSearchParams: () => new URLSearchParams(nav.url.split("?")[1] ?? ""),
-  useSelectedLayoutSegment: () => null,
+  useSelectedLayoutSegment: () => nav.url.split("?")[0].split("/")[2] ?? null,
   useRouter: () => ({ replace: vi.fn() }),
 }));
 const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
@@ -756,17 +756,19 @@ describe("o envio", () => {
 
 describe("o link em Punição", () => {
   const link = () => screen.queryByRole("link", { name: "Resolver vários de uma vez" });
+  const list = () => (
+    <QueryClientProvider client={qc}>
+      <CasesLayout>
+        <p>coluna do caso</p>
+      </CasesLayout>
+    </QueryClientProvider>
+  );
   async function openList(url: string) {
     nav.url = url;
-    render(
-      <QueryClientProvider client={qc}>
-        <CasesLayout>
-          <p>coluna do caso</p>
-        </CasesLayout>
-      </QueryClientProvider>,
-    );
+    const view = render(list());
     await waitFor(() => expect(screen.queryByLabelText("Carregando os casos")).toBeNull());
     await settle();
+    return view;
   }
 
   it("aparece quando a rota responde, e guarda os filtros da lista", async () => {
@@ -783,6 +785,18 @@ describe("o link em Punição", () => {
       "href",
       "/casos/lote?assunto=punicao&pergunta=conversa&tipo=conversa",
     );
+  });
+
+  // Abaixo de 1280 px o lote cobre a lista: na volta, o foco não pode ir para o começo da página.
+  it.each([
+    ["de Punição: o foco volta para o link", "assunto=punicao", link],
+    ["de outro assunto, sem o link: vai para o título", "assunto=presenca", () => screen.getByRole("heading", { name: "Casos" })],
+  ])("voltar do lote para a lista %s", async (_name, filters, target) => {
+    const view = await openList(`/casos/lote?${filters}&tipo=sem-contestacao`);
+    expect(target()).not.toHaveFocus();
+    nav.url = `/casos?${filters}`;
+    view.rerender(list());
+    expect(target()).toHaveFocus();
   });
 
   it.each([
