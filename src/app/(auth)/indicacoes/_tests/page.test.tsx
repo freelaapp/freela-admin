@@ -141,7 +141,7 @@ describe("IndicacoesPage — aba Indicações", () => {
 
     expect(await screen.findByRole("link", { name: "Abrir em Usuários" })).toHaveAttribute(
       "href",
-      "/usuarios?busca=beatriz%40x.com",
+      "/usuarios",
     );
   });
 });

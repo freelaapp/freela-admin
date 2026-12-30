@@ -20,6 +20,7 @@ import {
   type AdminSearchResponse,
 } from "@/modules/admin/infrastructure/admin-lists-api";
 import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
+import { searchLink, type SearchLink } from "@/modules/shared/application/search-handoff";
 import { classifySearch } from "@/modules/shared/application/use-server-table";
 import { noMatchHint } from "@/modules/shared/domain/server-list-texts";
 
@@ -28,20 +29,17 @@ const MAX_LENGTH = 80;
 /** O mínimo da API (`SEARCH_TOO_SHORT`). */
 const MIN = { letters: 3, digits: 4 };
 
-const listPath = (path: string, param: string) => (term: string) =>
-  `${path}?${new URLSearchParams({ [param]: term })}`;
-
-/** Na ordem da tela. `list` = a lista que lê a busca do endereço; vaga abre pelo código. */
-const GROUPS: { key: AdminSearchGroup; label: string; list?: (term: string) => string }[] = [
-  { key: "contractors", label: "Empresas", list: listPath("/empresas", "q") },
-  { key: "freelancers", label: "Freelancers", list: listPath("/freelancers", "q") },
+/** Na ordem da tela. `list` = abre a lista buscando o termo; vaga abre pelo código. */
+const GROUPS: { key: AdminSearchGroup; label: string; list?: (term: string) => SearchLink }[] = [
+  { key: "contractors", label: "Empresas", list: (term) => searchLink("/empresas", "q", term) },
+  { key: "freelancers", label: "Freelancers", list: (term) => searchLink("/freelancers", "q", term) },
   { key: "vacancies", label: "Vagas" },
-  { key: "users", label: "Usuários", list: listPath("/usuarios", "busca") },
+  { key: "users", label: "Usuários", list: (term) => searchLink("/usuarios", "busca", term) },
 ];
 
 interface Option {
   id: string;
-  href: string;
+  link: SearchLink;
   title: string;
   subtitle?: string | null;
   seeAll?: boolean;
@@ -86,14 +84,14 @@ function groupsOf(response: AdminSearchResponse, term: string, pathname: string,
         id: `${prefix}-${key}-${hit.id}`,
         title: hit.title,
         subtitle: hit.subtitle,
-        href: list
+        link: list
           ? list(termFor(hit.title, term))
-          : `/jobs?vaga=${encodeURIComponent(hit.id)}`,
+          : { href: `/jobs?vaga=${encodeURIComponent(hit.id)}`, onClick: () => {} },
         reload: !list && pathname === "/jobs",
       };
     });
     if (list) {
-      options.push({ id: `${prefix}-${key}-all`, title: `Ver todos em ${label}`, href: list(term), seeAll: true });
+      options.push({ id: `${prefix}-${key}-all`, title: `Ver todos em ${label}`, link: list(term), seeAll: true });
     }
     return [{ key, label, options }];
   });
@@ -177,6 +175,7 @@ export function AdminSearchBox() {
   };
 
   const picked = (option: Option) => (e: React.MouseEvent) => {
+    option.link.onClick(e);
     // Em outra aba a pessoa continua aqui. E link fora da tela não navega: quando vai recarregar,
     // a caixa fica como está.
     if (e.ctrlKey || e.metaKey || e.shiftKey || option.reload) return;
@@ -190,7 +189,7 @@ export function AdminSearchBox() {
       role: "option",
       "aria-selected": option.id === activeOption?.id,
       tabIndex: -1,
-      href: option.href,
+      href: option.link.href,
       onClick: picked(option),
       className: cn(
         "flex min-h-11 flex-col justify-center rounded-md px-3 py-1.5 text-sm text-[#1d1d1b] hover:bg-[#f7f7f7]",

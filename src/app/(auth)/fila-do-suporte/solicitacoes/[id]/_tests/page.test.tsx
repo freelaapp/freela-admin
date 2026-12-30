@@ -40,6 +40,7 @@ vi.mock("@/modules/admin/infrastructure/support-requests-api", () => ({
 }));
 
 import { toast } from "sonner";
+import { takeSearch } from "@/modules/shared/application/search-handoff";
 import {
   closeSupportRequest,
   getCompanyPublishedVacancies,
@@ -569,10 +570,11 @@ describe("Solicitação (admin): painel da pessoa", () => {
     );
     expect(who).toHaveTextContent("Campinas / SP");
     expect(who).toHaveTextContent("Conta ativa · Cadastro em 12/03/2026");
-    expect(within(who).getByRole("link", { name: "Abrir o cadastro" })).toHaveAttribute(
-      "href",
-      "/usuarios?busca=ana%40exemplo.com",
-    );
+    // O e-mail não vai no endereço: a lista o recebe pela memória da página.
+    const profile = within(who).getByRole("link", { name: "Abrir o cadastro" });
+    expect(profile).toHaveAttribute("href", "/usuarios");
+    fireEvent.click(profile);
+    expect(takeSearch("/usuarios")).toBe("ana@exemplo.com");
   });
 
   it("cadastro incompleto: diz o que falta; sem a permissão de Usuários, não oferece o link do cadastro", async () => {

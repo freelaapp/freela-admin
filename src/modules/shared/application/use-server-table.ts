@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import type { AdminListPage, AdminListTotal } from "../domain/server-list";
 import type { ListFailureKind } from "../domain/server-list-texts";
+import { onSearchHandOff, peekSearch, takeSearch } from "./search-handoff";
 
 export type { ListFailureKind };
 
@@ -167,7 +168,13 @@ export function useServerTable<Row, Filters extends Record<string, string | unde
     return { filters, sort, q, dropped };
   };
 
-  const [initial] = useState(() => readUrl(syncUrl ? urlQuery : ""));
+  // Telefone, documento e e-mail não vêm no endereço: ver `search-handoff.ts`.
+  const receivesSearch = searchable && syncUrl;
+  const [initial] = useState(() => {
+    const fromUrl = readUrl(syncUrl ? urlQuery : "");
+    const handed = receivesSearch ? peekSearch(pathname)?.slice(0, SEARCH_MAX_LENGTH) : undefined;
+    return { ...fromUrl, q: fromUrl.q ?? handed };
+  });
   const [state, setState] = useState(() => ({
     filters: initial.filters,
     sort: initial.sort,
@@ -212,6 +219,17 @@ export function useServerTable<Row, Filters extends Record<string, string | unde
     if (next.dropped.length) setDropped(next.dropped);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só o endereço dispara a releitura
   }, [urlQuery, syncUrl]);
+
+  useEffect(() => {
+    if (!receivesSearch) return;
+    // A que estava à espera já entrou no estado inicial.
+    takeSearch(pathname);
+    return onSearchHandOff(() => {
+      const term = takeSearch(pathname)?.slice(0, SEARCH_MAX_LENGTH);
+      // O link não traz filtro nem ordem: solta os daqui já, sem esperar o endereço mudar.
+      if (term !== undefined) setState({ filters: {}, sort: undefined, input: term, applied: term });
+    });
+  }, [receivesSearch, pathname]);
 
   // Valor que não existe sai também do endereço (o aviso fica na tela).
   useEffect(() => {

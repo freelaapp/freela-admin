@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { formatInstantDate } from "@/lib/date.utils";
+import { searchLink, type SearchLink } from "@/modules/shared/application/search-handoff";
 import type {
   ReferralItem,
   ReferralPendingReason,
@@ -80,9 +81,9 @@ function deadlineRule(reason: ReferralPendingReason | null): CheckState {
 }
 
 /** Link para a lista de Usuários já filtrada — a única que mostra todo cadastro. */
-function usersHref(item: ReferralItem): string | null {
+function usersLink(item: ReferralItem): SearchLink | null {
   const term = item.referred?.email ?? item.referred?.phone;
-  return term ? `/usuarios?busca=${encodeURIComponent(term)}` : null;
+  return term ? searchLink("/usuarios", "busca", term) : null;
 }
 
 export function ReferralDetailDialog({
@@ -97,7 +98,7 @@ export function ReferralDetailDialog({
   const situation = describeSituation(item);
   const step = account ? empresaStepIndex(account.stage) : null;
   const first = account?.firstCompletedJob ?? null;
-  const href = usersHref(item);
+  const link = usersLink(item);
 
   // Etapas do caminho da empresa até a recompensa. Para quem saiu do caminho
   // (freelancer, Em Casa) a lista mostra onde parou e por que não conta.
@@ -237,9 +238,9 @@ export function ReferralDetailDialog({
         </section>
 
         <DialogFooter className="mt-4 flex-wrap gap-2">
-          {href && (
+          {link && (
             <Button asChild variant="outline">
-              <Link href={href}>Abrir em Usuários</Link>
+              <Link {...link}>Abrir em Usuários</Link>
             </Button>
           )}
           <Button onClick={onClose}>Fechar</Button>

@@ -4,6 +4,7 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AdminListPage } from "../domain/server-list";
+import { peekSearch, searchLink, takeSearch } from "./search-handoff";
 import { useServerTable, type UseServerTableOptions } from "./use-server-table";
 
 /** Endereço de mentira: `router.replace` atualiza o que `useSearchParams` devolve, como no Next. */
@@ -346,6 +347,91 @@ describe("useServerTable — busca", () => {
     act(() => nav.replace("/lista?q=joana"));
     await waitFor(() => expect(view.lastParams().q).toBe("joana"));
     expect(view.result.current.search.value).toBe("joana");
+  });
+});
+
+describe("useServerTable — busca que chega sem passar pelo endereço (telefone, documento, e-mail)", () => {
+  const handOff = (term: string, path = "/lista") =>
+    searchLink(path, "q", term).onClick({
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      altKey: false,
+      defaultPrevented: false,
+    });
+
+  beforeEach(() => {
+    nav.state.query = "";
+  });
+  afterEach(() => {
+    cleanup();
+    takeSearch("/lista");
+    takeSearch("/outra");
+  });
+
+  it("abre já buscando, mostra o termo no campo, não o põe no endereço e o esquece", async () => {
+    handOff("11988887777");
+    const view = setup();
+    await loaded(view, 50);
+    expect(view.fetchPage).toHaveBeenCalledTimes(1);
+    expect(view.lastParams()).toEqual({ limit: 50, q: "11988887777" });
+    expect(view.result.current.search.value).toBe("11988887777");
+    expect(nav.state.query).toBe("");
+    expect(peekSearch("/lista")).toBeUndefined();
+
+    view.unmount();
+    const again = setup();
+    await loaded(again, 50);
+    expect(again.lastParams()).toEqual({ limit: 50 });
+  });
+
+  it("na mesma tela: troca a busca e solta os filtros num pedido só", async () => {
+    nav.state.query = "status=active&sort=createdAt";
+    const view = setup();
+    await loaded(view, 50);
+    view.fetchPage.mockClear();
+
+    act(() => handOff("ana@exemplo.com"));
+    act(() => nav.replace("/lista"));
+
+    await waitFor(() => expect(view.lastParams()).toEqual({ limit: 50, q: "ana@exemplo.com" }));
+    expect(view.fetchPage).toHaveBeenCalledTimes(1);
+    expect(view.result.current.search.value).toBe("ana@exemplo.com");
+    expect(view.result.current.filters).toEqual({});
+  });
+
+  it("na mesma tela, sem nada no endereço: o segundo resultado também entra", async () => {
+    const view = setup();
+    await loaded(view, 50);
+    act(() => handOff("11988887777"));
+    await waitFor(() => expect(view.lastParams().q).toBe("11988887777"));
+    act(() => handOff("11977776666"));
+    await waitFor(() => expect(view.lastParams().q).toBe("11977776666"));
+    expect(view.result.current.search.value).toBe("11977776666");
+  });
+
+  it("a busca do endereço vale mais que uma guardada e não usada", async () => {
+    handOff("11988887777");
+    nav.state.query = "q=joana";
+    const view = setup();
+    await loaded(view, 50);
+    expect(view.lastParams().q).toBe("joana");
+    expect(peekSearch("/lista")).toBeUndefined();
+  });
+
+  it("a de outra tela e a tabela dentro de diálogo não pegam", async () => {
+    handOff("11988887777", "/outra");
+    const other = setup();
+    await loaded(other, 50);
+    expect(other.lastParams()).toEqual({ limit: 50 });
+    expect(peekSearch("/outra")).toBe("11988887777");
+    other.unmount();
+
+    handOff("11988887777");
+    const inDialog = setup(vi.fn(twoPages), { syncUrl: false });
+    await loaded(inDialog, 50);
+    expect(inDialog.lastParams()).toEqual({ limit: 50 });
+    expect(peekSearch("/lista")).toBe("11988887777");
   });
 });
 

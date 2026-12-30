@@ -26,6 +26,7 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("@/modules/admin/infrastructure/admin-lists-api", () => api);
 
+import { peekSearch, takeSearch } from "@/modules/shared/application/search-handoff";
 import { AdminSearchBox } from "./admin-search-box";
 
 type Hit = { id: string; title: string; subtitle: string | null };
@@ -148,17 +149,32 @@ describe("busca do topo: o que mostra", () => {
     ["ana@exemplo", "Ana Modelo"],
     // Números procuram documento ou telefone, mesmo quando o nome também os tem.
     ["1900", "Bar 1900"],
-  ])("achado por %s: o resultado abre a lista com o que foi digitado", async (typed, name) => {
+  ])("achado por %s: abre a lista com o que foi digitado, sem pôr isso no endereço", async (typed, name) => {
     api.getAdminSearch.mockResolvedValue(answer({ freelancers: [{ id: "p1", title: name, subtitle: null }] }));
     mount();
     type(typed);
     fireEvent.keyDown(input(), { key: "Enter" });
     await wait();
 
-    expect(option(new RegExp(`^${name}`))).toHaveAttribute(
-      "href",
-      `/freelancers?${new URLSearchParams({ q: typed })}`,
-    );
+    for (const found of [new RegExp(`^${name}`), /Ver todos em Freelancers/]) {
+      expect(option(found)).toHaveAttribute("href", "/freelancers");
+    }
+    // Em outra aba a busca não vai junto: nada fica guardado aqui.
+    fireEvent.click(option(new RegExp(`^${name}`)), { ctrlKey: true });
+    expect(peekSearch("/freelancers")).toBeUndefined();
+
+    fireEvent.click(option(new RegExp(`^${name}`)));
+    expect(nav.followed.at(-1)).toBe("/freelancers");
+    expect(takeSearch("/freelancers")).toBe(typed);
+    expect(input()).toHaveValue("");
+  });
+
+  it("achado por telefone em Usuários: 'Ver todos' também leva o termo pela memória", async () => {
+    mount();
+    await search("(11) 98888");
+    fireEvent.click(option(/Ver todos em Usuários/));
+    expect(nav.followed).toEqual(["/usuarios"]);
+    expect(takeSearch("/usuarios")).toBe("(11) 98888");
   });
 
   it("grupo sem acesso é dito; grupo vazio com acesso vira 'Nada em'", async () => {

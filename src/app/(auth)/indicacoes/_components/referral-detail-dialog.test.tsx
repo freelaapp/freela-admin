@@ -1,7 +1,8 @@
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { takeSearch } from "@/modules/shared/application/search-handoff";
 import type { ReferralItem } from "@/modules/admin/infrastructure/referrals-api";
 import { ReferralDetailDialog } from "./referral-detail-dialog";
 
@@ -51,10 +52,11 @@ describe("ReferralDetailDialog", () => {
     expect(screen.getByText(/Jardineiro · R\$\s?4,80/)).toBeInTheDocument();
     expect(screen.getByText("Bar Teste · Jundiaí")).toBeInTheDocument();
     expect(screen.getByText("(não confirmado)")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Abrir em Usuários" })).toHaveAttribute(
-      "href",
-      "/usuarios?busca=teste%40x.com",
-    );
+    // O e-mail não vai no endereço: a lista o recebe pela memória da página.
+    const users = screen.getByRole("link", { name: "Abrir em Usuários" });
+    expect(users).toHaveAttribute("href", "/usuarios");
+    fireEvent.click(users);
+    expect(takeSearch("/usuarios")).toBe("teste@x.com");
   });
 
   it("as regras seguem o motivo da API, não só o 1º serviço concluído", () => {

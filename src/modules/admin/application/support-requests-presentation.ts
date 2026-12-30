@@ -1,4 +1,5 @@
 import { formatInstantDate, formatVacancyDate, formatVacancyTime } from "@/lib/date.utils";
+import { searchLink, type SearchLink } from "@/modules/shared/application/search-handoff";
 import { apiErrorOf } from "../infrastructure/api-error";
 import type {
   PublishedCompany,
@@ -281,11 +282,11 @@ export function registeredLabel(registeredAt: string | null): string | null {
  * O cadastro da pessoa em Usuários, já filtrado pelo e-mail (ou pelo telefone): é a lista que mostra
  * todo cadastro. Nulo sem e-mail e sem telefone.
  */
-export function requesterProfileHref(
+export function requesterProfileLink(
   requester: Pick<SupportRequester, "email" | "phone">,
-): string | null {
+): SearchLink | null {
   const term = requester.email?.trim() || requester.phone?.trim();
-  return term ? `/usuarios?busca=${encodeURIComponent(term)}` : null;
+  return term ? searchLink("/usuarios", "busca", term) : null;
 }
 
 /** A vaga aberta em Vagas Empresa (o mesmo link de "Abrir a vaga" da Fila). */

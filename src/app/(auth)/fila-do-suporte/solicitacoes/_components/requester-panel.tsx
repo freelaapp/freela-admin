@@ -29,7 +29,7 @@ import {
   registeredLabel,
   requesterNameLabel,
   requesterPlaceLabel,
-  requesterProfileHref,
+  requesterProfileLink,
   requesterRoleLabel,
 } from "@/modules/admin/application/support-requests-presentation";
 
@@ -63,7 +63,7 @@ export function RequesterPanel({
   const account = accountStatusLabel(requester);
   const registered = registeredLabel(requester.registeredAt);
   // O cadastro abre em Usuários, que tem permissão própria: sem ela o link só levaria de volta ao início.
-  const profileHref = hasPermission("USERS") ? requesterProfileHref(requester) : null;
+  const profileLink = hasPermission("USERS") ? requesterProfileLink(requester) : null;
 
   return (
     <aside aria-label="Dados da pessoa" className="grid min-w-0 gap-3">
@@ -126,8 +126,8 @@ export function RequesterPanel({
           </p>
         )}
 
-        {profileHref && (
-          <Link href={profileHref} className={`mt-2 inline-flex min-h-9 items-center gap-1 text-sm ${LINK}`}>
+        {profileLink && (
+          <Link {...profileLink} className={`mt-2 inline-flex min-h-9 items-center gap-1 text-sm ${LINK}`}>
             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             Abrir o cadastro
           </Link>

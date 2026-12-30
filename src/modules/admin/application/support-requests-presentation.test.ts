@@ -1,6 +1,7 @@
 import { AxiosError, AxiosHeaders } from "axios";
 import { describe, expect, it } from "vitest";
 
+import { takeSearch } from "@/modules/shared/application/search-handoff";
 import {
   SUPPORT_REQUEST_ALREADY_CLOSED,
   accountStatusLabel,
@@ -27,7 +28,7 @@ import {
   requesterKindLabel,
   requesterNameLabel,
   requesterPlaceLabel,
-  requesterProfileHref,
+  requesterProfileLink,
   requesterRoleLabel,
   supportRequestEmptyLabel,
   supportRequestStatusLabel,
@@ -271,11 +272,15 @@ describe("painel da pessoa", () => {
   });
 
   it("link do cadastro: Usuários filtrado pelo e-mail; sem e-mail, pelo telefone; sem os dois, nada", () => {
-    expect(requesterProfileHref(supportRequester())).toBe("/usuarios?busca=ana%40exemplo.com");
-    expect(requesterProfileHref(supportRequester({ email: null }))).toBe(
-      "/usuarios?busca=%2B5511988887777",
-    );
-    expect(requesterProfileHref(supportRequester({ email: null, phone: null }))).toBeNull();
+    const opened = (requester: ReturnType<typeof supportRequester>) => {
+      const link = requesterProfileLink(requester)!;
+      link.onClick({ ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, defaultPrevented: false });
+      return [link.href, takeSearch("/usuarios")];
+    };
+    // Nem o e-mail nem o telefone vão no endereço.
+    expect(opened(supportRequester())).toEqual(["/usuarios", "ana@exemplo.com"]);
+    expect(opened(supportRequester({ email: null }))).toEqual(["/usuarios", "+5511988887777"]);
+    expect(requesterProfileLink(supportRequester({ email: null, phone: null }))).toBeNull();
   });
 });
 
