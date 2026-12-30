@@ -15,6 +15,10 @@ const api = vi.hoisted(() => ({ listCases: vi.fn(), getCaseCounts: vi.fn() }));
 vi.mock("@/modules/admin/infrastructure/cases-api", () => ({ ...api, CASE_PAGE_SIZE: 50 }));
 const suspensions = vi.hoisted(() => ({ listSuspensions: vi.fn() }));
 vi.mock("@/modules/admin/infrastructure/suspensions-api", () => suspensions);
+// O lote tem teste próprio (`lote.test.tsx`): aqui a rota dele não responde.
+vi.mock("@/modules/admin/infrastructure/case-batch-api", () => ({
+  getCaseBatchOptions: vi.fn().mockRejectedValue(new Error("desligado")),
+}));
 
 const nav = vi.hoisted(() => ({ url: "/casos" }));
 vi.mock("next/navigation", () => ({
