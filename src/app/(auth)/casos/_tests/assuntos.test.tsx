@@ -94,6 +94,8 @@ describe("assuntos", () => {
       "Dinheiro 2",
       "Conversas 1",
     ]);
+    // Todo número da tela diz o que é.
+    expect(screen.getByText(/^Urgente: é para agora ou passou do prazo/)).toBeInTheDocument();
     // Fora do quadro "Buscar e filtrar", que no celular começa fechado, e acima dele.
     const filter = screen.getByRole("button", { name: "Buscar e filtrar" });
     expect(group("Assunto").closest(".hidden")).toBeNull();
@@ -235,6 +237,7 @@ describe("perguntas do assunto aberto", () => {
     api.getCaseCounts.mockResolvedValue(caseCounts());
     await open("/casos?assunto=punicao");
     expect(names("Assunto")).toContain("Punição 7");
+    expect(screen.queryByText(/^Urgente:/)).toBeNull();
     expect(screen.getByText("Faltas a decidir, contestações e suspensões.")).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Pergunta" })).toBeNull();
   });

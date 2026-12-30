@@ -198,6 +198,9 @@ export function CasesPane(props: CasesPaneProps) {
             <details className="text-sm sm:text-xs text-[#737373]">
               <summary className="cursor-pointer py-3 lg:py-0">De onde vêm estes números</summary>
               <p>{counts.howItCounts}</p>
+              {counts.lateByGroup && (
+                <p>Urgente: é para agora ou passou do prazo. Cada caso conta uma vez.</p>
+              )}
               <p>Atualizado às {hourLabel(counts.calculatedAt)}.</p>
             </details>
           </>
