@@ -1,9 +1,12 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { Inbox } from "lucide-react";
 
+import { WhenQueryClient } from "@/components/shared/when-query-client";
 import { isCasesUnavailable } from "@/modules/admin/application/cases-presentation";
+import { replacedScreenOf } from "@/modules/admin/application/replaced-screens";
 import { useCaseCounts } from "@/modules/admin/application/use-cases";
 import { useAuth } from "@/modules/auth/application/use-auth";
 import { CASES_PERMISSIONS } from "@/modules/auth/domain/permissions";
@@ -11,9 +14,10 @@ import { cn } from "@/lib/utils";
 
 /**
  * "Casos" no menu e no topo. Os dois só aparecem depois da primeira resposta boa da API; erro de rede
- * depois disso não esconde, e o 404 (Central desligada) esconde.
+ * depois disso não esconde, e o 404 (Central desligada) esconde. O menu antigo e a faixa de volta
+ * seguem a mesma resposta: nulo é "a Central não está respondendo".
  */
-function useToDo(): { toDo: number; how: string } | null {
+export function useToDo(): { toDo: number; how: string } | null {
   const { hasPermission } = useAuth();
   const query = useCaseCounts(CASES_PERMISSIONS.some((p) => hasPermission(p)));
   if (!query.data || isCasesUnavailable(query.error)) return null;
@@ -36,6 +40,19 @@ function Pill({ count, how, className }: { count: number; how: string; className
   );
 }
 
+/** Um dos cinco itens que viraram Casos: fica no menu enquanto "Casos" não aparece. */
+export function ReplacedByCases({ children }: { children: ReactNode }) {
+  return (
+    <WhenQueryClient fallback={children}>
+      <WithoutCases>{children}</WithoutCases>
+    </WhenQueryClient>
+  );
+}
+
+function WithoutCases({ children }: { children: ReactNode }) {
+  return useToDo() ? null : <>{children}</>;
+}
+
 export function CasesNavItem({
   pathname,
   onNavigate,
@@ -45,8 +62,9 @@ export function CasesNavItem({
 }) {
   const data = useToDo();
   if (!data) return null;
-  // Diferente dos outros itens, fica aceso também dentro de um caso.
-  const active = pathname === "/casos" || pathname.startsWith("/casos/");
+  // Diferente dos outros itens, fica aceso também dentro de um caso e nas telas que ele substituiu.
+  const active =
+    pathname === "/casos" || pathname.startsWith("/casos/") || replacedScreenOf(pathname) !== null;
   return (
     <Link
       href="/casos"

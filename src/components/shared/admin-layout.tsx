@@ -57,11 +57,12 @@ import {
   MessagesSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { CasesNavItem, CasesShortcut } from "@/components/shared/cases-nav";
+import { CasesNavItem, CasesShortcut, ReplacedByCases } from "@/components/shared/cases-nav";
 import { hasNavCount, NavCount } from "@/components/shared/nav-count";
 import { AdminSearchBox } from "@/components/shared/admin-search-box";
 import { WhenQueryClient } from "@/components/shared/when-query-client";
 import { useMapEnabled } from "@/modules/admin/application/use-map-enabled";
+import { REPLACED_SCREENS } from "@/modules/admin/application/replaced-screens";
 import { useAddressReviewEnabled } from "@/modules/admin/application/use-address-review";
 import { useSupportRequestsEnabled } from "@/modules/admin/application/use-support-requests";
 import { useNewVacancyChime } from "@/modules/admin/application/use-new-vacancy-chime";
@@ -83,6 +84,7 @@ import { CASES_PERMISSIONS } from "@/modules/auth/domain/permissions";
 const navItems: NavItem[] = [
   { label: "Dashboard", icon: LayoutDashboard, path: "/dashboard" },
   // Central de casos: o item se desenha sozinho (`CasesNavItem`) e só aparece com a Central ligada.
+  // Quando ele aparece, somem os cinco itens de `REPLACED_SCREENS`.
   { label: "Casos", icon: Inbox, path: "/casos", permissionAny: CASES_PERMISSIONS },
   { label: "Engajamento", icon: Activity, path: "/engajamento" },
   { label: "Freelancers", icon: Users, path: "/freelancers", permission: "FREELANCERS" },
@@ -357,7 +359,7 @@ export function AdminLayout({
                 </WhenQueryClient>
               );
             }
-            return (
+            const link = (
               <Link
                 key={item.path}
                 href={item.path}
@@ -382,6 +384,11 @@ export function AdminLayout({
                   </WhenQueryClient>
                 )}
               </Link>
+            );
+            return REPLACED_SCREENS.some(({ path }) => path === item.path) ? (
+              <ReplacedByCases key={item.path}>{link}</ReplacedByCases>
+            ) : (
+              link
             );
           })}
         </nav>

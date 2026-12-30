@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AxiosError, AxiosHeaders } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -157,5 +157,116 @@ describe("menu do painel: Casos (fatia 3b)", () => {
     renderLayout();
     expect(api.getCaseCounts).not.toHaveBeenCalled();
     expect(shortcut()).toBeNull();
+  });
+});
+
+const REPLACED = [
+  "/suspensoes",
+  "/ocorrencias",
+  "/fila-do-suporte",
+  "/fila-do-suporte/solicitacoes",
+  "/contestacoes",
+];
+const COUNTS_KEY = { queryKey: ["admin", "cases", "counts"] };
+/** Os que estão no menu, dos cinco, na ordem do menu. */
+const replacedInMenu = () =>
+  [...document.querySelectorAll("nav a")]
+    .map((a) => a.getAttribute("href") ?? "")
+    .filter((href) => REPLACED.includes(href));
+
+describe("menu único: os cinco itens que viraram Casos", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    cleanup();
+  });
+  beforeEach(() => {
+    nav.pathname = "/dashboard";
+    auth.permissions = ["JOBS", "FREELANCERS", "FINANCE"];
+    api.getCaseCounts.mockReset().mockResolvedValue(caseCounts({ toDo: 96 }));
+  });
+
+  it("carregando ficam; com a primeira resposta boa, os cinco somem e só eles", async () => {
+    let answer: (value: unknown) => void = () => {};
+    api.getCaseCounts.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderLayout();
+    const before = [...document.querySelectorAll("nav a")].map((a) => a.getAttribute("href"));
+    expect(replacedInMenu()).toEqual(REPLACED);
+    expect(item("/casos")).toBeNull();
+
+    await act(async () => answer(caseCounts({ toDo: 96 })));
+
+    await waitFor(() => expect(item("/casos")).not.toBeNull());
+    const after = [...document.querySelectorAll("nav a")].map((a) => a.getAttribute("href"));
+    expect(after.filter((href) => href !== "/casos")).toEqual(
+      before.filter((href) => !REPLACED.includes(href ?? "")),
+    );
+    expect(after).toContain("/verificacao-servicos");
+    expect(after).toContain("/financeiro");
+  });
+
+  it.each([
+    ["Central desligada (FEATURE_DISABLED)", httpError(404, "FEATURE_DISABLED")],
+    ["API antiga (404)", httpError(404)],
+    ["erro antes da primeira resposta", httpError(500)],
+  ])("%s: os cinco continuam", async (_nome, err) => {
+    api.getCaseCounts.mockRejectedValue(err);
+    const { qc } = renderLayout();
+    await waitFor(() => expect(qc.getQueryState(COUNTS_KEY.queryKey)?.status).toBe("error"));
+    expect(item("/casos")).toBeNull();
+    expect(replacedInMenu()).toEqual(REPLACED);
+  });
+
+  it("sem o provider de consultas, os cinco continuam", () => {
+    render(
+      <AdminLayout>
+        <div />
+      </AdminLayout>,
+    );
+    expect(replacedInMenu()).toEqual(REPLACED);
+    expect(api.getCaseCounts).not.toHaveBeenCalled();
+  });
+
+  it("depois de ligada: erro de rede não traz os cinco de volta; o 404 traz", async () => {
+    const { qc } = renderLayout();
+    await waitFor(() => expect(replacedInMenu()).toEqual([]));
+
+    api.getCaseCounts.mockRejectedValue(httpError(500));
+    await act(() => qc.refetchQueries(COUNTS_KEY));
+    await waitFor(() => expect(qc.getQueryState(COUNTS_KEY.queryKey)?.status).toBe("error"));
+    expect(item("/casos")).toHaveTextContent("96");
+    expect(replacedInMenu()).toEqual([]);
+
+    api.getCaseCounts.mockRejectedValue(httpError(404, "FEATURE_DISABLED"));
+    await act(() => qc.refetchQueries(COUNTS_KEY));
+    await waitFor(() => expect(replacedInMenu()).toEqual(REPLACED));
+    expect(item("/casos")).toBeNull();
+  });
+
+  it.each([...REPLACED, "/ocorrencias/abc", "/fila-do-suporte/solicitacoes/abc"])(
+    "em %s, Casos fica aceso",
+    async (path) => {
+      nav.pathname = path;
+      renderLayout();
+      await waitFor(() => expect(item("/casos")).not.toBeNull());
+      expect(item("/casos")).toHaveClass("bg-[#eca826]", "text-[#1d1d1b]");
+    },
+  );
+
+  it.each(["/verificacao-servicos", "/financeiro"])("em %s, Casos fica apagado", async (path) => {
+    nav.pathname = path;
+    renderLayout();
+    await waitFor(() => expect(item("/casos")).not.toBeNull());
+    expect(item("/casos")).not.toHaveClass("bg-[#eca826]");
+    expect(item(path)).toHaveClass("bg-[#eca826]");
+  });
+
+  it("os cinco itens perguntam juntos: um pedido ao abrir e um por minuto", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderLayout();
+    await waitFor(() => expect(replacedInMenu()).toEqual([]));
+    expect(api.getCaseCounts).toHaveBeenCalledTimes(1);
+
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(api.getCaseCounts).toHaveBeenCalledTimes(2);
   });
 });
