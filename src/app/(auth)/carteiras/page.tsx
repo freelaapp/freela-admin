@@ -93,7 +93,7 @@ export default function CarteirasPage() {
 
   const columns = [
     {
-      header: "Contratante",
+      header: "Empresa",
       accessor: (row: Row) => (
         <div className="min-w-0">
           <p className="truncate font-medium text-[#1d1d1b]">{row.name ?? "—"}</p>
@@ -143,7 +143,7 @@ export default function CarteirasPage() {
     <div className="space-y-6">
       <PageHeader
         title="Carteiras"
-        description="Saldo pré-pago dos contratantes, extrato e ajustes manuais."
+        description="Saldo pré-pago das empresas, extrato e ajustes manuais."
       />
 
       {/* KPIs */}

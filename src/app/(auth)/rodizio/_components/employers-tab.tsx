@@ -140,7 +140,7 @@ export function EmployersTab() {
         <Section title="Divergências de CNPJ" hint="Cadastros em que as fontes de CNPJ têm raízes diferentes.">
           {d.divergences.map((x) => (
             <p key={x.contractorId}>
-              <span className="font-medium">{x.name}</span> · contratante {x.contractorCnpj ?? "—"} · documento{" "}
+              <span className="font-medium">{x.name}</span> · cadastro da empresa {x.contractorCnpj ?? "—"} · documento{" "}
               {x.contractorDocument ?? "—"} · loja {x.storeCnpj ?? "—"}
             </p>
           ))}

@@ -645,7 +645,7 @@ export default function SeguroPage() {
                 <h3 className="mb-2 text-sm font-semibold text-[#1d1d1b]">Vaga</h3>
                 <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
                   <Linha rotulo="Serviço" valor={detalhe.data.vacancy?.serviceType ?? detalhe.data.vacancy?.title ?? "—"} />
-                  <Linha rotulo="Contratante" valor={detalhe.data.vacancy?.contractorName ?? "—"} />
+                  <Linha rotulo="Empresa" valor={detalhe.data.vacancy?.contractorName ?? "—"} />
                   <Linha rotulo="Tipo" valor={MODULE_LABEL[detalhe.data.module]} />
                   <Linha rotulo="Local" valor={detalhe.data.vacancy?.local ?? "—"} />
                   <Linha rotulo="Freelancer" valor={detalhe.data.providerName ?? "—"} />

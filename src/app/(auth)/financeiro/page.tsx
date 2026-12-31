@@ -240,7 +240,7 @@ function FinanceGuideDialog({ open, onClose }: { open: boolean; onClose: () => v
     },
     {
       title: "Estornos",
-      text: "Devoluções a contratantes (vaga cancelada, falta do freelancer etc.), inclusive as feitas manualmente direto na Woovi. Cada estorno também está dentro das Entradas. O Líquido só desconta o que voltou por Pix para a empresa: o que virou crédito na carteira continua na Woovi.",
+      text: "Devoluções a empresas (vaga cancelada, falta do freelancer etc.), inclusive as feitas manualmente direto na Woovi. Cada estorno também está dentro das Entradas. O Líquido só desconta o que voltou por Pix para elas: o que virou crédito na carteira continua na Woovi.",
     },
     {
       title: "Saldos Woovi/Asaas (ao vivo)",
@@ -467,7 +467,7 @@ function FinanceiroScreen() {
                     icon={TrendingUp}
                     iconColor="text-green-600"
                     meta={`${summary?.entradasCount ?? 0} pagamentos · inclui repasse e estornados`}
-                    help="Tudo que os contratantes PAGARAM no período. A maior parte não é nossa: inclui a fatia que vai para o freelancer (repasse) e pagamentos que depois foram devolvidos (estornos). Para saber quanto a empresa ganhou, olhe o card Lucro."
+                    help="Tudo que as empresas PAGARAM no período. A maior parte não é nossa: inclui a fatia que vai para o freelancer (repasse) e pagamentos que depois foram devolvidos (estornos). Para saber quanto o Freela ganhou, olhe o card Lucro."
                     details={
                       summary?.calc?.entradas
                         ? {
@@ -497,7 +497,7 @@ function FinanceiroScreen() {
                     icon={RotateCcw}
                     iconColor="text-[#eca826]"
                     meta={`${summary?.estornosCount ?? 0} pagamentos estornados (inclui manuais)`}
-                    help="Pagamentos devolvidos aos contratantes no período (vaga cancelada, no-show etc.), inclusive estornos feitos manualmente direto na Woovi. Esses valores aparecem nas Entradas e são descontados aqui."
+                    help="Pagamentos devolvidos às empresas no período (vaga cancelada, no-show etc.), inclusive estornos feitos manualmente direto na Woovi. Esses valores aparecem nas Entradas e são descontados aqui."
                     details={
                       summary?.calc?.estornos
                         ? {

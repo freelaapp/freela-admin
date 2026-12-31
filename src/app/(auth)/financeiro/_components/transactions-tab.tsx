@@ -499,7 +499,7 @@ function TransacaoVagaDialog({
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#737373]">
                   Economia da vaga
                 </p>
-                <Linha rotulo="Contratante" valor={v.contractorName ?? "—"} />
+                <Linha rotulo="Empresa" valor={v.contractorName ?? "—"} />
                 <Linha rotulo="Freelancer" valor={v.providerName ?? "—"} />
                 <Linha
                   rotulo="Valor do serviço"
