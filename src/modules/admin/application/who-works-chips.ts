@@ -10,6 +10,7 @@ import type { VacancyShift } from "@/lib/vacancy-clock";
 import {
   agoraNaVaga,
   aHora,
+  chamadosJuntos,
   horaBr,
   passoCompareceu,
   passoInicio,
@@ -292,13 +293,21 @@ export function seloDoSuplente(
 ): PersonChip {
   if (r.status === "OFFERED") {
     const oferta = opts.openCall?.offeredTo;
-    const expira = oferta && oferta.candidacyId === r.candidacyId ? oferta.expiresAt : null;
+    const outros = opts.openCall?.alsoOfferedTo;
+    // O segundo chamado vem sem a candidatura: casa pela posição.
+    const expira =
+      oferta && oferta.candidacyId === r.candidacyId
+        ? oferta.expiresAt
+        : (outros?.find((o) => o.position === r.position)?.expiresAt ?? null);
+    const juntos = chamadosJuntos(oferta, outros);
     return {
       kind: "SUPLENTE_CHAMADO",
       texto: expira ? `Chamado · até ${horaBr(expira, opts.shift)}` : "Chamado agora",
       icone: "⚠",
       tone: "wait",
-      detalhe: expira
+      detalhe: juntos
+        ? `Chamados juntos: quem aceitar primeiro até ${horaBr(juntos.ate as string, opts.shift)} entra no lugar.`
+        : expira
         ? `Se não aceitar até ${horaBr(expira, opts.shift)}, chamamos o próximo.`
         : "Se não aceitar, chamamos o próximo.",
     };
@@ -544,6 +553,10 @@ export function statusDoLugarVazio(input: {
   if (view.enabled === false) return "Suplentes desligados agora: o sistema não preenche este lugar.";
 
   const oferta = view.openCall?.offeredTo ?? null;
+  const juntos = chamadosJuntos(oferta, view.openCall?.alsoOfferedTo);
+  if (juntos) {
+    return `Há uma chamada aberta: chamamos ${juntos.nomes}. Quem aceitar primeiro até ${horaBr(juntos.ate as string, input.shift)} entra no lugar.`;
+  }
   if (oferta) {
     return `Há uma chamada aberta: ${primeiroNome(oferta.name)} (suplente ${oferta.position}) tem até ${horaBr(oferta.expiresAt, input.shift)} para aceitar.`;
   }
@@ -576,6 +589,10 @@ export function statusSemTitular(input: { view: VacancyReservesView | undefined;
   if (!view) return "Sem informação dos suplentes agora.";
   if (view.enabled === false) return "Suplentes desligados agora: não há quem chamar para o lugar do titular.";
   const oferta = view.openCall?.offeredTo ?? null;
+  const juntos = chamadosJuntos(oferta, view.openCall?.alsoOfferedTo);
+  if (juntos) {
+    return `Chamamos ${juntos.nomes} para ser o titular. Quem aceitar primeiro até ${horaBr(juntos.ate as string, input.shift)} entra no lugar.`;
+  }
   if (oferta) {
     return `Chamando ${primeiroNome(oferta.name)} (suplente ${oferta.position}) para ser o titular, até ${horaBr(oferta.expiresAt, input.shift)}.`;
   }

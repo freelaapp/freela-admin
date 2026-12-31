@@ -26,7 +26,7 @@ function todayInBrasilia(): string {
 }
 
 /**
- * Confirmação do dia (AD-1): 3 h antes de cada vaga o freelancer recebe "Você vai
+ * Confirmação do dia (AD-1): no dia da vaga, ou na véspera, o freelancer recebe "Você vai
  * mesmo?". Aqui o suporte vê quem ainda não respondeu, liga e marca "Confirmar
  * por telefone". A empresa decide manter ou liberar a vaga pela tela dela.
  */
@@ -78,7 +78,7 @@ export default function ConfirmacaoDoDiaPage() {
     <div>
       <PageHeader
         title="Confirmação do dia"
-        description="3 h antes da vaga o freelancer recebe “Você vai mesmo?”. Ligue para quem não respondeu e marque “Confirmar por telefone”."
+        description="No dia da vaga, ou na véspera para turno cedo, o freelancer recebe “Você vai mesmo?”. Ligue para quem não respondeu e marque “Confirmar por telefone”."
         action={
           <Button
             variant="outline"

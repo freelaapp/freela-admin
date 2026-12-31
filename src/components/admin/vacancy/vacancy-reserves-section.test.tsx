@@ -325,6 +325,88 @@ describe("VacancyReservesSection (lista escolhida pela empresa, 28/10)", () => {
     );
   });
 
+  const doisChamados = (alsoOfferedTo?: unknown) => ({
+    ...VIEW,
+    chosen: [reserva("c-bia", "Bia Lima", 1, "OFFERED"), reserva("c-cai", "Cai Rocha", 2, "OFFERED")],
+    canCall: false,
+    openCall: {
+      callId: "call-1",
+      status: "OPEN",
+      reason: "PRESTART_NO_RESPONSE",
+      closeReason: null,
+      createdAt: "2026-10-31T18:30:00.000Z",
+      offeredTo: { candidacyId: "c-bia", name: "Bia", position: 1, expiresAt: "2026-10-31T18:45:00.000Z" },
+      ...(alsoOfferedTo === undefined ? {} : { alsoOfferedTo }),
+    },
+  });
+
+  it("dois chamados juntos: os dois nomes e o prazo que vai mais longe", async () => {
+    api.getVacancyReserves.mockResolvedValue(
+      doisChamados([{ name: "Cai Rocha", position: 2, expiresAt: "2026-10-31T18:50:00.000Z" }]),
+    );
+    renderSection();
+
+    expect(
+      await screen.findByText(
+        "Chamada aberta: chamamos Bia e Cai. Quem aceitar primeiro até 15:50 entra no lugar.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/\(suplente 1\) tem até/)).not.toBeInTheDocument();
+  });
+
+  it('"Chamar suplente" com dois chamados: o aviso diz os dois nomes', async () => {
+    api.getVacancyReserves.mockResolvedValue(VIEW);
+    api.adminOpenReserveCall.mockResolvedValue(
+      doisChamados([{ name: "Cai Rocha", position: 2, expiresAt: "2026-10-31T18:50:00.000Z" }]).openCall,
+    );
+    renderSection();
+
+    fireEvent.click(await screen.findByRole("button", { name: /Chamar suplente/ }));
+    fireEvent.click(screen.getByLabelText("Não confirmou presença"));
+    fireEvent.click(screen.getByRole("button", { name: "Chamar Bia" }));
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Chamamos Bia e Cai."));
+  });
+
+  it("alsoOfferedTo vazio: a frase de um só", async () => {
+    api.getVacancyReserves.mockResolvedValue(doisChamados([]));
+    renderSection();
+
+    expect(await screen.findByText(/Chamada aberta: Bia \(suplente 1\) tem até 15:45/)).toBeInTheDocument();
+  });
+
+  it("histórico: quem perdeu para o outro não aparece como \"na espera\"", async () => {
+    api.getVacancyReserves.mockResolvedValue({
+      ...VIEW,
+      history: {
+        principalChanges: [],
+        calls: [
+          {
+            id: "call-9",
+            status: "FILLED",
+            reason: "PRESTART_NO_RESPONSE",
+            note: null,
+            closeReason: null,
+            requestedByKind: "SYSTEM",
+            replacedCandidacyId: "c-ana",
+            filledByCandidacyId: "c-bia",
+            createdAt: "2026-10-31T18:30:00.000Z",
+            closedAt: "2026-10-31T18:40:00.000Z",
+            offers: [
+              { candidacyId: "c-bia", position: 1, status: "ACCEPTED" },
+              { candidacyId: "c-cai", position: 2, status: "HELD" },
+            ],
+          },
+        ],
+      },
+    });
+    renderSection();
+
+    expect(
+      await screen.findByText(/Cai Rocha \(suplente 2\): outra pessoa aceitou primeiro/),
+    ).toBeInTheDocument();
+  });
+
   it("histórico: troca e chamada, com nomes e quem pediu", async () => {
     api.getVacancyReserves.mockResolvedValue({
       ...VIEW,

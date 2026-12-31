@@ -14,6 +14,8 @@ import {
   saidasDaLista,
   seloDoSuplente,
   seloDoTitular,
+  statusDoLugarVazio,
+  statusSemTitular,
   type PersonChip,
   type TitularChipKind,
 } from "./who-works-chips";
@@ -418,5 +420,44 @@ describe("motivoSemSuplente (as 7 linhas de 2.5 e a API sem reserveChanges)", ()
   it("vaga sem titular: fala 'o titular', não um nome", () => {
     const r = motivoSemSuplente({ ...base, view: view({ canChoose: true, candidates: [{}] as never }), seloTitular: null });
     expect(r.texto).toContain("Se o titular faltar");
+  });
+});
+
+describe("fluxo da vaga: dois suplentes chamados juntos", () => {
+  const ate = brt("18:32").toISOString();
+  const um = {
+    offeredTo: { candidacyId: "c1", name: "João Lima", position: 1, expiresAt: ate },
+  };
+  const dois = { ...um, alsoOfferedTo: [{ name: "Carla Dias", position: 2, expiresAt: brt("18:35").toISOString() }] };
+  const view = (openCall: unknown) => ({ enabled: true, openCall }) as unknown as VacancyReservesView;
+  const selo = (openCall: unknown, position: number, candidacyId: string) =>
+    seloDoSuplente({ position, status: "OFFERED", candidacyId }, { openCall: openCall as never });
+
+  it("selo dos dois: cada um com o seu prazo; quem aceitar primeiro entra", () => {
+    const frase = "Chamados juntos: quem aceitar primeiro até 18h35 entra no lugar.";
+    expect(selo(dois, 1, "c1")).toMatchObject({ texto: "Chamado · até 18h32", detalhe: frase });
+    expect(selo(dois, 2, "c2")).toMatchObject({ texto: "Chamado · até 18h35", detalhe: frase });
+  });
+
+  it.each([
+    ["ausente", um],
+    ["vazio", { ...um, alsoOfferedTo: [] }],
+  ])("campo %s: as frases de hoje", (_nome, openCall) => {
+    expect(selo(openCall, 1, "c1").detalhe).toBe("Se não aceitar até 18h32, chamamos o próximo.");
+    expect(statusDoLugarVazio({ view: view(openCall), now: brt("18:20") })).toBe(
+      "Há uma chamada aberta: João (suplente 1) tem até 18h32 para aceitar.",
+    );
+    expect(statusSemTitular({ view: view(openCall) })).toBe(
+      "Chamando João (suplente 1) para ser o titular, até 18h32.",
+    );
+  });
+
+  it("lugar vazio e vaga sem titular: os dois nomes e o prazo que vai mais longe", () => {
+    expect(statusDoLugarVazio({ view: view(dois), now: brt("18:20") })).toBe(
+      "Há uma chamada aberta: chamamos João e Carla. Quem aceitar primeiro até 18h35 entra no lugar.",
+    );
+    expect(statusSemTitular({ view: view(dois) })).toBe(
+      "Chamamos João e Carla para ser o titular. Quem aceitar primeiro até 18h35 entra no lugar.",
+    );
   });
 });

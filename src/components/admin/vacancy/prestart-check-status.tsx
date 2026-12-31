@@ -17,6 +17,7 @@ const SKIP_REASON: Record<string, string> = {
   RECENT_CONFIRMATION: "confirmou o aceite há pouco",
   TOO_CLOSE: "aceite muito perto do início",
   NIGHT: "turno da madrugada sem tempo para perguntar",
+  APP_OPENED: "abriu o app no dia",
 };
 
 const VOID_REASON: Record<string, string> = {
@@ -37,7 +38,7 @@ export function prestartNeedsCall(status: string): boolean {
 }
 
 /**
- * Situação da confirmação do dia ("Você vai mesmo?", 3 h antes) de uma
+ * Situação da confirmação do dia ("Você vai mesmo?") de uma
  * candidatura, com o "Confirmar por telefone" quando ainda não respondeu.
  * Pergunta diferente do handshake do aceite — por isso um bloco à parte.
  */

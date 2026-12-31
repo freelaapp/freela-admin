@@ -323,6 +323,26 @@ export function desfazerConfirmacao(ctx: OpsContext): {
   };
 }
 
+type Chamado = { name: string | null; expiresAt: string | null };
+
+/**
+ * Dois suplentes chamados juntos (fluxo da vaga): "João e Carla" e o prazo que vai mais longe, até
+ * quando alguém ainda pode aceitar. `null` = só um chamado, ou API de antes (as frases de sempre).
+ */
+export function chamadosJuntos(
+  primeiro: Chamado | null | undefined,
+  outros: Chamado[] | undefined,
+): { nomes: string; ate: string | null } | null {
+  if (!primeiro || !outros?.length) return null;
+  const todos = [primeiro, ...outros];
+  const nomes = todos.map((o) => o.name?.trim().split(/\s+/)[0]).filter(Boolean);
+  const prazos = todos.map((o) => o.expiresAt).filter((iso): iso is string => Boolean(iso));
+  return {
+    nomes: nomes.length === todos.length ? nomes.join(" e ") : `${todos.length} suplentes`,
+    ate: prazos.sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? null,
+  };
+}
+
 /** O aviso depois do desfazer, pelo que a API respondeu. */
 export function desfazerResultado(nomeCompleto: string | null, r: UndoAutoStartResult, now: Date, shift?: VacancyShift): string {
   const nome = primeiroNome(nomeCompleto);
@@ -338,6 +358,10 @@ export function desfazerResultado(nomeCompleto: string | null, r: UndoAutoStartR
   if (!c) return `${base}. O suplente ou o caso na Fila saem no próximo minuto.`;
   if (c.kind === "CALLED") {
     if (c.approvalRequestId) return `${base}. A chamada do suplente espera o OK do contratante.`;
+    const juntos = chamadosJuntos({ name: c.reserveFirstName, expiresAt: c.expiresAt }, c.alsoOfferedTo);
+    if (juntos) {
+      return `${base} e chamamos ${juntos.nomes}. Quem aceitar primeiro até ${horaBr(juntos.ate as string, shift)} entra no lugar.`;
+    }
     if (c.reserveFirstName) {
       const posicao = c.position ? ` (suplente ${c.position})` : "";
       const prazo = c.expiresAt ? `, que tem até ${horaBr(c.expiresAt, shift)} para aceitar` : "";

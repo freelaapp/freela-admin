@@ -28,11 +28,13 @@ import type {
   AdminReserveCallReason,
   VacancyCandidacyItem,
   VacancyReserveCallHistory,
+  VacancyReserveCallView,
   VacancyReserveChange,
   VacancyReserveItem,
   VacancyReservePerson,
   VacancyReservesView,
 } from "@/modules/admin/infrastructure/admin-api";
+import { chamadosJuntos } from "@/modules/admin/application/vacancy-operations-presentation";
 import { useVacancyClock } from "@/lib/vacancy-clock-context";
 import { approvalLabel } from "./approval-basis";
 import { aceiteDaLinha, seloDaLinha } from "@/modules/admin/application/reserve-selo";
@@ -204,10 +206,14 @@ function LinhaChamada({
       {ofertas.length > 0 && (
         <p className="text-[#737373]">
           {ofertas
-            .map(
-              (o) =>
-                `${nome(o.candidacyId)} (suplente ${o.position}): ${RESPOSTA_OFERTA[o.status] ?? o.status}`,
-            )
+            .map((o) => {
+              // Com dois chamados juntos, quem não levou volta para a espera.
+              const resposta =
+                chamada.status === "FILLED" && o.status === "HELD"
+                  ? "outra pessoa aceitou primeiro"
+                  : (RESPOSTA_OFERTA[o.status] ?? o.status);
+              return `${nome(o.candidacyId)} (suplente ${o.position}): ${resposta}`;
+            })
             .join(" · ")}
         </p>
       )}
@@ -549,6 +555,7 @@ export function VacancyReservesSection({
   );
   const candidatos = view.candidates ?? view.eligible;
   const chamadaAberta = view.openCall ?? null;
+  const juntos = chamadosJuntos(chamadaAberta?.offeredTo, chamadaAberta?.alsoOfferedTo);
   // Desde 29/10 (API #669) a lista pode ser montada antes de alguém ser aceito:
   // a seção aparece sempre que dá para escolher, mesmo sem escolhido.
   const daParaEscolher =
@@ -707,8 +714,9 @@ export function VacancyReservesSection({
     }
   }
 
-  function chamadaFeita(nomeChamado: string, posicao: number) {
-    toast.success(`Chamamos ${nomeChamado} (suplente ${posicao}).`);
+  function chamadaFeita(nomeChamado: string, posicao: number, aberta?: VacancyReserveCallView) {
+    const dois = chamadosJuntos(aberta?.offeredTo, aberta?.alsoOfferedTo);
+    toast.success(dois ? `Chamamos ${dois.nomes}.` : `Chamamos ${nomeChamado} (suplente ${posicao}).`);
     chave.current = `admin-reserve-${vacancyId}-${Date.now()}`;
     setFormAberto(false);
     setNota("");
@@ -718,12 +726,12 @@ export function VacancyReservesSection({
   async function confirmarChamada() {
     if (!proxima || !motivo || faltaNota) return;
     try {
-      await chamar.mutateAsync({
+      const aberta = await chamar.mutateAsync({
         reason: motivo,
         note: nota.trim() || undefined,
         idempotencyKey: chave.current,
       });
-      chamadaFeita(primeiroNome(proxima.name), proxima.position);
+      chamadaFeita(primeiroNome(proxima.name), proxima.position, aberta);
     } catch (e) {
       const api = apiErrorOf(e);
       if (api.status === 422 && api.code === AUTORIZACAO_EXIGIDA) {
@@ -808,7 +816,9 @@ export function VacancyReservesSection({
         <div className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-900">
           <p className="flex items-center gap-1.5 font-semibold">
             <BellRing className="h-3.5 w-3.5" />
-            {`Chamada aberta: ${primeiroNome(chamadaAberta.offeredTo.name)} (suplente ${chamadaAberta.offeredTo.position}) tem até ${clock.time(chamadaAberta.offeredTo.expiresAt)} para aceitar`}
+            {juntos
+              ? `Chamada aberta: chamamos ${juntos.nomes}. Quem aceitar primeiro até ${clock.time(juntos.ate as string)} entra no lugar.`
+              : `Chamada aberta: ${primeiroNome(chamadaAberta.offeredTo.name)} (suplente ${chamadaAberta.offeredTo.position}) tem até ${clock.time(chamadaAberta.offeredTo.expiresAt)} para aceitar`}
           </p>
           <p className="mt-0.5 opacity-80">
             {`Motivo: ${MOTIVO[chamadaAberta.reason] ?? chamadaAberta.reason}.`}

@@ -33,6 +33,7 @@ interface CatalogEntry {
 /** Chave inteira (o W11 existe duas vezes, uma para cada público). */
 const CATALOG: Record<string, CatalogEntry> = {
   W35_PRE_SELECIONADO: { group: "selecao", name: "Ainda disponível? (pré-seleção)" },
+  W35B_PRE_SELECIONADO_CONFIRMA: { group: "selecao", name: "Ainda disponível? O sim já confirma (pré-seleção)" },
   W37_OPCOES_PRONTAS: { group: "selecao", name: "Opções prontas para escolher" },
   W13_SUGESTAO_AUMENTO: { group: "selecao", name: "Vaga sem candidatos: sugestão de aumento" },
   W42_CONVITE_VAGA_PERTO: { group: "selecao", name: "Convite para vaga perto" },
@@ -41,7 +42,7 @@ const CATALOG: Record<string, CatalogEntry> = {
   W28_VAGA_APROVADA_EM_CIMA: { group: "confirmacao", name: "Aprovado em cima da hora: confirme" },
   W02_CONFIRMACAO_ULTIMO_AVISO: { group: "confirmacao", name: "Último aviso para confirmar" },
   W03_VAGA_PERDIDA: { group: "confirmacao", name: "Perdeu a vaga por não confirmar" },
-  W18_CONFIRMACAO_DO_DIA: { group: "confirmacao", name: "Você vai mesmo? (3 h antes)" },
+  W18_CONFIRMACAO_DO_DIA: { group: "confirmacao", name: "Você vai mesmo? (no dia ou na véspera)" },
   W19_SEM_CONFIRMACAO_EMPRESA: { group: "confirmacao", name: "Freelancer ainda não confirmou o dia" },
   W08_NINGUEM_CONFIRMOU: { group: "confirmacao", name: "Freelancer não confirmou a vaga" },
   W05_VESPERA_SERVICO: { group: "confirmacao", name: "Amanhã você trabalha" },

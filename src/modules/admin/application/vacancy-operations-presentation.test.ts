@@ -470,6 +470,12 @@ describe("desfazer o início automático (residual API-6)", () => {
     );
   });
 
+  it("resultado com dois suplentes chamados juntos", () => {
+    expect(
+      desfazerResultado("Ana Souza", { outcome: "UNDONE_NOT_ARRIVED", consequence: { kind: "CALLED", reserveFirstName: "João", position: 1, expiresAt: iso("18:55"), alsoOfferedTo: [{ name: "Carla Dias", position: 2, expiresAt: iso("18:57") }] }, reportedAt: iso("18:40") }, new Date(iso("18:40"))),
+    ).toBe("Início desfeito. Registramos que Ana não chegou e chamamos João e Carla. Quem aceitar primeiro até 18h57 entra no lugar.");
+  });
+
   it("resultado: suplente chamado, à espera do OK, sem suplente, cron, já avisado e Iniciar no meio", () => {
     const now = brt("18:40");
     expect(

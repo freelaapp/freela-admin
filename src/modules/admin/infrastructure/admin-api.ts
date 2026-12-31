@@ -1150,6 +1150,8 @@ export interface VacancyReserveCallView {
   closeReason: string | null;
   createdAt: string;
   offeredTo: { candidacyId: string; name: string | null; position: number; expiresAt: string } | null;
+  /** Fluxo da vaga: o segundo suplente chamado junto. Só vem com dois; ausente = um só. */
+  alsoOfferedTo?: Array<{ name: string | null; position: number; expiresAt: string }>;
   /**
    * F2: a chamada aberta sem oferta espera o OK da empresa para o pedido `requestId`. Só com a
    * chave da API ligada.

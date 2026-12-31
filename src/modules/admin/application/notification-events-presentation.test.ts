@@ -58,6 +58,13 @@ describe("catálogo de mensagens", () => {
     expect(outros).toEqual(["W11_CONTRATO_PENDENTE_CONTRATANTE", "W11_CONTRATO_PENDENTE_FREELANCER", "A01_CODIGO_VERIFICACAO"]);
   });
 
+  it("fluxo da vaga: o W35B entra na seleção, e o W18 não promete mais \"3 h antes\"", () => {
+    const novo = row("W35B_PRE_SELECIONADO_CONFIRMA");
+    expect(eventGroupOf(novo)).toBe("selecao");
+    expect(eventName(novo)).toBe("Ainda disponível? O sim já confirma (pré-seleção)");
+    expect(eventName(row("W18_CONFIRMACAO_DO_DIA"))).toBe("Você vai mesmo? (no dia ou na véspera)");
+  });
+
   it("com o extrato de 07/12 (W09C ligada): 44 na tela principal e 14 em Mais", () => {
     const rows = KEYS.map((k) => row(k, { metaEnabled: !OFF.has(k) }));
     const placements = rows.map((r) => placementOf(r, rows));

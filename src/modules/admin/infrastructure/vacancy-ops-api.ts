@@ -176,6 +176,8 @@ export type NotArrivedConsequence =
       reserveFirstName: string | null;
       position: number | null;
       expiresAt: string | null;
+      /** Fluxo da vaga: o segundo suplente chamado junto. Só vem com dois. */
+      alsoOfferedTo?: Array<{ name: string | null; position: number; expiresAt: string }>;
       approvalRequestId?: string;
     }
   | { kind: "NO_RESERVE"; supportNewsBy: string | null; canCallAnother: boolean };

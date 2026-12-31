@@ -71,6 +71,22 @@ describe("/confirmacao-do-dia: sinal de chegada", () => {
   });
 });
 
+describe("/confirmacao-do-dia: quando a pergunta sai", () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(cleanup);
+
+  it("não promete \"3 h antes\": no dia, ou na véspera para turno cedo", async () => {
+    getChecks.mockResolvedValue({ items: [] });
+    renderPage();
+    expect(
+      await screen.findByText(
+        /No dia da vaga, ou na véspera para turno cedo, o freelancer recebe “Você vai mesmo\?”\./,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/3 h antes/)).not.toBeInTheDocument();
+  });
+});
+
 describe("/confirmacao-do-dia: em páginas (L07)", () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(cleanup);
