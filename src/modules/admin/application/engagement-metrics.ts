@@ -205,8 +205,8 @@ export const CONTRACTOR_INDICATORS: IndicatorDef[] = [
   {
     key: "contractors.signedUp",
     label: "Cadastrou",
-    how: "Novos cadastros de contratante no período",
-    source: "Cadastros de empresa/contratante, pela data de criação",
+    how: "Novos cadastros de empresa no período",
+    source: "Cadastros de empresa, pela data de criação",
     kind: "int",
     higherIsBetter: true,
     pick: (i) => i.contractors.signedUp,
@@ -249,15 +249,15 @@ export const CONTRACTOR_INDICATORS: IndicatorDef[] = [
     key: "contractors.active",
     label: "Ativo",
     how: "Quantos abriram ao menos 1 vaga no período",
-    source: "Vagas abertas no período (data de criação), por contratante",
+    source: "Vagas abertas no período (data de criação), por empresa",
     kind: "int",
     higherIsBetter: true,
     pick: (i) => i.contractors.active,
   },
   {
     key: "contractors.vacanciesPerActive",
-    label: "Vagas por contratante ativo",
-    how: "Vagas abertas ÷ contratantes ativos",
+    label: "Vagas por empresa ativa",
+    how: "Vagas abertas ÷ empresas ativas",
     source: "Vagas abertas no período",
     kind: "ratio",
     higherIsBetter: true,
@@ -407,7 +407,7 @@ export const FREELANCER_INDICATORS: IndicatorDef[] = [
 ];
 
 export const INDICATOR_TABLES: { title: string; defs: IndicatorDef[] }[] = [
-  { title: "Contratante", defs: CONTRACTOR_INDICATORS },
+  { title: "Empresa", defs: CONTRACTOR_INDICATORS },
   { title: "Freelancer", defs: FREELANCER_INDICATORS },
 ];
 

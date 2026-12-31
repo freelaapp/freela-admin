@@ -22,8 +22,8 @@ const mobileCard = (label: string) => {
 
 describe("IndicatorTable", () => {
   it("toda linha mostra nome, valor, anterior, parcelas, como calcular e fonte", () => {
-    render(<IndicatorTable title="Contratante" defs={CONTRACTOR_INDICATORS} overview={SAMPLE_OVERVIEW} />);
-    expect(screen.getByRole("heading", { name: "Contratante" })).toBeInTheDocument();
+    render(<IndicatorTable title="Empresa" defs={CONTRACTOR_INDICATORS} overview={SAMPLE_OVERVIEW} />);
+    expect(screen.getByRole("heading", { name: "Empresa" })).toBeInTheDocument();
     expect(screen.getByText("Período: 01/09/2026 a 30/09/2026 · Anterior: 02/08/2026 a 31/08/2026")).toBeInTheDocument();
     expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(1 + CONTRACTOR_INDICATORS.length);
     expect(within(screen.getByRole("list")).getAllByRole("listitem")).toHaveLength(CONTRACTOR_INDICATORS.length);
@@ -44,7 +44,7 @@ describe("IndicatorTable", () => {
   });
 
   it("menor é melhor: o tempo até a 1ª vaga subir fica vermelho", () => {
-    render(<IndicatorTable title="Contratante" defs={CONTRACTOR_INDICATORS} overview={SAMPLE_OVERVIEW} />);
+    render(<IndicatorTable title="Empresa" defs={CONTRACTOR_INDICATORS} overview={SAMPLE_OVERVIEW} />);
     const row = desktopRow("Tempo até a 1ª vaga");
     expect(within(row).getByText("4,5 dias")).toBeInTheDocument();
     expect(within(row).getByText("+125%")).toHaveClass("text-red-500");
@@ -66,7 +66,7 @@ describe("IndicatorTable", () => {
   it("antes da medição: acessos com '—' (nunca 0), sem medição e a fonte diz desde quando", () => {
     render(
       <IndicatorTable
-        title="Contratante"
+        title="Empresa"
         defs={CONTRACTOR_INDICATORS}
         overview={SAMPLE_OVERVIEW_BEFORE_MEASUREMENT}
       />,

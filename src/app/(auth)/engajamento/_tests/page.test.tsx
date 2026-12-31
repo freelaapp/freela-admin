@@ -68,7 +68,7 @@ describe("/engajamento", () => {
     render(<EngajamentoPage />);
     expect(overviewHook).toHaveBeenCalledWith(expect.objectContaining({ period: "this_month", product: "all" }));
     // Visão geral: as 2 tabelas de indicadores no topo, depois gráfico e cidades. Sem funil.
-    expect(screen.getByRole("heading", { name: "Contratante" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Empresa" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Freelancer" })).toBeInTheDocument();
     expect(screen.getByText("grafico")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Por cidade" })).toBeInTheDocument();
@@ -87,10 +87,10 @@ describe("/engajamento", () => {
     render(<EngajamentoPage />);
     fireEvent.click(screen.getByRole("button", { name: "Freelancers" }));
     expect(screen.getByRole("heading", { name: "Freelancer" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Contratante" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Empresa" })).not.toBeInTheDocument();
     expect(screen.getByText("lista-freelancer")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Empresas" }));
-    expect(screen.getByRole("heading", { name: "Contratante" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Empresa" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Freelancer" })).not.toBeInTheDocument();
     expect(screen.getByText("lista-contractor")).toBeInTheDocument();
   });
@@ -100,7 +100,7 @@ describe("/engajamento", () => {
     render(<EngajamentoPage />);
     fireEvent.change(screen.getByLabelText("Data inicial"), { target: { value: "" } });
     expect(screen.getByText("Escolha as datas do período personalizado para ver os números.")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Contratante" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Empresa" })).not.toBeInTheDocument();
     expect(overviewHook).toHaveBeenLastCalledWith(expect.objectContaining({ period: "custom", from: "" }));
     expect(replace).toHaveBeenLastCalledWith("/engajamento?periodo=custom&ate=2026-09-30", { scroll: false });
   });
@@ -140,7 +140,7 @@ describe("/engajamento", () => {
     expect(name).toBe("engajamento-01-09-2026-a-30-09-2026");
     expect(sheets.map((s: { name: string }) => s.name)).toEqual([
       "Filtros",
-      "Contratante",
+      "Empresa",
       "Freelancer",
       "Série",
       "Cidades",

@@ -35,7 +35,7 @@ const ACCESS_SOURCE = 'Registro de acessos (medido desde 07/10/2026; antes disso
 describe("Excel do painel", () => {
   it("5 abas e filtros com a data de geração em Brasília", () => {
     const sheets = overviewSheets(SAMPLE_OVERVIEW, ENTRIES, NOW);
-    expect(sheets.map((s) => s.name)).toEqual(["Filtros", "Contratante", "Freelancer", "Série", "Cidades"]);
+    expect(sheets.map((s) => s.name)).toEqual(["Filtros", "Empresa", "Freelancer", "Série", "Cidades"]);
     expect(sheets[0].rows).toContainEqual(["Período", "01/09/2026 a 30/09/2026"]);
     expect(sheets[0].rows).toContainEqual(["Comparado com", "02/08/2026 a 31/08/2026"]);
     expect(sheets[0].rows).toContainEqual(["Gerado em", "07/10/2026 12:00"]);
@@ -79,7 +79,7 @@ describe("Excel do painel", () => {
 
   it("sem o bloco indicators (API antiga): as abas trazem o aviso, sem quebrar", () => {
     const sheets = overviewSheets(SAMPLE_OVERVIEW_WITHOUT_INDICATORS, ENTRIES, NOW);
-    expect(sheets.map((s) => s.name)).toEqual(["Filtros", "Contratante", "Freelancer", "Série", "Cidades"]);
+    expect(sheets.map((s) => s.name)).toEqual(["Filtros", "Empresa", "Freelancer", "Série", "Cidades"]);
     expect(sheets[1].rows).toEqual([INDICATOR_HEAD, ["Indicadores atualizando — publique a API"]]);
     expect(sheets[2].rows).toEqual([INDICATOR_HEAD, ["Indicadores atualizando — publique a API"]]);
   });
@@ -173,7 +173,7 @@ describe("Excel da ficha da empresa — conta e fonte de cada número", () => {
 describe("tabelas do PDF", () => {
   it("indicadores: valor, anterior com a variação, parcelas, conta e fonte", () => {
     const [contratante, freelancer] = indicatorPdfTables(SAMPLE_OVERVIEW);
-    expect(contratante.title).toBe("Contratante");
+    expect(contratante.title).toBe("Empresa");
     expect(contratante.head).toEqual(INDICATOR_HEAD);
     const row = (label: string) => contratante.rows.find((r) => r[0] === label)?.map(plain);
     expect(row("Abriu a 1ª vaga")?.slice(0, 4)).toEqual([
@@ -183,7 +183,7 @@ describe("tabelas do PDF", () => {
       "Período: 2 de 5 cadastrados · Anterior: 1 de 3 cadastrados",
     ]);
     expect(row("Tempo até a 1ª vaga")?.slice(1, 3)).toEqual(["4,5 dias", "2 dias (+125%)"]);
-    expect(row("Vagas por contratante ativo")?.slice(1, 3)).toEqual(["1,50", "1,00 (+50%)"]);
+    expect(row("Vagas por empresa ativa")?.slice(1, 3)).toEqual(["1,50", "1,00 (+50%)"]);
     expect(row("Faturamento")?.slice(1, 4)).toEqual(["R$ 360,00", "R$ 180,00 (+100%)", ""]);
     // Anterior 0: sem % (não há base).
     expect(row("Voltou")?.slice(1, 3)).toEqual(["1", "0"]);

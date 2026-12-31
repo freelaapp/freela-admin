@@ -190,7 +190,7 @@ function EngajamentoScreen() {
             </TabsList>
 
             <TabsContent value="visao-geral" className="space-y-6">
-              <IndicatorTable title="Contratante" defs={CONTRACTOR_INDICATORS} overview={o} />
+              <IndicatorTable title="Empresa" defs={CONTRACTOR_INDICATORS} overview={o} />
               <IndicatorTable title="Freelancer" defs={FREELANCER_INDICATORS} overview={o} />
               <SeriesChart series={o.series} />
               <CityTable rows={o.byCity} />
@@ -212,7 +212,7 @@ function EngajamentoScreen() {
             </TabsContent>
 
             <TabsContent value="empresas" className="space-y-6">
-              <IndicatorTable title="Contratante" defs={CONTRACTOR_INDICATORS} overview={o} />
+              <IndicatorTable title="Empresa" defs={CONTRACTOR_INDICATORS} overview={o} />
               {canCompanies ? (
                 <PeopleTable
                   side="contractor"

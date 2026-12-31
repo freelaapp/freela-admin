@@ -56,7 +56,7 @@ describe("PDF do painel", () => {
     buildOverviewPdf(SAMPLE_OVERVIEW, "Período: 01/09/2026 a 30/09/2026 · Cidade: Todas", null, NOW);
     expect(textCalls).toContain("Engajamento na Freela");
     expect(textCalls).toContain("Período: 01/09/2026 a 30/09/2026 · Cidade: Todas");
-    expect(textCalls).toContain("Contratante");
+    expect(textCalls).toContain("Empresa");
     expect(textCalls).toContain("Freelancer");
     for (const head of ["Indicador", "Período", "Anterior", "Parcelas", "Como calcular", "Fonte"]) {
       expect(textCalls).toContain(head);

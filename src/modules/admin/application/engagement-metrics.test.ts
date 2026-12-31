@@ -60,14 +60,14 @@ describe("números da aba Vagas (cartões)", () => {
 
 describe("indicadores da diretoria", () => {
   it("exatamente as linhas pedidas, na ordem", () => {
-    expect(INDICATOR_TABLES.map((t) => t.title)).toEqual(["Contratante", "Freelancer"]);
+    expect(INDICATOR_TABLES.map((t) => t.title)).toEqual(["Empresa", "Freelancer"]);
     expect(CONTRACTOR_INDICATORS.map((d) => d.label)).toEqual([
       "Cadastrou",
       "Abriu a 1ª vaga",
       "Tempo até a 1ª vaga",
       "Acessou",
       "Ativo",
-      "Vagas por contratante ativo",
+      "Vagas por empresa ativa",
       "Vagas preenchidas",
       "Voltou",
       "Faturamento",
@@ -99,7 +99,7 @@ describe("indicadores da diretoria", () => {
   it("formatos: %, dias, razão e dinheiro", () => {
     expect(byLabel(CONTRACTOR_INDICATORS, "Abriu a 1ª vaga").kind).toBe("pct");
     expect(byLabel(CONTRACTOR_INDICATORS, "Tempo até a 1ª vaga").kind).toBe("days");
-    expect(byLabel(CONTRACTOR_INDICATORS, "Vagas por contratante ativo").kind).toBe("ratio");
+    expect(byLabel(CONTRACTOR_INDICATORS, "Vagas por empresa ativa").kind).toBe("ratio");
     expect(byLabel(CONTRACTOR_INDICATORS, "Receita do Freela").kind).toBe("brl");
     expect(byLabel(FREELANCER_INDICATORS, "Serviços por freela").kind).toBe("ratio");
   });
@@ -107,7 +107,7 @@ describe("indicadores da diretoria", () => {
   it("parcelas do período, no texto pedido", () => {
     expect(parts(CONTRACTOR_INDICATORS, "Abriu a 1ª vaga")).toBe("2 de 5 cadastrados");
     expect(parts(CONTRACTOR_INDICATORS, "Tempo até a 1ª vaga")).toBe("entre 2 que abriram");
-    expect(parts(CONTRACTOR_INDICATORS, "Vagas por contratante ativo")).toBe("3 vagas ÷ 2 ativos");
+    expect(parts(CONTRACTOR_INDICATORS, "Vagas por empresa ativa")).toBe("3 vagas ÷ 2 ativos");
     expect(parts(CONTRACTOR_INDICATORS, "Vagas preenchidas")).toBe("2 de 3 vagas");
     expect(parts(CONTRACTOR_INDICATORS, "Voltou")).toBe("1 de 1 ativo do período anterior (100%)");
     expect(parts(FREELANCER_INDICATORS, "Candidaturas por freela ativo")).toBe("2 candidaturas ÷ 2 ativos");
@@ -123,7 +123,7 @@ describe("indicadores da diretoria", () => {
   it("parcelas do anterior: singular, base 0 sem % e 'voltou' contra o período antes do anterior", () => {
     expect(parts(CONTRACTOR_INDICATORS, "Abriu a 1ª vaga", "previous")).toBe("1 de 3 cadastrados");
     expect(parts(CONTRACTOR_INDICATORS, "Tempo até a 1ª vaga", "previous")).toBe("entre 1 que abriu");
-    expect(parts(CONTRACTOR_INDICATORS, "Vagas por contratante ativo", "previous")).toBe("1 vaga ÷ 1 ativo");
+    expect(parts(CONTRACTOR_INDICATORS, "Vagas por empresa ativa", "previous")).toBe("1 vaga ÷ 1 ativo");
     expect(parts(CONTRACTOR_INDICATORS, "Voltou", "previous")).toBe(
       "0 de 2 ativos do período antes do anterior (0%)",
     );
@@ -153,7 +153,7 @@ describe("indicadores da diretoria", () => {
     );
     expect(indicatorSource(accessed, null)).toBe('Registro de acessos (ainda sem medição; aparece "—")');
     expect(indicatorSource(byLabel(CONTRACTOR_INDICATORS, "Ativo"), "2026-10-07")).toBe(
-      "Vagas abertas no período (data de criação), por contratante",
+      "Vagas abertas no período (data de criação), por empresa",
     );
     const before = SAMPLE_OVERVIEW_BEFORE_MEASUREMENT.indicators as EngagementIndicators;
     expect(indicatorParts(accessed, before, "current")).toBe("sem medição neste período");

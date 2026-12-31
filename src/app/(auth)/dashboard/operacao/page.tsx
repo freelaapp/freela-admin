@@ -219,7 +219,7 @@ function DashboardGuideDialog({ open, onClose }: { open: boolean; onClose: () =>
   const items: { title: string; text: string }[] = [
     {
       title: "Leitura de segunda-feira em 30 segundos",
-      text: "Demanda (Contratantes e Vagas publicadas) → liquidez (Vagas em Aberto sem Freelancer e Canceladas sem Freelancer) → entrega e confiança (Contratações Concluídas e Não Compareceu) → dinheiro (Receita do app e Faturamento). Qualquer card vermelho já aponta sozinho onde agir.",
+      text: "Demanda (Empresas e Vagas publicadas) → liquidez (Vagas em Aberto sem Freelancer e Canceladas sem Freelancer) → entrega e confiança (Contratações Concluídas e Não Compareceu) → dinheiro (Receita do app e Faturamento). Qualquer card vermelho já aponta sozinho onde agir.",
     },
     {
       title: "O que entra neste painel",
@@ -231,7 +231,7 @@ function DashboardGuideDialog({ open, onClose }: { open: boolean; onClose: () =>
     },
     {
       title: "Por que os cards de pessoas não têm Empresa/Casa",
-      text: "Contratantes, freelancers e usuários ativos são contas da PLATAFORMA, e a mesma pessoa pode atuar nos dois produtos. Quebrar por módulo contaria gente duas vezes, então esses cards seguem marcados como Global.",
+      text: "Empresas, freelancers e usuários ativos são contas da PLATAFORMA, e a mesma pessoa pode atuar nos dois produtos. Quebrar por módulo contaria gente duas vezes, então esses cards seguem marcados como Global.",
     },
     {
       title: "A barra de período",
@@ -263,7 +263,7 @@ function DashboardGuideDialog({ open, onClose }: { open: boolean; onClose: () =>
     },
     {
       title: "Os filtros de Cidade e Cargo",
-      text: "Escopam os cards que nascem de vaga (geradas, em aberto sem freelancer, concluídas, canceladas, no-show, receita e faturamento). Os cards de pessoas (contratantes e freelancers) são globais e não mudam com o filtro.",
+      text: "Escopam os cards que nascem de vaga (geradas, em aberto sem freelancer, concluídas, canceladas, no-show, receita e faturamento). Os cards de pessoas (empresas e freelancers) são globais e não mudam com o filtro.",
     },
     ];
   return (
@@ -370,15 +370,15 @@ export default function OperacaoPage() {
         icon: Users,
         breakdown: [
           { label: "freelancers", value: String(a6.freelancers) },
-          { label: "contratantes", value: String(a6.contractors) },
+          { label: "empresas", value: String(a6.contractors) },
         ],
         meta: `Global · últimos ${a6.windowMonths} meses · ${m.activeUsers.toLocaleString("pt-BR")} contas ativas por cadastro`,
         help:
           `Quem realmente mexeu na conta nos últimos ${a6.windowMonths} meses, nos dois módulos (BR + Casa). ` +
           "Do lado do FREELANCER conta: abrir o app (token de notificação renovado), candidatar-se a uma vaga, fazer check-in ou check-out, trabalhar/concluir um serviço e escrever uma avaliação. " +
-          "Do lado do CONTRATANTE conta: publicar vaga, gerar pagamento, escrever avaliação e abrir o app. " +
+          "Do lado da EMPRESA conta: publicar vaga, gerar pagamento, escrever avaliação e abrir o app. " +
           "Editar o perfil NÃO entra: um backfill de 24/05/2026 carimbou a data de atualização de 149 mil cadastros, então esse campo não distingue quem mexeu na conta de quem foi tocado por script. " +
-          "Quem é freelancer E contratante aparece nos dois números, por isso o total é a união e fica abaixo da soma. " +
+          "Quem é freelancer E empresa aparece nos dois números, por isso o total é a união e fica abaixo da soma. " +
           "Contas banidas ou em processo de exclusão ficam de fora. O número ao lado, bem maior, é o antigo: contas ativas por cadastro, que inclui a base herdada que nunca voltou a usar a plataforma.",
       }
     : {
@@ -402,21 +402,21 @@ export default function OperacaoPage() {
           value: a6.freelancers.toLocaleString("pt-BR"),
           icon: UserCheck,
           meta: `Global · últimos ${a6.windowMonths} meses · desde ${sinceLabel}`,
-          help: "Freelancers com movimentação real na plataforma (BR + Casa) nos últimos meses: abrir o app, candidatar-se, check-in/check-out, concluir serviço ou avaliar. Quem também é contratante conta aqui E no card de Contratantes Ativos — por isso não some com ele.",
+          help: "Freelancers com movimentação real na plataforma (BR + Casa) nos últimos meses: abrir o app, candidatar-se, check-in/check-out, concluir serviço ou avaliar. Quem também é empresa conta aqui E no card de Empresas Ativas — por isso não some com ele.",
         },
         {
-          title: "Contratantes Ativos",
+          title: "Empresas Ativas",
           value: a6.contractors.toLocaleString("pt-BR"),
           icon: Building2,
           meta: `Global · últimos ${a6.windowMonths} meses · desde ${sinceLabel}`,
-          help: "Contratantes com movimentação real (BR + Casa) nos últimos meses: publicar vaga, gerar pagamento, avaliar ou abrir o app. Quem também é freelancer conta aqui E no card de Freelancers Ativos — por isso não some com ele.",
+          help: "Empresas com movimentação real (BR + Casa) nos últimos meses: publicar vaga, gerar pagamento, avaliar ou abrir o app. Quem também é freelancer conta aqui E no card de Freelancers Ativos — por isso não some com ele.",
         },
         {
           title: "Total de Ativos (União)",
           value: a6.total.toLocaleString("pt-BR"),
           icon: Users,
           meta: `Global · últimos ${a6.windowMonths} meses · quem é os dois papéis conta uma vez`,
-          help: "União distinta de Freelancers Ativos + Contratantes Ativos — NÃO é a soma dos dois cards ao lado, porque a mesma pessoa pode ser freelancer e contratante e contaria duas vezes.",
+          help: "União distinta de Freelancers Ativos + Empresas Ativas — NÃO é a soma dos dois cards ao lado, porque a mesma pessoa pode ser freelancer e empresa e contaria duas vezes.",
         },
       ]
     : [];
@@ -437,7 +437,7 @@ export default function OperacaoPage() {
   // momento vs acumulado histórico — sem o rótulo o painel induz a erro.
   const row1 = [
     { title: "Freelancers Cadastrados", value: String(m.totalFreelancers), icon: UserCheck, meta: "Global · acumulado", help: "Toda conta de freelancer já criada na plataforma (BR + Casa) que não foi banida. Não mede atividade — é cadastro acumulado." },
-    { title: "Contratantes Cadastrados", value: String(m.totalCompanies), icon: Building2, meta: "Global · ativos", help: "Empresas/pessoas contratantes ativas, contando cada uma só uma vez mesmo se estiver nos dois módulos." },
+    { title: "Empresas Cadastradas", value: String(m.totalCompanies), icon: Building2, meta: "Global · ativos", help: "Empresas ativas (no Casa, também pessoas), contando cada uma só uma vez mesmo se estiver nos dois módulos." },
     { title: "Novos Freelancers (Mês)", value: String(m.newFreelancersThisMonth), icon: RefreshCw, meta: "Global · mês atual", help: "Contas de freelancer criadas do dia 1º deste mês até agora (mês-calendário, não 30 dias corridos)." },
     usuariosAtivosCard,
   ];
@@ -497,7 +497,7 @@ export default function OperacaoPage() {
       icon: Ban,
       iconColor: "text-red-500",
       ...detalhado(bm?.cancelledVacancies, m.cancelledVacancies, "acumulado"),
-      help: "Total histórico de vagas canceladas (pelo contratante, admin ou sistema) desde o início, incluindo o período de testes.",
+      help: "Total histórico de vagas canceladas (pela empresa, pelo admin ou pelo sistema) desde o início, incluindo o período de testes.",
     },
   ];
 
@@ -550,11 +550,11 @@ export default function OperacaoPage() {
   const fbProviders = m.feedbacksReceivedByProviders;
   const fbContractors = m.feedbacksReceivedByContractors;
   const row4 = [
-    { title: "GMV (Volume Bruto)", value: formatCurrency(m.totalRevenue), icon: DollarSign, iconColor: "text-green-500", meta: "Global · acumulado · líquido de estornos", help: "Todo o dinheiro pago pelos contratantes desde o início (sem os estornados). Inclui a fatia dos freelancers — não é receita da empresa; para receita, veja o Lucro na aba Financeiro." },
+    { title: "GMV (Volume Bruto)", value: formatCurrency(m.totalRevenue), icon: DollarSign, iconColor: "text-green-500", meta: "Global · acumulado · líquido de estornos", help: "Todo o dinheiro pago pelas empresas desde o início (sem os estornados). Inclui a fatia dos freelancers — não é receita do Freela; para receita, veja o Lucro na aba Financeiro." },
     { title: "Repasse Pendentes", value: String(m.pendingRepasses), icon: Wallet, meta: "Global · agora", help: "Pagamentos a freelancers aguardando liberação neste momento. Zero = ninguém esperando receber. Repasses que falharam não aparecem aqui — ficam na aba Financeiro > Transações." },
     {
       title: "Avaliações Recebidas por Freelancers",
-      help: "Notas que CONTRATANTES deram a freelancers, nos dois módulos, desde o go-live. A média ao lado é só desta direção.",
+      help: "Notas que EMPRESAS deram a freelancers, nos dois módulos, desde o go-live. A média ao lado é só desta direção.",
       value: fbProviders ? String(fbProviders.count) : "N/A",
       icon: Star,
       meta: fbProviders
@@ -562,8 +562,8 @@ export default function OperacaoPage() {
         : `BR+Casa · desde ${launchLabel}`,
     },
     {
-      title: "Avaliações Recebidas por Contratantes",
-      help: "Notas que FREELANCERS deram a contratantes, nos dois módulos, desde o go-live. A média ao lado é só desta direção.",
+      title: "Avaliações Recebidas por Empresas",
+      help: "Notas que FREELANCERS deram a empresas, nos dois módulos, desde o go-live. A média ao lado é só desta direção.",
       value: fbContractors ? String(fbContractors.count) : "N/A",
       icon: Building2,
       meta: fbContractors
@@ -615,11 +615,11 @@ export default function OperacaoPage() {
   const cardsSimplificados = s
     ? [
         {
-          title: "Total de Contratantes",
+          title: "Total de Empresas",
           value: String(s.contractors.total),
           icon: Building2,
           meta: `Global · acumulado · +${s.contractors.newInPeriod ?? s.contractors.newThisMonth} novos em ${janelaAtual}`,
-          help: "Contas de contratante ativas na plataforma inteira (Empresa + Casa), contando cada conta uma única vez. Não é quebrado por produto de propósito: a mesma conta pode publicar nos dois, e somar por módulo contaria a mesma empresa duas vezes. É o tamanho da carteira de demanda.",
+          help: "Contas de empresa ativas na plataforma inteira (Empresa + Casa), contando cada conta uma única vez. Não é quebrado por produto de propósito: a mesma conta pode publicar nos dois, e somar por módulo contaria a mesma conta duas vezes. É o tamanho da carteira de demanda.",
         },
         {
           title: "Total de Freelancers",
@@ -636,11 +636,11 @@ export default function OperacaoPage() {
           help: `Contas de freelancer criadas DENTRO da janela escolhida na barra de período (agora: ${janelaAtual}). Diferente de "Total de Freelancers", que é o acumulado histórico e não muda com o filtro. Use este para ler o ritmo de aquisição do dia/semana; use o total para ler o tamanho da base.`,
         },
         {
-          title: "Contratantes Cadastrados",
+          title: "Empresas Cadastradas",
           value: String(s.contractors.newInPeriod ?? s.contractors.newThisMonth),
           icon: Building2,
           meta: `Global · ${janelaAtual} · total na base: ${s.contractors.total}`,
-          help: `Contas de contratante criadas DENTRO da janela escolhida na barra de período (agora: ${janelaAtual}), contando cada conta uma única vez mesmo se ela existir nos dois módulos. Diferente de "Total de Contratantes", que é o acumulado e ignora o filtro.`,
+          help: `Contas de empresa criadas DENTRO da janela escolhida na barra de período (agora: ${janelaAtual}), contando cada conta uma única vez mesmo se ela existir nos dois módulos. Diferente de "Total de Empresas", que é o acumulado e ignora o filtro.`,
         },
         {
           title: "Vagas publicadas",
@@ -656,9 +656,9 @@ export default function OperacaoPage() {
           icon: Hourglass,
           iconColor: s.openVacanciesWithoutProvider > 0 ? "text-red-500" : "text-[#eca826]",
           breakdown: moduleBreakdown(sBm?.openVacanciesWithoutProvider),
-          meta: "Agora · não muda com o período · fila de risco (contratante esperando)",
+          meta: "Agora · não muda com o período · fila de risco (empresa esperando)",
           metaColor: s.openVacanciesWithoutProvider > 0 ? "text-red-500" : "text-[#737373]",
-          help: "Vagas publicadas, ainda dentro do prazo e sem nenhuma candidatura aceita, NESTE momento. É foto do momento: a barra de período não mexe neste card. Cada uma é um contratante esperando — se o número cresce, acione freelancers da cidade antes de virar cancelamento.",
+          help: "Vagas publicadas, ainda dentro do prazo e sem nenhuma candidatura aceita, NESTE momento. É foto do momento: a barra de período não mexe neste card. Cada uma é uma empresa esperando — se o número cresce, acione freelancers da cidade antes de virar cancelamento.",
         },
         {
           title: "Contratações Concluídas",
@@ -870,10 +870,10 @@ export default function OperacaoPage() {
         <div className="bg-white rounded-xl border border-[#e5e5e5] p-5 mb-6">
           <h3 className="font-semibold text-[#1d1d1b] mb-1">Ativos por Cidade</h3>
           <p className="text-xs text-[#737373] mb-4">
-            Freelancers e contratantes com movimentação real nos últimos {a6.windowMonths} meses
+            Freelancers e empresas com movimentação real nos últimos {a6.windowMonths} meses
             (desde {sinceLabel || "—"}), agrupados pela cidade do cadastro. A coluna{" "}
             <strong>Total</strong> é a união distinta de cada linha — nunca a soma de Freelancers +
-            Contratantes.
+            Empresas.
           </p>
           {byCity ? (
             <DataTable
@@ -886,7 +886,7 @@ export default function OperacaoPage() {
                   sortAccessor: (r) => r.freelancers,
                 },
                 {
-                  header: "Contratantes",
+                  header: "Empresas",
                   accessor: (r) => r.contratantes.toLocaleString("pt-BR"),
                   sortable: true,
                   sortAccessor: (r) => r.contratantes,
