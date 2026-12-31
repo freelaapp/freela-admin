@@ -139,7 +139,7 @@ export function DedicatedRulesSection({
   const remove = async (r: DedicatedGroupRule) => {
     if (
       !window.confirm(
-        `Excluir a regra "${r.label}"? As vagas desse contratante deixam de ir ao grupo dedicado. O grupo no WhatsApp NÃO é apagado.`,
+        `Excluir a regra "${r.label}"? As vagas dessa empresa deixam de ir ao grupo dedicado. O grupo no WhatsApp NÃO é apagado.`,
       )
     ) {
       return;
@@ -192,9 +192,9 @@ export function DedicatedRulesSection({
         <div>
           <h2 className="text-lg font-semibold text-[#171717]">Regras de grupo dedicado</h2>
           <p className="text-sm text-[#737373] max-w-2xl mt-1">
-            Cada regra faz as vagas de um contratante irem TAMBÉM para um grupo próprio
-            (&quot;Notificações &lt;rótulo&gt;&quot;), além do grupo da cidade. O contratante é
-            identificado pelo termo da empresa (+ cidade). O grupo é encontrado pelo NOME — crie o
+            Cada regra faz vagas irem TAMBÉM para um grupo próprio
+            (&quot;Notificações &lt;rótulo&gt;&quot;), além do grupo da cidade. Quais vagas entram é
+            decidido pelo termo da empresa (+ cidade). O grupo é encontrado pelo NOME — crie o
             grupo no padrão pelo botão da regra.
           </p>
         </div>
@@ -212,7 +212,7 @@ export function DedicatedRulesSection({
         </div>
       ) : !rules || rules.length === 0 ? (
         <p className="text-sm text-[#737373] bg-[#f7f7f7] rounded-lg px-4 py-6 text-center">
-          Nenhuma regra cadastrada. Crie uma para replicar as vagas de um contratante num grupo
+          Nenhuma regra cadastrada. Crie uma para replicar as vagas de uma empresa num grupo
           dedicado.
         </p>
       ) : (
@@ -298,8 +298,8 @@ export function DedicatedRulesSection({
           <DialogHeader>
             <DialogTitle>{editing ? "Editar regra" : "Nova regra de grupo dedicado"}</DialogTitle>
             <DialogDescription>
-              As vagas de um contratante cujo nome contém o termo da empresa (e a cidade, se
-              informada) vão TAMBÉM para o grupo dedicado.
+              Quando o nome de quem publica contém o termo da empresa (e a cidade, se
+              informada), a vaga vai TAMBÉM para o grupo dedicado.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">

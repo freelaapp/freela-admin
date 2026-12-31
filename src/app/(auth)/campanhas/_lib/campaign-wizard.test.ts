@@ -104,7 +104,7 @@ describe("estado inicial e público", () => {
     expect(AUDIENCE_LABELS.EXTERNAL_LIST).toBe(
       "Planilha (pessoas que aceitaram receber)",
     );
-    expect(AUDIENCE_LABELS.CONTRACTORS_ALL).toBe("Todos os contratantes");
+    expect(AUDIENCE_LABELS.CONTRACTORS_ALL).toBe("Todas as empresas");
   });
 
   it("trocar para planilha usa o ritmo de planilha e limpa filtros, contagem e aceite", () => {
@@ -154,7 +154,7 @@ describe("estado inicial e público", () => {
 
   it("resumo do público em uma linha", () => {
     expect(audienceSummary(avulsa())).toBe(
-      "Todos os contratantes · Empresas + Casa · todas as cidades · sem quem recebeu campanha nos últimos 7 dias",
+      "Todas as empresas · Bares e Restaurantes + Casa · todas as cidades · sem quem recebeu campanha nos últimos 7 dias",
     );
     expect(
       audienceSummary({
@@ -164,7 +164,7 @@ describe("estado inicial e público", () => {
         cities: ["Campinas"],
       }),
     ).toBe(
-      "Todos os contratantes · Em casa (serviços domésticos) · SP · Campinas · sem quem recebeu campanha nos últimos 7 dias",
+      "Todas as empresas · Em casa (serviços domésticos) · SP · Campinas · sem quem recebeu campanha nos últimos 7 dias",
     );
     expect(
       audienceSummary({
@@ -187,10 +187,10 @@ describe("estado inicial e público", () => {
         contactedDays: 1,
       }),
     ).toBe(
-      "Todos os contratantes · Empresas + Casa · todas as cidades · sem quem publicou vaga nos últimos 45 dias · sem quem já contratou · sem quem recebeu campanha no último dia",
+      "Todas as empresas · Bares e Restaurantes + Casa · todas as cidades · sem quem publicou vaga nos últimos 45 dias · sem quem já contratou · sem quem recebeu campanha no último dia",
     );
     expect(audienceSummary({ ...avulsa(), excludeContacted: false })).toBe(
-      "Todos os contratantes · Empresas + Casa · todas as cidades",
+      "Todas as empresas · Bares e Restaurantes + Casa · todas as cidades",
     );
     // Freelancer: "vaga" e "contratou" não se aplicam, mesmo com o estado ligado.
     expect(

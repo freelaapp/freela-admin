@@ -54,9 +54,9 @@ const RECIPIENT_STATUS_LABEL: Record<RecipientStatus, string> = {
 const ROLE_LABEL: Record<string, string> = {
   PROVIDER: "freelancer",
   FREELANCER: "freelancer",
-  CONTRACTOR: "contratante",
-  CONTRATANTE: "contratante",
-  BOTH: "freelancer e contratante",
+  CONTRACTOR: "empresa",
+  CONTRATANTE: "empresa",
+  BOTH: "freelancer e empresa",
   UNKNOWN: "conta",
 };
 

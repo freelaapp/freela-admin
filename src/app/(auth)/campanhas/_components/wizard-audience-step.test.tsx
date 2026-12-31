@@ -174,7 +174,7 @@ describe("WizardAudienceStep", () => {
   it("rascunho já criado: público congelado, só o nome muda", () => {
     renderStep("avulsa", { name: "Apresentação" }, true);
     expect(screen.queryByLabelText("Quem recebe")).not.toBeInTheDocument();
-    expect(screen.getByText("Todos os contratantes")).toBeInTheDocument();
+    expect(screen.getByText("Todas as empresas")).toBeInTheDocument();
     expect(
       screen.getByText(
         "O público foi congelado quando a campanha foi criada. Para mudar, encerre esta campanha e crie outra.",

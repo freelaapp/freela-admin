@@ -47,10 +47,10 @@ export const STEP_LABELS: Record<WizardStep, string> = {
 };
 
 export const AUDIENCE_LABELS: Record<WizardAudience, string> = {
-  CONTRACTORS_ALL: "Todos os contratantes",
-  CONTRACTORS_NEVER_PUBLISHED: "Contratantes que nunca publicaram vaga",
-  CONTRACTORS_DORMANT_90D: "Contratantes sem publicar há mais de 90 dias",
-  CONTRACTORS_ACTIVE: "Contratantes ativos (já usam a plataforma)",
+  CONTRACTORS_ALL: "Todas as empresas",
+  CONTRACTORS_NEVER_PUBLISHED: "Empresas que nunca publicaram vaga",
+  CONTRACTORS_DORMANT_90D: "Empresas sem publicar há mais de 90 dias",
+  CONTRACTORS_ACTIVE: "Empresas ativas (já usam a plataforma)",
   PROVIDERS_NEVER_APPLIED: "Freelancers que nunca se candidataram",
   PROVIDERS_DORMANT_90D: "Freelancers sem se candidatar há mais de 90 dias",
   EXTERNAL_LIST: "Planilha (pessoas que aceitaram receber)",
@@ -837,7 +837,7 @@ export function dispatchBlocker(
 const windowLabel = (days: number) =>
   days === 1 ? "no último dia" : `nos últimos ${days} dias`;
 
-/** "Todos os contratantes · Empresas + Casa · todas as cidades" (mockup do passo 4). */
+/** "Todas as empresas · Bares e Restaurantes + Casa · todas as cidades" (mockup do passo 4). */
 export function audienceSummary(state: WizardState): string {
   if (state.audience === EXTERNAL_LIST_AUDIENCE) {
     return state.picker.sheet
@@ -849,7 +849,7 @@ export function audienceSummary(state: WizardState): string {
     parts.push(
       state.modules.length
         ? state.modules.map((m) => MODULE_LABELS[m]).join(" + ")
-        : "Empresas + Casa",
+        : "Bares e Restaurantes + Casa",
     );
   }
   if (state.radiusCity.trim()) {

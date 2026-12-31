@@ -28,8 +28,8 @@ import {
 
 const ROLE_LABEL: Record<RegisteredRole, string> = {
   provider: "freelancer",
-  contractor: "contratante",
-  both: "freelancer e contratante",
+  contractor: "empresa",
+  both: "freelancer e empresa",
   unknown: "conta",
 };
 

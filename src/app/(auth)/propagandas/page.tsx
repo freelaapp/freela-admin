@@ -50,7 +50,7 @@ import { formatInstantDate } from "@/lib/date.utils";
 
 const AUDIENCE_LABEL: Record<AdAudience, string> = {
   FREELANCER: "Freelancer",
-  CONTRACTOR: "Contratante",
+  CONTRACTOR: "Empresa",
   BOTH: "Ambos",
 };
 
@@ -238,7 +238,7 @@ export default function PropagandasPage() {
     <div>
       <PageHeader
         title="Propagandas"
-        description="Anúncios exibidos no carrossel do site e no app (freelancers e contratantes)."
+        description="Anúncios exibidos no carrossel do site e no app (freelancers e empresas)."
         action={
           <Button
             onClick={() => setEditing("new")}
@@ -554,7 +554,7 @@ function AdDialog({
             >
               <option value="BOTH">Ambos</option>
               <option value="FREELANCER">Freelancer</option>
-              <option value="CONTRACTOR">Contratante</option>
+              <option value="CONTRACTOR">Empresa</option>
             </NativeSelect>
           </div>
 

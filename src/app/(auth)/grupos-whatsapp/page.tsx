@@ -102,7 +102,7 @@ function GruposWhatsappScreen() {
     <div className="flex flex-col gap-4 pb-8">
       <PageHeader
         title="Grupos WhatsApp"
-        description='Grupos criados pelo painel. A vaga vai para o grupo "Vagas Freela <Cidade> <UF>" da cidade do contratante; excluir tira o bot do grupo.'
+        description='Grupos criados pelo painel. A vaga vai para o grupo "Vagas Freela <Cidade> <UF>" da cidade da empresa; excluir tira o bot do grupo.'
         action={
           onZonesTab ? undefined : (
             <Button onClick={() => setCreateDialog(createAction.dialog)} className="bg-[#eca826] text-white hover:bg-[#d8961f]">

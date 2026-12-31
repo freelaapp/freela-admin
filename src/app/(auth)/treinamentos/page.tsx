@@ -28,7 +28,7 @@ import type {
 
 const AUDIENCE_LABEL: Record<TrainingVideoAudience, string> = {
   FREELANCER: "Freelancer",
-  CONTRACTOR: "Contratante",
+  CONTRACTOR: "Empresa",
   BOTH: "Ambos",
 };
 
@@ -46,7 +46,7 @@ export default function TreinamentosPage() {
     <div>
       <PageHeader
         title="Treinamentos"
-        description="Vídeos de treinamento (links YouTube/Vimeo) para freelancers e contratantes."
+        description="Vídeos de treinamento (links YouTube/Vimeo) para freelancers e empresas."
         action={
           <Button onClick={() => setEditing("new")}>
             <Plus className="w-4 h-4 mr-1" /> Novo vídeo
@@ -252,7 +252,7 @@ function VideoDialog({ video, onClose }: { video: TrainingVideo | null; onClose:
               >
                 <option value="BOTH">Ambos</option>
                 <option value="FREELANCER">Freelancer</option>
-                <option value="CONTRACTOR">Contratante</option>
+                <option value="CONTRACTOR">Empresa</option>
               </NativeSelect>
             </Field>
           </div>

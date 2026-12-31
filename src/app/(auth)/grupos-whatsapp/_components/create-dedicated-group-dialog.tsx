@@ -89,7 +89,7 @@ export function CreateDedicatedGroupDialog({
         <DialogHeader>
           <DialogTitle>Criar grupo dedicado</DialogTitle>
           <DialogDescription>
-            As vagas de um contratante cujo nome contém o termo da empresa (e a cidade, se informada) vão
+            Quando o nome de quem publica contém o termo da empresa (e a cidade, se informada), a vaga vai
             TAMBÉM para este grupo, além do grupo da cidade.
           </DialogDescription>
         </DialogHeader>
