@@ -615,7 +615,7 @@ describe("por que não dá para desvincular o titular", () => {
 });
 
 describe("vaga congelada (ops.presence.paymentUnderReview)", () => {
-  const presence = { ...presencaCom("SHIFT_ENDED_AWAITING_CONTRACTOR", "Congelada: ninguém disse se foi"), paymentUnderReview: true as const };
+  const presence = { ...presencaCom("SHIFT_ENDED_AWAITING_CONTRACTOR", "Congelada: ninguém disse se foi")!, paymentUnderReview: true as const };
   const perguntada = {
     status: "PENDING_CONTRACTOR_CONFIRMATION",
     autoReleaseStage: "NEEDS_SUPPORT",

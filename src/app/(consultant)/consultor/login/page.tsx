@@ -44,7 +44,7 @@ export default function ConsultorLoginPage() {
           <CardTitle className="text-2xl font-bold">
             <BrandLogo fundo="claro" altura={64} rotulo="Consultor" />
           </CardTitle>
-          <p className="text-sm text-[#737373]">Entre para cadastrar freelancers e contratantes</p>
+          <p className="text-sm text-[#737373]">Entre para cadastrar freelancers e empresas</p>
         </CardHeader>
         <CardContent>
           {notice && (

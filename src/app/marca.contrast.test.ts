@@ -128,3 +128,18 @@ describe("relatório do cliente e PDFs", () => {
     expect(pdfs[0]).not.toContain("196, 123, 14");
   });
 });
+
+describe("na tela é empresa, não contratante", () => {
+  const pdf = ler("src/modules/admin/infrastructure/contractor-report-pdf.ts");
+
+  it("PDF de contratados: nota, rodapé da página e nome do arquivo", () => {
+    expect(pdf).toContain("Valor pago = pago pela empresa");
+    expect(pdf).toContain("doc.text(`Freela Food · ${contractor.companyName");
+    expect(pdf).toContain('contractor.companyName || "empresa"');
+    expect(pdf).not.toMatch(/pelo contratante,|"contratante"/);
+  });
+
+  it("entrada do consultor", () => {
+    expect(ler("src/app/(consultant)/consultor/login/page.tsx")).toContain("Entre para cadastrar freelancers e empresas");
+  });
+});
