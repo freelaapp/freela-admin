@@ -84,7 +84,7 @@ export class PdfWriter {
 
   header(title: string, subtitle: string): void {
     const d = this.doc;
-    d.setFillColor(238, 168, 38);
+    d.setFillColor(234, 170, 38);
     d.rect(0, 0, PW, 26, "F");
     this.color(INK);
     d.setFont("helvetica", "bold");
@@ -133,7 +133,7 @@ export class PdfWriter {
       this.y += ROW_H;
     };
     const head = () => {
-      d.setFillColor(238, 168, 38);
+      d.setFillColor(234, 170, 38);
       d.rect(L, this.y - 4.5, W, ROW_H, "F");
       row(t.head, true);
     };
@@ -188,7 +188,7 @@ export class PdfWriter {
     };
     const headLines = linesOf(t.head);
     const headH = heightOf(headLines);
-    const head = () => draw(headLines, headH, [238, 168, 38], true);
+    const head = () => draw(headLines, headH, [234, 170, 38], true);
     const rows = t.rows.map((r) => linesOf(r));
     this.ensure(12 + headH + (rows[0] ? heightOf(rows[0]) : ROW_H));
     this.sectionTitle(t.title);

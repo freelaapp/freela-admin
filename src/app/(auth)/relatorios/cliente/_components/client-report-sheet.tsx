@@ -93,7 +93,7 @@ export const ClientReportSheet = forwardRef<HTMLDivElement, { report: ClientRepo
         <header className={css.head}>
           <div className={css.headTop}>
             {/* eslint-disable-next-line @next/next/no-img-element -- o gerador do PDF precisa da imagem crua */}
-            <img src="/logo-freela-branca.png" alt="Freela" width={68} height={40} className={css.logo} />
+            <img src="/logo-freela-branca.png" alt="Freela Food" width={79} height={40} className={css.logo} />
             <div className={css.kicker}>RELATÓRIO DE DESEMPENHO</div>
           </div>
           <div className={css.headBottom}>

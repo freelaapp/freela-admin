@@ -102,3 +102,29 @@ describe("regra de transição, para as telas que ainda digitam a cor", () => {
     expect(regra).not.toContain("@layer");
   });
 });
+
+describe("relatório do cliente e PDFs", () => {
+  const folha = ler("src/app/(auth)/relatorios/cliente/_components/client-report-sheet.tsx");
+  const estilo = ler("src/app/(auth)/relatorios/cliente/_components/client-report-sheet.module.css");
+  const pdfs = ["contractor-report-pdf", "engagement-pdf"].map((n) => ler(`src/modules/admin/infrastructure/${n}.ts`));
+
+  it("logo novo, 79×40, com o nome falado", () => {
+    expect(folha).toContain('alt="Freela Food" width={79} height={40}');
+    expect(estilo).toContain("width: 79px;");
+  });
+
+  it("a folha usa a mostarda e o preto do guia, em hexadecimal", () => {
+    expect(estilo).not.toMatch(/#eca826|#1d1d1b/i);
+    expect(estilo).toContain("#eaaa26");
+    expect(estilo).toContain("#111111");
+  });
+
+  it("os PDFs pintam o fundo com a mostarda nova", () => {
+    for (const fonte of pdfs) {
+      expect(fonte).not.toContain("238, 168, 38");
+      expect(fonte).toContain("234, 170, 38");
+    }
+    expect(pdfs[0]).toContain("setTextColor(138, 95, 0)");
+    expect(pdfs[0]).not.toContain("196, 123, 14");
+  });
+});

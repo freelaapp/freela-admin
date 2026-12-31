@@ -251,7 +251,7 @@ export function generateContractorReportPdf(
     doc.text(fit(txt, col.w - 1, size), col.x + col.w - 1, atY, { align: "right" });
   };
   const drawHeader = () => {
-    doc.setFillColor(238, 168, 38);
+    doc.setFillColor(234, 170, 38);
     doc.rect(L, y - 4, RIGHT - L, 6.5, "F");
     doc.setFont("helvetica", "bold");
     doc.setTextColor(40, 30, 5);
@@ -266,7 +266,7 @@ export function generateContractorReportPdf(
   doc.text("Relatório de Freelancers Contratados", L, y);
   y += 7;
   doc.setFontSize(12);
-  doc.setTextColor(196, 123, 14);
+  doc.setTextColor(138, 95, 0);
   doc.text(contractor.companyName || "—", L, y);
   y += 6;
   doc.setFont("helvetica", "normal");
