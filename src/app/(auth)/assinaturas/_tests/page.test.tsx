@@ -701,10 +701,57 @@ describe("Assinaturas — janela da empresa na tabela nova", () => {
     await openNovaStore();
 
     fireEvent.click(await screen.findByText("Premium 30"));
+    // Nada troca no primeiro clique: a tela pergunta antes.
+    expect(api.assignPlan).not.toHaveBeenCalled();
+    expect(screen.getByText(/Trocar para Premium 30\? Vale na hora, sem Pix\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Trocar agora" }));
 
     await waitFor(() => expect(api.assignPlan).toHaveBeenCalledWith("store-1", "PREMIUM_30"));
     expect(screen.queryByText("Vip", { ignore: "option" })).not.toBeInTheDocument();
     expect(screen.queryByText(/sem cobrança/)).not.toBeInTheDocument();
+  });
+
+  async function pedirDescida() {
+    useNovaStore();
+    renderPage();
+    await openNovaStore();
+    const planos = await screen.findByRole("radiogroup", { name: "Trocar de plano" });
+    fireEvent.click(within(planos).getByText("Grátis"));
+    expect(api.assignPlan).not.toHaveBeenCalled();
+  }
+
+  it("descer de plano: agenda para o fim do ciclo, e diz isso", async () => {
+    api.assignPlan.mockResolvedValue({
+      cancelledPendingCharges: 0,
+      cancelledRenewalCharges: 0,
+      cardStopped: false,
+      scheduled: true,
+    });
+    await pedirDescida();
+
+    fireEvent.click(screen.getByRole("button", { name: "Agendar para o fim do ciclo" }));
+
+    await waitFor(() => expect(api.assignPlan).toHaveBeenCalledWith("store-1", "FREE", false));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("Troca agendada para o fim do ciclo."),
+    );
+  });
+
+  it("descer na hora só com o botão próprio, e o aviso do que se perde", async () => {
+    await pedirDescida();
+    expect(screen.getByText(/perde o plano atual no meio do ciclo/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar agora" }));
+
+    await waitFor(() => expect(api.assignPlan).toHaveBeenCalledWith("store-1", "FREE"));
+  });
+
+  it("voltar não troca nada", async () => {
+    await pedirDescida();
+    fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+
+    expect(screen.queryByRole("button", { name: "Aplicar agora" })).not.toBeInTheDocument();
+    expect(api.assignPlan).not.toHaveBeenCalled();
   });
 
   it("sem a lista de ofertas: não oferece os planos antigos", async () => {

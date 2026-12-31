@@ -100,18 +100,21 @@ export function useSubscriptionMutations(storeId: string | null) {
   };
 
   const changePlan = useMutation({
-    mutationFn: (vars: { storeId: string; planCode: PlanCode }) =>
-      assignPlan(vars.storeId, vars.planCode),
+    mutationFn: (vars: { storeId: string; planCode: PlanCode; immediate?: boolean }) =>
+      vars.immediate === false
+        ? assignPlan(vars.storeId, vars.planCode, false)
+        : assignPlan(vars.storeId, vars.planCode),
     onSuccess: (data) => {
       invalidate();
+      const changed = data.scheduled ? "Troca agendada para o fim do ciclo." : "Plano alterado.";
       // Trocar direto cancela o Pix de troca em aberto (senão, pago depois, ele
       // desfaria a troca), o Pix da renovação que deixou de valer (R14) e desliga o
       // cartão. A tela avisa os três.
       toast.success(
         withCardStoppedNote(
           (data.cancelledPendingCharges > 0
-            ? "Plano alterado. O Pix em aberto foi cancelado."
-            : "Plano alterado.") + renewalCancelledSuffix(data.cancelledRenewalCharges),
+            ? `${changed} O Pix em aberto foi cancelado.`
+            : changed) + renewalCancelledSuffix(data.cancelledRenewalCharges),
           !!data.cardStopped,
         ),
       );

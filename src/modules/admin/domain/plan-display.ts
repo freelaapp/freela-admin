@@ -80,6 +80,20 @@ export function planName(
   return source?.name || code;
 }
 
+/** Ordem das ofertas: Grátis, depois os Premium pela cota. Código desconhecido = `null`. */
+function offerRank(code: string): number | null {
+  if (code === "FREE") return 0;
+  const quota = /^PREMIUM_(\d+)$/.exec(code)?.[1];
+  return quota ? Number(quota) : null;
+}
+
+/** Só é subida quando os dois códigos são conhecidos; na dúvida, trata como descida. */
+export function isUpgrade(from: string, to: string): boolean {
+  const before = offerRank(from);
+  const after = offerRank(to);
+  return before !== null && after !== null && after > before;
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 

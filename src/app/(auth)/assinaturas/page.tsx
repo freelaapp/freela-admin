@@ -55,6 +55,7 @@ import {
   NOVA_PRICE_TABLE,
   NOVA_TABLE_LABEL,
   isNovaStore,
+  isUpgrade,
   planName,
   priceTableLabel,
   type OfferFields,
@@ -509,6 +510,8 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
   // refetch chegar (parecia que a troca "fechava" sozinha). `null` = segue o
   // detalhe; volta a `null` quando a troca falha.
   const [pendingPlan, setPendingPlan] = useState<PlanCode | null>(null);
+  // Tabela nova: a troca escolhida espera a confirmação (presa à loja em que foi pedida).
+  const [asked, setAsked] = useState<{ storeId: string; planCode: PlanCode } | null>(null);
   // Loja com cartão ligado (ou link do cartão esperando o cadastro): trocar de
   // plano, dar cortesia e estender o ciclo desligam o cartão, então pedem
   // confirmação com o aviso. Sem cartão, ou API sem o recurso: um clique, como antes.
@@ -573,6 +576,16 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
   const cardBusy = busy || cardLoading;
   const cycle = detail ? cycleView(detail, detail.quota) : null;
   const novaOptions = offerPlanOptions(offers.data?.offers);
+  const novaCurrent = detail?.publicPlanCode ?? row.publicPlanCode ?? "";
+  const askedPlan = asked?.storeId === row.storeId ? asked.planCode : null;
+  const changeNovaPlan = (planCode: PlanCode, immediate: boolean) => {
+    setAsked(null);
+    setPendingPlan(planCode);
+    changePlan.mutate(
+      { storeId: row.storeId, planCode, ...(immediate ? {} : { immediate }) },
+      { onSettled: () => setPendingPlan(null) },
+    );
+  };
 
   return (
     <Dialog open={!!row} onOpenChange={(open) => !open && onClose()}>
@@ -808,7 +821,7 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                 {nova ? (
                   <>
                     <p className="text-sm text-neutral-600">
-                      A troca vale na hora e não gera Pix.
+                      A troca não gera Pix. Você confirma antes; ao descer, dá para deixar para o fim do ciclo.
                     </p>
                     {offers.isPending ? (
                       <p className="text-sm text-neutral-500">Carregando os planos…</p>
@@ -820,16 +833,55 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                       <ChoicePills<PlanCode>
                         aria-label="Trocar de plano"
                         options={novaOptions}
-                        value={pendingPlan ?? detail.publicPlanCode ?? row.publicPlanCode ?? ""}
+                        value={askedPlan ?? pendingPlan ?? novaCurrent}
                         disabled={busy}
-                        onChange={(planCode) => {
-                          setPendingPlan(planCode);
-                          changePlan.mutate(
-                            { storeId: row.storeId, planCode },
-                            { onSettled: () => setPendingPlan(null) },
-                          );
-                        }}
+                        onChange={(planCode) =>
+                          setAsked(planCode === novaCurrent ? null : { storeId: row.storeId, planCode })
+                        }
                       />
+                    )}
+                    {askedPlan && (
+                      <div className="space-y-2 rounded-lg border border-neutral-300 p-3 text-sm">
+                        {isUpgrade(novaCurrent, askedPlan) ? (
+                          <>
+                            <p>
+                              Trocar para {codeName(askedPlan, offers.data?.offers)}? Vale na hora, sem Pix.
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              <Button size="sm" disabled={busy} onClick={() => changeNovaPlan(askedPlan, true)}>
+                                Trocar agora
+                              </Button>
+                              <Button size="sm" variant="outline" onClick={() => setAsked(null)}>
+                                Voltar
+                              </Button>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <p>
+                              Mudar para {codeName(askedPlan, offers.data?.offers)}? Agendada, a troca espera o
+                              fim do ciclo. Aplicada agora, vale na hora, sem Pix: a empresa perde o plano atual
+                              no meio do ciclo.
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              <Button size="sm" disabled={busy} onClick={() => changeNovaPlan(askedPlan, false)}>
+                                Agendar para o fim do ciclo
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() => changeNovaPlan(askedPlan, true)}
+                              >
+                                Aplicar agora
+                              </Button>
+                              <Button size="sm" variant="ghost" onClick={() => setAsked(null)}>
+                                Voltar
+                              </Button>
+                            </div>
+                          </>
+                        )}
+                      </div>
                     )}
                   </>
                 ) : (

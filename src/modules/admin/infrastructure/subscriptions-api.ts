@@ -195,6 +195,8 @@ export interface PlanPixCancelled {
   cancelledRenewalCharges: number;
   /** O cartão ligado (ou o link esperando o cadastro) foi desligado junto. */
   cardStopped: boolean;
+  /** A troca ficou para o fim do ciclo (só no pedido de agendar). */
+  scheduled?: true;
 }
 
 /** Cortesia: quando a empresa já pagou o próximo ciclo, a cortesia só começa depois dele (R11). */
@@ -233,9 +235,16 @@ function cancelledOf(data: unknown): PlanPixCancelled {
 
 const courtesyStartsAtSchema = z.object({ courtesyStartsAt: z.string() });
 
-export async function assignPlan(storeId: string, planCode: PlanCode): Promise<PlanPixCancelled> {
-  const res = await subscriptionsApi.patch(`/${storeId}`, { planCode, immediate: true });
-  return cancelledOf(res.data?.data);
+/** `immediate: false` agenda a descida de plano para o fim do ciclo (contrato 02, 1.7). */
+export async function assignPlan(
+  storeId: string,
+  planCode: PlanCode,
+  immediate = true,
+): Promise<PlanPixCancelled> {
+  const res = await subscriptionsApi.patch(`/${storeId}`, { planCode, immediate });
+  const cancelled = cancelledOf(res.data?.data);
+  const scheduled = !immediate && typeof res.data?.data?.scheduledPlanCode === "string";
+  return scheduled ? { ...cancelled, scheduled } : cancelled;
 }
 
 export async function grantCourtesy(
