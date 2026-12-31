@@ -443,9 +443,21 @@ describe("desfazer (10.3)", () => {
       target: { value: "Marquei a falta errada." },
     });
     const text = "Decisão desfeita. Escolha outra resposta.";
-    api.decideCase.mockResolvedValue(answered({ message: text, effects: [{ ok: true, text }] }));
+    const { case: before, ...rest } = detail();
+    const back = { ...rest, case: { ...before, version: before.version + 1 } };
+    api.getCase.mockResolvedValue(back);
+    api.decideCase.mockResolvedValue({
+      ...answered({ message: text, effects: [{ ok: true, text }] }),
+      detail: back,
+    });
+    const seen: string[] = [];
+    Element.prototype.scrollIntoView = function () {
+      seen.push(`${this.textContent} ${!!screen.queryByRole("radio", { name: /^Manter a suspensão/ })}`);
+    };
     click("Desfazer a decisão");
     expect(await screen.findAllByText(text)).toHaveLength(1);
+    // As opções voltam em cima da frase e a empurram: a tela acompanha.
+    await waitFor(() => expect(seen.at(-1)).toBe(`${text} true`));
     // O campo e o botão sumiram: quem usa teclado ou leitor de tela segue da frase, não do começo.
     expect(screen.getByText(text).closest('[role="status"]')).toHaveFocus();
   });

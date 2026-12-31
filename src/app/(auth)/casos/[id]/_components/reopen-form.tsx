@@ -63,8 +63,13 @@ export function AsideForm(props: AsideProps) {
   // O campo e o botão somem quando vale: o foco vai para a frase, e não para o começo da página.
   const result = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (done) result.current?.focus();
+    if (done) result.current?.focus({ preventScroll: true });
   }, [done]);
+  // As opções voltam em cima da frase e a empurram para baixo: a tela acompanha quem está nela.
+  useEffect(() => {
+    const box = result.current;
+    if (done && box === document.activeElement) box?.scrollIntoView?.({ block: "center" });
+  }, [done, version]);
   const offered = !!option;
   const { reset } = decision;
   useEffect(() => {
