@@ -105,6 +105,8 @@ export function useSubscriptionMutations(storeId: string | null) {
       planCode: PlanCode;
       immediate?: boolean;
       reason?: string;
+      /** Só muda o aviso: o pedido é o plano de hoje, que desfaz a troca agendada. */
+      undo?: boolean;
     }) => {
       if (vars.reason) {
         return assignPlan(vars.storeId, vars.planCode, vars.immediate ?? true, vars.reason);
@@ -113,9 +115,13 @@ export function useSubscriptionMutations(storeId: string | null) {
         ? assignPlan(vars.storeId, vars.planCode, false)
         : assignPlan(vars.storeId, vars.planCode);
     },
-    onSuccess: (data) => {
+    onSuccess: (data, vars) => {
       invalidate();
-      const changed = data.scheduled ? "Troca agendada para o fim do ciclo." : "Plano alterado.";
+      const changed = data.scheduled
+        ? "Troca agendada para o fim do ciclo."
+        : vars.undo
+          ? "Troca agendada desfeita."
+          : "Plano alterado.";
       // Trocar direto cancela o Pix de troca em aberto (senão, pago depois, ele
       // desfaria a troca), o Pix da renovação que deixou de valer (R14) e desliga o
       // cartão. A tela avisa os três.

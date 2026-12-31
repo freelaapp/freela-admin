@@ -867,6 +867,93 @@ describe("Assinaturas — janela da empresa na tabela nova", () => {
   });
 });
 
+describe("Assinaturas — desfazer a troca agendada (tabela nova)", () => {
+  const scheduled = () =>
+    detail({
+      ...NOVA,
+      quota: { ...QUOTA, cycle: CYCLE, planCode: "ENTERPRISE", extraJobPriceInCents: 1490 } as never,
+      subscription: { ...SUBSCRIPTION, scheduledPlanCode: "FREE" as never },
+    });
+  const FRASE = "Troca agendada para Grátis em 19/01/2027.";
+  const UNDO = "Desfazer a troca agendada";
+
+  async function pedirDesfazer() {
+    renderPage();
+    await openNovaStore();
+    fireEvent.click(await screen.findByRole("button", { name: UNDO }));
+    writeReason("Agendei por engano");
+  }
+
+  it("diz o plano e o dia, e pede o motivo antes de desfazer", async () => {
+    useNovaStore();
+    api.getSubscription.mockResolvedValue(scheduled());
+    renderPage();
+    await openNovaStore();
+
+    expect(await screen.findByText(FRASE)).toBeInTheDocument();
+    const undo = screen.getByRole("button", { name: UNDO });
+    expect(undo).toHaveClass("h-11", "sm:h-9");
+    fireEvent.click(undo);
+    expect(screen.getByText(/A empresa segue no Premium 15\./)).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /No fim do ciclo/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer a troca" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Escreva o motivo da troca.");
+    expect(api.assignPlan).not.toHaveBeenCalled();
+  });
+
+  it("envia o plano atual com o motivo, avisa, e a troca some depois da releitura", async () => {
+    useNovaStore();
+    api.getSubscription.mockResolvedValueOnce(scheduled());
+    await pedirDesfazer();
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer a troca" }));
+
+    // `false`: se o ciclo virou com a janela aberta, nada é trocado na hora.
+    await waitFor(() =>
+      expect(api.assignPlan).toHaveBeenCalledWith("store-1", "PREMIUM_15", false, "Agendei por engano"),
+    );
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Troca agendada desfeita."));
+    await waitFor(() => expect(screen.queryByText(FRASE)).not.toBeInTheDocument());
+    expect(screen.queryByLabelText("Motivo da troca")).not.toBeInTheDocument();
+  });
+
+  it("recusa da API: a frase dela aparece e o motivo fica", async () => {
+    const message = "O próximo ciclo desta empresa já está pago no Grátis.";
+    api.assignPlan.mockRejectedValue(
+      new AxiosError("409", "ERR_BAD_REQUEST", undefined, undefined, {
+        status: 409,
+        data: { error: { code: "PLAN_CHANGE_UNAVAILABLE", message } },
+      } as AxiosResponse),
+    );
+    useNovaStore();
+    api.getSubscription.mockResolvedValue(scheduled());
+    await pedirDesfazer();
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer a troca" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(screen.getByLabelText("Motivo da troca")).toHaveValue("Agendei por engano");
+  });
+
+  it("sem troca agendada: nada aparece", async () => {
+    useNovaStore();
+    renderPage();
+    await openNovaStore();
+
+    await screen.findByRole("radiogroup", { name: "Trocar de plano" });
+    expect(screen.queryByText(/Troca agendada para/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: UNDO })).not.toBeInTheDocument();
+  });
+
+  it("empresa da tabela antiga com troca agendada: a tela de antes", async () => {
+    api.getSubscription.mockResolvedValue(
+      detail({ subscription: { ...SUBSCRIPTION, scheduledPlanCode: "FREE" as never } }),
+    );
+    renderPage();
+    await openStore();
+
+    expect(screen.queryByRole("button", { name: UNDO })).not.toBeInTheDocument();
+  });
+});
+
 describe("Assinaturas — Taxas a conferir e trocas de plano", () => {
   const FEES = {
     items: [{ vacancyId: "v-1", reviewReason: "TO_RETURN", storeName: "Bar do Zé" }],

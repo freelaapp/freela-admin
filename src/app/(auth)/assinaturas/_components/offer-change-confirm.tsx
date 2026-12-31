@@ -16,6 +16,7 @@ export function OfferChangeConfirm({
   planCode,
   planLabel,
   upgrade,
+  undo = false,
   busy,
   onConfirm,
   onCancel,
@@ -23,6 +24,8 @@ export function OfferChangeConfirm({
   planCode: string;
   planLabel: string;
   upgrade: boolean;
+  /** `planCode` é o plano de hoje: confirmar só desfaz a troca agendada. */
+  undo?: boolean;
   busy: boolean;
   onConfirm: (immediate: boolean, reason: string, onRefused: (message: string, ofReason: boolean) => void) => void;
   onCancel: () => void;
@@ -33,7 +36,8 @@ export function OfferChangeConfirm({
   const [error, setError] = React.useState<{ planCode: string; text: string; ofReason: boolean } | null>(null);
   const now = nowFor === planCode;
   const shown = error?.planCode === planCode ? error : null;
-  const immediate = upgrade || now;
+  // Desfazer vai como agendamento: se o ciclo virou com a janela aberta, nada é trocado na hora.
+  const immediate = !undo && (upgrade || now);
 
   const confirm = () => {
     const text = reason.trim();
@@ -63,7 +67,9 @@ export function OfferChangeConfirm({
 
   return (
     <div className="space-y-3 rounded-lg border border-neutral-300 p-3 text-sm">
-      {upgrade ? (
+      {undo ? (
+        <p>Desfazer a troca? A empresa segue no {planLabel}.</p>
+      ) : upgrade ? (
         <p>Trocar para {planLabel}? Vale na hora, sem Pix.</p>
       ) : (
         <fieldset className="space-y-2">
@@ -96,7 +102,7 @@ export function OfferChangeConfirm({
       </div>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" disabled={busy} onClick={confirm}>
-          {immediate ? "Trocar agora" : "Agendar troca"}
+          {undo ? "Desfazer a troca" : immediate ? "Trocar agora" : "Agendar troca"}
         </Button>
         <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
           Voltar

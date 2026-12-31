@@ -12,6 +12,7 @@ import {
   Search,
   X,
 } from "lucide-react";
+import { formatInstantDate } from "@/lib/date.utils";
 import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -579,10 +580,14 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
   const cycle = detail ? cycleView(detail, detail.quota) : null;
   const novaOptions = offerPlanOptions(offers.data?.offers);
   const novaCurrent = detail?.publicPlanCode ?? row.publicPlanCode ?? "";
-  const askedPlan = asked?.storeId === row.storeId ? asked.planCode : null;
+  // Pedir o plano de hoje é desfazer: sem troca agendada, não há o que confirmar.
+  const scheduledPlan = sub?.scheduledPlanCode ?? null;
+  const chosenPlan = asked?.storeId === row.storeId ? asked.planCode : null;
+  const undoing = chosenPlan === novaCurrent;
+  const askedPlan = undoing && !scheduledPlan ? null : chosenPlan;
   // Trava do toque duplo: `isPending` só muda no próximo desenho da tela.
   const sendPlanChange = (
-    vars: { planCode: PlanCode; immediate?: boolean; reason?: string },
+    vars: { planCode: PlanCode; immediate?: boolean; reason?: string; undo?: boolean },
     onSuccess?: () => void,
     onRefused?: (message: string, ofReason: boolean) => void,
   ) => {
@@ -844,6 +849,22 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                     <p className="text-sm text-neutral-600">
                       A troca não gera Pix. Você confirma e diz o motivo; ao descer, dá para deixar para o fim do ciclo.
                     </p>
+                    {scheduledPlan && novaCurrent && (
+                      <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
+                        <p className="text-amber-900">
+                          Troca agendada para {codeName(scheduledPlan, offers.data?.offers)} em{" "}
+                          {formatInstantDate(sub?.currentPeriodEnd ?? "")}.
+                        </p>
+                        <Button
+                          variant="outline"
+                          className="h-11 sm:h-9"
+                          disabled={busy}
+                          onClick={() => setAsked({ storeId: row.storeId, planCode: novaCurrent })}
+                        >
+                          Desfazer a troca agendada
+                        </Button>
+                      </div>
+                    )}
                     {offers.isPending ? (
                       <p className="text-sm text-neutral-500">Carregando os planos…</p>
                     ) : novaOptions.length === 0 ? (
@@ -867,11 +888,12 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                         planCode={askedPlan}
                         planLabel={codeName(askedPlan, offers.data?.offers)}
                         upgrade={isUpgrade(novaCurrent, askedPlan)}
+                        undo={undoing}
                         busy={busy}
                         onCancel={() => setAsked(null)}
                         onConfirm={(immediate, reason, onRefused) =>
                           sendPlanChange(
-                            { planCode: askedPlan, immediate, reason },
+                            { planCode: askedPlan, immediate, reason, undo: undoing },
                             () => setAsked(null),
                             onRefused,
                           )
