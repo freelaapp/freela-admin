@@ -1,5 +1,5 @@
-import { act, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import { NetworkDetailView } from "./network-detail";
 
 const detail = {
@@ -31,6 +31,7 @@ vi.mock("./network-wizard", () => ({
 }));
 
 beforeEach(() => {
+  cleanup();
   hook.isFetching = false;
   hook.refetch = vi.fn().mockResolvedValue({});
 });
@@ -54,5 +55,44 @@ describe("NetworkDetailView: diálogo da semana sem taxa", () => {
     await act(async () => screen.getByText("fim").click());
     expect(hook.refetch).toHaveBeenCalled();
     expect(screen.getByTestId("grant").textContent).toBe("Teste da rede|n1,n2");
+  });
+});
+
+describe("NetworkDetailView: planos novos", () => {
+  const original = detail.stores[0];
+  const nova = {
+    ...original,
+    planCode: "PREMIUM_15",
+    effectiveFeePercent: 20,
+    priceTable: "nova_v2",
+    display: { name: "Premium 15", feeLabel: "Sem taxa dentro da cota; acima dela, R$ 14,90" },
+  };
+  const show = (store: object, owner: object = {}) => {
+    hook.data = { ...detail, owner: { ...detail.owner, ...owner }, stores: [store] } as typeof detail;
+    render(<NetworkDetailView organizationId="org1" onBack={vi.fn()} onOpenNetwork={vi.fn()} />);
+  };
+  afterEach(() => {
+    hook.data = detail;
+    cleanup();
+  });
+
+  it("loja nova: plano e taxa com o texto da API, sem porcentagem", () => {
+    show(nova, { planCode: "PREMIUM_15", display: { name: "Premium 15" } });
+    expect(screen.getByText("Premium 15")).toBeTruthy();
+    expect(screen.getByText("Sem taxa dentro da cota; acima dela, R$ 14,90")).toBeTruthy();
+    expect(screen.getByText(/matriz no plano Premium 15/)).toBeTruthy();
+    expect(screen.queryByText(/%/)).toBeNull();
+  });
+
+  it("loja nova sem o texto e com semana sem taxa: diz que a taxa é em reais", () => {
+    show({ ...nova, display: undefined, feeWaiver: { endsAt: "2026-12-08T02:59:59.999Z", untilDate: "2026-12-07" } });
+    expect(screen.getByText("Tabela nova: taxa em reais")).toBeTruthy();
+    expect(screen.queryByText(/%/)).toBeNull();
+  });
+
+  it("rede antiga: igual", () => {
+    show(original);
+    expect(screen.getByText("Premium")).toBeTruthy();
+    expect(screen.getByText("0%")).toBeTruthy();
   });
 });

@@ -28,6 +28,9 @@
  * é o % do plano sobre o valor do freelancer, por fora (R$ 100,00 a 10% → 10,00;
  * pago 114,85). Os números são os mesmos campos decompostos; muda só o rótulo
  * ("Taxa de serviço (10% do valor do freelancer)") e não existe desconto do plano.
+ *
+ * Planos novos (contrato 02, 1.2): a vaga da tabela nova traz `contractor.fee`, a
+ * Taxa Freela em reais. Nome e valor vêm prontos da API, numa linha só.
  */
 
 /** Alíquota do INSS provisionado. Espelha INSS_RATE_PERCENT do backend/web/app. */
@@ -79,6 +82,15 @@ export type VacancyMoneyInput = {
   feeBasis?: "GROSS" | "NET" | null;
   /** Taxa do plano congelada na vaga, em %; na `NET`, sobre o valor do freelancer. */
   lockedPlanFeePercent?: number | null;
+  /** Taxa Freela da vaga da tabela nova. Ausente = a conta de hoje. */
+  contractor?: {
+    fee?: {
+      kind?: string | null;
+      label?: string | null;
+      amountInCents?: number | null;
+      state?: string | null;
+    } | null;
+  } | null;
 };
 
 export type VacancyMoney = {
@@ -143,6 +155,21 @@ function intermediationLabelFor(feeBasis: "GROSS" | "NET", lockedPlanFeePercent:
 }
 
 export function computeVacancyMoney(v: VacancyMoneyInput): VacancyMoney {
+  const money = percentFeeMoney(v);
+  const fee = v.contractor?.fee;
+  if (!fee || typeof fee.amountInCents !== "number" || !Number.isFinite(fee.amountInCents)) {
+    return money;
+  }
+  // A API soma a taxa fixa como "vaga extra": aqui ela é uma linha só, com o nome que veio.
+  return {
+    ...money,
+    intermediationLabel: fee.label || "Taxa Freela",
+    intermediationCents: fee.amountInCents,
+    extraJobFeeCents: 0,
+  };
+}
+
+function percentFeeMoney(v: VacancyMoneyInput): VacancyMoney {
   const payment = Math.max(0, Math.trunc(v.payment ?? 0));
   const decomposedRepasse = v.repasseLiquidoInCents;
   const feeBasis = v.feeBasis === "NET" ? "NET" : "GROSS";

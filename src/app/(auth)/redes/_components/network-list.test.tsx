@@ -80,4 +80,16 @@ describe("NetworkList", () => {
     expect(useNetworkList).toHaveBeenLastCalledWith({ search: "best", page: 1 });
     vi.useRealTimers();
   });
+
+  it("plano novo sai com o nome que a API mandou", () => {
+    hook.data = {
+      items: [{ ...network, planCode: "PREMIUM_30", display: { name: "Premium 30" } }],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+    };
+    render(<NetworkList onOpenNetwork={vi.fn()} />);
+    expect(screen.getByText("Premium 30")).toBeTruthy();
+    expect(screen.queryByText("PREMIUM_30")).toBeNull();
+  });
 });

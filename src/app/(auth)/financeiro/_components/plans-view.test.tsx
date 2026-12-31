@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
@@ -83,5 +83,33 @@ describe("PlansView", () => {
         "2 loja(s) ativa(s) em plano pago. Com preços combinados. Pela tabela seria R$ 368,90. F-contratada",
       ),
     ).toBeInTheDocument();
+  });
+});
+
+describe("PlansView: planos novos", () => {
+  it("usa o nome e o preço que vêm da API; código desconhecido usa o nome", async () => {
+    cleanup();
+    getPlansFinance.mockResolvedValue({
+      ...DATA,
+      received: { ...DATA.received, byPlan: [{ planCode: "PREMIUM_15", kind: "RENEWAL", count: 1, amountInCents: 14990 }] },
+      storesByPlan: [
+        { planCode: "PREMIUM_15", planName: "Premium 15", monthlyPriceInCents: 0, display: { name: "Premium 15", priceLabel: "R$ 149,90 a cada 30 dias" }, stores: 1, active: 1, pastDue: 0, suspended: 0, cancelled: 0 },
+        { planCode: "PREMIUM_50", planName: "Premium 50", monthlyPriceInCents: 34900, stores: 1, active: 1, pastDue: 0, suspended: 0, cancelled: 0 },
+      ],
+      upcoming: [{ ...DATA.upcoming[0], planCode: "PREMIUM_15", scheduledPlanCode: "PREMIUM_50" }],
+    });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <PlansView range={{ from: "2026-11-01", to: "2026-11-30" }} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText("R$ 149,90 a cada 30 dias")).toBeInTheDocument();
+    expect(screen.getByText("Premium 50")).toBeInTheDocument();
+    expect(screen.getByText("R$ 349,00")).toBeInTheDocument();
+    expect(screen.getByText(/Premium 15 · mensalidade \(1\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Premium 15 → Premium 50/)).toBeInTheDocument();
+    expect(screen.queryByText(/PREMIUM_/)).not.toBeInTheDocument();
   });
 });

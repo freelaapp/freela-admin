@@ -234,3 +234,59 @@ describe("computeVacancyMoney — fórmula v2 (taxa sobre o valor do freelancer)
     expect(old.intermediationLabel).toBe("Taxa de serviço");
   });
 });
+
+describe("computeVacancyMoney — Taxa Freela (planos novos)", () => {
+  // Vaga de R$ 150,00 do freelancer: taxa fixa 14,90 + Pix 1,85 + seguro 3,00.
+  const base = {
+    payment: 16975,
+    repasseLiquidoInCents: 15000,
+    inssInCents: 1650,
+    taxaServicoInCents: 1490,
+    extraJobFeeInCents: 1490,
+    fixedFeeInCents: 185,
+    seguroInCents: 300,
+    feeBasis: "NET" as const,
+    lockedPlanFeePercent: 0,
+  };
+  const fee = { kind: "FIXED", label: "Taxa Freela", amountInCents: 1490, state: "NO_QUOTA" };
+
+  it("vaga FIXED mostra 'Taxa Freela' em reais, numa linha só e sem porcentagem", () => {
+    const m = computeVacancyMoney({ ...base, contractor: { fee } });
+    expect(m.intermediationLabel).toBe("Taxa Freela");
+    expect(m.intermediationCents).toBe(1490);
+    expect(m.extraJobFeeCents).toBe(0);
+    expect(m.residuoCents).toBe(1675);
+    expect(m.reconciles).toBe(true);
+  });
+
+  it("dentro da cota: a taxa é zero", () => {
+    const m = computeVacancyMoney({
+      ...base,
+      payment: 15485,
+      taxaServicoInCents: 0,
+      extraJobFeeInCents: 0,
+      contractor: { fee: { ...fee, amountInCents: 0, state: "INCLUDED" } },
+    });
+    expect(m.intermediationLabel).toBe("Taxa Freela");
+    expect(m.intermediationCents).toBe(0);
+  });
+
+  it("tipo desconhecido usa o nome que veio; sem nome, 'Taxa Freela'", () => {
+    expect(
+      computeVacancyMoney({ ...base, contractor: { fee: { ...fee, kind: "OUTRA", label: "Taxa nova" } } })
+        .intermediationLabel,
+    ).toBe("Taxa nova");
+    expect(
+      computeVacancyMoney({ ...base, contractor: { fee: { amountInCents: 1490 } } }).intermediationLabel,
+    ).toBe("Taxa Freela");
+  });
+
+  it("sem o bloco (ou fora do formato): a conta de hoje", () => {
+    for (const contractor of [undefined, null, {}, { fee: null }, { fee: { label: "x" } }]) {
+      const m = computeVacancyMoney({ ...base, contractor });
+      expect(m.intermediationLabel).toBe("Taxa de serviço (0% do valor do freelancer)");
+      expect(m.intermediationCents).toBe(0);
+      expect(m.extraJobFeeCents).toBe(1490);
+    }
+  });
+});

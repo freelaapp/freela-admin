@@ -1,3 +1,4 @@
+import type { PlanDisplay } from "../domain/plan-display";
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 
 const plansFinanceApi = createAuthedClient("/v1/admin/finance/plans");
@@ -7,6 +8,9 @@ export interface PlansFinanceUpcoming {
   storeId: string;
   storeName: string;
   planCode: string;
+  /** Planos novos: nome e textos da oferta. Ausentes = o rótulo de hoje. */
+  planName?: string;
+  display?: PlanDisplay;
   /** O valor que a loja paga (preço combinado, senão o do plano). API anterior a 21/12: o do plano. */
   monthlyPriceInCents: number;
   /** O preço do plano na tabela (sem o combinado). Ausente = API anterior a 21/12/2026. */
@@ -28,7 +32,14 @@ export interface PlansFinanceOverview {
   received: {
     amountInCents: number;
     count: number;
-    byPlan: { planCode: string; kind: string; count: number; amountInCents: number }[];
+    byPlan: {
+      planCode: string;
+      planName?: string;
+      display?: PlanDisplay;
+      kind: string;
+      count: number;
+      amountInCents: number;
+    }[];
   };
   /** Pix pago em cobrança cancelada/vencida: dinheiro entrou, plano NÃO ativado (API nova; ausente em API antiga). */
   paidNotActivated?: {
@@ -39,6 +50,8 @@ export interface PlansFinanceOverview {
       storeId: string;
       storeName: string | null;
       planCode: string;
+      planName?: string;
+      display?: PlanDisplay;
       status: string;
       amountInCents: number;
       correlationId: string;
@@ -57,6 +70,7 @@ export interface PlansFinanceOverview {
   storesByPlan: {
     planCode: string;
     planName: string;
+    display?: PlanDisplay;
     monthlyPriceInCents: number;
     stores: number;
     active: number;

@@ -14,13 +14,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useNetworkDetail } from "@/modules/admin/application/use-admin-networks";
-import { PLAN_LABEL } from "@/modules/admin/domain/assignable-plans";
 import { formatCnpj, formatYmdShort, nominalFeePercent, waiverBadgeLabel } from "@/modules/admin/domain/network-setup";
-import type { PlanCode } from "@/modules/admin/infrastructure/subscriptions-api";
+import { isNovaStore, planName } from "@/modules/admin/domain/plan-display";
 import { FeeWaiverDialog, RevokeFeeWaiverDialog } from "./fee-waiver-dialog";
 import { NetworkWizard, type OpenNetwork } from "./network-wizard";
-
-const planLabel = (code: string) => PLAN_LABEL[code as PlanCode] ?? code;
 
 /** Detalhe da rede: lojas, plano, semana sem taxa e a taxa cobrada agora. */
 export function NetworkDetailView({
@@ -103,7 +100,7 @@ export function NetworkDetailView({
       {back}
       <PageHeader
         title={data.name}
-        description={`${data.storeCount} loja(s) · dono: ${data.owner.displayName ?? "—"} · matriz no plano ${planLabel(data.owner.planCode)}`}
+        description={`${data.storeCount} loja(s) · dono: ${data.owner.displayName ?? "—"} · matriz no plano ${planName(data.owner.planCode, data.owner)}`}
         action={
           <div className="flex flex-wrap gap-2 justify-end">
             <Button variant="outline" onClick={() => setAdding((v) => !v)}>
@@ -156,7 +153,7 @@ export function NetworkDetailView({
                   {store.city ? `${store.city}/${store.uf ?? "?"}` : "—"}
                 </TableCell>
                 <TableCell>
-                  <Badge variant="outline">{planLabel(store.planCode)}</Badge>
+                  <Badge variant="outline">{planName(store.planCode, store)}</Badge>
                 </TableCell>
                 <TableCell>
                   {store.feeWaiver ? (
@@ -166,7 +163,12 @@ export function NetworkDetailView({
                   )}
                 </TableCell>
                 <TableCell className="tabular-nums">
-                  {store.feeWaiver ? (
+                  {isNovaStore(store) ? (
+                    // Tabela nova: taxa em reais, com o texto da API. Nunca porcentagem.
+                    <span className="block min-w-[12rem] whitespace-normal">
+                      {store.display?.feeLabel ?? "Tabela nova: taxa em reais"}
+                    </span>
+                  ) : store.feeWaiver ? (
                     <>
                       <span>
                         {store.effectiveFeePercent}% em turnos até {formatYmdShort(store.feeWaiver.untilDate)}
@@ -174,7 +176,7 @@ export function NetworkDetailView({
                       <span className="block text-xs text-neutral-500">
                         {nominalFeePercent(store.planCode) === 0
                           ? "plano já sem taxa"
-                          : `turno depois: ${nominalFeePercent(store.planCode) ?? "?"}% (${planLabel(store.planCode)})`}
+                          : `turno depois: ${nominalFeePercent(store.planCode) ?? "?"}% (${planName(store.planCode, store)})`}
                       </span>
                     </>
                   ) : (

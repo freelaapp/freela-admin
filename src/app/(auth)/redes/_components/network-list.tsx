@@ -6,13 +6,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useNetworkList } from "@/modules/admin/application/use-admin-networks";
-import { PLAN_LABEL } from "@/modules/admin/domain/assignable-plans";
 import { formatCnpj, waiverBadgeLabel } from "@/modules/admin/domain/network-setup";
-import type { PlanCode } from "@/modules/admin/infrastructure/subscriptions-api";
+import { planName } from "@/modules/admin/domain/plan-display";
 import type { NetworkListItem } from "@/modules/admin/infrastructure/networks-api";
 import { useDebounced } from "@/modules/shared/application/use-debounced";
 
-const planLabel = (code: string) => PLAN_LABEL[code as PlanCode] ?? code;
 const SEARCH_DEBOUNCE_MS = 350;
 
 /**
@@ -105,7 +103,7 @@ function NetworkCard({ network, onOpen }: { network: NetworkListItem; onOpen: (o
             {network.owner.email ? ` · ${network.owner.email}` : ""}
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Badge variant="outline">{planLabel(network.planCode)}</Badge>
+            <Badge variant="outline">{planName(network.planCode, network)}</Badge>
             <Badge variant="muted">{network.storeCount} loja(s)</Badge>
             {waiver && (
               <Badge variant="success">

@@ -20,7 +20,7 @@ import {
   useOwnerCandidates,
   useSetNetworkOwner,
 } from "@/modules/admin/application/use-admin-networks";
-import { PLAN_LABEL } from "@/modules/admin/domain/assignable-plans";
+import { planName } from "@/modules/admin/domain/plan-display";
 import {
   MAX_CNPJS,
   UNIT_FIELD_LABEL,
@@ -45,7 +45,6 @@ import type {
   OwnerCandidate,
   UnitInput,
 } from "@/modules/admin/infrastructure/networks-api";
-import type { PlanCode } from "@/modules/admin/infrastructure/subscriptions-api";
 
 /**
  * `openWaiver`: abre o diálogo da semana sem taxa com o motivo "Teste da rede"; `storeIds` são as lojas
@@ -202,7 +201,7 @@ function OwnerStep({
         <div className="rounded-lg border border-[#e5e5e5] bg-white p-4 space-y-3">
           <div className="space-y-1">
             <p className="font-semibold">
-              Matriz: {label} · CNPJ {formatCnpj(picked.cnpj)} · Plano {PLAN_LABEL[picked.plan.code as PlanCode] ?? picked.plan.code}
+              Matriz: {label} · CNPJ {formatCnpj(picked.cnpj)} · Plano {planName(picked.plan.code, picked.plan)}
             </p>
             <p className="text-sm text-neutral-600">O login desta empresa passa a entrar em todas as lojas da rede.</p>
           </div>
@@ -298,7 +297,7 @@ function OwnerStep({
                   {c.contact.email ?? "sem e-mail"} · {c.contact.phone ?? "sem celular"}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="outline">{PLAN_LABEL[c.plan.code as PlanCode] ?? c.plan.code}</Badge>
+                  <Badge variant="outline">{planName(c.plan.code, c.plan)}</Badge>
                   {!c.plan.hasMultiStore && <Badge variant="warning">Sem Premium</Badge>}
                   {c.eligibility === "ALREADY_OWNER" && <Badge variant="secondary">Já é dono de rede</Badge>}
                   {c.eligibility === "STORE_IN_OTHER_NETWORK" && (
