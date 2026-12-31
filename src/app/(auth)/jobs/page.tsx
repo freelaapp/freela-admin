@@ -1897,7 +1897,7 @@ export default function JobsPage() {
                   </span>
                 </summary>
                 <div className="space-y-3 p-3 pt-0">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-flow-row-dense grid-cols-2 gap-3">
                 <div className="bg-[#f7f7f7] rounded-lg p-3">
                   <p className="text-[#737373]">Empresa</p>
                   <p className="font-semibold text-[#1d1d1b]">{modalDetalhes.empresa}</p>
@@ -1918,7 +1918,8 @@ export default function JobsPage() {
                   <p className="text-[#737373]">Preenchidas</p>
                   <p className="font-semibold text-[#1d1d1b]">{modalDetalhes.preenchidas}</p>
                 </div>
-                <div className="bg-[#f7f7f7] rounded-lg p-3">
+                {/* No celular a conta não cabe em meia coluna: os valores quebravam em duas linhas. */}
+                <div className="col-span-2 bg-[#f7f7f7] rounded-lg p-3 sm:col-span-1">
                   <p className="text-[#737373]">{modalDetalhes.valorTitulo}</p>
                   <p className="font-semibold text-[#1d1d1b]">{modalDetalhes.valor}</p>
                   {/* Discriminação (épico INSS por fora, 09/09): o que compõe o pago.
@@ -1938,36 +1939,36 @@ export default function JobsPage() {
                             </span>
                           )}
                         </dt>
-                        <dd className="tabular-nums">{formatCents(modalDetalhes.money.intermediationCents)}</dd>
+                        <dd className="whitespace-nowrap tabular-nums">{formatCents(modalDetalhes.money.intermediationCents)}</dd>
                       </div>
                     )}
                     {modalDetalhes.money.feeReturnedCents > 0 && (
                       <div className="flex justify-between gap-2">
                         <dt>{modalDetalhes.money.intermediationLabel} devolvida (ainda no valor da vaga)</dt>
-                        <dd className="tabular-nums">{formatCents(modalDetalhes.money.feeReturnedCents)}</dd>
+                        <dd className="whitespace-nowrap tabular-nums">{formatCents(modalDetalhes.money.feeReturnedCents)}</dd>
                       </div>
                     )}
                     {modalDetalhes.money.extraJobFeeCents > 0 && (
                       <div className="flex justify-between gap-2">
                         <dt>Vaga extra do mês</dt>
-                        <dd className="tabular-nums">{formatCents(modalDetalhes.money.extraJobFeeCents)}</dd>
+                        <dd className="whitespace-nowrap tabular-nums">{formatCents(modalDetalhes.money.extraJobFeeCents)}</dd>
                       </div>
                     )}
                     {modalDetalhes.money.pixCents != null && (
                       <div className="flex justify-between gap-2">
                         <dt>Taxa Pix</dt>
-                        <dd className="tabular-nums">{formatCents(modalDetalhes.money.pixCents)}</dd>
+                        <dd className="whitespace-nowrap tabular-nums">{formatCents(modalDetalhes.money.pixCents)}</dd>
                       </div>
                     )}
                     {modalDetalhes.money.seguroCents != null && (
                       <div className="flex justify-between gap-2">
                         <dt>Seguro</dt>
-                        <dd className="tabular-nums">{formatCents(modalDetalhes.money.seguroCents)}</dd>
+                        <dd className="whitespace-nowrap tabular-nums">{formatCents(modalDetalhes.money.seguroCents)}</dd>
                       </div>
                     )}
                     <div className="flex justify-between gap-2">
                       <dt>Repasse ao freelancer</dt>
-                      <dd className="tabular-nums">{formatCents(modalDetalhes.money.repasseCents)}</dd>
+                      <dd className="whitespace-nowrap tabular-nums">{formatCents(modalDetalhes.money.repasseCents)}</dd>
                     </div>
                     <div className="flex justify-between gap-2 border-t border-[#e5e5e5] pt-0.5 font-medium text-[#1d1d1b]">
                       <dt>
@@ -1975,7 +1976,7 @@ export default function JobsPage() {
                           ? "Nosso resíduo (taxa + vaga extra + Pix)"
                           : "Nosso resíduo (taxa + Pix)"}
                       </dt>
-                      <dd className="tabular-nums">{formatCents(modalDetalhes.money.residuoCents)}</dd>
+                      <dd className="whitespace-nowrap tabular-nums">{formatCents(modalDetalhes.money.residuoCents)}</dd>
                     </div>
                   </dl>
                   {!modalDetalhes.money.reconciles && (
