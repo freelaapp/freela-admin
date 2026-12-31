@@ -765,3 +765,47 @@ describe("Assinaturas — Taxas a conferir e trocas de plano", () => {
     expect(await screen.findByText("Nenhuma troca de plano registrada.")).toBeInTheDocument();
   });
 });
+
+describe("Assinaturas — carregando e erro", () => {
+  it("lista com erro: diz que não carregou, e não que está vazia", async () => {
+    api.listSubscriptions.mockRejectedValue(new Error("500"));
+    renderPage();
+
+    expect(await screen.findByText("Não conseguimos carregar as empresas.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+    expect(screen.queryByText("Nenhuma empresa encontrada.")).not.toBeInTheDocument();
+  });
+
+  it("detalhe com erro (contador da empresa nova fora do ar): a janela diz", async () => {
+    useNovaStore();
+    api.getSubscription.mockRejectedValue(new Error("503"));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
+
+    expect(
+      await screen.findByText("Não conseguimos carregar os dados desta empresa."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+  });
+
+  it("ofertas ainda chegando: nenhuma opção de plano antigo", async () => {
+    useNovaStore();
+    offersApi.getOffers.mockReturnValue(new Promise(() => {}));
+    renderPage();
+    await openNovaStore();
+
+    expect(await screen.findByText("Carregando os planos…")).toBeInTheDocument();
+    expect(screen.queryByText("Vip", { ignore: "option" })).not.toBeInTheDocument();
+  });
+
+  it("ofertas com erro: a troca fica indisponível", async () => {
+    useNovaStore();
+    offersApi.getOffers.mockRejectedValue(new Error("500"));
+    renderPage();
+    await openNovaStore();
+
+    expect(
+      await screen.findByText("Não conseguimos ler os planos da tabela nova. A troca fica indisponível."),
+    ).toBeInTheDocument();
+  });
+});

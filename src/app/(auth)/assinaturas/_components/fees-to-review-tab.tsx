@@ -5,6 +5,8 @@ import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
+  DIALOG_BODY,
+  DIALOG_FIT,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -168,7 +170,7 @@ function ReturnDialog({ fee, onClose }: { fee: FeeToReview; onClose: () => void 
 
   return (
     <Dialog open onOpenChange={(open) => !open && !giveBack.isPending && onClose()}>
-      <DialogContent role="dialog" aria-modal="true" className="max-h-[85vh] overflow-y-auto">
+      <DialogContent role="dialog" aria-modal="true" className={DIALOG_FIT}>
         <DialogHeader>
           <DialogTitle>Devolver {RETURN_LABEL}?</DialogTitle>
           <DialogDescription>
@@ -177,7 +179,7 @@ function ReturnDialog({ fee, onClose }: { fee: FeeToReview; onClose: () => void 
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-2">
+        <div className={`space-y-2 ${DIALOG_BODY}`}>
           <Label htmlFor="motivo-devolucao">Motivo da devolução</Label>
           <textarea
             id="motivo-devolucao"

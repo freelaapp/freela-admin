@@ -243,7 +243,7 @@ export default function AssinaturasPage() {
     [page, search, planFilter, novaActive, tableFilter],
   );
 
-  const { data, isLoading } = useSubscriptions(params);
+  const { data, isLoading, isError, refetch } = useSubscriptions(params);
   const rows = data?.rows ?? [];
   const meta = data?.meta;
   const columns = novaActive ? 9 : 8;
@@ -365,7 +365,18 @@ export default function AssinaturasPage() {
                   </TableRow>
                 )}
 
-                {!isLoading && rows.length === 0 && (
+                {isError && rows.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={columns} className="py-10 text-center text-neutral-600">
+                      <p role="alert">Não conseguimos carregar as empresas.</p>
+                      <Button variant="outline" className="mt-3 h-11 sm:h-9" onClick={() => refetch()}>
+                        Tentar de novo
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                )}
+
+                {!isLoading && !isError && rows.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={columns} className="text-center py-10 text-neutral-500">
                       Nenhuma empresa encontrada.
@@ -469,7 +480,12 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
   const activePlans = useActivePlanCodes();
   const planOptions = assignablePlanOptions(activePlans.data);
   const storeId = row?.storeId ?? null;
-  const { data: detail, isLoading } = useSubscriptionDetail(storeId);
+  const {
+    data: detail,
+    isLoading,
+    isError: detailFailed,
+    refetch: reloadDetail,
+  } = useSubscriptionDetail(storeId);
   // Empresa da tabela nova: cortesia, ciclo, cota, preço combinado, Pix e cartão
   // por aqui são recusados pela API (contrato 02, 1.7). Somem, e nada é lido.
   const nova = isNovaStore(row) || isNovaStore(detail);
@@ -574,6 +590,15 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
             <Loader2 className="w-4 h-4 animate-spin inline mr-2" />
             Carregando…
           </p>
+        )}
+
+        {detailFailed && !detail && (
+          <div role="alert" className="space-y-3 py-8 text-center">
+            <p className="text-neutral-700">Não conseguimos carregar os dados desta empresa.</p>
+            <Button variant="outline" className="h-11 sm:h-9" onClick={() => reloadDetail()}>
+              Tentar de novo
+            </Button>
+          </div>
         )}
 
         {!isLoading && detail && (
@@ -966,8 +991,10 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                       </span>
                       {action.toPlanCode && (
                         <span className="text-neutral-600">
-                          {action.fromPlanCode ? `${planName(action.fromPlanCode)} → ` : ""}
-                          {planName(action.toPlanCode)}
+                          {action.fromPlanCode
+                            ? `${codeName(action.fromPlanCode, offers.data?.offers)} → `
+                            : ""}
+                          {codeName(action.toPlanCode, offers.data?.offers)}
                         </span>
                       )}
                       {action.courtesyUntil && (
