@@ -251,7 +251,7 @@ export function generateContractorReportPdf(
     doc.text(fit(txt, col.w - 1, size), col.x + col.w - 1, atY, { align: "right" });
   };
   const drawHeader = () => {
-    doc.setFillColor(238, 168, 38);
+    doc.setFillColor(234, 170, 38);
     doc.rect(L, y - 4, RIGHT - L, 6.5, "F");
     doc.setFont("helvetica", "bold");
     doc.setTextColor(40, 30, 5);
@@ -266,7 +266,7 @@ export function generateContractorReportPdf(
   doc.text("Relatório de Freelancers Contratados", L, y);
   y += 7;
   doc.setFontSize(12);
-  doc.setTextColor(196, 123, 14);
+  doc.setTextColor(138, 95, 0);
   doc.text(contractor.companyName || "—", L, y);
   y += 6;
   doc.setFont("helvetica", "normal");
@@ -398,7 +398,7 @@ export function generateContractorReportPdf(
       : []),
     anyDecomposition
       ? `* repasse ainda não confirmado (pendente/falhou). Taxa serviço + Pix + Seguro + Repasse líquido = Você paga (o que a plataforma cobra) · INSS: 11% do ${anyInssGrossUp ? `bruto (repasse ÷ 0,89${anyInssOnRepasse ? "; nas vagas antigas, 11% do repasse" : ""})` : "repasse"}, provisionado em nome do freelancer e recolhido À PARTE por você (guia/eSocial), fora da plataforma — não entra no Você paga e não sai do repasse · "—" = vaga anterior à decomposição (modelo antigo).`
-      : "* repasse ainda não confirmado (pendente/falhou). Repasse = pago ao freelancer · Taxa = valor pago líquido de estornos - repasse · Valor pago = pago pelo contratante, líquido de estornos à carteira (uma vez por vaga).",
+      : "* repasse ainda não confirmado (pendente/falhou). Repasse = pago ao freelancer · Taxa = valor pago líquido de estornos - repasse · Valor pago = pago pela empresa, líquido de estornos à carteira (uma vez por vaga).",
   ];
   if (y + 4 * notas.length > PH - 12) {
     doc.addPage();
@@ -415,10 +415,10 @@ export function generateContractorReportPdf(
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7.5);
     doc.setTextColor(150, 150, 150);
-    doc.text(`Freela · ${contractor.companyName || ""} · pág. ${p}/${pages}`, L, PH - 8);
+    doc.text(`Freela Food · ${contractor.companyName || ""} · pág. ${p}/${pages}`, L, PH - 8);
   }
 
-  const slug = (contractor.companyName || "contratante")
+  const slug = (contractor.companyName || "empresa")
     .toLowerCase()
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")

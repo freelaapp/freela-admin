@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { BrandLogo } from "@/components/shared/brand-logo";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -46,7 +47,7 @@ export default function LoginPage() {
       <Card className="w-full max-w-sm">
         <CardHeader className="text-center">
           <CardTitle className="text-2xl font-bold">
-            FREELA <span className="text-[#eca826]">ADMIN</span>
+            <BrandLogo fundo="claro" altura={64} rotulo="Admin" />
           </CardTitle>
           <p className="text-sm text-[#737373]">
             Entre com suas credenciais de administrador

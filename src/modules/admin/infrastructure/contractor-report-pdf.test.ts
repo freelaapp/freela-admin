@@ -57,6 +57,8 @@ function numericRows() {
   return [...byY.values()]
     // cabeçalho da tabela (repetido a cada página) também cai nessas colunas
     .filter((m) => m.has(X_PAGO) && m.get(X_PAGO) !== "Valor pago")
+    // As sub-linhas do estorno ("Valor total …" e "Estorno - …") também acabam nessa borda.
+    .filter((m) => !/^(Valor total|Estorno -)/.test(m.get(X_PAGO)!))
     .map((m) => ({
       repasse: cents(m.get(X_REPASSE) ?? ""),
       taxa: cents(m.get(X_TAXA) ?? ""),

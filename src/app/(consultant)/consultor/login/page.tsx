@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useConsultantAuth } from "@/modules/consultant/application/use-consultant-auth";
 import { loginNoticeFromSearch } from "@/modules/consultant/application/login-notice";
+import { BrandLogo } from "@/components/shared/brand-logo";
 
 export default function ConsultorLoginPage() {
   const router = useRouter();
@@ -41,9 +42,9 @@ export default function ConsultorLoginPage() {
       <Card className="w-full max-w-sm">
         <CardHeader className="text-center">
           <CardTitle className="text-2xl font-bold">
-            FREELA <span className="text-[#eca826]">CONSULTOR</span>
+            <BrandLogo fundo="claro" altura={64} rotulo="Consultor" />
           </CardTitle>
-          <p className="text-sm text-[#737373]">Entre para cadastrar freelancers e contratantes</p>
+          <p className="text-sm text-[#737373]">Entre para cadastrar freelancers e empresas</p>
         </CardHeader>
         <CardContent>
           {notice && (

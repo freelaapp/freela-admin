@@ -613,3 +613,40 @@ describe("por que não dá para desvincular o titular", () => {
     );
   });
 });
+
+describe("vaga congelada (ops.presence.paymentUnderReview)", () => {
+  const presence = { ...presencaCom("SHIFT_ENDED_AWAITING_CONTRACTOR", "Congelada: ninguém disse se foi")!, paymentUnderReview: true as const };
+  const perguntada = {
+    status: "PENDING_CONTRACTOR_CONFIRMATION",
+    autoReleaseStage: "NEEDS_SUPPORT",
+    contractorDecision: null,
+    providerDecision: null,
+    adminOutcome: null,
+    openedAt: "2026-11-30T17:00:00.000Z",
+  };
+  const c = ctx({ now: new Date("2026-12-02T12:00:00.000Z"), ops: opsCom({ presence, attendance: perguntada }) });
+
+  it("o Agora diz que o pagamento está parado, e não só que falta a empresa", () => {
+    const linha = agoraFrase(c);
+    expect(linha.text).toContain("o pagamento está parado até alguém responder");
+    expect(linha.text).not.toContain("Falta a empresa");
+    expect(linha.tone).toBe("alert");
+  });
+
+  it("o passo Compareceu? diz congelada e leva à decisão, com ou sem a pergunta aberta", () => {
+    for (const attendance of [perguntada, null]) {
+      const linha = passoCompareceu({ ...c, ops: opsCom({ presence, attendance }) });
+      expect(linha.text).toMatch(/^Congelada: ninguém disse se .+ foi\. O pagamento está parado\.$/);
+      expect(linha).toMatchObject({ icon: "⚠", tone: "alert" });
+      expect(linha.link?.label).toBe("Decidir em Verificação de serviços");
+    }
+  });
+
+  it("a decisão já tomada vence o campo", () => {
+    const linha = passoCompareceu({
+      ...c,
+      ops: opsCom({ presence, attendance: { ...perguntada, status: "REPASSE_RELEASED", contractorDecision: true } }),
+    });
+    expect(linha.text).toBe("A empresa confirmou a presença");
+  });
+});

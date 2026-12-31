@@ -465,6 +465,15 @@ export function passoCompareceu(ctx: OpsContext): OpsLine {
       : "Com o suporte: decidir a presença";
     return { icon: "⚠", text, tone: "alert", link: DECIDIR(ctx.reviewHref) };
   }
+  // Vaga congelada: a pergunta à empresa continua aberta, mas o dinheiro está parado.
+  if (ctx.ops.presence?.paymentUnderReview) {
+    return {
+      icon: "⚠",
+      text: `Congelada: ninguém disse se ${nome} foi. O pagamento está parado.`,
+      tone: "alert",
+      link: DECIDIR(ctx.reviewHref),
+    };
+  }
   if (status === "PENDING_CONTRACTOR_CONFIRMATION") {
     return {
       icon: "○",
@@ -568,6 +577,13 @@ export function agoraFrase(ctx: OpsContext): OpsLine {
     };
   }
   if (stage === "SHIFT_ENDED_AWAITING_CONTRACTOR") {
+    if (ops.presence?.paymentUnderReview) {
+      return {
+        icon: "⚠",
+        text: `O turno acabou há ${tempoFalado(now - fim)} (${horaBr(ctx.shift.endTime)}). Ninguém disse se ${nome} foi: o pagamento está parado até alguém responder.`,
+        tone: "alert",
+      };
+    }
     return {
       icon: "⚠",
       text: `O turno acabou há ${tempoFalado(now - fim)} (${horaBr(ctx.shift.endTime)}). Falta a empresa confirmar se ${nome} foi.`,

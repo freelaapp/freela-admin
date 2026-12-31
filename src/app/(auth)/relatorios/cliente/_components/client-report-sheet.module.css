@@ -10,7 +10,7 @@
   flex-direction: column;
   overflow: hidden;
   background: #ffffff;
-  color: #1d1d1b;
+  color: #111111;
   font-family: var(--font-report-text), Arial, sans-serif;
   font-size: 13px;
   line-height: 18px;
@@ -29,8 +29,8 @@
   flex: none;
   height: 131px;
   padding: 18px 48px 0;
-  background: #1d1d1b;
-  border-bottom: 5px solid #eca826;
+  background: #111111;
+  border-bottom: 5px solid #eaaa26;
   color: #ffffff;
 }
 .headTop {
@@ -40,11 +40,11 @@
   height: 42px;
 }
 .logo {
-  width: 68px;
+  width: 79px;
   height: 40px;
 }
 .kicker {
-  color: #eca826;
+  color: #eaaa26;
   font-family: var(--font-report-title), Arial, sans-serif;
   font-size: 12px;
   font-weight: 700;
@@ -105,7 +105,7 @@
   width: 24px;
   height: 24px;
   margin-right: 10px;
-  background: #eca826;
+  background: #eaaa26;
   font-family: var(--font-report-title), Arial, sans-serif;
   font-size: 13px;
   font-weight: 800;
@@ -186,14 +186,14 @@
 }
 .fill {
   height: 10px;
-  background: #eca826;
+  background: #eaaa26;
 }
 .goal {
   position: absolute;
   top: -2px;
   width: 2px;
   height: 14px;
-  background: #1d1d1b;
+  background: #111111;
 }
 
 .strip {
@@ -276,7 +276,7 @@
 .rowHead {
   height: 26px;
   border-bottom: 0;
-  background: #1d1d1b;
+  background: #111111;
   color: #ffffff;
   font-weight: 600;
 }
@@ -299,14 +299,14 @@
   display: inline-block;
   height: 19px;
   padding: 0 9px;
-  background: #eca826;
-  color: #1d1d1b;
+  background: #eaaa26;
+  color: #111111;
   font-size: 12px;
   font-weight: 700;
   line-height: 19px;
 }
 .statusStrong {
-  background: #1d1d1b;
+  background: #111111;
   color: #ffffff;
 }
 .note {
@@ -329,7 +329,7 @@
   width: 8px;
   height: 8px;
   margin: 5px 10px 0 0;
-  background: #eca826;
+  background: #eaaa26;
 }
 
 .footer {
