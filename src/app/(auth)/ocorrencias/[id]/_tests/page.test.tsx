@@ -2,7 +2,7 @@ import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AxiosError, AxiosHeaders } from "axios";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "inf-1" }),
@@ -59,8 +59,14 @@ function fillBasics() {
   fireEvent.click(screen.getByRole("radio", { name: "Liguei e falei" }));
 }
 
+// Data fixa: sem isto o teste vence quando o dia do exemplo passa.
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-19T15:00:00.000Z"));
   vi.clearAllMocks();
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("Ocorrência (D5, fatia C2): o caso", () => {

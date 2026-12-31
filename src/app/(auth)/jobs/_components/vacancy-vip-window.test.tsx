@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -26,7 +26,16 @@ const open = {
 };
 
 describe("VacancyVipWindow", () => {
-  beforeEach(() => { vi.clearAllMocks(); hasPermission.mockReturnValue(true); });
+  // Data fixa: sem isto o teste vence quando o dia do exemplo passa.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T15:00:00.000Z"));
+    vi.clearAllMocks();
+    hasPermission.mockReturnValue(true);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it("vaga em janela: mostra o prazo e o botão; confirmar chama a API uma vez", async () => {
     getWindow.mockResolvedValue(open);

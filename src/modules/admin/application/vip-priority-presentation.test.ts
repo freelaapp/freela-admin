@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   validateMinutes,
   vipPriorityConfigStatus,
@@ -13,6 +13,15 @@ const view = (over: Partial<VipWindowView>): VipWindowView => ({
 });
 
 describe("janela VIP no Admin", () => {
+  // Data fixa: sem isto o teste vence quando o dia do exemplo passa.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T15:00:00.000Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("valida minutos inteiros de 0 até o limite", () => {
     expect(validateMinutes("30", 720)).toEqual({ value: 30, error: null });
     expect(validateMinutes("0", 720).value).toBe(0);
