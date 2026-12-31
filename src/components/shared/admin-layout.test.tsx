@@ -316,5 +316,8 @@ describe("rolagem: a página nunca rola junto com o conteúdo (07/12)", () => {
     );
     expect(container.firstElementChild).toHaveClass("relative", "h-screen", "overflow-hidden");
     expect(container.querySelector("main")).toHaveClass("relative", "overflow-y-auto");
+    // Sem isto o texto escondido dos números sobra para fora do menu, e "Ir para a decisão" empurra
+    // a moldura inteira para cima, sem jeito de voltar.
+    expect(container.querySelector("nav")).toHaveClass("relative", "overflow-y-auto");
   });
 });
