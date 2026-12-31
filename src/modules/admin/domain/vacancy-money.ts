@@ -167,9 +167,23 @@ export function computeVacancyMoney(v: VacancyMoneyInput): VacancyMoney {
   const money = percentFeeMoney(v);
   const fee = v.fee ?? v.contractor?.fee;
   if (!fee || typeof fee.amountInCents !== "number" || !Number.isFinite(fee.amountInCents)) {
-    return money;
+    if (!isFixedFeeWithoutBlock(v) || money.taxaServicoCents == null) return money;
+    return fixedFeeMoney(money, "Taxa Freela", money.taxaServicoCents, false);
   }
   return fixedFeeMoney(money, fee.label || "Taxa Freela", fee.amountInCents, fee.state === "RETURNED");
+}
+
+/** A Taxa Freela da tabela nova (contrato 02, 3.3), em centavos. */
+const FREELA_FEE_CENTS = 1490;
+
+/**
+ * Vaga da tabela nova que veio sem o bloco (API que ainda não o manda, ou que não
+ * conseguiu lê-lo): taxa em % zerada e a taxa fixa na "vaga extra". O valor exato
+ * separa da empresa antiga na semana sem taxa e acima da cota, cujo extra é o do
+ * plano (R$ 10,00). Dentro da cota não há como distinguir, e a linha segue a de hoje.
+ */
+function isFixedFeeWithoutBlock(v: VacancyMoneyInput): boolean {
+  return v.feeBasis === "NET" && v.lockedPlanFeePercent === 0 && v.extraJobFeeInCents === FREELA_FEE_CENTS;
 }
 
 /**

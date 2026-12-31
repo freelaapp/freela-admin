@@ -281,13 +281,22 @@ describe("computeVacancyMoney — Taxa Freela (planos novos)", () => {
     ).toBe("Taxa Freela");
   });
 
-  it("sem o bloco (ou fora do formato): a conta de hoje", () => {
+  it("sem o bloco (ou fora do formato): a taxa fixa sai em reais, sem '0%'", () => {
     for (const contractor of [undefined, null, {}, { fee: null }, { fee: { label: "x" } }]) {
       const m = computeVacancyMoney({ ...base, contractor });
-      expect(m.intermediationLabel).toBe("Taxa de serviço (0% do valor do freelancer)");
-      expect(m.intermediationCents).toBe(0);
-      expect(m.extraJobFeeCents).toBe(1490);
+      expect(m.intermediationLabel).toBe("Taxa Freela");
+      expect(m.intermediationCents).toBe(1490);
+      expect(m.extraJobFeeCents).toBe(0);
+      expect(m.residuoCents).toBe(1675);
+      expect(m.reconciles).toBe(true);
     }
+  });
+
+  it("empresa antiga na semana sem taxa e acima da cota (extra de R$ 10,00): a conta de hoje", () => {
+    const m = computeVacancyMoney({ ...base, payment: 16485, taxaServicoInCents: 1000, extraJobFeeInCents: 1000 });
+    expect(m.intermediationLabel).toBe("Taxa de serviço (0% do valor do freelancer)");
+    expect(m.intermediationCents).toBe(0);
+    expect(m.extraJobFeeCents).toBe(1000);
   });
 });
 
