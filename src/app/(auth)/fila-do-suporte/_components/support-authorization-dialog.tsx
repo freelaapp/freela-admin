@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
+  DIALOG_BODY,
+  DIALOG_FIT,
   Dialog,
   DialogClose,
   DialogContent,
@@ -15,6 +17,7 @@ import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import { useReserveApprovals } from "@/modules/admin/application/use-reserve-approvals";
 import {
   CompanyAuthorizationFields,
+  MissingAuthorization,
   EMPTY_AUTHORIZATION,
   authorizationBodyOf,
   fieldErrorsOf,
@@ -97,7 +100,7 @@ export function SupportAuthorizationDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !pending && !open && onClose()}>
-      <DialogContent role="dialog" aria-label="Quem da empresa autorizou">
+      <DialogContent role="dialog" aria-label="Quem da empresa autorizou" className={DIALOG_FIT}>
         <DialogClose onClick={onClose} />
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -105,7 +108,7 @@ export function SupportAuthorizationDialog({
 
         <div
           data-testid="support-authorization-body"
-          className="max-h-[55vh] space-y-4 overflow-y-auto pr-1"
+          className={`space-y-4 ${DIALOG_BODY}`}
         >
           <p className="text-xs text-[#737373]">
             Com a regra nova, o suporte só escolhe ou chama suplente no lugar da empresa
@@ -152,16 +155,23 @@ export function SupportAuthorizationDialog({
           </p>
         )}
 
-        <DialogFooter className="flex-col gap-2 sm:flex-row">
+        <MissingAuthorization id="support-authorization-missing" draft={draft} />
+        <DialogFooter className="mt-4">
           <Button
             variant="outline"
-            className="min-h-11 sm:min-h-0"
+            className="min-h-11 lg:min-h-0"
             onClick={onClose}
             disabled={pending}
           >
             Voltar
           </Button>
-          <Button className="min-h-11 sm:min-h-0" onClick={submit} disabled={!canSubmit}>
+          <Button
+            variant="secondary"
+            className="min-h-11 lg:min-h-0"
+            onClick={submit}
+            disabled={!canSubmit}
+            aria-describedby="support-authorization-missing"
+          >
             {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
             {confirmLabel}
           </Button>

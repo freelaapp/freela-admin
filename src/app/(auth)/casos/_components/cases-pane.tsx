@@ -116,7 +116,9 @@ export function CasesPane(props: CasesPaneProps) {
   useEffect(() => {
     if (previous.current === "lote" && !openId) {
       const link = root.current?.querySelector<HTMLElement>("[data-batch-link]");
-      (link ?? title.current)?.focus();
+      link?.focus();
+      // Sem o link, ou com ele recolhido em "Mais", o foco não pega.
+      if (!link || document.activeElement !== link) title.current?.focus();
     } else if (previous.current && !openId) {
       rowsOf(root.current)
         .find((row) => row.dataset.caseId === previous.current)
@@ -188,7 +190,7 @@ export function CasesPane(props: CasesPaneProps) {
         {announcement}
       </p>
 
-      <header className="px-3 pt-3">
+      <header className="px-3 pt-3 xl:pt-2">
         <div className="flex items-center justify-between gap-2">
           <h1
             ref={title}
@@ -251,9 +253,10 @@ export function CasesPane(props: CasesPaneProps) {
             toDo={toDo}
             disabled={searching}
             onChange={(topic) => onChange({ topic })}
-          />
+          >
+            {inGroup === "PENALTY" && <PenaltyShortcuts />}
+          </CaseTopics>
         )}
-        {inGroup === "PENALTY" && <PenaltyShortcuts />}
       </div>
 
       <div className="space-y-2 border-b border-[#e5e5e5] px-3 py-2">

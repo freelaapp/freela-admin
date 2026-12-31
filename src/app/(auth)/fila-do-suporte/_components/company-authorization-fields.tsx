@@ -22,6 +22,8 @@ import type {
 
 export const OTHER_AUTHORIZER = "__other__";
 const SP_TZ = "America/Sao_Paulo";
+/** 44 px no toque. As pílulas são de outras telas também: o tamanho muda só aqui. */
+const PILLS = "[&_button]:min-h-11 lg:[&_button]:min-h-0";
 
 export type AuthorizationFieldKey = "authorizer" | "channel" | "authorizedAt" | "note";
 
@@ -88,12 +90,31 @@ export function authorizerNameOf(
     : (authorizers.find((a) => a.userId === draft.authorizer)?.name ?? "");
 }
 
-/** Os campos obrigatórios estão preenchidos (quem, como e o que a pessoa disse, com 5 letras). */
-export function isAuthorizationReady(draft: AuthorizationDraft): boolean {
-  const noteOk = draft.note.trim().length >= 5;
-  const authorizerOk =
-    draft.authorizer === OTHER_AUTHORIZER ? draft.otherName.trim().length >= 2 : !!draft.authorizer;
-  return authorizerOk && !!draft.channel && noteOk;
+/** O que ainda falta preencher, em palavras: quem, como e o que a pessoa disse, com 5 letras. */
+export function missingAuthorization(draft: AuthorizationDraft): string[] {
+  const authorizer =
+    draft.authorizer === OTHER_AUTHORIZER
+      ? draft.otherName.trim().length < 2 && "o nome de quem autorizou"
+      : !draft.authorizer && "quem autorizou";
+  return [
+    authorizer,
+    !draft.channel && "como",
+    draft.note.trim().length < 5 && "o que a pessoa disse",
+  ].filter((part): part is string => !!part);
+}
+
+export const isAuthorizationReady = (draft: AuthorizationDraft) =>
+  missingAuthorization(draft).length === 0;
+
+/** O botão de confirmar fica desligado: este texto diz por quê. */
+export function MissingAuthorization({ id, draft }: { id: string; draft: AuthorizationDraft }) {
+  const missing = missingAuthorization(draft);
+  if (missing.length === 0) return null;
+  return (
+    <p id={id} className="mt-3 text-sm text-[#1d1d1b]">
+      {`Falta dizer: ${missing.join(", ")}.`}
+    </p>
+  );
 }
 
 /** O corpo da API a partir do que foi digitado (só chame com `isAuthorizationReady`). */
@@ -165,6 +186,7 @@ export function CompanyAuthorizationFields({
         <p className="mb-1.5 text-xs font-semibold text-[#1d1d1b]">Quem da empresa autorizou? *</p>
         <ChoicePills
           aria-label="Quem da empresa autorizou?"
+          className={PILLS}
           options={authorizerOptions}
           value={draft.authorizer}
           onChange={(v) => {
@@ -174,7 +196,7 @@ export function CompanyAuthorizationFields({
         />
         {draft.authorizer === OTHER_AUTHORIZER && (
           <Input
-            className="mt-2"
+            className="mt-2 min-h-11 lg:min-h-0"
             aria-label="Nome de quem autorizou"
             placeholder="Nome de quem autorizou"
             maxLength={120}
@@ -189,6 +211,7 @@ export function CompanyAuthorizationFields({
         <p className="mb-1.5 text-xs font-semibold text-[#1d1d1b]">Como? *</p>
         <ChoicePills
           aria-label="Como?"
+          className={PILLS}
           options={CONTACT_CHANNEL_OPTIONS}
           value={draft.channel as ReserveApprovalChannel}
           onChange={(v) => onChange({ channel: v })}
@@ -203,7 +226,7 @@ export function CompanyAuthorizationFields({
         <Input
           id={timeId}
           type="time"
-          className="w-32"
+          className="min-h-11 w-32 lg:min-h-0"
           value={draft.time}
           onChange={(e) => {
             onChange({ time: e.target.value });
@@ -230,7 +253,7 @@ export function CompanyAuthorizationFields({
             onChange({ note: e.target.value });
             onClearError("note");
           }}
-          className="w-full rounded-md border border-[#e5e5e5] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#eca826]/30"
+          className="w-full rounded-md border border-[#e5e5e5] px-3 py-2 text-base focus:outline-none lg:text-sm focus:ring-2 focus:ring-[#eca826]/30"
         />
         {errors.note && <p className="mt-1 text-xs text-red-600">{errors.note}</p>}
       </div>

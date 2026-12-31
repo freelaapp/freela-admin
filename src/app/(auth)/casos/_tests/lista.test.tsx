@@ -456,6 +456,8 @@ describe("lista de casos (fatia 3b)", () => {
     await waitFor(() =>
       expect(row("Faltou")).toHaveTextContent("Fechou porque a vaga começou com alguém · 27/12"),
     );
+    // Caso resolvido não espera responsável.
+    expect(row("Faltou")).not.toHaveTextContent("Sem responsável");
     openFilters();
     fireEvent.click(screen.getByRole("button", { name: "Pela equipe" }));
     await waitFor(() => expect(lastList().filters.closedBy).toBe("ADMIN"));

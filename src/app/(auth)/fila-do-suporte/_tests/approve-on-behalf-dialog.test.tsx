@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AxiosError, AxiosHeaders } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -124,10 +124,29 @@ describe("ApproveOnBehalfDialog (F2, E6)", () => {
     renderDialog();
     const approve = await screen.findByRole("button", { name: "Aprovar Bruno" });
     expect(approve).toBeDisabled();
+    expect(approve).toHaveAccessibleDescription(
+      "Falta dizer: quem autorizou, como, o que a pessoa disse.",
+    );
     await fill({ note: "ok" });
     expect(approve).toBeDisabled();
+    expect(approve).toHaveAccessibleDescription("Falta dizer: o que a pessoa disse.");
     fireEvent.change(screen.getByLabelText(/O que a pessoa disse/), { target: { value: "Carla autorizou" } });
     expect(approve).toBeEnabled();
+    expect(screen.queryByText(/^Falta dizer/)).toBeNull();
+  });
+
+  it("no rodapé, só Voltar e Aprovar: com o teclado aberto sobra espaço para os campos", async () => {
+    renderDialog();
+    const footer = (await screen.findByRole("button", { name: "Aprovar Bruno" })).parentElement!;
+    expect(within(footer).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Voltar",
+      "Aprovar Bruno",
+    ]);
+    expect(
+      within(screen.getByTestId("approve-dialog-body")).getByRole("button", {
+        name: "Escolher outra opção",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("'Outra pessoa' pede o nome; sem ele não aprova", async () => {
@@ -135,6 +154,7 @@ describe("ApproveOnBehalfDialog (F2, E6)", () => {
     await fill({ who: "Outra pessoa" });
     const approve = screen.getByRole("button", { name: "Aprovar Bruno" });
     expect(approve).toBeDisabled();
+    expect(approve).toHaveAccessibleDescription("Falta dizer: o nome de quem autorizou.");
     fireEvent.change(screen.getByLabelText("Nome de quem autorizou"), { target: { value: "Rita Souza" } });
     expect(approve).toBeEnabled();
   });

@@ -38,8 +38,9 @@ export function CaseSubjects(props: CaseSubjectsProps) {
         disabled={disabled}
         onClick={() => onChange(value)}
         className={cn(
-          // A altura é a das duas linhas: o botão não pula quando os urgentes chegam ou somem.
-          "min-h-14 min-w-0 rounded-lg border px-3 py-1 text-left text-sm font-medium disabled:opacity-50",
+          // A altura é a das duas linhas: o botão não pula quando os urgentes chegam ou somem. Na coluna
+          // do computador, a fileira sem urgente fica baixa: a tela é larga e curta.
+          "min-h-14 xl:min-h-9 min-w-0 rounded-lg border px-3 py-1 text-left text-sm font-medium disabled:opacity-50",
           FOCUS,
           pressed
             ? "border-[#1d1d1b] bg-[#1d1d1b] text-white"

@@ -277,6 +277,21 @@ describe("perguntas do assunto aberto", () => {
     expect(screen.getByText("Faltas a decidir, contestações e suspensões.")).toBeInTheDocument();
   });
 
+  it("no celular e na coluna do computador a pergunta é uma lista de escolher, numa linha só", async () => {
+    await open("/casos?assunto=presenca");
+    const select = screen.getByLabelText<HTMLSelectElement>("Pergunta", { selector: "select" });
+    expect([...select.options].map((o) => o.textContent)).toEqual([
+      "Tudo em Presença",
+      "Faltou ou não? 3",
+      "A empresa reclamou 1",
+    ]);
+    fireEvent.change(select, { target: { value: "COMPANY_COMPLAINT" } });
+    await waitFor(() => expect(lastFilters().topic).toBe("COMPANY_COMPLAINT"));
+    expect(nav.url).toBe("/casos?assunto=presenca&pergunta=reclamacao");
+    fireEvent.change(select, { target: { value: "" } });
+    await waitFor(() => expect(lastFilters()).toMatchObject({ group: "PRESENCE", topic: null }));
+  });
+
   it("uma pergunta só com caso não vira botão: é o assunto inteiro", async () => {
     await open("/casos?assunto=dinheiro");
     expect(

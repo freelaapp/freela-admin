@@ -78,7 +78,7 @@ export function CaseRow({ item, href, selected, myAdminId, showTab }: CaseRowPro
         data-case-id={item.id}
         aria-current={selected ? "true" : undefined}
         className={cn(
-          "block min-h-11 space-y-0.5 border-l-4 px-3 py-3 text-sm text-[#1d1d1b] hover:bg-[#f7f7f7] focus-visible:-outline-offset-2",
+          "block min-h-11 space-y-0.5 border-l-4 px-3 py-3 xl:py-2 text-sm text-[#1d1d1b] hover:bg-[#f7f7f7] focus-visible:-outline-offset-2",
           FOCUS,
           selected ? "border-l-[#1d1d1b] bg-[#f7f7f7]" : "border-l-transparent",
         )}
@@ -101,7 +101,9 @@ export function CaseRow({ item, href, selected, myAdminId, showTab }: CaseRowPro
         {item.also && <span className="block text-[#525252]">{item.also}</span>}
         <span className={cn("block", overdue ? "text-[#b91c1c]" : "text-[#525252]")}>
           {overdue && <AlertTriangle className="mr-1 inline h-4 w-4" aria-hidden="true" />}
-          {`${whenLine(item, showTab)} · ${ownerLabel(item, myAdminId)}`}
+          {whenLine(item, showTab)}
+          {/* Caso resolvido não espera responsável. */}
+          {!(item.tab === "CLOSED" && !item.owner) && ` · ${ownerLabel(item, myAdminId)}`}
         </span>
         {tags.length > 0 && (
           <span className="flex flex-wrap gap-1 pt-1">

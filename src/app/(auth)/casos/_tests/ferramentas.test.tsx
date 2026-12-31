@@ -607,7 +607,7 @@ describe("registrar contato grava na Fila", () => {
     const note = within(dialog("Registrar contato")).getByRole("textbox", { name: /Observação/ });
     fireEvent.change(note, { target: { value: "Falei com o gerente" } });
     await arrive();
-    expect(inTools().getByRole("list", { name: "Quem chamar" })).toBeInTheDocument();
+    expect(await screen.findByRole("list", { name: "Quem chamar" })).toBeInTheDocument();
     // O telefone foi para "Quem chamar", e o botão que abriu o quadro saiu com ele.
     expect(screen.queryByRole("group", { name: "Contato com a empresa" })).toBeNull();
     expect(note).toBeInTheDocument();

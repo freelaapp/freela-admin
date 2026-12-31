@@ -178,10 +178,24 @@ describe("SupportAuthorizationDialog (F2.1)", () => {
     expect(screen.getByRole("radio", { name: "Outra pessoa" })).toBeInTheDocument();
   });
 
-  it("o corpo do diálogo limita a altura (max-h-[55vh] overflow-y-auto)", () => {
+  it("o corpo rola e o rodapé fica à vista, com ou sem o teclado do celular", () => {
     renderDialog();
-    const body = screen.getByTestId("support-authorization-body");
-    expect(body.className).toContain("max-h-[55vh]");
-    expect(body.className).toContain("overflow-y-auto");
+    expect(screen.getByTestId("support-authorization-body")).toHaveClass(
+      "min-h-0",
+      "flex-1",
+      "overflow-y-auto",
+    );
+    expect(screen.getByRole("dialog").className).toContain(
+      "max-h-[calc(var(--dialog-h,100dvh)-1.5rem)]",
+    );
+  });
+
+  it("o botão desligado diz o que falta", () => {
+    renderDialog();
+    const missing = "Falta dizer: quem autorizou, como, o que a pessoa disse.";
+    expect(screen.getByText(missing)).toBeInTheDocument();
+    const off = screen.getAllByRole("button").filter((b) => (b as HTMLButtonElement).disabled);
+    expect(off).toHaveLength(1);
+    expect(off[0]).toHaveAccessibleDescription(missing);
   });
 });

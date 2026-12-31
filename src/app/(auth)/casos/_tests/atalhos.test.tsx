@@ -122,6 +122,17 @@ describe("atalhos de Punição", () => {
     expect(suspendButton()).toHaveFocus();
   });
 
+  it("no celular e na coluna do computador, abrem do botão Mais", async () => {
+    await open("/casos?assunto=punicao");
+    const more = screen.getByRole("button", { name: "Mais ações de Punição" });
+    const box = suspendedLink()!.parentElement!;
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(box).toHaveClass("hidden", "sm:flex", "xl:hidden");
+    fireEvent.click(more);
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    expect(box).not.toHaveClass("hidden");
+  });
+
   it("com a escada desligada, só o link", async () => {
     suspensions.listSuspensions.mockRejectedValue(
       new AxiosError("x", "ERR", undefined, undefined, {

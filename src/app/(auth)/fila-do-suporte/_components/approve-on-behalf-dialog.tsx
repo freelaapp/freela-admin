@@ -24,6 +24,7 @@ import { hourLabel } from "@/modules/admin/application/support-queue-presentatio
 import type { ReserveApprovalOption } from "@/modules/admin/infrastructure/reserve-approvals-api";
 import {
   CompanyAuthorizationFields,
+  MissingAuthorization,
   EMPTY_AUTHORIZATION,
   authorizationBodyOf,
   authorizerNameOf,
@@ -202,6 +203,16 @@ export function ApproveOnBehalfDialog({
                 tzShiftMinutes={tzShiftMinutes}
               />
 
+              {/* No corpo, e não no rodapé: três botões empilhados cobriam os campos com o teclado aberto. */}
+              <Button
+                variant="outline"
+                className="min-h-11 lg:min-h-0"
+                aria-expanded={picking}
+                onClick={() => setPicking((v) => !v)}
+                disabled={approve.isPending}
+              >
+                Escolher outra opção
+              </Button>
               {picking && (
                 <div role="radiogroup" aria-label="Outras opções" className="space-y-1.5">
                   {options.isLoading && <Loader2 className="h-4 w-4 animate-spin text-neutral-400" aria-label="Carregando opções" />}
@@ -262,22 +273,19 @@ export function ApproveOnBehalfDialog({
           </p>
         )}
 
-        <DialogFooter className="flex-col gap-2 sm:flex-row">
-          {live && (
-            <Button
-              variant="outline"
-              className="min-h-11 lg:min-h-0"
-              onClick={() => setPicking((v) => !v)}
-              disabled={approve.isPending}
-            >
-              Escolher outra opção
-            </Button>
-          )}
+        {live && !conflict && <MissingAuthorization id="approve-missing" draft={draft} />}
+        <DialogFooter className="mt-4">
           <Button variant="outline" className="min-h-11 lg:min-h-0" onClick={onClose} disabled={approve.isPending}>
             Voltar
           </Button>
           {live && (
-            <Button variant="secondary" className="min-h-11 lg:min-h-0" onClick={submit} disabled={!canSubmit}>
+            <Button
+              variant="secondary"
+              className="min-h-11 lg:min-h-0"
+              onClick={submit}
+              disabled={!canSubmit}
+              aria-describedby="approve-missing"
+            >
               {approve.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
               {`Aprovar ${personFirst}`}
             </Button>

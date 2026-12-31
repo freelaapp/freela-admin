@@ -105,7 +105,10 @@ export function CaseToolsDialog({
         </Link>
       </Button>
       {/* F4 (A4): "Ficha" da contratação, só com RECORDS. */}
-      <FichaLink vacancyId={item.vacancyId} className="ml-3" />
+      <FichaLink
+        vacancyId={item.vacancyId}
+        className={`ml-3 inline-flex items-center text-[#1d1d1b] ${TOUCH}`}
+      />
     </section>
   );
   const invite = (
