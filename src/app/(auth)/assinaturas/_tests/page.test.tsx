@@ -802,7 +802,28 @@ describe("Assinaturas — janela da empresa na tabela nova", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
     expect(screen.getByLabelText("Motivo da troca")).toHaveValue("A empresa pediu");
+    // A recusa não é do motivo: o campo não fica marcado como errado.
+    expect(screen.getByLabelText("Motivo da troca")).not.toHaveAttribute("aria-invalid");
     expect(screen.getByRole("button", { name: "Agendar troca" })).toBeEnabled();
+  });
+
+  it("400 da API: a frase fica no campo, e o digitado também", async () => {
+    const message = "Motivo inválido.";
+    api.assignPlan.mockRejectedValue(
+      new AxiosError("400", "ERR_BAD_REQUEST", undefined, undefined, {
+        status: 400,
+        data: { error: { code: "BAD_REQUEST", message } },
+      } as AxiosResponse),
+    );
+    useNovaStore();
+    await pedirDescida();
+    writeReason("A empresa pediu");
+    fireEvent.click(screen.getByRole("button", { name: "Agendar troca" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    const campo = screen.getByLabelText("Motivo da troca");
+    expect(campo).toHaveAttribute("aria-invalid", "true");
+    expect(campo).toHaveValue("A empresa pediu");
   });
 
   it("toque duplo: um pedido só", async () => {

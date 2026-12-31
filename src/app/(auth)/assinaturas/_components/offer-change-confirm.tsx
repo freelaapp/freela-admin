@@ -24,22 +24,24 @@ export function OfferChangeConfirm({
   planLabel: string;
   upgrade: boolean;
   busy: boolean;
-  onConfirm: (immediate: boolean, reason: string, onRefused: (message: string) => void) => void;
+  onConfirm: (immediate: boolean, reason: string, onRefused: (message: string, ofReason: boolean) => void) => void;
   onCancel: () => void;
 }) {
   const [reason, setReason] = React.useState("");
   // Guardado por plano: escolher outro plano volta ao padrão e tira o erro antigo.
   const [nowFor, setNowFor] = React.useState<string | null>(null);
-  const [error, setError] = React.useState<{ planCode: string; text: string } | null>(null);
+  const [error, setError] = React.useState<{ planCode: string; text: string; ofReason: boolean } | null>(null);
   const now = nowFor === planCode;
-  const errorText = error?.planCode === planCode ? error.text : null;
+  const shown = error?.planCode === planCode ? error : null;
   const immediate = upgrade || now;
 
   const confirm = () => {
     const text = reason.trim();
-    if (!text) return setError({ planCode, text: REASON_REQUIRED });
+    if (!text) return setError({ planCode, text: REASON_REQUIRED, ofReason: true });
     setError(null);
-    onConfirm(immediate, text, (message) => setError({ planCode, text: message }));
+    onConfirm(immediate, text, (message, ofReason) =>
+      setError({ planCode, text: message, ofReason }),
+    );
   };
 
   const choice = (value: boolean, title: string, detail: string) => (
@@ -78,17 +80,17 @@ export function OfferChangeConfirm({
           maxLength={REASON_MAX}
           value={reason}
           disabled={busy}
-          aria-invalid={errorText ? true : undefined}
-          aria-describedby={errorText ? "motivo-troca-erro" : undefined}
+          aria-invalid={shown?.ofReason ? true : undefined}
+          aria-describedby={shown ? "motivo-troca-erro" : undefined}
           onChange={(e) => {
             setReason(e.target.value);
             setError(null);
           }}
           className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-[#eca826]/30 disabled:opacity-50 sm:text-sm aria-[invalid=true]:border-red-500"
         />
-        {errorText && (
+        {shown && (
           <p id="motivo-troca-erro" role="alert" className="text-red-600">
-            {errorText}
+            {shown.text}
           </p>
         )}
       </div>

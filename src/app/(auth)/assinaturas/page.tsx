@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import axios from "axios";
 import {
   BadgePercent,
   CalendarPlus,
@@ -583,7 +584,7 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
   const sendPlanChange = (
     vars: { planCode: PlanCode; immediate?: boolean; reason?: string },
     onSuccess?: () => void,
-    onRefused?: (message: string) => void,
+    onRefused?: (message: string, ofReason: boolean) => void,
   ) => {
     if (changingPlan.current) return;
     changingPlan.current = true;
@@ -592,7 +593,12 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
       { storeId: row.storeId, ...vars },
       {
         onSuccess,
-        onError: (e) => onRefused?.(getAxiosErrorMessage(e, "Erro ao alterar o plano.")),
+        // 400 é o corpo recusado (o motivo); o resto não é erro do campo.
+        onError: (e) =>
+          onRefused?.(
+            getAxiosErrorMessage(e, "Erro ao alterar o plano."),
+            axios.isAxiosError(e) && e.response?.status === 400,
+          ),
         onSettled: () => {
           changingPlan.current = false;
           setPendingPlan(null);
