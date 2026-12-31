@@ -292,6 +292,13 @@ describe("computeVacancyMoney — Taxa Freela (planos novos)", () => {
     }
   });
 
+  it("feeKind FIXED sem o bloco, dentro da cota: Taxa Freela de R$ 0,00, sem '0%'", () => {
+    const m = computeVacancyMoney({ ...base, feeKind: "FIXED", payment: 15485, taxaServicoInCents: 0, extraJobFeeInCents: 0 });
+    expect(m.intermediationLabel).toBe("Taxa Freela");
+    expect(m.intermediationCents).toBe(0);
+    expect(m.extraJobFeeCents).toBe(0);
+  });
+
   it("empresa antiga na semana sem taxa e acima da cota (extra de R$ 10,00): a conta de hoje", () => {
     const m = computeVacancyMoney({ ...base, payment: 16485, taxaServicoInCents: 1000, extraJobFeeInCents: 1000 });
     expect(m.intermediationLabel).toBe("Taxa de serviço (0% do valor do freelancer)");

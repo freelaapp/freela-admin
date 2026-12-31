@@ -87,6 +87,8 @@ export type VacancyMoneyInput = {
    * Admin mandam em `fee`; `contractor.fee` é o nome das rotas da empresa.
    */
   fee?: FreelaFee | null;
+  /** `FIXED` = vaga da tabela nova; vem mesmo quando a API não conseguiu montar o `fee`. */
+  feeKind?: string | null;
   contractor?: { fee?: FreelaFee | null } | null;
 };
 
@@ -167,7 +169,8 @@ export function computeVacancyMoney(v: VacancyMoneyInput): VacancyMoney {
   const money = percentFeeMoney(v);
   const fee = v.fee ?? v.contractor?.fee;
   if (!fee || typeof fee.amountInCents !== "number" || !Number.isFinite(fee.amountInCents)) {
-    if (!isFixedFeeWithoutBlock(v) || money.taxaServicoCents == null) return money;
+    const fixed = v.feeKind === "FIXED" || isFixedFeeWithoutBlock(v);
+    if (!fixed || money.taxaServicoCents == null) return money;
     return fixedFeeMoney(money, "Taxa Freela", money.taxaServicoCents, false);
   }
   return fixedFeeMoney(money, fee.label || "Taxa Freela", fee.amountInCents, fee.state === "RETURNED");

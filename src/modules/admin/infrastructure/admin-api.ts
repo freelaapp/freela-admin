@@ -765,6 +765,8 @@ export interface VacancyItem {
    * mês. Na vaga decomposta já vem somada em `taxaServicoInCents` e em `payment`.
    */
   extraJobFeeInCents?: number | null;
+  /** Planos novos: `FIXED` na vaga da tabela nova. O bloco `fee` vem junto quando a API o monta. */
+  feeKind?: string | null;
   /**
    * Fórmula da taxa congelada na publicação (api #614/#619, planos 2026-10-22
    * §1.9): `NET` = % do plano sobre o valor do freelancer, por fora; `GROSS` = a
