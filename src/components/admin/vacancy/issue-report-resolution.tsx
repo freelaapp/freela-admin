@@ -204,7 +204,7 @@ export function IssueReportResolution({
           `Freelancer recebe: ${formatCents(plan.newRepasseLiquidoInCents)} (${Math.round(
             plan.proportion * 100,
           )}% do previsto)\n` +
-          `Volta para a carteira do contratante: ${formatCents(plan.refundToContractorInCents)}\n\n` +
+          `Volta para a carteira da empresa: ${formatCents(plan.refundToContractorInCents)}\n\n` +
           `A vaga é fechada, o repasse é disparado e os documentos fiscais saem pelo valor parcial. Não pode ser desfeito.`,
       )
     ) {
@@ -216,7 +216,7 @@ export function IssueReportResolution({
         toast.success(
           `Vaga encerrada. Repasse de ${formatCents(
             res.plan.newRepasseLiquidoInCents,
-          )} pago; ${formatCents(res.refundedToContractorInCents)} na carteira do contratante.`,
+          )} pago; ${formatCents(res.refundedToContractorInCents)} na carteira da empresa.`,
         );
       } else if (res.repasseStatus === "FAILED") {
         toast.warning(
@@ -307,7 +307,7 @@ export function IssueReportResolution({
         <div className="flex items-center gap-2 text-amber-900">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <p className="text-sm font-semibold">
-            Problema relatado pelo contratante
+            Problema relatado pela empresa
             <span className="font-normal text-amber-800">
               {" "}
               · {JOB_ISSUE_CATEGORY_LABEL[report.category]} · {createdLabel}
@@ -339,7 +339,7 @@ export function IssueReportResolution({
           <DialogHeader>
             <DialogTitle>Resolver problema com a vaga</DialogTitle>
             <DialogDescription>
-              Justificativa do contratante e opções de resolução. O freelancer não é notificado.
+              Justificativa da empresa e opções de resolução. O freelancer não é notificado.
             </DialogDescription>
           </DialogHeader>
 
@@ -378,7 +378,7 @@ export function IssueReportResolution({
                 )}
                 <LinhaValor rotulo="Repasse ao freelancer" valor={formatCents(money.repasseCents)} />
                 <LinhaValor
-                  rotulo="Contratante pagou"
+                  rotulo="Empresa pagou"
                   valor={formatCents(money.contractorPaidCents)}
                   destaque
                 />
@@ -458,7 +458,7 @@ export function IssueReportResolution({
                       />
                       <LinhaValor rotulo="Novo total da vaga" valor={formatCents(plan.newChargeInCents)} />
                       <LinhaValor
-                        rotulo="Volta para a carteira do contratante"
+                        rotulo="Volta para a carteira da empresa"
                         valor={formatCents(plan.refundToContractorInCents)}
                         destaque
                       />

@@ -91,7 +91,7 @@ export function BusinessIndicatorsSection({
                       ? () => onOpenList(card.listGroup as string, card.title, card.listNote)
                       : undefined
                 }
-                openLabel={card.opens === "tickets" ? "Ver o ticket por contratante" : undefined}
+                openLabel={card.opens === "tickets" ? "Ver o ticket por empresa" : undefined}
               />
             ))}
           </div>

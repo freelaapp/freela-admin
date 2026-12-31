@@ -55,7 +55,7 @@ export function TicketByContractorDialog({
       <DialogContent>
         <DialogClose onClick={onClose} />
         <DialogHeader>
-          <DialogTitle>Ticket médio por contratante</DialogTitle>
+          <DialogTitle>Ticket médio por empresa</DialogTitle>
           <DialogDescription>
             {periodLabel} · ticket médio total {formatCurrencyCents(totalAverageCents)}. Cada empresa:
             o que pagou ÷ vagas {completedOnly ? "concluídas" : "pagas"} dela.
@@ -91,7 +91,7 @@ export function TicketByContractorDialog({
                 >
                   <div className="min-w-0">
                     <p className="break-words text-sm font-medium text-[#1d1d1b]">
-                      {r.name ?? "Contratante sem nome"}
+                      {r.name ?? "Empresa sem nome"}
                     </p>
                     <p className="text-xs text-[#737373]">
                       {formatInteger(r.vacancies)} {r.vacancies === 1 ? "vaga" : "vagas"}{" "}

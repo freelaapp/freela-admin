@@ -173,7 +173,7 @@ function AtalhoDaAcao({
   if (atalho === "ligarFreelancer" || atalho === "ligarContratante") {
     const paraFreela = atalho === "ligarFreelancer";
     const telefone = paraFreela ? vaga.freelancerTelefone : vaga.contratanteTelefone;
-    const rotulo = paraFreela ? "Ligar para o freelancer" : "Ligar para o contratante";
+    const rotulo = paraFreela ? "Ligar para o freelancer" : "Ligar para a empresa";
     if (!telefone) {
       const pendente = !paraFreela && vaga.contratanteTelefoneEstado;
       return (
@@ -231,7 +231,7 @@ function AtalhoDaAcao({
           className={`${classe} cursor-pointer`}
         >
           <MessageCircle className="h-3 w-3" aria-hidden />
-          {paraFreela ? "WhatsApp freela" : "WhatsApp contratante"}
+          {paraFreela ? "WhatsApp freela" : "WhatsApp empresa"}
         </button>
         {dialogAberto ? (
           <SupportSendDialog
@@ -239,7 +239,7 @@ function AtalhoDaAcao({
             destinatarioRotulo={
               paraFreela
                 ? `Freelancer${vaga.freelancer ? ` · ${vaga.freelancer}` : ""}`
-                : `Contratante${vaga.contratanteContato ? ` · ${vaga.contratanteContato}` : ""}`
+                : `Empresa${vaga.contratanteContato ? ` · ${vaga.contratanteContato}` : ""}`
             }
             // O telefone é só para exibir/abrir o wa.me: o envio pela plataforma
             // resolve o número no servidor, então mesmo em branco aqui vale tentar.
@@ -555,7 +555,7 @@ export function SupportWorkspace({
               rotulo={vaga.freelancer ? "Freelancer" : "Candidatos"}
               valor={vaga.freelancer ?? (vaga.semPendente ? `0 (${vaga.semPendente})` : `${vaga.candidatos}`)}
             />
-            <Dado rotulo="Contato do contratante" valor={vaga.contratanteContato ?? null} />
+            <Dado rotulo="Contato da empresa" valor={vaga.contratanteContato ?? null} />
             <Dado
               rotulo="Telefone"
               valor={

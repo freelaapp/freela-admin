@@ -129,7 +129,7 @@ const COLUNAS: Array<{
   {
     bucket: "awaitingSelection",
     titulo: "Aguardando seleção",
-    chamada: "tem candidato — o contratante precisa escolher",
+    chamada: "tem candidato — a empresa precisa escolher",
     cor: "#D97706",
     corFundo: "#FFFBEB",
   },
@@ -432,11 +432,11 @@ export function presencaSemDecisao(v: BoardVacancy): boolean {
 
 /** A vaga casa com o texto da busca do painel (cargo, empresa, cidade, id ou freelancer). Vazio casa com tudo. */
 function casaComTexto(v: BoardVacancy, texto: string): boolean {
-  const q = texto.trim().toLowerCase();
+  // Sem acento dos dois lados: "garcom" acha "Garçom/Garçonete".
+  const semAcento = (t: string) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  const q = semAcento(texto.trim());
   if (!q) return true;
-  return [v.cargo, v.empresa, v.cidade, v.id, v.freelancer ?? ""].some((campo) =>
-    campo.toLowerCase().includes(q),
-  );
+  return [v.cargo, v.empresa, v.cidade, v.id, v.freelancer ?? ""].some((campo) => semAcento(campo).includes(q));
 }
 
 /**
@@ -1433,7 +1433,7 @@ export function VacancyBoard({
             className="inline-block h-2.5 w-2.5 rounded-sm"
             aria-hidden
           />
-          contratante já avisado nesta etapa
+          empresa já avisada nesta etapa
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#F97316]" aria-hidden />

@@ -246,7 +246,7 @@ export function AbrirVagaDialog({
       await createVacancy.mutateAsync(payload);
       toast.success(
         `Vaga PUBLICADA para ${companyName}. Ela já está aberta para os freelancers — `
-          + "aprovar a candidatura e pagar continua sendo do contratante.",
+          + "aprovar a candidatura e pagar continua sendo da empresa.",
         { duration: 8000 },
       );
       onClose();
@@ -260,7 +260,7 @@ export function AbrirVagaDialog({
       <DialogHeader>
         <DialogTitle>Abrir vaga — {companyName}</DialogTitle>
         <DialogDescription>
-          Publica uma vaga por hora (Bares &amp; Restaurantes) em nome do contratante. A vaga
+          Publica uma vaga por hora (Bares &amp; Restaurantes) em nome da empresa. A vaga
           nasce aberta, com os mesmos disparos de push e grupo de WhatsApp.
         </DialogDescription>
       </DialogHeader>
@@ -419,7 +419,7 @@ export function AbrirVagaDialog({
               onChange={(e) => setProvidesMeal(e.target.checked)}
               className="h-4 w-4 accent-[#eca826]"
             />
-            O contratante oferece refeição
+            A empresa oferece refeição
           </label>
 
           <div className="space-y-1.5">
@@ -432,7 +432,7 @@ export function AbrirVagaDialog({
               <option value="">
                 {contractorCity
                   ? `Usar a cidade do cadastro (${contractorCity})`
-                  : "Usar a cidade do cadastro do contratante"}
+                  : "Usar a cidade do cadastro da empresa"}
               </option>
               {cities.map((c) => (
                 <option key={c} value={c}>
@@ -468,8 +468,8 @@ export function AbrirVagaDialog({
           <div className="flex items-start gap-2 rounded-lg border border-amber-100 bg-amber-50 p-3">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
             <p className="text-xs text-amber-700">
-              A vaga é publicada na hora. Aprovar a candidatura e pagar continua sendo do
-              contratante — o painel só abre a vaga.
+              A vaga é publicada na hora. Aprovar a candidatura e pagar continua sendo da
+              empresa — o painel só abre a vaga.
             </p>
           </div>
         </div>

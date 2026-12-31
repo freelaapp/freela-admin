@@ -43,7 +43,7 @@ export function RefundTypeSelector({
   return (
     <div>
       <label className="block text-sm font-medium text-[#1d1d1b] mb-1.5">
-        {invoiced ? "Efeito na fatura da empresa" : "Estorno ao contratante"}{" "}
+        {invoiced ? "Efeito na fatura da empresa" : "Estorno à empresa"}{" "}
         <span className="text-red-500">*</span>
       </label>
       <div className="grid grid-cols-3 gap-2">

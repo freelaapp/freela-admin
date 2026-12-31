@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   avulsa: null as VacancyItem | null,
   vacancies: undefined as VacancyItem[] | undefined,
   isSuperAdmin: false,
+  roles: [] as { slug: string; name: string; aliases?: string[] }[],
   contactIds: [] as (string | undefined)[],
   contact: undefined as { contactPhone: string; contactEmail: string | null; contactName: string | null } | undefined,
   contactError: false,
@@ -19,7 +20,7 @@ const state = vi.hoisted(() => ({
   retryContacts: vi.fn(),
   outreachFalhou: false,
   retryOutreach: vi.fn(),
-  boardRows: [] as { contratanteTelefone?: string | null; contratanteTelefoneEstado?: string | null }[],
+  boardRows: [] as { cargo?: string; contratanteTelefone?: string | null; contratanteTelefoneEstado?: string | null }[],
 }));
 const { mutation } = vi.hoisted(() => ({
   mutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -64,7 +65,7 @@ vi.mock("@/modules/admin/application/use-vacancy-reserves", async (importOrigina
   ...(await importOriginal<object>()),
   useVacancyReserves: () => ({ data: undefined }),
 }));
-vi.mock("@/modules/admin/application/use-admin-catalog", () => ({ useCatalogRoles: () => ({ data: [] }) }));
+vi.mock("@/modules/admin/application/use-admin-catalog", () => ({ useCatalogRoles: () => ({ data: state.roles }) }));
 vi.mock("@/modules/admin/application/use-vacancy-feedbacks", () => ({
   useVacancyFeedbacks: () => ({ data: [], isLoading: false }),
 }));
@@ -223,6 +224,19 @@ describe("Vagas Empresa — modal 'Detalhes da vaga'", () => {
     expect(screen.getAllByRole("link", { name: /bar@exemplo.com/ })[0]).toHaveAttribute("href", "mailto:bar@exemplo.com");
   });
 
+  it("a função aparece pelo nome do catálogo, no painel e nos detalhes, e não pelo código", () => {
+    state.roles = [{ slug: "garcom", name: "Garçom/Garçonete" }];
+    state.vacancies = [vaga({ serviceType: "garcom" })];
+    render(ui());
+    expect(state.boardRows[0]).toMatchObject({ cargo: "Garçom/Garçonete" });
+    abrirTabela();
+    fireEvent.click(screen.getAllByTitle("Ver")[0]);
+    const resumo = screen.getByTestId("resumo-vaga");
+    expect(resumo).toHaveTextContent("Garçom/Garçonete");
+    expect(resumo).not.toHaveTextContent("garcom");
+    state.roles = [];
+  });
+
   it("o contato falhou: não passa por 'sem telefone', e dá para tentar de novo", () => {
     state.contactError = true;
     render(ui());
@@ -336,29 +350,29 @@ describe("Vagas Empresa — detalhes: 'pagou' × 'vai pagar' e vaga extra (AD-0b
     state.vacancies = [cocoBambu()];
     const dialog = abrirDetalhes();
 
-    expect(within(dialog).getByText("Contratante vai pagar (quando escolher o freelancer)")).toBeInTheDocument();
-    expect(within(dialog).queryByText("Contratante pagou à plataforma")).not.toBeInTheDocument();
+    expect(within(dialog).getByText("Empresa vai pagar (quando escolher o freelancer)")).toBeInTheDocument();
+    expect(within(dialog).queryByText("Empresa pagou à plataforma")).not.toBeInTheDocument();
   });
 
   it('Pix gerado e não pago (PENDING) também diz "vai pagar"', () => {
     state.vacancies = [cocoBambu({ paymentStatus: "PENDING", paymentMethod: "PIX" })];
     const dialog = abrirDetalhes();
 
-    expect(within(dialog).getByText("Contratante vai pagar (quando escolher o freelancer)")).toBeInTheDocument();
-    expect(within(dialog).queryByText("Contratante pagou à plataforma")).not.toBeInTheDocument();
+    expect(within(dialog).getByText("Empresa vai pagar (quando escolher o freelancer)")).toBeInTheDocument();
+    expect(within(dialog).queryByText("Empresa pagou à plataforma")).not.toBeInTheDocument();
   });
 
   it('só diz "pagou" com o pagamento concluído', () => {
     state.vacancies = [cocoBambu({ status: "CLOSED", paymentStatus: "PAID", paymentMethod: "PIX" })];
     const dialog = abrirDetalhes();
 
-    expect(within(dialog).getByText("Contratante pagou à plataforma")).toBeInTheDocument();
+    expect(within(dialog).getByText("Empresa pagou à plataforma")).toBeInTheDocument();
   });
 
   // A API manda PAID tanto na falta estornada quanto na falta sem estorno (o repasse já era devido):
   // o texto tem de ser verdadeiro nas duas.
   describe("falta confirmada", () => {
-    const PAGOU_COM_FALTA = "Contratante pagou à plataforma (estorno, se houve, no Financeiro)";
+    const PAGOU_COM_FALTA = "Empresa pagou à plataforma (estorno, se houve, no Financeiro)";
     const paga = (ops?: VacancyItem["ops"]) =>
       cocoBambu({
         status: "CLOSED",
@@ -380,7 +394,7 @@ describe("Vagas Empresa — detalhes: 'pagou' × 'vai pagar' e vaga extra (AD-0b
         `${PAGOU_COM_FALTA}: ${formatCents(14106)}`.replace(/\s/g, " "),
       );
       expect(within(dialog).getByText(PAGOU_COM_FALTA)).toBeInTheDocument();
-      expect(within(dialog).queryByText("Contratante pagou à plataforma")).not.toBeInTheDocument();
+      expect(within(dialog).queryByText("Empresa pagou à plataforma")).not.toBeInTheDocument();
     });
 
     it.each([
@@ -392,7 +406,7 @@ describe("Vagas Empresa — detalhes: 'pagou' × 'vai pagar' e vaga extra (AD-0b
       state.vacancies = [paga(ops)];
       const dialog = abrirDetalhes();
 
-      expect(within(dialog).getByText("Contratante pagou à plataforma")).toBeInTheDocument();
+      expect(within(dialog).getByText("Empresa pagou à plataforma")).toBeInTheDocument();
       expect(within(dialog).queryByText(PAGOU_COM_FALTA)).not.toBeInTheDocument();
     });
   });
@@ -422,7 +436,7 @@ describe("Vagas Empresa — detalhes: 'pagou' × 'vai pagar' e vaga extra (AD-0b
       state.vacancies = [semServico({ paymentMethod, paymentRefunded: true, ops: falta() })];
       const dialog = abrirDetalhes();
 
-      expect(within(dialog).getByText("Contratante pagou à plataforma e o valor voltou")).toBeInTheDocument();
+      expect(within(dialog).getByText("Empresa pagou à plataforma e o valor voltou")).toBeInTheDocument();
       expect(dialog).toHaveTextContent("Falta confirmada: a vaga está encerrada e o valor voltou à empresa.");
     });
 
@@ -445,7 +459,7 @@ describe("Vagas Empresa — detalhes: 'pagou' × 'vai pagar' e vaga extra (AD-0b
       const dialog = abrirDetalhes();
 
       expect(
-        within(dialog).getAllByText("Contratante pagou à plataforma (houve estorno, veja o Financeiro)").length,
+        within(dialog).getAllByText("Empresa pagou à plataforma (houve estorno, veja o Financeiro)").length,
       ).toBeGreaterThan(0);
       expect(dialog).not.toHaveTextContent("o valor voltou");
     });
@@ -479,17 +493,17 @@ describe("Vagas Empresa — detalhes: 'pagou' × 'vai pagar' e vaga extra (AD-0b
     const dialog = abrirDetalhes();
 
     expect(within(dialog).getByText("Entra na fatura da empresa")).toBeInTheDocument();
-    expect(within(dialog).queryByText("Contratante pagou à plataforma")).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("Empresa pagou à plataforma")).not.toBeInTheDocument();
   });
 
   it("API sem a situação do pagamento: não afirma que pagou nem que vai pagar", () => {
     state.vacancies = [cocoBambu({ paymentStatus: undefined })];
     const dialog = abrirDetalhes();
 
-    expect(within(dialog).getByText("Contratante paga à plataforma")).toBeInTheDocument();
-    expect(within(dialog).queryByText("Contratante pagou à plataforma")).not.toBeInTheDocument();
+    expect(within(dialog).getByText("Empresa paga à plataforma")).toBeInTheDocument();
+    expect(within(dialog).queryByText("Empresa pagou à plataforma")).not.toBeInTheDocument();
     expect(
-      within(dialog).queryByText("Contratante vai pagar (quando escolher o freelancer)"),
+      within(dialog).queryByText("Empresa vai pagar (quando escolher o freelancer)"),
     ).not.toBeInTheDocument();
   });
 

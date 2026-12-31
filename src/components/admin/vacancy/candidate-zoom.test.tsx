@@ -63,7 +63,7 @@ const VAGA = {
   when: "21/11/2026 · 18:00 - 02:00",
   address: "Rua Augusta, 100, São Paulo – SP",
   value: "R$ 180,00",
-  valueLabel: "Contratante paga à plataforma",
+  valueLabel: "Empresa paga à plataforma",
 };
 
 function renderList(candidacies: VacancyCandidacyItem[], vacancy: typeof VAGA | undefined = VAGA) {
@@ -170,7 +170,7 @@ describe("Modo painel › candidatos da vaga: zoom e ordem por distância", () =
     expect(zoom.getByText("Garçom · Bar do Zé")).toBeInTheDocument();
     expect(zoom.getByText("21/11/2026 · 18:00 - 02:00")).toBeInTheDocument();
     expect(zoom.getByText("Rua Augusta, 100, São Paulo – SP")).toBeInTheDocument();
-    expect(zoom.getByText("Contratante paga à plataforma: R$ 180,00")).toBeInTheDocument();
+    expect(zoom.getByText("Empresa paga à plataforma: R$ 180,00")).toBeInTheDocument();
   });
 
   it("sem coordenada, o zoom diz por que não há distância", () => {

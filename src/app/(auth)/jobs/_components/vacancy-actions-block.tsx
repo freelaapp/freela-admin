@@ -44,7 +44,7 @@ function Botao({
     return (
       <a href={link} target="_blank" rel="noopener noreferrer" className={BTN}>
         <MessageCircle className="h-3.5 w-3.5" aria-hidden />
-        {paraFreela ? "WhatsApp do freelancer" : "WhatsApp do contratante"}
+        {paraFreela ? "WhatsApp do freelancer" : "WhatsApp da empresa"}
       </a>
     );
   }
@@ -54,7 +54,7 @@ function Botao({
     return (
       <a href={`tel:${tel}`} className={BTN}>
         <Phone className="h-3.5 w-3.5" aria-hidden />
-        {a === "ligarFreelancer" ? "Ligar para o freelancer" : "Ligar para o contratante"}
+        {a === "ligarFreelancer" ? "Ligar para o freelancer" : "Ligar para a empresa"}
       </a>
     );
   }
@@ -129,7 +129,8 @@ export function VacancyActionsBlock({
                 >
                   {urgente ? "urgente" : "atenção"}
                 </span>
-                <span className="min-w-0 flex-1 font-medium text-[#1d1d1b]">{acao.label}</span>
+                {/* No celular o rótulo ocupa a linha inteira e o botão desce: lado a lado, o texto quebrava palavra por palavra. */}
+                <span className="min-w-0 basis-full font-medium text-[#1d1d1b] sm:basis-0 sm:flex-1">{acao.label}</span>
                 <Botao
                   acao={acao}
                   freelancerTelefone={freelancerTelefone}

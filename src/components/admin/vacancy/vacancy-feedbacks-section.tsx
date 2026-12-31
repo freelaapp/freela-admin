@@ -78,14 +78,14 @@ export function VacancyFeedbacksSection({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
           <FeedbackPanel
-            title="Contratante → Freelancer"
+            title="Empresa → Freelancer"
             entry={feedbacks?.contractor ?? null}
-            emptyMessage="Contratante ainda não avaliou o freelancer."
+            emptyMessage="A empresa ainda não avaliou o freelancer."
           />
           <FeedbackPanel
-            title="Freelancer → Contratante"
+            title="Freelancer → Empresa"
             entry={feedbacks?.provider ?? null}
-            emptyMessage="Freelancer ainda não avaliou o contratante."
+            emptyMessage="Freelancer ainda não avaliou a empresa."
           />
         </div>
       )}

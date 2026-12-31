@@ -31,7 +31,7 @@ function entry(
 }
 
 describe("VacancyPriceHistorySection", () => {
-  it('RAISE_SUGGESTION_ACCEPT → "Aumento sugerido aceito pelo contratante"', () => {
+  it('RAISE_SUGGESTION_ACCEPT → "Aumento sugerido aceito pela empresa"', () => {
     history.data = [
       entry("CREATE", 9500, 12481),
       entry("RAISE_SUGGESTION_ACCEPT", 12000, 15606),
@@ -40,7 +40,7 @@ describe("VacancyPriceHistorySection", () => {
     render(<VacancyPriceHistorySection vacancyId="v-1" />);
 
     expect(
-      screen.getByText("Aumento sugerido aceito pelo contratante"),
+      screen.getByText("Aumento sugerido aceito pela empresa"),
     ).toBeInTheDocument();
     expect(screen.queryByText("Precificação")).not.toBeInTheDocument();
   });

@@ -7,7 +7,7 @@ describe("RefundTypeSelector", () => {
   it("sem a prop: textos de hoje (estorno do pagamento)", () => {
     render(<RefundTypeSelector value="FULL" onChange={vi.fn()} />);
 
-    expect(screen.getByText("Estorno ao contratante")).toBeInTheDocument();
+    expect(screen.getByText("Estorno à empresa")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Integral/ })).toHaveTextContent("Devolve tudo");
     expect(screen.getByRole("button", { name: /50%/ })).toHaveTextContent("Metade");
     expect(screen.getByRole("button", { name: /Nenhum/ })).toHaveTextContent("Sem estorno");
