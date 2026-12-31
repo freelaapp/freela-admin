@@ -1,8 +1,10 @@
+import { formatPhoneBr } from "@/lib/utils";
 import { apiErrorOf } from "../infrastructure/api-error";
 import type {
   SupportCaseDetail,
   SupportCaseItem,
   SupportCaseReason,
+  SupportCaseReserveCall,
   SupportCaseRisk,
   SupportContactChannel,
   SupportContactResult,
@@ -37,7 +39,7 @@ const REASON_LABEL: Record<SupportCaseReason, string> = {
   NOT_ARRIVED_REVIEW: "Não chegou · conferir a falta",
   NOT_STARTED: "Serviço não iniciado · empresa sem resposta",
   START_UNPROVEN: "Iniciado sem a localização confirmar · empresa sem resposta",
-  PRESTART_NO_REPLY: "Não respondeu à confirmação do dia",
+  PRESTART_NO_REPLY: "Não respondeu se vai",
 };
 
 const RISK_LABEL: Record<SupportCaseRisk, string> = {
@@ -116,6 +118,14 @@ export const NOT_ARRIVED_REVIEW_CLOSE_HINT =
   "Decida a falta neste caso: “Falta confirmada” ou “Não foi falta”. A falta nunca é registrada sozinha e o caso não fecha por prazo.";
 
 /**
+ * Os motivos da vaga congelada (fluxo da vaga, contrato 04, 4.4): sem prova e sem resposta da
+ * empresa, o pagamento só sai com resposta de gente.
+ */
+function isFrozenPayment(reason: SupportCaseReason | undefined): boolean {
+  return reason === "NOT_STARTED" || reason === "START_UNPROVEN";
+}
+
+/**
  * Selo de escalado. Presença R6: o prazo do freelancer para responder à contestação venceu e o
  * caso subiu na fila. Item 4 (01/12), "Não chegou" a conferir: ninguém decidiu no prazo do
  * parâmetro (a hora vem do bloco do caso; o `escalatedAt` do topo também é marcado pela API, mas o
@@ -138,6 +148,9 @@ export function escalatedLabel(
     return `Subiu na fila ${dayHourLabel(new Date(at), now, item.tzShiftMinutes)}: ${prazo}. O time foi avisado.`;
   }
   if (!item.escalatedAt) return null;
+  if (isFrozenPayment(item.reason)) {
+    return "Sem resposta há mais de 1 dia de atendimento. O pagamento continua parado.";
+  }
   return `Escalado às ${hourLabel(new Date(item.escalatedAt), item.tzShiftMinutes)}: o prazo do freelancer para responder venceu`;
 }
 
@@ -535,12 +548,16 @@ export function dayFilterLabel(filter: SupportCaseDayFilter): string {
  * antes do fim do expediente".
  */
 export function supportCaseDay(
-  item: Pick<SupportCaseItem, "startTime" | "reason" | "openedAt"> & { tzShiftMinutes?: number },
+  item: Pick<SupportCaseItem, "startTime" | "reason" | "openedAt" | "escalatedAt"> & {
+    tzShiftMinutes?: number;
+  },
   now: Date,
 ): SupportCaseDay {
   // Item 4 (01/12): o "Não chegou" a conferir é sempre de hoje — a vaga já passou, mas a decisão
   // da falta está pendente agora (e o caso sobe na fila em 24 h, já no dia seguinte ao da vaga).
   if (item.reason === "NOT_ARRIVED_REVIEW") return "today";
+  // Fluxo da vaga: o congelado que subiu também. O de ontem não pode sumir em "Atrasados".
+  if (isFrozenPayment(item.reason) && item.escalatedAt) return "today";
   const today = brasiliaDayKey(now);
   if (
     item.reason === "DAILY_CUTOFF" &&
@@ -637,7 +654,7 @@ function firstNameOf(name: string | null | undefined): string {
  * - `call`: o telefone de quem não respondeu, enquanto o caso está ativo.
  */
 export function prestartNoReplyView(
-  item: Pick<SupportCaseItem, "reason" | "status" | "prestartNoReply">,
+  item: Pick<SupportCaseItem, "reason" | "status" | "prestartNoReply"> & { tzShiftMinutes?: number },
   now: Date = new Date(),
 ): {
   summary: string;
@@ -670,8 +687,20 @@ export function prestartNoReplyView(
     summary = `${name} não está mais na vaga. Se ninguém entrou no lugar, chame um suplente em “Ações da vaga”.`;
   } else if (data?.checkStatus === "CONFIRMED") {
     summary = `${name} confirmou a presença. O caso fecha sozinho em até 1 minuto.`;
-  } else {
+  } else if (data?.call === undefined) {
     summary = `${name} não respondeu à confirmação do dia${deadline} e continua na vaga. Ninguém foi chamado no lugar.`;
+  } else {
+    // O caso também nasce do aceite sem resposta: aqui não se fala em "confirmação do dia".
+    const phoneLine = !active
+      ? ""
+      : person.phone?.trim()
+        ? ` Telefone de ${first}: ${formatPhoneBr(person.phone.trim())}.`
+        : " Sem telefone no cadastro.";
+    // O prazo e a hora da chamada no mesmo relógio, o da cidade da vaga.
+    const until = data.deadlineAt
+      ? ` (prazo ${dayHourLabel(new Date(data.deadlineAt), now, item.tzShiftMinutes)})`
+      : "";
+    summary = `${name} não respondeu se vai${until} e continua na vaga. ${calledSentence(data.call, item.tzShiftMinutes)}${phoneLine}`;
   }
   const phone = person.phone?.trim() || null;
   const canKeep =
@@ -682,6 +711,17 @@ export function prestartNoReplyView(
     canKeep,
     keep: canKeep ? { candidacyId: person.candidacyId, firstName: first } : null,
   };
+}
+
+/** "Já chamamos João e Carla, até 13h30." ou "Não há suplente." (sem hora: a chamada acabou). */
+function calledSentence(call: SupportCaseReserveCall | null, shift?: VacancyShift): string {
+  if (!call) return "Não há suplente.";
+  const names =
+    call.offeredTo.length > 1
+      ? `${call.offeredTo.slice(0, -1).join(", ")} e ${call.offeredTo.at(-1)}`
+      : call.offeredTo[0];
+  const until = call.expiresAt ? `, até ${hourLabel(new Date(call.expiresAt), shift)}` : "";
+  return `Já chamamos ${names}${until}.`;
 }
 
 /** A decisão da empresa pela tela da vaga, em uma frase. */
@@ -721,6 +761,9 @@ export function assumedToast(reason: SupportCaseReason): string {
   }
   if (reason === "PRESTART_NO_REPLY") {
     return "Caso assumido. Ligue para o freelancer: se vai, “Manter o freelancer”; se não vai, chame um suplente em “Ações da vaga”.";
+  }
+  if (isFrozenPayment(reason) || reason === "ATTENDANCE_DISPUTE") {
+    return "Caso assumido. Ligue para a empresa e para o freelancer e decida em Verificação de serviços.";
   }
   return "Caso assumido. Mande a mensagem A para a empresa.";
 }

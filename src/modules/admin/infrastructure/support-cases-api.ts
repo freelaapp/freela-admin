@@ -166,6 +166,21 @@ export interface SupportCasePrestartNoReply {
    * Ausente = API anterior.
    */
   contractorDecision?: string | null;
+  /**
+   * Fluxo da vaga (contrato 04, só com `PRESTART_NO_REPLY_ALERT_ENABLED` na API): quem já foi
+   * chamado no lugar. `null` = não há suplente. Ausente = o texto de antes.
+   */
+  call?: SupportCaseReserveCall | null;
+}
+
+/** A última chamada de suplentes no lugar de quem não respondeu. */
+export interface SupportCaseReserveCall {
+  /** `OPEN` = esperando resposta; `FILLED`, `EXHAUSTED` ou `CANCELLED` = acabou. */
+  status: string;
+  /** Os nomes: quem ainda pode responder ou, se ninguém pode mais, todos os chamados. */
+  offeredTo: string[];
+  /** Até quando dá para aceitar (com dois chamados, o maior prazo); `null` = acabou. */
+  expiresAt: string | null;
 }
 
 /** O resumo do pedido de OK no cartão (só nos casos `RESERVE_APPROVAL`, e só com a chave da API). */

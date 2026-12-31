@@ -63,7 +63,7 @@ beforeEach(() => {
 describe("cartão da Fila: Não respondeu à confirmação do dia", () => {
   it("resumo, Ligar, Manter, Ações da vaga e Fechar caso; sem as mensagens prontas de resgate", () => {
     renderCard(prestartNoReplyCaseItem());
-    expect(screen.getByText("Não respondeu à confirmação do dia")).toBeInTheDocument();
+    expect(screen.getByText("Não respondeu se vai")).toBeInTheDocument();
     expect(screen.getByTestId("confirmacao-dia-resumo")).toHaveTextContent(
       "Ana Souza não respondeu à confirmação do dia (prazo hoje às 15h) e continua na vaga.",
     );

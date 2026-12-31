@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   actionLabel,
   assumedToast,
+  escalatedLabel,
   prestartKeepCopy,
   prestartNoReplyView,
   reasonLabel,
+  supportCaseDay,
 } from "./support-queue-presentation";
 import { brt, prestartNoReplyCaseItem } from "./support-queue.test-fixtures";
 
@@ -17,7 +19,7 @@ const NOW = brt("2026-11-07T15:10:00");
 describe("Fila do suporte: confirmação do dia sem resposta (textos)", () => {
   it("selo, ação sugerida e aviso de assumir próprios (sem a mensagem A de resgate)", () => {
     const item = prestartNoReplyCaseItem();
-    expect(reasonLabel(item, "16h30")).toBe("Não respondeu à confirmação do dia");
+    expect(reasonLabel(item, "16h30")).toBe("Não respondeu se vai");
     expect(actionLabel("PRESTART_NO_REPLY")).toMatch(/Ligar para o freelancer.*Manter o freelancer.*Ações da vaga/);
     expect(assumedToast("PRESTART_NO_REPLY")).not.toMatch(/mensagem A/);
     expect(assumedToast("ALL_FAILED")).toMatch(/mensagem A/);
@@ -94,5 +96,93 @@ describe("Fila do suporte: confirmação do dia sem resposta (textos)", () => {
       "A empresa recebe o aviso de que Ana confirmou.",
       "O caso fecha sozinho em até 1 minuto.",
     ]);
+  });
+});
+
+describe("fluxo da vaga: quem já foi chamado e o telefone de quem chamar (campo `call`)", () => {
+  const summary = (data: Parameters<typeof prestartNoReplyCaseItem>[1], overrides = {}) =>
+    prestartNoReplyView(prestartNoReplyCaseItem(overrides, data), NOW)!.summary;
+  const START = "Ana Souza não respondeu se vai (prazo hoje às 15h) e continua na vaga.";
+  const PHONE = "Telefone de Ana: (11) 97777-6666.";
+  const call = (offeredTo: string[], expiresAt: string | null, status = "OPEN") => ({
+    status,
+    offeredTo,
+    expiresAt,
+  });
+
+  it("sem o campo (chave desligada ou API antiga): o texto de hoje", () => {
+    expect(summary({ call: undefined })).toBe(
+      "Ana Souza não respondeu à confirmação do dia (prazo hoje às 15h) e continua na vaga. Ninguém foi chamado no lugar.",
+    );
+  });
+
+  it("`null`: não há suplente, e o telefone vai no fim", () => {
+    expect(summary({ call: null })).toBe(`${START} Não há suplente. ${PHONE}`);
+  });
+
+  it("um chamado, com a hora", () => {
+    expect(summary({ call: call(["João Lima"], brt("2026-11-07T15:30:00").toISOString()) })).toBe(
+      `${START} Já chamamos João Lima, até 15h30. ${PHONE}`,
+    );
+  });
+
+  it("dois chamados; na cidade da vaga a hora é a de lá", () => {
+    const data = { call: call(["João Lima", "um suplente"], brt("2026-11-07T15:30:00").toISOString()) };
+    expect(summary(data)).toBe(`${START} Já chamamos João Lima e um suplente, até 15h30. ${PHONE}`);
+    expect(summary(data, { tzShiftMinutes: 60 })).toBe(
+      `Ana Souza não respondeu se vai (prazo hoje às 14h) e continua na vaga. Já chamamos João Lima e um suplente, até 14h30. ${PHONE}`,
+    );
+  });
+
+  it("a chamada já acabou: sem hora", () => {
+    expect(summary({ call: call(["João Lima", "Carla Dias"], null, "EXHAUSTED") })).toBe(
+      `${START} Já chamamos João Lima e Carla Dias. ${PHONE}`,
+    );
+  });
+
+  it("sem telefone no cadastro: diz, em vez de mostrar um traço", () => {
+    const freelancer = { candidacyId: "cand-ana", name: "Ana Souza", phone: "  ", stillChosen: true };
+    expect(summary({ call: null, freelancer })).toBe(`${START} Não há suplente. Sem telefone no cadastro.`);
+  });
+
+  it("caso fechado: não mostra o telefone", () => {
+    expect(summary({ call: null }, { status: "SAVED" })).toBe(`${START} Não há suplente.`);
+  });
+});
+
+describe("fluxo da vaga: a vaga congelada na Fila", () => {
+  const FROZEN = ["NOT_STARTED", "START_UNPROVEN"] as const;
+  const yesterday = {
+    startTime: "2026-11-06T18:00:00-03:00",
+    openedAt: brt("2026-11-06T23:00:00").toISOString(),
+  };
+  const escalatedAt = brt("2026-11-07T10:00:00").toISOString();
+
+  it.each(FROZEN)("%s que subiu: o selo não culpa o freelancer", (reason) => {
+    expect(escalatedLabel({ reason, status: "OPEN", escalatedAt }, NOW)).toBe(
+      "Sem resposta há mais de 1 dia de atendimento. O pagamento continua parado.",
+    );
+  });
+
+  it("a contestação de presença segue com o selo de hoje", () => {
+    expect(escalatedLabel({ reason: "ATTENDANCE_DISPUTE", status: "OPEN", escalatedAt }, NOW)).toBe(
+      "Escalado às 10h: o prazo do freelancer para responder venceu",
+    );
+  });
+
+  it.each(FROZEN)("%s: conta como Hoje só depois de subir", (reason) => {
+    expect(supportCaseDay({ ...yesterday, reason, escalatedAt }, NOW)).toBe("today");
+    expect(supportCaseDay({ ...yesterday, reason, escalatedAt: null }, NOW)).toBe("overdue");
+    expect(supportCaseDay({ ...yesterday, reason }, NOW)).toBe("overdue");
+  });
+
+  it("a contestação de ontem segue em Atrasados", () => {
+    expect(supportCaseDay({ ...yesterday, reason: "ATTENDANCE_DISPUTE", escalatedAt }, NOW)).toBe("overdue");
+  });
+
+  it.each([...FROZEN, "ATTENDANCE_DISPUTE"] as const)("%s: o aviso ao assumir manda ligar para os dois", (reason) => {
+    expect(assumedToast(reason)).toBe(
+      "Caso assumido. Ligue para a empresa e para o freelancer e decida em Verificação de serviços.",
+    );
   });
 });
