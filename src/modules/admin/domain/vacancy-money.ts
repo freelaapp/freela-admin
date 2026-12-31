@@ -29,7 +29,7 @@
  * pago 114,85). Os números são os mesmos campos decompostos; muda só o rótulo
  * ("Taxa de serviço (10% do valor do freelancer)") e não existe desconto do plano.
  *
- * Planos novos (contrato 02, 1.2): a vaga da tabela nova traz `contractor.fee`, a
+ * Planos novos (contrato 02, 1.2): a vaga da tabela nova traz `fee` (no Admin), a
  * Taxa Freela em reais. Nome e valor vêm prontos da API, numa linha só.
  */
 
@@ -82,15 +82,19 @@ export type VacancyMoneyInput = {
   feeBasis?: "GROSS" | "NET" | null;
   /** Taxa do plano congelada na vaga, em %; na `NET`, sobre o valor do freelancer. */
   lockedPlanFeePercent?: number | null;
-  /** Taxa Freela da vaga da tabela nova. Ausente = a conta de hoje. */
-  contractor?: {
-    fee?: {
-      kind?: string | null;
-      label?: string | null;
-      amountInCents?: number | null;
-      state?: string | null;
-    } | null;
-  } | null;
+  /**
+   * Taxa Freela da vaga da tabela nova. Ausente = a conta de hoje. As listas do
+   * Admin mandam em `fee`; `contractor.fee` é o nome das rotas da empresa.
+   */
+  fee?: FreelaFee | null;
+  contractor?: { fee?: FreelaFee | null } | null;
+};
+
+type FreelaFee = {
+  kind?: string | null;
+  label?: string | null;
+  amountInCents?: number | null;
+  state?: string | null;
 };
 
 export type VacancyMoney = {
@@ -138,6 +142,11 @@ export type VacancyMoney = {
   /** Desconto do plano já abatido da taxa (0 = sem plano). Sempre 0 na `NET`. */
   discountCents: number;
   /**
+   * Taxa Freela devolvida depois de paga: o preço da vaga não muda, então o
+   * valor segue dentro do que foi pago e tem linha própria. 0 = nada devolvido.
+   */
+  feeReturnedCents: number;
+  /**
    * A conta fecha? Decomposta: taxa + pix + seguro + repasse === pago. Legado
    * (sem os campos) não tem como conferir: true. false = mostrar alerta no painel.
    */
@@ -156,16 +165,39 @@ function intermediationLabelFor(feeBasis: "GROSS" | "NET", lockedPlanFeePercent:
 
 export function computeVacancyMoney(v: VacancyMoneyInput): VacancyMoney {
   const money = percentFeeMoney(v);
-  const fee = v.contractor?.fee;
+  const fee = v.fee ?? v.contractor?.fee;
   if (!fee || typeof fee.amountInCents !== "number" || !Number.isFinite(fee.amountInCents)) {
     return money;
   }
-  // A API soma a taxa fixa como "vaga extra": aqui ela é uma linha só, com o nome que veio.
+  return fixedFeeMoney(money, fee.label || "Taxa Freela", fee.amountInCents, fee.state === "RETURNED");
+}
+
+/**
+ * A conta com a taxa em reais. A API soma a taxa fixa como "vaga extra": aqui ela
+ * é uma linha só, e todos os números saem do valor do bloco.
+ */
+function fixedFeeMoney(
+  money: VacancyMoney,
+  label: string,
+  feeCents: number,
+  returned: boolean,
+): VacancyMoney {
+  // Só a devolução explica a taxa sair do bloco e continuar no valor da vaga.
+  // Qualquer outra diferença fica de fora e o painel avisa que não fecha.
+  const feeReturnedCents = returned ? Math.max(0, (money.taxaServicoCents ?? 0) - feeCents) : 0;
+  const { pixCents, seguroCents, repasseCents, contractorPaidCents } = money;
+  const complete = money.decomposed && pixCents != null && seguroCents != null;
   return {
     ...money,
-    intermediationLabel: fee.label || "Taxa Freela",
-    intermediationCents: fee.amountInCents,
+    intermediationLabel: label,
+    intermediationCents: feeCents,
+    taxaServicoCents: feeCents,
     extraJobFeeCents: 0,
+    feeReturnedCents,
+    residuoCents: feeCents + (pixCents ?? 0),
+    reconciles: complete
+      ? feeCents + feeReturnedCents + pixCents + seguroCents + repasseCents === contractorPaidCents
+      : true,
   };
 }
 
@@ -203,6 +235,7 @@ function percentFeeMoney(v: VacancyMoneyInput): VacancyMoney {
       pixCents,
       seguroCents,
       discountCents,
+      feeReturnedCents: 0,
       reconciles: hasBreakdown
         ? taxaServicoCents + pixCents + seguroCents + repasseCents === payment
         : true,
@@ -229,6 +262,7 @@ function percentFeeMoney(v: VacancyMoneyInput): VacancyMoney {
     pixCents,
     seguroCents: null,
     discountCents,
+    feeReturnedCents: 0,
     reconciles: true,
   };
 }

@@ -78,3 +78,25 @@ describe("Resolver problema com a vaga: falta confirmada", () => {
     expect(screen.queryByText(/Falta confirmada/)).toBeNull();
   });
 });
+
+describe("Resolver problema com a vaga: Taxa Freela", () => {
+  it("devolvida: mostra zero e a devolvida em linha própria", () => {
+    render(
+      <IssueReportResolution
+        vacancy={{
+          ...vaga,
+          payment: 14305,
+          fixedFeeInCents: 185,
+          seguroInCents: 300,
+          taxaServicoInCents: 1820,
+          fee: { label: "Taxa Freela", amountInCents: 0, state: "RETURNED" },
+        }}
+        report={relato}
+        onResolved={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Resolver problema" }).at(-1)!);
+    expect(screen.getByText("Taxa Freela devolvida (ainda no valor da vaga)")).toBeInTheDocument();
+    expect(screen.getByText(/18,20/)).toBeInTheDocument();
+  });
+});

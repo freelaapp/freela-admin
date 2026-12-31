@@ -364,6 +364,12 @@ export function IssueReportResolution({
                 {money.taxaServicoCents != null && (
                   <LinhaValor rotulo={money.intermediationLabel} valor={formatCents(money.taxaServicoCents)} />
                 )}
+                {money.feeReturnedCents > 0 && (
+                  <LinhaValor
+                    rotulo={`${money.intermediationLabel} devolvida (ainda no valor da vaga)`}
+                    valor={formatCents(money.feeReturnedCents)}
+                  />
+                )}
                 {money.pixCents != null && (
                   <LinhaValor rotulo="Taxa Pix" valor={formatCents(money.pixCents)} />
                 )}

@@ -1941,6 +1941,12 @@ export default function JobsPage() {
                         <dd className="tabular-nums">{formatCents(modalDetalhes.money.intermediationCents)}</dd>
                       </div>
                     )}
+                    {modalDetalhes.money.feeReturnedCents > 0 && (
+                      <div className="flex justify-between gap-2">
+                        <dt>{modalDetalhes.money.intermediationLabel} devolvida (ainda no valor da vaga)</dt>
+                        <dd className="tabular-nums">{formatCents(modalDetalhes.money.feeReturnedCents)}</dd>
+                      </div>
+                    )}
                     {modalDetalhes.money.extraJobFeeCents > 0 && (
                       <div className="flex justify-between gap-2">
                         <dt>Vaga extra do mês</dt>

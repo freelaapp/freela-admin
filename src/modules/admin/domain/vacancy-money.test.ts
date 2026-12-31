@@ -290,3 +290,48 @@ describe("computeVacancyMoney — Taxa Freela (planos novos)", () => {
     }
   });
 });
+
+describe("computeVacancyMoney — Taxa Freela: o resto da conta segue o bloco", () => {
+  const base = {
+    payment: 16975,
+    repasseLiquidoInCents: 15000,
+    inssInCents: 1650,
+    taxaServicoInCents: 1490,
+    extraJobFeeInCents: 1490,
+    fixedFeeInCents: 185,
+    seguroInCents: 300,
+    feeBasis: "NET" as const,
+    lockedPlanFeePercent: 0,
+  };
+  const fee = { kind: "FIXED", label: "Taxa Freela", amountInCents: 1490, state: "NO_QUOTA" };
+
+  it("lê o `fee` solto, como as listas do Admin mandam", () => {
+    const m = computeVacancyMoney({ ...base, fee });
+    expect(m.intermediationLabel).toBe("Taxa Freela");
+    expect(m.intermediationCents).toBe(1490);
+    expect(m.taxaServicoCents).toBe(1490);
+    expect(m.extraJobFeeCents).toBe(0);
+    expect(m.reconciles).toBe(true);
+  });
+
+  it("taxa devolvida com o preço mantido: taxa zero, a devolvida à parte e a conta fecha", () => {
+    const m = computeVacancyMoney({ ...base, fee: { ...fee, amountInCents: 0, state: "RETURNED" } });
+    expect(m.intermediationCents).toBe(0);
+    expect(m.taxaServicoCents).toBe(0);
+    expect(m.feeReturnedCents).toBe(1490);
+    expect(m.residuoCents).toBe(185);
+    expect(m.reconciles).toBe(true);
+    expect(m.intermediationCents! + m.feeReturnedCents + m.pixCents! + m.seguroCents! + m.repasseCents).toBe(16975);
+  });
+
+  it("taxa zero sem ser devolução, com o valor ainda no total: avisa que não fecha", () => {
+    const m = computeVacancyMoney({ ...base, fee: { ...fee, amountInCents: 0, state: "INCLUDED" } });
+    expect(m.residuoCents).toBe(185);
+    expect(m.feeReturnedCents).toBe(0);
+    expect(m.reconciles).toBe(false);
+  });
+
+  it("sem o bloco, nada é devolvido", () => {
+    expect(computeVacancyMoney(base).feeReturnedCents).toBe(0);
+  });
+});
