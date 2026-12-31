@@ -39,6 +39,18 @@ vi.mock("@/modules/admin/infrastructure/subscriptions-api", async (importOrigina
   ...api,
 }));
 
+// API sem as rotas da tabela nova.
+vi.mock("@/modules/admin/infrastructure/offers-api", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getOffers: vi.fn(async () => null),
+  getOfferChanges: vi.fn(async () => null),
+  listFeesToReview: vi.fn(async () => null),
+}));
+
+vi.mock("@/modules/auth/application/use-auth", () => ({
+  useAuth: () => ({ hasPermission: () => false }),
+}));
+
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const ROW: SubscriptionRow = {

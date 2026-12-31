@@ -24,7 +24,7 @@ import {
   usePlanCard,
   usePlanCardMutations,
 } from "@/modules/admin/application/use-admin-subscriptions";
-import { PLAN_LABEL } from "@/modules/admin/domain/assignable-plans";
+import { planName } from "@/modules/admin/domain/plan-display";
 import { httpsUrlOrNull, planChargePlanLabel } from "@/modules/admin/domain/plan-charge";
 import {
   cardLabel,
@@ -72,7 +72,7 @@ function stopStory(card: AdminPlanCardView): string {
 function optionExplanation(option: CardLinkOption, firstChargeDay: string | null): string {
   const price = formatCents(option.priceInCents);
   if (option.kind === "UPGRADE") {
-    return `A empresa paga ${price} no cartão na hora. O plano troca para ${PLAN_LABEL[option.value]} quando o pagamento cair. Depois, todo mês no cartão. O link vale 24 horas.`;
+    return `A empresa paga ${price} no cartão na hora. O plano troca para ${planName(option.value)} quando o pagamento cair. Depois, todo mês no cartão. O link vale 24 horas.`;
   }
   const when = firstChargeDay ? `, em ${firstChargeDay}` : "";
   return `A empresa cadastra o cartão e nada é cobrado agora. A primeira cobrança de ${price} é no fim do ciclo pago${when}. Depois, todo mês. O link vale 24 horas.`;

@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  canAdjustQuota,
-  quotaCell,
-  quotaSummary,
-} from "./subscription-quota-presentation";
+import { canAdjustQuota, quotaCell, quotaSummary, cycleView } from "./subscription-quota-presentation";
 
 const gr = (used: number) => ({
   periodYm: "2026-10",
@@ -48,5 +44,24 @@ describe("cota do mês na tela de Assinaturas", () => {
     expect(quotaSummary(null)).toBe("—");
     expect(quotaCell(undefined)).toEqual({ text: "—", flag: null });
     expect(canAdjustQuota(null)).toBe(false);
+  });
+});
+
+const cycle = { label: "11 de 15 contratações efetivadas neste ciclo" } as never;
+const monthQuota = { periodYm: "202612", limit: 15, used: 13, remaining: 2 };
+
+describe("cycleView — contador da tabela nova", () => {
+  it("resposta antiga: o contador por mês de hoje", () => {
+    expect(cycleView({}, monthQuota)).toEqual({ kind: "legacy" });
+    expect(cycleView(undefined, null)).toEqual({ kind: "legacy" });
+  });
+
+  it("com o ciclo: o texto pronto da API", () => {
+    expect(cycleView({ priceTable: "nova_v2" }, { ...monthQuota, cycle })).toEqual({ kind: "cycle", cycle });
+  });
+
+  it("empresa nova sem o ciclo: não carregou, nunca o número do mês", () => {
+    expect(cycleView({ priceTable: "nova_v2" }, monthQuota)).toEqual({ kind: "missing" });
+    expect(cycleView({ priceTable: "nova_v2" }, null)).toEqual({ kind: "missing" });
   });
 });

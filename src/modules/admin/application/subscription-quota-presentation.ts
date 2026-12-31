@@ -1,3 +1,4 @@
+import { isNovaStore, type OfferFields, type QuotaCycle } from "../domain/plan-display";
 import type { QuotaUsage } from "../infrastructure/subscriptions-api";
 
 /**
@@ -37,4 +38,23 @@ export function quotaCell(quota: QuotaUsage | null | undefined): QuotaCell {
 /** "Ajustar a cota do mês" só faz sentido em plano com limite (hoje, o Premium). */
 export function canAdjustQuota(quota: QuotaUsage | null | undefined): boolean {
   return quota != null && quota.limit !== null;
+}
+
+export const CYCLE_UNAVAILABLE = "Não conseguimos carregar o contador agora.";
+
+export type CycleView =
+  | { kind: "legacy" }
+  | { kind: "missing" }
+  | { kind: "cycle"; cycle: QuotaCycle };
+
+/**
+ * Qual contador a loja usa. Na tabela nova vale o ciclo, com o texto pronto da
+ * API; sem ele, o número do mês seria outro, então não se mostra número.
+ */
+export function cycleView(
+  store: OfferFields | null | undefined,
+  quota: QuotaUsage | null | undefined,
+): CycleView {
+  if (quota?.cycle) return { kind: "cycle", cycle: quota.cycle };
+  return isNovaStore(store) ? { kind: "missing" } : { kind: "legacy" };
 }

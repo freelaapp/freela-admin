@@ -39,6 +39,24 @@ vi.mock("@/modules/admin/infrastructure/subscriptions-api", async (importOrigina
   ...api,
 }));
 
+const offersApi = vi.hoisted(() => ({
+  getOffers: vi.fn(),
+  getOfferChanges: vi.fn(),
+  listFeesToReview: vi.fn(),
+  returnFee: vi.fn(),
+}));
+
+vi.mock("@/modules/admin/infrastructure/offers-api", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ...offersApi,
+}));
+
+const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
+
+vi.mock("@/modules/auth/application/use-auth", () => ({
+  useAuth: () => ({ hasPermission: (p: string) => auth.permissions.includes(p) }),
+}));
+
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 vi.mock("next/link", () => ({
@@ -181,6 +199,11 @@ async function openStore() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // API de hoje: nenhuma das rotas da tabela nova.
+  offersApi.getOffers.mockResolvedValue(null);
+  offersApi.getOfferChanges.mockResolvedValue(null);
+  offersApi.listFeesToReview.mockResolvedValue(null);
+  auth.permissions = [];
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(NOW));
   api.listSubscriptions.mockResolvedValue({
@@ -510,5 +533,189 @@ describe("Assinaturas — empresa que já pagou o próximo ciclo (R11, R13, R16)
     await waitFor(() => expect(api.getRenewalCharge).toHaveBeenCalled());
 
     expect(screen.queryByText(/já pagou o próximo ciclo/)).not.toBeInTheDocument();
+  });
+});
+
+// ─── Planos novos (contrato 02) ─────────────────────────────────────────────
+
+const OFFERS = {
+  novaActive: true,
+  offers: [
+    { code: "FREE", name: "Grátis" },
+    { code: "PREMIUM_15", name: "Premium 15" },
+    { code: "PREMIUM_30", name: "Premium 30" },
+  ],
+};
+
+const DISPLAY = {
+  name: "Premium 15",
+  priceLabel: "R$ 149,90 a cada 30 dias",
+  feeLabel: "Sem taxa dentro da cota; acima dela, R$ 14,90 por contratação efetivada",
+};
+
+const NOVA = {
+  priceTable: "nova_v2",
+  priceTableLabel: "Tabela nova",
+  publicPlanCode: "PREMIUM_15",
+  display: DISPLAY,
+};
+
+const CYCLE = {
+  startsAt: "2026-12-01T09:00:00.000Z",
+  endsAt: "2026-12-31T09:00:00.000Z",
+  included: 15,
+  effective: 11,
+  upcoming: 2,
+  extrasCharged: 1,
+  extrasChargedInCents: 1490,
+  label: "11 de 15 contratações efetivadas neste ciclo",
+  detail: "Renova em 31/12 · 2 a realizar",
+  extrasLabel: "1 extra cobrada (R$ 14,90)",
+  calc: "Conta: serviços concluídos e confirmados com turno de 01/12 a 31/12.",
+  suggestion: null,
+};
+
+const QUOTA = { periodYm: "202612", limit: 15, used: 13, remaining: 2 };
+
+function useNovaStore(quota: Record<string, unknown> = { ...QUOTA, cycle: CYCLE }) {
+  offersApi.getOffers.mockResolvedValue(OFFERS);
+  api.listSubscriptions.mockResolvedValue({
+    rows: [{ ...ROW, ...NOVA, quota }],
+    meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+  });
+  api.getSubscription.mockResolvedValue(
+    detail({
+      ...NOVA,
+      quota: { ...quota, planCode: "ENTERPRISE", extraJobPriceInCents: 1490 } as never,
+    }),
+  );
+}
+
+async function openNovaStore() {
+  fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
+  await screen.findByRole("heading", { name: "Trocar de plano" });
+}
+
+describe("Assinaturas — tabela de preço na lista", () => {
+  it("API de hoje: sem a coluna e sem o filtro Tabela", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: "Gerenciar" });
+    await waitFor(() => expect(offersApi.getOffers).toHaveBeenCalled());
+
+    expect(screen.queryByRole("columnheader", { name: "Tabela" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Tabela")).not.toBeInTheDocument();
+  });
+
+  it("novaActive falso: a tela de hoje", async () => {
+    offersApi.getOffers.mockResolvedValue({ ...OFFERS, novaActive: false });
+    renderPage();
+    await screen.findByRole("button", { name: "Gerenciar" });
+    await waitFor(() => expect(offersApi.getOffers).toHaveBeenCalled());
+
+    expect(screen.queryByRole("columnheader", { name: "Tabela" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Tabela")).not.toBeInTheDocument();
+  });
+
+  it("erro em /offers: a tela de hoje, sem aviso de erro", async () => {
+    offersApi.getOffers.mockRejectedValue(new Error("500"));
+    renderPage();
+    await screen.findByRole("button", { name: "Gerenciar" });
+
+    expect(screen.queryByRole("columnheader", { name: "Tabela" })).not.toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("com novaActive: coluna, e o filtro vai para a API só quando escolhido", async () => {
+    offersApi.getOffers.mockResolvedValue(OFFERS);
+    renderPage();
+
+    expect(await screen.findByRole("columnheader", { name: "Tabela" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Tabela antiga (2025)" })).toBeInTheDocument();
+    expect(api.listSubscriptions.mock.calls.every(([p]) => !("priceTable" in p))).toBe(true);
+
+    fireEvent.change(screen.getByLabelText("Tabela"), { target: { value: "nova_v2" } });
+    await waitFor(() =>
+      expect(api.listSubscriptions).toHaveBeenLastCalledWith(
+        expect.objectContaining({ priceTable: "nova_v2", page: 1 }),
+      ),
+    );
+  });
+
+  it("empresa nova: nome da oferta, contador do ciclo e extra", async () => {
+    useNovaStore();
+    renderPage();
+
+    const row = (await screen.findByRole("button", { name: "Gerenciar" })).closest("tr")!;
+    expect(within(row).getByText("Premium 15")).toBeInTheDocument();
+    expect(within(row).getByText(CYCLE.label)).toBeInTheDocument();
+    expect(within(row).getByText(CYCLE.extrasLabel)).toBeInTheDocument();
+    expect(await within(row).findByText("Tabela nova")).toBeInTheDocument();
+  });
+
+  it("empresa nova sem o ciclo na resposta: diz que não carregou, sem inventar número", async () => {
+    useNovaStore(QUOTA);
+    renderPage();
+
+    expect(await screen.findByText("Não conseguimos carregar o contador agora.")).toBeInTheDocument();
+    expect(screen.queryByText("13 de 15")).not.toBeInTheDocument();
+  });
+});
+
+describe("Assinaturas — janela da empresa na tabela nova", () => {
+  it("mostra nome, preço, taxa e contador que vieram da API", async () => {
+    useNovaStore();
+    renderPage();
+    await openNovaStore();
+
+    expect(await screen.findByText(DISPLAY.priceLabel)).toBeInTheDocument();
+    expect(screen.getByText(DISPLAY.feeLabel)).toBeInTheDocument();
+    expect(screen.getByText(CYCLE.calc)).toBeInTheDocument();
+    expect(screen.getByText(CYCLE.detail)).toBeInTheDocument();
+  });
+
+  it("os botões que não valem somem, com o motivo, e nada disso é lido", async () => {
+    useNovaStore();
+    renderPage();
+    await openNovaStore();
+
+    expect(await screen.findByText(/não valem para empresa da tabela nova/)).toBeInTheDocument();
+    for (const title of [
+      "Liberar cortesia",
+      "Estender o ciclo",
+      "Ajustar a cota do mês",
+      "Cobrar por Pix",
+      "Renovar o plano atual por Pix",
+      "Preço combinado",
+      "Mensalidade no cartão",
+    ]) {
+      expect(screen.queryByRole("heading", { name: new RegExp(title) })).not.toBeInTheDocument();
+    }
+    expect(api.getPlanPrices).not.toHaveBeenCalled();
+    expect(api.getRenewalCharge).not.toHaveBeenCalled();
+    expect(api.getPlanCard).not.toHaveBeenCalled();
+  });
+
+  it("troca de plano só pelas ofertas, com o código da oferta", async () => {
+    useNovaStore();
+    renderPage();
+    await openNovaStore();
+
+    fireEvent.click(await screen.findByText("Premium 30"));
+
+    await waitFor(() => expect(api.assignPlan).toHaveBeenCalledWith("store-1", "PREMIUM_30"));
+    expect(screen.queryByText("Vip", { ignore: "option" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/sem cobrança/)).not.toBeInTheDocument();
+  });
+
+  it("sem a lista de ofertas: não oferece os planos antigos", async () => {
+    useNovaStore();
+    offersApi.getOffers.mockResolvedValue(null);
+    renderPage();
+    await openNovaStore();
+
+    expect(
+      await screen.findByText("Não conseguimos ler os planos da tabela nova. A troca fica indisponível."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Vip", { ignore: "option" })).not.toBeInTheDocument();
   });
 });

@@ -43,7 +43,22 @@ import {
   useSubscriptionMutations,
   useSubscriptions,
 } from "@/modules/admin/application/use-admin-subscriptions";
-import { PLAN_LABEL, assignablePlanOptions } from "@/modules/admin/domain/assignable-plans";
+import { useOffers } from "@/modules/admin/application/use-admin-offers";
+import {
+  PLAN_LABEL,
+  assignablePlanOptions,
+  offerPlanOptions,
+} from "@/modules/admin/domain/assignable-plans";
+import {
+  LEGACY_TABLE_LABEL,
+  NOVA_PRICE_TABLE,
+  NOVA_TABLE_LABEL,
+  isNovaStore,
+  planName,
+  priceTableLabel,
+  type OfferFields,
+} from "@/modules/admin/domain/plan-display";
+import type { AdminOffer } from "@/modules/admin/infrastructure/offers-api";
 import { storeDisplayName } from "@/modules/admin/infrastructure/subscriptions-api";
 import type {
   AdminActionType,
@@ -53,7 +68,9 @@ import type {
 import { trialListBadge } from "@/modules/admin/domain/fixed-job-trial";
 import { feeCellText, waiverBadgeLabel } from "@/modules/admin/domain/network-setup";
 import {
+  CYCLE_UNAVAILABLE,
   canAdjustQuota,
+  cycleView,
   quotaCell,
   quotaSummary,
 } from "@/modules/admin/application/subscription-quota-presentation";
@@ -149,8 +166,26 @@ function FixedJobTrialCell({ trial }: { trial: SubscriptionRow["fixedJobTrial"] 
   );
 }
 
-/** Coluna "Vagas no mês": Premium com "12 de 30" e selo perto/no limite. */
-function QuotaCellView({ quota }: { quota: SubscriptionRow["quota"] }) {
+/**
+ * Coluna "Vagas no mês": Premium com "12 de 30" e selo perto/no limite. Na
+ * tabela nova, o contador do ciclo com o texto da API.
+ */
+function QuotaCellView({ row }: { row: SubscriptionRow }) {
+  const { quota } = row;
+  const view = cycleView(row, quota);
+  if (view.kind === "missing") {
+    return <span className="text-neutral-500">{CYCLE_UNAVAILABLE}</span>;
+  }
+  if (view.kind === "cycle") {
+    return (
+      <div className="min-w-[12rem] tabular-nums text-neutral-600" title={view.cycle.calc}>
+        <span className="block">{view.cycle.label}</span>
+        {view.cycle.extrasLabel && (
+          <span className="block text-xs text-neutral-500">{view.cycle.extrasLabel}</span>
+        )}
+      </div>
+    );
+  }
   const cell = quotaCell(quota);
   return (
     <div className="flex items-center gap-2 tabular-nums text-neutral-600">
@@ -160,10 +195,18 @@ function QuotaCellView({ quota }: { quota: SubscriptionRow["quota"] }) {
   );
 }
 
-function PlanBadge({ code }: { code: PlanCode }) {
+/**
+ * Nome de um código solto (troca agendada, por exemplo): na tabela nova, o da
+ * oferta; senão, o rótulo de hoje.
+ */
+function codeName(code: PlanCode, offers: readonly AdminOffer[] | undefined): string {
+  return planName(code, offers?.find((offer) => offer.code === code));
+}
+
+function PlanBadge({ code, offer }: { code: PlanCode; offer: OfferFields }) {
   const variant =
     code === "ENTERPRISE" ? "secondary" : code === "VIP" ? "default" : code === "BASIC" ? "outline" : "outline";
-  return <Badge variant={variant}>{PLAN_LABEL[code]}</Badge>;
+  return <Badge variant={variant}>{planName(code, { display: offer.display })}</Badge>;
 }
 
 /**
@@ -178,6 +221,10 @@ export default function AssinaturasPage() {
   const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [planFilter, setPlanFilter] = useState<PlanCode | "">("");
+  const [tableFilter, setTableFilter] = useState("");
+  // Coluna e filtro "Tabela" só quando a API diz que a tabela nova está valendo.
+  const offers = useOffers();
+  const novaActive = offers.data?.novaActive === true;
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<SubscriptionRow | null>(null);
 
@@ -187,13 +234,16 @@ export default function AssinaturasPage() {
       pageSize: 20,
       ...(search ? { search } : {}),
       ...(planFilter ? { planCode: planFilter } : {}),
+      // A API de hoje recusa parâmetro que não conhece: só com a tabela valendo.
+      ...(novaActive && tableFilter ? { priceTable: tableFilter } : {}),
     }),
-    [page, search, planFilter],
+    [page, search, planFilter, novaActive, tableFilter],
   );
 
   const { data, isLoading } = useSubscriptions(params);
   const rows = data?.rows ?? [];
   const meta = data?.meta;
+  const columns = novaActive ? 9 : 8;
 
   const submitSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -240,6 +290,23 @@ export default function AssinaturasPage() {
             ))}
           </NativeSelect>
         </div>
+        {novaActive && (
+          <div className="w-[210px]">
+            <Label htmlFor="tabela">Tabela</Label>
+            <NativeSelect
+              id="tabela"
+              value={tableFilter}
+              onChange={(e) => {
+                setTableFilter(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">Todas</option>
+              <option value="legada_2025">{LEGACY_TABLE_LABEL}</option>
+              <option value={NOVA_PRICE_TABLE}>{NOVA_TABLE_LABEL}</option>
+            </NativeSelect>
+          </div>
+        )}
         <Button type="submit" variant="secondary">
           Filtrar
         </Button>
@@ -252,6 +319,7 @@ export default function AssinaturasPage() {
               <TableHead>Empresa</TableHead>
               <TableHead>CNPJ</TableHead>
               <TableHead>Plano</TableHead>
+              {novaActive && <TableHead>Tabela</TableHead>}
               <TableHead>Vagas no mês</TableHead>
               <TableHead>Ciclo até</TableHead>
               <TableHead>Cortesia</TableHead>
@@ -262,7 +330,7 @@ export default function AssinaturasPage() {
           <TableBody>
             {isLoading && (
               <TableRow>
-                <TableCell colSpan={8} className="text-center py-10 text-neutral-500">
+                <TableCell colSpan={columns} className="text-center py-10 text-neutral-500">
                   <Loader2 className="w-4 h-4 animate-spin inline mr-2" />
                   Carregando…
                 </TableCell>
@@ -271,7 +339,7 @@ export default function AssinaturasPage() {
 
             {!isLoading && rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="text-center py-10 text-neutral-500">
+                <TableCell colSpan={columns} className="text-center py-10 text-neutral-500">
                   Nenhuma empresa encontrada.
                 </TableCell>
               </TableRow>
@@ -287,10 +355,10 @@ export default function AssinaturasPage() {
                 <TableCell className="tabular-nums text-neutral-600">{fmtCnpj(row.cnpj)}</TableCell>
                 <TableCell>
                   <div className="flex items-center gap-2">
-                    <PlanBadge code={row.planCode} />
+                    <PlanBadge code={row.planCode} offer={row} />
                     {row.scheduledPlanCode && (
                       <span className="text-xs text-neutral-500">
-                        → {PLAN_LABEL[row.scheduledPlanCode]}
+                        → {codeName(row.scheduledPlanCode, offers.data?.offers)}
                       </span>
                     )}
                     {row.feeWaiver && (
@@ -300,8 +368,13 @@ export default function AssinaturasPage() {
                     )}
                   </div>
                 </TableCell>
+                {novaActive && (
+                  <TableCell className="whitespace-nowrap text-neutral-600">
+                    {priceTableLabel(row)}
+                  </TableCell>
+                )}
                 <TableCell>
-                  <QuotaCellView quota={row.quota} />
+                  <QuotaCellView row={row} />
                 </TableCell>
                 <TableCell className="tabular-nums text-neutral-600">
                   {fmtDate(row.currentPeriodEnd)}
@@ -366,12 +439,17 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
   const planOptions = assignablePlanOptions(activePlans.data);
   const storeId = row?.storeId ?? null;
   const { data: detail, isLoading } = useSubscriptionDetail(storeId);
+  // Empresa da tabela nova: cortesia, ciclo, cota, preço combinado, Pix e cartão
+  // por aqui são recusados pela API (contrato 02, 1.7). Somem, e nada é lido.
+  const nova = isNovaStore(row) || isNovaStore(detail);
+  const legacyStoreId = nova ? null : storeId;
+  const offers = useOffers();
   // Preço desta empresa por plano: o Pix de troca mostra o valor que a API cobra.
   // Mesma consulta da seção "Preço combinado" (uma leitura só, no cache).
-  const planPrices = usePlanPrices(storeId);
+  const planPrices = usePlanPrices(legacyStoreId);
   // Pix da renovação (a mesma leitura do bloco "Renovar o plano atual por Pix"): os
   // avisos de estender, trocar direto e cortesia, e o sinal "pago adiantado".
-  const renewal = useRenewalChargeRead(storeId);
+  const renewal = useRenewalChargeRead(legacyStoreId);
   const { changePlan, courtesy, endCourtesy, extend, quota } = useSubscriptionMutations(storeId);
 
   const [courtesyMonths, setCourtesyMonths] = useState("1");
@@ -387,7 +465,7 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
   // Loja com cartão ligado (ou link do cartão esperando o cadastro): trocar de
   // plano, dar cortesia e estender o ciclo desligam o cartão, então pedem
   // confirmação com o aviso. Sem cartão, ou API sem o recurso: um clique, como antes.
-  const { status: liveCard, loading: cardLoading } = useLiveCardStatus(storeId);
+  const { status: liveCard, loading: cardLoading } = useLiveCardStatus(legacyStoreId);
   const [cardGuarded, setCardGuarded] = useState<CardGuardedAction | null>(null);
   const guardCard = (title: string, run: () => void) => {
     if (liveCard) setCardGuarded({ title, run });
@@ -435,6 +513,7 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
         planCode: detail.plan.code,
         catalogPriceInCents: detail.plan.monthlyPriceInCents,
         storePrices,
+        display: detail.display,
       })
     : null;
   const busy =
@@ -445,6 +524,8 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
     quota.isPending;
   // As três ações que desligam o cartão esperam a primeira leitura do cartão.
   const cardBusy = busy || cardLoading;
+  const cycle = detail ? cycleView(detail, detail.quota) : null;
+  const novaOptions = offerPlanOptions(offers.data?.offers);
 
   return (
     <Dialog open={!!row} onOpenChange={(open) => !open && onClose()}>
@@ -470,32 +551,65 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
             <section className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-lg bg-neutral-50 p-4">
               <div className="min-w-0">
                 <p className="text-xs text-neutral-500">Plano</p>
-                <p className="font-medium">{PLAN_LABEL[detail.plan.code]}</p>
+                <p className="font-medium break-words">
+                  {planName(detail.plan.code, { display: detail.display, name: detail.plan.name })}
+                </p>
                 {planPriceLine && (
                   <p className="text-xs text-neutral-600 tabular-nums break-words">{planPriceLine}</p>
                 )}
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-neutral-500">Taxa</p>
-                <p className="font-medium tabular-nums">
+                <p className="font-medium tabular-nums break-words">
                   {feeCellText({
                     nominalPercent: detail.plan.serviceFeePercent,
                     effectivePercent: detail.effectiveFeePercent,
                     feeWaiver: detail.feeWaiver?.active,
+                    priceTable: detail.priceTable,
+                    publicPlanCode: detail.publicPlanCode,
+                    display: detail.display,
                   })}
                 </p>
               </div>
-              <div>
-                <p className="text-xs text-neutral-500">Cota do mês</p>
-                <p className="font-medium tabular-nums">{quotaSummary(detail.quota)}</p>
-              </div>
+              {cycle?.kind === "legacy" && (
+                <div>
+                  <p className="text-xs text-neutral-500">Cota do mês</p>
+                  <p className="font-medium tabular-nums">{quotaSummary(detail.quota)}</p>
+                </div>
+              )}
               <div>
                 <p className="text-xs text-neutral-500">Ciclo até</p>
                 <p className="font-medium tabular-nums">{fmtDate(sub?.currentPeriodEnd ?? null)}</p>
               </div>
+              {cycle && cycle.kind !== "legacy" && (
+                <div className="col-span-2 min-w-0 border-t border-neutral-200 pt-3 sm:col-span-4">
+                  <p className="text-xs text-neutral-500">Contratações no ciclo</p>
+                  {cycle.kind === "missing" ? (
+                    <p className="text-sm text-neutral-600">{CYCLE_UNAVAILABLE}</p>
+                  ) : (
+                    <div className="tabular-nums break-words">
+                      <p className="font-medium">{cycle.cycle.label}</p>
+                      {cycle.cycle.detail && (
+                        <p className="text-sm text-neutral-600">{cycle.cycle.detail}</p>
+                      )}
+                      {cycle.cycle.extrasLabel && (
+                        <p className="text-sm text-neutral-600">{cycle.cycle.extrasLabel}</p>
+                      )}
+                      <p className="mt-1 text-xs text-neutral-500">{cycle.cycle.calc}</p>
+                    </div>
+                  )}
+                </div>
+              )}
             </section>
 
-            {underCourtesy && (
+            {nova && (
+              <p role="note" className="rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900">
+                Cortesia, estender o ciclo, ajuste de cota, preço combinado, Pix e cartão por aqui
+                não valem para empresa da tabela nova.
+              </p>
+            )}
+
+            {underCourtesy && !nova && (
               <div className="flex items-start justify-between gap-4 rounded-lg border border-green-200 bg-green-50 p-4">
                 <div>
                   <p className="font-medium text-green-900 flex items-center gap-2">
@@ -525,88 +639,90 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
             )}
 
             {/* ── Cortesia ───────────────────────────────────────── */}
-            <section className="space-y-3">
-              <h3 className="font-medium flex items-center gap-2">
-                <Gift className="w-4 h-4 text-[#eca826]" />
-                Liberar cortesia
-              </h3>
-              <p className="text-sm text-neutral-600">
-                A empresa passa a usar o plano de verdade — taxa menor, cota maior, tudo liberado —
-                e não é cobrada até o fim do prazo. Para só tirar a taxa por alguns dias, use Redes &gt; Dar
-                semana sem taxa: não troca o plano nem cria grupo VIP. Por enquanto, dar à mão vale só para lojas de rede.
-                Para toda empresa nova ganhar dias sem taxa no cadastro, ligue em{" "}
-                <Link href="/configuracoes/regras?grupo=taxa" className="font-medium text-[#1d1d1b] underline underline-offset-2">
-                  Configurações › Regras › Taxa e bônus
-                </Link>{" "}
-                (Dias sem taxa para empresa nova).
-              </p>
-              <p className="text-sm text-neutral-600">
-                Quando a cortesia acabar, a empresa volta ao Grátis se ninguém gerar o Pix da
-                renovação. Esse Pix só pode ser gerado depois de encerrar a cortesia.
-              </p>
-              <InfoNotice
-                text={
-                  paidAhead
-                    ? paidAheadCourtesyText({ until: paidAhead, courtesyUntil: sub?.courtesyUntil })
-                    : null
-                }
-              />
-              <FormNotice text={renewalPixCancelWarning({ live: liveRenewal, form: "COURTESY" })} />
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <Label>Plano</Label>
-                  {/* Pílulas, não <select>: o popup nativo abria e fechava na
-                     hora em alguns ambientes (relato de 09/09/2026). */}
-                  <ChoicePills<PlanCode | "">
-                    aria-label="Plano da cortesia"
-                    className="mt-1"
-                    options={[{ value: "", label: "Manter o atual" }, ...planOptions]}
-                    value={courtesyPlan}
-                    onChange={setCourtesyPlan}
-                  />
+            {!nova && (
+              <section className="space-y-3">
+                <h3 className="font-medium flex items-center gap-2">
+                  <Gift className="w-4 h-4 text-[#eca826]" />
+                  Liberar cortesia
+                </h3>
+                <p className="text-sm text-neutral-600">
+                  A empresa passa a usar o plano de verdade — taxa menor, cota maior, tudo liberado —
+                  e não é cobrada até o fim do prazo. Para só tirar a taxa por alguns dias, use Redes &gt; Dar
+                  semana sem taxa: não troca o plano nem cria grupo VIP. Por enquanto, dar à mão vale só para lojas de rede.
+                  Para toda empresa nova ganhar dias sem taxa no cadastro, ligue em{" "}
+                  <Link href="/configuracoes/regras?grupo=taxa" className="font-medium text-[#1d1d1b] underline underline-offset-2">
+                    Configurações › Regras › Taxa e bônus
+                  </Link>{" "}
+                  (Dias sem taxa para empresa nova).
+                </p>
+                <p className="text-sm text-neutral-600">
+                  Quando a cortesia acabar, a empresa volta ao Grátis se ninguém gerar o Pix da
+                  renovação. Esse Pix só pode ser gerado depois de encerrar a cortesia.
+                </p>
+                <InfoNotice
+                  text={
+                    paidAhead
+                      ? paidAheadCourtesyText({ until: paidAhead, courtesyUntil: sub?.courtesyUntil })
+                      : null
+                  }
+                />
+                <FormNotice text={renewalPixCancelWarning({ live: liveRenewal, form: "COURTESY" })} />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <Label>Plano</Label>
+                    {/* Pílulas, não <select>: o popup nativo abria e fechava na
+                       hora em alguns ambientes (relato de 09/09/2026). */}
+                    <ChoicePills<PlanCode | "">
+                      aria-label="Plano da cortesia"
+                      className="mt-1"
+                      options={[{ value: "", label: "Manter o atual" }, ...planOptions]}
+                      value={courtesyPlan}
+                      onChange={setCourtesyPlan}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="c-meses">Meses</Label>
+                    <Input
+                      id="c-meses"
+                      type="number"
+                      min={1}
+                      max={24}
+                      value={courtesyMonths}
+                      onChange={(e) => setCourtesyMonths(e.target.value)}
+                    />
+                  </div>
+                  <div className="sm:col-span-1">
+                    <Label htmlFor="c-motivo">Motivo</Label>
+                    <Input
+                      id="c-motivo"
+                      value={courtesyNote}
+                      onChange={(e) => setCourtesyNote(e.target.value)}
+                      placeholder="Ex.: fechamento"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <Label htmlFor="c-meses">Meses</Label>
-                  <Input
-                    id="c-meses"
-                    type="number"
-                    min={1}
-                    max={24}
-                    value={courtesyMonths}
-                    onChange={(e) => setCourtesyMonths(e.target.value)}
-                  />
-                </div>
-                <div className="sm:col-span-1">
-                  <Label htmlFor="c-motivo">Motivo</Label>
-                  <Input
-                    id="c-motivo"
-                    value={courtesyNote}
-                    onChange={(e) => setCourtesyNote(e.target.value)}
-                    placeholder="Ex.: fechamento"
-                  />
-                </div>
-              </div>
-              <Button
-                disabled={cardBusy || !Number(courtesyMonths)}
-                onClick={() =>
-                  guardCard(`Liberar ${courtesyMonths} mês(es) de cortesia?`, () =>
-                    courtesy.mutate({
-                      storeId: row.storeId,
-                      months: Number(courtesyMonths),
-                      ...(courtesyPlan ? { planCode: courtesyPlan } : {}),
-                      ...(courtesyNote.trim() ? { note: courtesyNote.trim() } : {}),
-                    }),
-                  )
-                }
-              >
-                {courtesy.isPending ? (
-                  <Loader2 className="w-4 h-4 mr-1 animate-spin" />
-                ) : (
-                  <Gift className="w-4 h-4 mr-1" />
-                )}
-                Liberar {courtesyMonths || "0"} mês(es) grátis
-              </Button>
-            </section>
+                <Button
+                  disabled={cardBusy || !Number(courtesyMonths)}
+                  onClick={() =>
+                    guardCard(`Liberar ${courtesyMonths} mês(es) de cortesia?`, () =>
+                      courtesy.mutate({
+                        storeId: row.storeId,
+                        months: Number(courtesyMonths),
+                        ...(courtesyPlan ? { planCode: courtesyPlan } : {}),
+                        ...(courtesyNote.trim() ? { note: courtesyNote.trim() } : {}),
+                      }),
+                    )
+                  }
+                >
+                  {courtesy.isPending ? (
+                    <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                  ) : (
+                    <Gift className="w-4 h-4 mr-1" />
+                  )}
+                  Liberar {courtesyMonths || "0"} mês(es) grátis
+                </Button>
+              </section>
+            )}
 
             {/* ── Teste de vaga fixa (CLT) ───────────────────────── */}
             <FixedJobTrialSection
@@ -617,12 +733,14 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
             />
 
             {/* ── Preço combinado (valor próprio desta empresa por plano) ── */}
-            <PlanPriceSection
-              key={`price-${row.storeId}`}
-              storeId={row.storeId}
-              currentPlan={detail.plan}
-              courtesyUntil={sub?.courtesyUntil ?? null}
-            />
+            {!nova && (
+              <PlanPriceSection
+                key={`price-${row.storeId}`}
+                storeId={row.storeId}
+                currentPlan={detail.plan}
+                courtesyUntil={sub?.courtesyUntil ?? null}
+              />
+            )}
 
             {/* ── Plano, ciclo e cota ────────────────────────────── */}
             <section className="grid grid-cols-1 sm:grid-cols-2 gap-5 border-t border-neutral-200 pt-5">
@@ -631,107 +749,142 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                   <BadgePercent className="w-4 h-4 text-neutral-500" />
                   Trocar de plano
                 </h3>
-                <p className="text-sm text-neutral-600">
-                  Vale na hora, sem cobrança. Se houver Pix em aberto, ele é cancelado.
-                </p>
-                <InfoNotice text={paidAhead ? paidAheadDirectChangeText(paidAhead) : null} />
-                <FormNotice
-                  text={renewalPixCancelWarning({ live: liveRenewal, form: "CHANGE_PLAN" })}
-                />
-                <ChoicePills<PlanCode>
-                  aria-label="Trocar de plano"
-                  options={planOptions}
-                  value={pendingPlan ?? detail.plan.code}
-                  disabled={cardBusy}
-                  onChange={(planCode) =>
-                    guardCard(`Trocar o plano para ${PLAN_LABEL[planCode]}?`, () => {
-                      setPendingPlan(planCode);
-                      changePlan.mutate(
-                        { storeId: row.storeId, planCode },
-                        { onSettled: () => setPendingPlan(null) },
-                      );
-                    })
-                  }
-                />
+                {nova ? (
+                  <>
+                    <p className="text-sm text-neutral-600">
+                      A troca vale na hora e não gera Pix.
+                    </p>
+                    {offers.isPending ? (
+                      <p className="text-sm text-neutral-500">Carregando os planos…</p>
+                    ) : novaOptions.length === 0 ? (
+                      <p className="text-sm text-neutral-600">
+                        Não conseguimos ler os planos da tabela nova. A troca fica indisponível.
+                      </p>
+                    ) : (
+                      <ChoicePills<PlanCode>
+                        aria-label="Trocar de plano"
+                        options={novaOptions}
+                        value={pendingPlan ?? detail.publicPlanCode ?? row.publicPlanCode ?? ""}
+                        disabled={busy}
+                        onChange={(planCode) => {
+                          setPendingPlan(planCode);
+                          changePlan.mutate(
+                            { storeId: row.storeId, planCode },
+                            { onSettled: () => setPendingPlan(null) },
+                          );
+                        }}
+                      />
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <p className="text-sm text-neutral-600">
+                      Vale na hora, sem cobrança. Se houver Pix em aberto, ele é cancelado.
+                    </p>
+                    <InfoNotice text={paidAhead ? paidAheadDirectChangeText(paidAhead) : null} />
+                    <FormNotice
+                      text={renewalPixCancelWarning({ live: liveRenewal, form: "CHANGE_PLAN" })}
+                    />
+                    <ChoicePills<PlanCode>
+                      aria-label="Trocar de plano"
+                      options={planOptions}
+                      value={pendingPlan ?? detail.plan.code}
+                      disabled={cardBusy}
+                      onChange={(planCode) =>
+                        guardCard(`Trocar o plano para ${planName(planCode)}?`, () => {
+                          setPendingPlan(planCode);
+                          changePlan.mutate(
+                            { storeId: row.storeId, planCode },
+                            { onSettled: () => setPendingPlan(null) },
+                          );
+                        })
+                      }
+                    />
+                  </>
+                )}
               </div>
 
               {/* Cobrar por Pix: opcional, o plano só muda quando o pagamento cair. No celular
                   fica logo abaixo de "Trocar de plano"; no computador ocupa a largura toda,
                   depois dos blocos de sempre (que não saem do lugar). */}
-              <PlanPixSection
-                key={row.storeId}
-                className="sm:order-last sm:col-span-2"
-                storeId={row.storeId}
-                currentPlan={detail.plan}
-                courtesyUntil={sub?.courtesyUntil ?? null}
-                planPrices={planPrices}
-                paidAheadUntil={paidAhead}
-              />
-
-              {/* Pix do PRÓXIMO ciclo do plano atual (renovar). Logo depois do Pix de troca:
-                  no celular, abaixo dele; no computador, também na largura toda. */}
-              <RenewalPixBlock
-                key={`renewal-${row.storeId}`}
-                className="sm:order-last sm:col-span-2"
-                storeId={row.storeId}
-                currentPeriodEnd={sub?.currentPeriodEnd ?? null}
-                courtesyNote={courtesyNotice?.short ?? null}
-              />
-
-              {/* Mensalidade no cartão: logo depois do Pix. API sem o recurso: não aparece. */}
-              <PlanCardSection
-                key={`card-${row.storeId}`}
-                className="sm:order-last sm:col-span-2"
-                storeId={row.storeId}
-                currentPlan={detail.plan}
-                courtesyUntil={sub?.courtesyUntil ?? null}
-                currentPeriodEnd={sub?.currentPeriodEnd ?? null}
-                planPrices={planPrices}
-              />
-
-              <div className="space-y-2">
-                <h3 className="font-medium flex items-center gap-2">
-                  <CalendarPlus className="w-4 h-4 text-neutral-500" />
-                  Estender o ciclo
-                </h3>
-                <p className="text-sm text-neutral-600">Empurra a data de virada.</p>
-                <FormNotice
-                  text={renewalPixCancelWarning({
-                    live: liveRenewal,
-                    form: "EXTEND",
-                    extendedEnd: extendedPeriodEnd(sub?.currentPeriodEnd, Number(extendDays)),
-                    autoRenewal: renewalAutoEligible({
-                      planCode: detail.plan.code,
-                      courtesyUntil: sub?.courtesyUntil,
-                      scheduledPlanCode: sub?.scheduledPlanCode,
-                      cancelAtPeriodEnd: sub?.cancelAtPeriodEnd,
-                    }),
-                  })}
-                />
-                <div className="flex gap-2">
-                  <Input
-                    type="number"
-                    min={1}
-                    max={365}
-                    value={extendDays}
-                    onChange={(e) => setExtendDays(e.target.value)}
-                    aria-label="Dias de extensão"
+              {!nova && (
+                <>
+                  <PlanPixSection
+                    key={row.storeId}
+                    className="sm:order-last sm:col-span-2"
+                    storeId={row.storeId}
+                    currentPlan={detail.plan}
+                    courtesyUntil={sub?.courtesyUntil ?? null}
+                    planPrices={planPrices}
+                    paidAheadUntil={paidAhead}
                   />
-                  <Button
-                    variant="secondary"
-                    disabled={cardBusy || !Number(extendDays)}
-                    onClick={() =>
-                      guardCard(`Estender o ciclo em ${extendDays} dias?`, () =>
-                        extend.mutate({ storeId: row.storeId, days: Number(extendDays) }),
-                      )
-                    }
-                  >
-                    Estender
-                  </Button>
-                </div>
-              </div>
 
-              {canAdjustQuota(detail.quota) && (
+                  {/* Pix do PRÓXIMO ciclo do plano atual (renovar). Logo depois do Pix de troca:
+                      no celular, abaixo dele; no computador, também na largura toda. */}
+                  <RenewalPixBlock
+                    key={`renewal-${row.storeId}`}
+                    className="sm:order-last sm:col-span-2"
+                    storeId={row.storeId}
+                    currentPeriodEnd={sub?.currentPeriodEnd ?? null}
+                    courtesyNote={courtesyNotice?.short ?? null}
+                  />
+
+                  {/* Mensalidade no cartão: logo depois do Pix. API sem o recurso: não aparece. */}
+                  <PlanCardSection
+                    key={`card-${row.storeId}`}
+                    className="sm:order-last sm:col-span-2"
+                    storeId={row.storeId}
+                    currentPlan={detail.plan}
+                    courtesyUntil={sub?.courtesyUntil ?? null}
+                    currentPeriodEnd={sub?.currentPeriodEnd ?? null}
+                    planPrices={planPrices}
+                  />
+
+                  <div className="space-y-2">
+                    <h3 className="font-medium flex items-center gap-2">
+                      <CalendarPlus className="w-4 h-4 text-neutral-500" />
+                      Estender o ciclo
+                    </h3>
+                    <p className="text-sm text-neutral-600">Empurra a data de virada.</p>
+                    <FormNotice
+                      text={renewalPixCancelWarning({
+                        live: liveRenewal,
+                        form: "EXTEND",
+                        extendedEnd: extendedPeriodEnd(sub?.currentPeriodEnd, Number(extendDays)),
+                        autoRenewal: renewalAutoEligible({
+                          planCode: detail.plan.code,
+                          courtesyUntil: sub?.courtesyUntil,
+                          scheduledPlanCode: sub?.scheduledPlanCode,
+                          cancelAtPeriodEnd: sub?.cancelAtPeriodEnd,
+                        }),
+                      })}
+                    />
+                    <div className="flex gap-2">
+                      <Input
+                        type="number"
+                        min={1}
+                        max={365}
+                        value={extendDays}
+                        onChange={(e) => setExtendDays(e.target.value)}
+                        aria-label="Dias de extensão"
+                      />
+                      <Button
+                        variant="secondary"
+                        disabled={cardBusy || !Number(extendDays)}
+                        onClick={() =>
+                          guardCard(`Estender o ciclo em ${extendDays} dias?`, () =>
+                            extend.mutate({ storeId: row.storeId, days: Number(extendDays) }),
+                          )
+                        }
+                      >
+                        Estender
+                      </Button>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {!nova && canAdjustQuota(detail.quota) && (
               <div className="space-y-2 sm:col-span-2">
                 <h3 className="font-medium flex items-center gap-2">
                   <PlusCircle className="w-4 h-4 text-neutral-500" />
@@ -780,8 +933,8 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                       </span>
                       {action.toPlanCode && (
                         <span className="text-neutral-600">
-                          {action.fromPlanCode ? `${PLAN_LABEL[action.fromPlanCode]} → ` : ""}
-                          {PLAN_LABEL[action.toPlanCode]}
+                          {action.fromPlanCode ? `${planName(action.fromPlanCode)} → ` : ""}
+                          {planName(action.toPlanCode)}
                         </span>
                       )}
                       {action.courtesyUntil && (
