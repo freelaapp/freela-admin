@@ -34,7 +34,7 @@ import type {
   VacancyReservePerson,
   VacancyReservesView,
 } from "@/modules/admin/infrastructure/admin-api";
-import { chamadosJuntos } from "@/modules/admin/application/vacancy-operations-presentation";
+import { chamadosJuntos, quemAceitarPrimeiro } from "@/modules/admin/application/vacancy-operations-presentation";
 import { useVacancyClock } from "@/lib/vacancy-clock-context";
 import { approvalLabel } from "./approval-basis";
 import { aceiteDaLinha, seloDaLinha } from "@/modules/admin/application/reserve-selo";
@@ -817,7 +817,7 @@ export function VacancyReservesSection({
           <p className="flex items-center gap-1.5 font-semibold">
             <BellRing className="h-3.5 w-3.5" />
             {juntos
-              ? `Chamada aberta: chamamos ${juntos.nomes}. Quem aceitar primeiro até ${clock.time(juntos.ate as string)} entra no lugar.`
+              ? `Chamada aberta: chamamos ${juntos.nomes}. ${quemAceitarPrimeiro(juntos.ate, clock.time)}`
               : `Chamada aberta: ${primeiroNome(chamadaAberta.offeredTo.name)} (suplente ${chamadaAberta.offeredTo.position}) tem até ${clock.time(chamadaAberta.offeredTo.expiresAt)} para aceitar`}
           </p>
           <p className="mt-0.5 opacity-80">

@@ -343,6 +343,11 @@ export function chamadosJuntos(
   };
 }
 
+/** O fim da frase dos dois chamados. Sem prazo na resposta, sai sem hora (nunca uma hora inventada). */
+export function quemAceitarPrimeiro(ate: string | null, hora: (iso: string) => string, quem: "Quem" | "quem" = "Quem"): string {
+  return `${quem} aceitar primeiro${ate ? ` até ${hora(ate)}` : ""} entra no lugar.`;
+}
+
 /** O aviso depois do desfazer, pelo que a API respondeu. */
 export function desfazerResultado(nomeCompleto: string | null, r: UndoAutoStartResult, now: Date, shift?: VacancyShift): string {
   const nome = primeiroNome(nomeCompleto);
@@ -360,7 +365,7 @@ export function desfazerResultado(nomeCompleto: string | null, r: UndoAutoStartR
     if (c.approvalRequestId) return `${base}. A chamada do suplente espera o OK do contratante.`;
     const juntos = chamadosJuntos({ name: c.reserveFirstName, expiresAt: c.expiresAt }, c.alsoOfferedTo);
     if (juntos) {
-      return `${base} e chamamos ${juntos.nomes}. Quem aceitar primeiro até ${horaBr(juntos.ate as string, shift)} entra no lugar.`;
+      return `${base} e chamamos ${juntos.nomes}. ${quemAceitarPrimeiro(juntos.ate, (iso) => horaBr(iso, shift))}`;
     }
     if (c.reserveFirstName) {
       const posicao = c.position ? ` (suplente ${c.position})` : "";

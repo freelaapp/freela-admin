@@ -354,6 +354,19 @@ describe("VacancyReservesSection (lista escolhida pela empresa, 28/10)", () => {
     expect(screen.queryByText(/\(suplente 1\) tem até/)).not.toBeInTheDocument();
   });
 
+  it("dois chamados juntos sem prazo na resposta: a frase sai sem hora", async () => {
+    const semPrazo = doisChamados([{ name: "Cai Rocha", position: 2, expiresAt: null }]);
+    api.getVacancyReserves.mockResolvedValue({
+      ...semPrazo,
+      openCall: { ...semPrazo.openCall, offeredTo: { ...semPrazo.openCall.offeredTo, expiresAt: null } },
+    });
+    renderSection();
+
+    expect(
+      await screen.findByText("Chamada aberta: chamamos Bia e Cai. Quem aceitar primeiro entra no lugar."),
+    ).toBeInTheDocument();
+  });
+
   it('"Chamar suplente" com dois chamados: o aviso diz os dois nomes', async () => {
     api.getVacancyReserves.mockResolvedValue(VIEW);
     api.adminOpenReserveCall.mockResolvedValue(

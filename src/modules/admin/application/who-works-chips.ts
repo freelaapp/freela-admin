@@ -11,6 +11,7 @@ import {
   agoraNaVaga,
   aHora,
   chamadosJuntos,
+  quemAceitarPrimeiro,
   horaBr,
   passoCompareceu,
   passoInicio,
@@ -306,7 +307,7 @@ export function seloDoSuplente(
       icone: "⚠",
       tone: "wait",
       detalhe: juntos
-        ? `Chamados juntos: quem aceitar primeiro até ${horaBr(juntos.ate as string, opts.shift)} entra no lugar.`
+        ? `Chamados juntos: ${quemAceitarPrimeiro(juntos.ate, (iso) => horaBr(iso, opts.shift), "quem")}`
         : expira
         ? `Se não aceitar até ${horaBr(expira, opts.shift)}, chamamos o próximo.`
         : "Se não aceitar, chamamos o próximo.",
@@ -555,7 +556,7 @@ export function statusDoLugarVazio(input: {
   const oferta = view.openCall?.offeredTo ?? null;
   const juntos = chamadosJuntos(oferta, view.openCall?.alsoOfferedTo);
   if (juntos) {
-    return `Há uma chamada aberta: chamamos ${juntos.nomes}. Quem aceitar primeiro até ${horaBr(juntos.ate as string, input.shift)} entra no lugar.`;
+    return `Há uma chamada aberta: chamamos ${juntos.nomes}. ${quemAceitarPrimeiro(juntos.ate, (iso) => horaBr(iso, input.shift))}`;
   }
   if (oferta) {
     return `Há uma chamada aberta: ${primeiroNome(oferta.name)} (suplente ${oferta.position}) tem até ${horaBr(oferta.expiresAt, input.shift)} para aceitar.`;
@@ -591,7 +592,7 @@ export function statusSemTitular(input: { view: VacancyReservesView | undefined;
   const oferta = view.openCall?.offeredTo ?? null;
   const juntos = chamadosJuntos(oferta, view.openCall?.alsoOfferedTo);
   if (juntos) {
-    return `Chamamos ${juntos.nomes} para ser o titular. Quem aceitar primeiro até ${horaBr(juntos.ate as string, input.shift)} entra no lugar.`;
+    return `Chamamos ${juntos.nomes} para ser o titular. ${quemAceitarPrimeiro(juntos.ate, (iso) => horaBr(iso, input.shift))}`;
   }
   if (oferta) {
     return `Chamando ${primeiroNome(oferta.name)} (suplente ${oferta.position}) para ser o titular, até ${horaBr(oferta.expiresAt, input.shift)}.`;

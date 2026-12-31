@@ -452,6 +452,23 @@ describe("fluxo da vaga: dois suplentes chamados juntos", () => {
     );
   });
 
+  it("sem prazo na resposta: as frases saem sem hora", () => {
+    const semPrazo = {
+      offeredTo: { ...um.offeredTo, expiresAt: null },
+      alsoOfferedTo: [{ name: "Carla Dias", position: 2, expiresAt: null }],
+    };
+    expect(selo(semPrazo, 1, "c1")).toMatchObject({
+      texto: "Chamado agora",
+      detalhe: "Chamados juntos: quem aceitar primeiro entra no lugar.",
+    });
+    expect(statusDoLugarVazio({ view: view(semPrazo), now: brt("18:20") })).toBe(
+      "Há uma chamada aberta: chamamos João e Carla. Quem aceitar primeiro entra no lugar.",
+    );
+    expect(statusSemTitular({ view: view(semPrazo) })).toBe(
+      "Chamamos João e Carla para ser o titular. Quem aceitar primeiro entra no lugar.",
+    );
+  });
+
   it("lugar vazio e vaga sem titular: os dois nomes e o prazo que vai mais longe", () => {
     expect(statusDoLugarVazio({ view: view(dois), now: brt("18:20") })).toBe(
       "Há uma chamada aberta: chamamos João e Carla. Quem aceitar primeiro até 18h35 entra no lugar.",
