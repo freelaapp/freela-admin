@@ -15,8 +15,8 @@ import type {
   PlanChargeDisplayStatus,
   PlanCode,
 } from "../infrastructure/subscriptions-api";
-import { PLAN_LABEL } from "./assignable-plans";
 import { cardLabel } from "./plan-card";
+import { planName } from "./plan-display";
 
 const has = (map: object, key: string) => Object.prototype.hasOwnProperty.call(map, key);
 
@@ -66,14 +66,14 @@ export function pixPlanOptions(
     .sort((a, b) => a.monthlyPriceInCents - b.monthlyPriceInCents)
     .map((plan) => ({
       value: plan.code,
-      label: `${PLAN_LABEL[plan.code]} · ${formatCents(plan.monthlyPriceInCents)}/mês`,
+      label: `${planName(plan.code)} · ${formatCents(plan.monthlyPriceInCents)}/mês`,
       priceInCents: plan.monthlyPriceInCents,
     }));
 }
 
 /** Nome do plano da cobrança pelo rótulo do painel; código desconhecido sai como veio. */
 export function planChargePlanLabel(planCode: string): string {
-  return has(PLAN_LABEL, planCode) ? PLAN_LABEL[planCode as PlanCode] : planCode;
+  return planName(planCode);
 }
 
 // ─── Situação ───────────────────────────────────────────────────────────────
@@ -152,6 +152,8 @@ export function planChargeCancelledBy(marker: string | null | undefined): string
 // ─── Erros ──────────────────────────────────────────────────────────────────
 
 const ERROR_TEXT: Record<string, string> = {
+  NOT_AVAILABLE_FOR_TABLE: "Esta opção não vale para empresa da tabela nova.",
+  PLAN_NOT_IN_TABLE: "Este plano não existe na tabela desta empresa.",
   PLAN_NOT_PAYABLE: "Este plano não aceita Pix. Escolha um plano ativo e pago.",
   NOT_AN_UPGRADE:
     "O Pix é só para subir de plano. Para manter ou descer, troque o plano direto.",

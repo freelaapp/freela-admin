@@ -4,6 +4,7 @@
  */
 import { apiErrorOf, type ApiError } from "../infrastructure/api-error";
 import { todaySaoPauloDateInput } from "./fixed-job-trial";
+import { isNovaStore, NOVA_TABLE_LABEL, planName, type OfferFields } from "./plan-display";
 
 /** Teto de tempo de um bloco de 5 lojas: acima dos ~52 s previstos pela API e abaixo dos 90 s do nginx. */
 export const CREATE_BLOCK_TIMEOUT_MS = 85_000;
@@ -204,15 +205,20 @@ export function isValidNote(note: string): boolean {
 
 // ─── Seleção das lojas ──────────────────────────────────────────────────────
 
-/** Taxa nominal de cada plano (espelha `plan-catalog.ts` da API: FREE 20, BASIC 10, VIP 10, ENTERPRISE 0). */
-const NOMINAL_FEE_BY_PLAN: Record<string, number> = { FREE: 20, BASIC: 10, VIP: 10, ENTERPRISE: 0 };
+/**
+ * Taxa em % da TABELA ANTIGA (FREE 20, BASIC 10, VIP 10, ENTERPRISE 0). Só
+ * empresa antiga passa por aqui: a API de hoje não manda a nominal durante a
+ * semana sem taxa. Empresa da tabela nova paga taxa em reais, escrita pela API.
+ */
+const LEGACY_FEE_BY_PLAN: Record<string, number> = { FREE: 20, BASIC: 10, VIP: 10, ENTERPRISE: 0 };
 
-/** Taxa do plano (sem a semana sem taxa); `null` quando o plano é desconhecido. */
-export function nominalFeePercent(planCode: string): number | null {
-  return NOMINAL_FEE_BY_PLAN[planCode] ?? null;
+/** Taxa do plano (sem a semana sem taxa); `null` em plano desconhecido ou tabela nova. */
+export function nominalFeePercent(planCode: string, store?: OfferFields): number | null {
+  if (isNovaStore(store)) return null;
+  return LEGACY_FEE_BY_PLAN[planCode] ?? null;
 }
 
-export interface SelectableStore {
+export interface SelectableStore extends OfferFields {
   storeId: string;
   isMatriz: boolean;
   isActive?: boolean;
@@ -220,11 +226,13 @@ export interface SelectableStore {
   feeWaiver?: { untilDate: string } | null;
 }
 
-export type GrantRowKind = "new" | "extends" | "shortens" | "planZero" | "inactive";
+export type GrantRowKind = "new" | "extends" | "shortens" | "planZero" | "inactive" | "newTable";
 
 /** O que o lote faria com a loja se a nova data fosse `untilDate`. */
 export function grantRowKind(store: SelectableStore, untilDate: string | null): GrantRowKind {
   if (store.isActive === false) return "inactive";
+  // A API pula loja da tabela nova no lote da semana sem taxa (contrato 02, 1.7).
+  if (isNovaStore(store)) return "newTable";
   if (store.planCode !== undefined && nominalFeePercent(store.planCode) === 0) return "planZero";
   const current = store.feeWaiver?.untilDate;
   if (!current) return "new";
@@ -267,7 +275,11 @@ export function grantRowNote(
 ): { text: string; tone: "info" | "warn" } | null {
   const kind = grantRowKind(store, untilDate);
   const fee = store.planCode !== undefined ? nominalFeePercent(store.planCode) : null;
-  const plan = store.planCode !== undefined ? (PLAN_NAME[store.planCode] ?? store.planCode) : null;
+  const plan = store.planCode !== undefined ? planName(store.planCode, store) : null;
+  if (kind === "newTable") {
+    const why = "tabela nova: a semana sem taxa não vale";
+    return { text: store.display ? `${store.display.name} · ${why}` : why, tone: "info" };
+  }
   if (kind === "planZero") return { text: `${plan} · já sem taxa pelo plano`, tone: "info" };
   const base = plan && fee !== null ? `${plan} · ${fee}%` : null;
   const current = store.feeWaiver?.untilDate;
@@ -281,8 +293,6 @@ export function grantRowNote(
   return base ? { text: base, tone: "info" } : null;
 }
 
-const PLAN_NAME: Record<string, string> = { FREE: "Grátis", BASIC: "Básico", VIP: "Vip", ENTERPRISE: "Premium" };
-
 // ─── Selo e textos de taxa ──────────────────────────────────────────────────
 
 /** "Sem taxa · turnos até 07/12" (o selo da lista de Assinaturas e da rede). */
@@ -290,12 +300,14 @@ export function waiverBadgeLabel(feeWaiver: { untilDate: string } | null | undef
   return feeWaiver?.untilDate ? `Sem taxa · turnos até ${formatYmdShort(feeWaiver.untilDate)}` : null;
 }
 
-/** "0% em turnos até 07/12 · depois: 20%" com a isenção; senão só "20%". */
+/** "0% em turnos até 07/12 · depois: 20%" com a isenção; senão só "20%". Tabela nova: a frase da API. */
 export function feeCellText(input: {
   nominalPercent: number;
   effectivePercent?: number | null;
   feeWaiver?: { untilDate: string } | null;
-}): string {
+} & OfferFields): string {
+  // Tabela nova: a frase da API, nunca porcentagem.
+  if (isNovaStore(input)) return input.display?.feeLabel || NOVA_TABLE_LABEL;
   const effective = input.effectivePercent ?? input.nominalPercent;
   if (input.feeWaiver?.untilDate) {
     return `${effective}% em turnos até ${formatYmdShort(input.feeWaiver.untilDate)} · depois: ${input.nominalPercent}%`;

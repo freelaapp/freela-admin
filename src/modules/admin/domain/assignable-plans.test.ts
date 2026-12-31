@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PLAN_LABEL, assignablePlanOptions } from "./assignable-plans";
+import { PLAN_LABEL, assignablePlanOptions, offerPlanOptions } from "./assignable-plans";
 
 describe("assignablePlanOptions — planos que o admin pode atribuir", () => {
   it("Básico inativo não aparece para atribuir", () => {
@@ -31,5 +31,20 @@ describe("assignablePlanOptions — planos que o admin pode atribuir", () => {
 
   it("o rótulo do Básico continua existindo para o histórico", () => {
     expect(PLAN_LABEL.BASIC).toBe("Básico");
+  });
+});
+
+describe("offerPlanOptions: empresa da tabela nova", () => {
+  it("código e nome vêm da API, na ordem dela", () => {
+    expect(
+      offerPlanOptions([
+        { code: "FREE", name: "Grátis" },
+        { code: "PREMIUM_15", name: "Premium 15" },
+      ]),
+    ).toEqual([
+      { value: "FREE", label: "Grátis" },
+      { value: "PREMIUM_15", label: "Premium 15" },
+    ]);
+    expect(offerPlanOptions(null)).toEqual([]);
   });
 });

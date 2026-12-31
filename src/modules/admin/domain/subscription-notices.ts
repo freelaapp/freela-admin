@@ -21,6 +21,7 @@ import type {
   StorePlanPrice,
 } from "../infrastructure/subscriptions-api";
 import { planChargePlanLabel } from "./plan-charge";
+import type { PlanDisplay } from "./plan-display";
 import { brtDayLabel, coversFromDayLabel, hasStorePrice } from "./plan-price";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -61,6 +62,7 @@ function brtDayBefore(iso: string, days: number): { key: string; label: string }
 /**
  * Segunda linha da célula "Plano": "R$ 299,00/mês" ou "R$ 199,00/mês (catálogo R$ 299,00)".
  *
+ * - Empresa da tabela nova (`display`): a frase de preço da API, sem conta.
  * - Grátis (ou plano sem preço): nada.
  * - Preços da loja ainda não chegaram (`undefined`: carregando ou erro): nada. Não
  *   mostra o da tabela no lugar do combinado.
@@ -72,8 +74,10 @@ export function currentPlanPriceLine(input: {
   /** `detail.plan.monthlyPriceInCents`: o preço do plano na tabela. */
   catalogPriceInCents: number;
   storePrices: readonly StorePlanPrice[] | null | undefined;
+  display?: Pick<PlanDisplay, "name" | "priceLabel"> | null;
 }): string | null {
   const { planCode, catalogPriceInCents, storePrices } = input;
+  if (input.display?.priceLabel) return input.display.priceLabel;
   if (planCode === "FREE" || storePrices === undefined) return null;
   const price = storePrices?.find((item) => item.planCode === planCode) ?? null;
   if (price && hasStorePrice(price)) {

@@ -216,3 +216,14 @@ describe("httpsUrlOrNull — só endereço https vira imagem ou link", () => {
     expect(httpsUrlOrNull("")).toBeNull();
   });
 });
+
+describe("tabela nova no Pix de troca", () => {
+  it("409 da tabela nova ganha texto próprio", () => {
+    expect(planChargeErrorMessage({ status: 409, code: "NOT_AVAILABLE_FOR_TABLE", message: "x" }, "Erro.")).toBe(
+      "Esta opção não vale para empresa da tabela nova.",
+    );
+    expect(planChargeErrorMessage({ status: 409, code: "PLAN_NOT_IN_TABLE", message: "x" }, "Erro.")).toBe(
+      "Este plano não existe na tabela desta empresa.",
+    );
+  });
+});

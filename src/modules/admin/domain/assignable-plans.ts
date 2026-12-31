@@ -27,3 +27,13 @@ export function assignablePlanOptions(
     : CATALOG_ORDER;
   return codes.map((code) => ({ value: code, label: PLAN_LABEL[code] }));
 }
+
+/**
+ * Empresa da tabela nova: as opções vêm de `/offers`, com o código de fora e o
+ * nome prontos. Nenhuma lista fixa.
+ */
+export function offerPlanOptions(
+  offers: readonly { code: string; name: string }[] | null | undefined,
+): { value: PlanCode; label: string }[] {
+  return (offers ?? []).map((offer) => ({ value: offer.code, label: offer.name }));
+}

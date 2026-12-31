@@ -8,6 +8,7 @@ import {
   isNoResponse,
   describeFailure,
   feeCellText,
+  nominalFeePercent,
   formatYmdWithWeekday,
   missingUnitFields,
   parseApiFields,
@@ -310,5 +311,39 @@ describe("matriz e conferência", () => {
     expect(humanizeIssueMessage("A Receita não tem o endereço completo (zipCode, number). Complete.")).toBe(
       "A Receita não tem o endereço completo (CEP, número). Complete.",
     );
+  });
+});
+
+describe("empresa da tabela nova: nenhuma taxa sai da tabela antiga", () => {
+  const nova = {
+    priceTable: "nova_v2",
+    display: { name: "Premium 15", feeLabel: "Sem taxa dentro da cota; acima dela, R$ 14,90 por contratação efetivada" },
+  };
+
+  it("sem porcentagem nominal, qualquer que seja a família", () => {
+    expect(nominalFeePercent("ENTERPRISE", nova)).toBeNull();
+    expect(nominalFeePercent("FREE", { priceTable: "nova_v2" })).toBeNull();
+    expect(nominalFeePercent("FREE")).toBe(20);
+    expect(nominalFeePercent("FREE", { priceTable: "legada_2025" })).toBe(20);
+  });
+
+  it("a semana sem taxa não vale: não pré-marca e diz o motivo", () => {
+    const stores = [
+      { storeId: "antiga", isMatriz: false, planCode: "FREE" },
+      { storeId: "nova", isMatriz: false, planCode: "FREE", ...nova },
+      { storeId: "nova-sem-nome", isMatriz: false, planCode: "ENTERPRISE", priceTable: "nova_v2" },
+    ];
+    expect(preselectStoreIds(stores, "2026-12-07")).toEqual(["antiga"]);
+    expect(grantRowKind(stores[1], "2026-12-07")).toBe("newTable");
+    expect(grantRowNote(stores[1], "2026-12-07")).toEqual({
+      text: "Premium 15 · tabela nova: a semana sem taxa não vale",
+      tone: "info",
+    });
+    expect(grantRowNote(stores[2], "2026-12-07")?.text).toBe("tabela nova: a semana sem taxa não vale");
+  });
+
+  it("a célula de taxa mostra a frase da API, sem '%'", () => {
+    expect(feeCellText({ nominalPercent: 20, effectivePercent: 20, ...nova })).toBe(nova.display.feeLabel);
+    expect(feeCellText({ nominalPercent: 0, priceTable: "nova_v2" })).toBe("Tabela nova");
   });
 });

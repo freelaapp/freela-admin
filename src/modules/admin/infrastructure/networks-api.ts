@@ -1,5 +1,6 @@
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 import { CREATE_BLOCK_TIMEOUT_MS } from "../domain/network-setup";
+import type { OfferFields } from "../domain/plan-display";
 
 const networksApi = createAuthedClient("/v1/admin/networks");
 
@@ -16,7 +17,7 @@ export interface OwnerCandidate {
   city: string | null;
   uf: string | null;
   contact: { email: string | null; phone: string | null };
-  plan: { code: string; status: string | null; hasMultiStore: boolean };
+  plan: OfferFields & { code: string; status: string | null; hasMultiStore: boolean };
   eligibility: OwnerEligibility;
   ownedOrganizationId: string | null;
   organization: { id: string; name: string; isNetwork: boolean; storeCount: number };
@@ -68,7 +69,7 @@ export interface NetworkFeeWaiver {
   untilDate: string;
 }
 
-export interface NetworkStore {
+export interface NetworkStore extends OfferFields {
   storeId: string;
   contractorUserId: string;
   name: string;
@@ -89,7 +90,7 @@ export interface NetworkDetail {
   organizationId: string;
   name: string;
   document: string | null;
-  owner: {
+  owner: OfferFields & {
     userId: string;
     storeId: string | null;
     displayName: string | null;
@@ -143,7 +144,7 @@ export interface NetworkListStore {
   isMatriz: boolean;
 }
 
-export interface NetworkListItem {
+export interface NetworkListItem extends OfferFields {
   organizationId: string;
   name: string;
   owner: { userId: string; name: string | null; email: string | null };

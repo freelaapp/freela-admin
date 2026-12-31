@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { createAuthedClient } from "@/modules/shared/infrastructure/authed-client";
 import type { FixedJobTrialAdmin, FixedJobTrialSummary } from "../domain/fixed-job-trial";
+import { readOfferFields, type OfferFields, type QuotaCycle } from "../domain/plan-display";
 
 const subscriptionsApi = createAuthedClient("/v1/admin/subscriptions");
 /** Catálogo público (`/v1/plans`): só os planos ativos. */
@@ -10,10 +11,14 @@ const plansApi = createAuthedClient("/v1/plans");
 
 // ─── Tipos ──────────────────────────────────────────────────────────────────
 
-export type PlanCode = "FREE" | "BASIC" | "VIP" | "ENTERPRISE";
+/** Os códigos da tabela antiga, que o painel já conhece. */
+export type KnownPlanCode = "FREE" | "BASIC" | "VIP" | "ENTERPRISE";
+/** Aberto: a tabela nova manda `PREMIUM_15`, `PREMIUM_30`… e o nome vem da API. */
+export type PlanCode = KnownPlanCode | (string & {});
 export type SubscriptionStatus = "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED";
 
-export interface SubscriptionRow {
+/** Os campos de `OfferFields` e `quota.cycle` só vêm em empresa da tabela nova. */
+export interface SubscriptionRow extends OfferFields {
   storeId: string;
   organizationId: string;
   organizationName: string;
@@ -58,6 +63,8 @@ export interface QuotaUsage {
   used: number;
   remaining: number | null;
   overQuota?: "EXTRA_CHARGE" | "CONTACT_SALES" | null;
+  /** O ciclo da tabela nova. Ausente = tabela antiga (contador por mês). */
+  cycle?: QuotaCycle;
 }
 
 export interface QuotaBalance extends QuotaUsage {
@@ -107,7 +114,7 @@ export interface QuotaLedgerEntry {
   createdAt: string;
 }
 
-export interface SubscriptionDetail {
+export interface SubscriptionDetail extends OfferFields {
   store: {
     id: string;
     name: string;
@@ -141,6 +148,8 @@ export interface SubscriptionDetail {
 
 export interface ListParams {
   planCode?: PlanCode;
+  /** Só com `novaActive`: a API de hoje recusa parâmetro que não conhece (400). */
+  priceTable?: string;
   search?: string;
   page?: number;
   pageSize?: number;
@@ -150,7 +159,8 @@ export interface ListParams {
 
 export async function listSubscriptions(params: ListParams): Promise<SubscriptionListResult> {
   const res = await subscriptionsApi.get("", { params });
-  return { rows: res.data.data, meta: res.data.meta };
+  const data = res.data.data;
+  return { rows: Array.isArray(data) ? data.map(readOfferFields) : data, meta: res.data.meta };
 }
 
 /**
@@ -165,7 +175,7 @@ export async function listActivePlanCodes(): Promise<PlanCode[]> {
 
 export async function getSubscription(storeId: string): Promise<SubscriptionDetail> {
   const res = await subscriptionsApi.get(`/${storeId}`);
-  return res.data.data;
+  return readOfferFields(res.data.data);
 }
 
 /**
@@ -537,8 +547,9 @@ export interface ActivePlanPrice {
   monthlyPriceInCents: number;
 }
 
+/** Pix e cartão do painel são da tabela antiga: oferta nova não entra nesses seletores. */
 const PLAN_CODES: readonly string[] = ["FREE", "BASIC", "VIP", "ENTERPRISE"];
-const isPlanCode = (code: string): code is PlanCode => PLAN_CODES.includes(code);
+const isPlanCode = (code: string) => PLAN_CODES.includes(code);
 
 const planPriceSchema = z.object({
   code: z.string(),

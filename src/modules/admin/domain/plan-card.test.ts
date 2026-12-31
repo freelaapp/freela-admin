@@ -265,3 +265,11 @@ describe("planCardErrorMessage — erros das rotas do cartão", () => {
     expect(planCardErrorMessage(apiErrorOf(new Error("rede")), "f")).toBe("f");
   });
 });
+
+describe("tabela nova no cartão", () => {
+  it("409 da tabela nova ganha texto próprio", () => {
+    expect(planCardErrorMessage({ status: 409, code: "NOT_AVAILABLE_FOR_TABLE", message: "x" }, "Erro.")).toBe(
+      "Esta opção não vale para empresa da tabela nova.",
+    );
+  });
+});

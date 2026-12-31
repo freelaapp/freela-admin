@@ -17,7 +17,7 @@ import type {
   PlanCode,
   StorePlanPrice,
 } from "../infrastructure/subscriptions-api";
-import { PLAN_LABEL } from "./assignable-plans";
+import { planName } from "./plan-display";
 
 const has = (map: object, key: string) => Object.prototype.hasOwnProperty.call(map, key);
 
@@ -233,7 +233,7 @@ export function cardLinkOptions(
   if (turnOn) {
     options.push({
       value: turnOn.code,
-      label: `Plano atual: ${PLAN_LABEL[turnOn.code]} · ${formatCents(charged(turnOn))}/mês`,
+      label: `Plano atual: ${planName(turnOn.code)} · ${formatCents(charged(turnOn))}/mês`,
       priceInCents: charged(turnOn),
       kind: "TURN_ON",
     });
@@ -241,7 +241,7 @@ export function cardLinkOptions(
   for (const plan of upgrades) {
     options.push({
       value: plan.code,
-      label: `Subir para ${PLAN_LABEL[plan.code]} · ${formatCents(charged(plan))}/mês`,
+      label: `Subir para ${planName(plan.code)} · ${formatCents(charged(plan))}/mês`,
       priceInCents: charged(plan),
       kind: "UPGRADE",
     });
@@ -258,6 +258,8 @@ export function plainDateBr(day: string | null | undefined): string | null {
 // ─── Erros ──────────────────────────────────────────────────────────────────
 
 const ERROR_TEXT: Record<string, string> = {
+  NOT_AVAILABLE_FOR_TABLE: "Esta opção não vale para empresa da tabela nova.",
+  PLAN_NOT_IN_TABLE: "Este plano não existe na tabela desta empresa.",
   CARD_UNAVAILABLE: "O pagamento no cartão não está ligado agora.",
   PLAN_NOT_PAYABLE: "Este plano não aceita cartão. Escolha um plano ativo e pago.",
   NOT_AN_UPGRADE: "Escolha o plano atual ou um plano mais caro.",

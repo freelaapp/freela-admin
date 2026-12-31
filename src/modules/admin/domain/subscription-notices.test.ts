@@ -308,3 +308,16 @@ describe("courtesyEndNotice (loja em cortesia: o que acontece quando ela acaba)"
     ).toBeNull();
   });
 });
+
+describe("preço da empresa da tabela nova", () => {
+  it("a linha do preço é a da API", () => {
+    expect(
+      currentPlanPriceLine({
+        planCode: "ENTERPRISE",
+        catalogPriceInCents: 29900,
+        storePrices: null,
+        display: { name: "Premium 15", priceLabel: "R$ 149,90 a cada 30 dias" },
+      }),
+    ).toBe("R$ 149,90 a cada 30 dias");
+  });
+});
