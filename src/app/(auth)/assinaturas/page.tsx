@@ -247,7 +247,7 @@ export default function AssinaturasPage() {
   const { data, isLoading, isError, refetch } = useSubscriptions(params);
   const rows = data?.rows ?? [];
   const meta = data?.meta;
-  const columns = novaActive ? 9 : 8;
+  const columns = 8;
 
   // Só com a API que tem as rotas novas. A aba aparece com a tabela nova valendo,
   // ou se sobrou taxa para olhar depois de a chave ser desligada.
@@ -348,7 +348,6 @@ export default function AssinaturasPage() {
                   <TableHead>Empresa</TableHead>
                   <TableHead>CNPJ</TableHead>
                   <TableHead>Plano</TableHead>
-                  {novaActive && <TableHead>Tabela</TableHead>}
                   <TableHead>Vagas no mês</TableHead>
                   <TableHead>Ciclo até</TableHead>
                   <TableHead>Cortesia</TableHead>
@@ -407,12 +406,11 @@ export default function AssinaturasPage() {
                           </Badge>
                         )}
                       </div>
+                      {/* Junto do plano: em coluna própria a lista passava de 1280 px e cortava "Gerenciar". */}
+                      {novaActive && (
+                        <p className="mt-1 whitespace-nowrap text-xs text-neutral-500">{priceTableLabel(row)}</p>
+                      )}
                     </TableCell>
-                    {novaActive && (
-                      <TableCell className="whitespace-nowrap text-neutral-600">
-                        {priceTableLabel(row)}
-                      </TableCell>
-                    )}
                     <TableCell>
                       <QuotaCellView row={row} />
                     </TableCell>
@@ -627,7 +625,8 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                   <p className="text-xs text-neutral-600 tabular-nums break-words">{planPriceLine}</p>
                 )}
               </div>
-              <div className="min-w-0">
+              {/* Na tabela nova a taxa é uma frase: linha inteira, abaixo de "Plano" e "Ciclo até". */}
+              <div className={nova ? "order-1 col-span-2 min-w-0 sm:col-span-4" : "min-w-0"}>
                 <p className="text-xs text-neutral-500">Taxa</p>
                 <p className="font-medium tabular-nums break-words">
                   {feeCellText({
@@ -651,7 +650,7 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                 <p className="font-medium tabular-nums">{fmtDate(sub?.currentPeriodEnd ?? null)}</p>
               </div>
               {cycle && cycle.kind !== "legacy" && (
-                <div className="col-span-2 min-w-0 border-t border-neutral-200 pt-3 sm:col-span-4">
+                <div className="order-2 col-span-2 min-w-0 border-t border-neutral-200 pt-3 sm:col-span-4">
                   <p className="text-xs text-neutral-500">Contratações no ciclo</p>
                   {cycle.kind === "missing" ? (
                     <p className="text-sm text-neutral-600">{CYCLE_UNAVAILABLE}</p>

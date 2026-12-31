@@ -625,12 +625,17 @@ describe("Assinaturas — tabela de preço na lista", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  it("com novaActive: coluna, e o filtro vai para a API só quando escolhido", async () => {
+  it("com novaActive: a tabela vai junto do plano, e o filtro vai para a API só quando escolhido", async () => {
     offersApi.getOffers.mockResolvedValue(OFFERS);
     renderPage();
 
-    expect(await screen.findByRole("columnheader", { name: "Tabela" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "Tabela antiga (2025)" })).toBeInTheDocument();
+    // Sem coluna própria: ela alargava a lista e cortava "Gerenciar" em 1280 px.
+    const label = await screen.findByText("Tabela antiga (2025)", { selector: "td *" });
+    expect(screen.queryByRole("columnheader", { name: "Tabela" })).not.toBeInTheDocument();
+    const plano = screen.getAllByRole("columnheader").findIndex((h) => h.textContent === "Plano");
+    const row = label.closest("tr")!;
+    expect(within(row).getAllByRole("cell")[plano]).toContainElement(label);
+    expect(within(row).getAllByRole("cell")).toHaveLength(screen.getAllByRole("columnheader").length);
     expect(api.listSubscriptions.mock.calls.every(([p]) => !("priceTable" in p))).toBe(true);
 
     fireEvent.change(screen.getByLabelText("Tabela"), { target: { value: "nova_v2" } });
@@ -671,6 +676,9 @@ describe("Assinaturas — janela da empresa na tabela nova", () => {
     expect(screen.getByText(DISPLAY.feeLabel)).toBeInTheDocument();
     expect(screen.getByText(CYCLE.calc)).toBeInTheDocument();
     expect(screen.getByText(CYCLE.detail)).toBeInTheDocument();
+    // A frase da taxa é longa: ocupa a linha inteira do resumo, abaixo de "Plano" e "Ciclo até".
+    const taxa = screen.getByText(DISPLAY.feeLabel).parentElement!;
+    expect(taxa).toHaveClass("col-span-2", "sm:col-span-4", "order-1");
   });
 
   it("os botões que não valem somem, com o motivo, e nada disso é lido", async () => {
