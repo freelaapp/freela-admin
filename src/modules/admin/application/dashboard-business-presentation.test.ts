@@ -350,12 +350,12 @@ describe("API nova (02/12/2026): só vagas cujo serviço já começou", () => {
       "4 vagas pagas com o serviço já começado em hoje, até agora = R$",
     );
     expect(hoje.find((x) => x.id === "B-HIRING")!.details.calc).toContain(
-      "4 vagas pagas com o serviço já começado em hoje, até agora ÷ 2 contratantes",
+      "4 vagas pagas com o serviço já começado em hoje, até agora ÷ 2 empresas",
     );
     expect(hoje.find((x) => x.id === "B-VALID")!.meta).toBe("hoje, até agora · antes: 100,0% em ontem");
   });
 
-  it("contratação, receita, margem e conversão do contratante só contam vagas já começadas", () => {
+  it("contratação, receita, margem e conversão da empresa só contam vagas já começadas", () => {
     expect(byId("B-HIRING").details.calc).toContain("com o serviço já começado");
     expect(byId("B-HIRING").details.source).toContain("só as vagas cujo serviço já começou");
     expect(byId("B-REVENUE").details.calc).toContain("Só entram as vagas cujo serviço já começou");
@@ -427,7 +427,7 @@ describe("API de 15/12/2026: dinheiro só de serviço concluído, a regra do Ges
   it("os cards de dinheiro falam em vaga concluída e batem com o faturamento", () => {
     const byId = (id: string) => cards.find((c) => c.id === id)!;
     expect((byId("B-TICKET").caption ?? "").replace(/\s/g, " ")).toBe("R$ 650,00 em 4 vagas concluídas");
-    expect(byId("B-HIRING").caption).toContain("4 vagas concluídas ÷ 2 contratantes");
+    expect(byId("B-HIRING").caption).toContain("4 vagas concluídas ÷ 2 empresas");
     for (const id of ["B-TICKET", "B-HIRING", "B-REVENUE", "B-RECURRENCE"]) {
       expect(byId(id).details.source).toContain("só serviço concluído");
       expect(`${byId(id).details.calc} ${byId(id).details.source}`).not.toContain("já começ");

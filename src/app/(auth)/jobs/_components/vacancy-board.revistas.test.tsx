@@ -236,7 +236,7 @@ describe("painel com as ações revistas", () => {
 
   // 02/12: continua no painel, mas no bloco "Pendentes de dias anteriores" (fechado por padrão), e não
   // mais no meio das colunas de hoje.
-  it("vaga de ontem com o contratante devendo a presença continua no painel, no bloco de dias anteriores e fora do potencial do dia", () => {
+  it("vaga de ontem com a empresa devendo a presença continua no painel, no bloco de dias anteriores e fora do potencial do dia", () => {
     const ontem = vaga(
       { startTime: emHoras(-30), date: emHoras(-30).slice(0, 10) },
       { presence: presencaCom("SHIFT_ENDED_AWAITING_CONTRACTOR", "Turno acabou · falta a empresa confirmar") },
@@ -256,7 +256,7 @@ describe("painel com as ações revistas", () => {
     expect(screen.queryByTestId("trazidas")).toBeNull();
   });
 
-  it("B30 na gaveta: a mensagem pronta ao contratante não fala de pagamento (revisão ADM-4)", async () => {
+  it("B30 na gaveta: a mensagem pronta à empresa não fala de pagamento (revisão ADM-4)", async () => {
     renderBoard([
       vaga(
         { startTime: emHoras(-7), endTime: emHoras(-2), job: { id: "job-1", status: "COMPLETED" } },
@@ -266,7 +266,7 @@ describe("painel com as ações revistas", () => {
     ]);
     fireEvent.click(screen.getByTitle(/Abrir a área de trabalho|urgente/));
     const gaveta = screen.getByRole("dialog");
-    fireEvent.click(within(gaveta).getByRole("button", { name: /WhatsApp contratante/ }));
+    fireEvent.click(within(gaveta).getByRole("button", { name: /WhatsApp empresa/ }));
     const envio = await screen.findByRole("dialog", { name: /Enviar mensagem/ });
     const texto = (within(envio).getByRole("textbox") as HTMLTextAreaElement).value;
     expect(texto).toContain("Pode avaliar o Ana Souza no app?");

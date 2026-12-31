@@ -24,7 +24,7 @@ export function MatchBadge({ score }: { score?: number | null }) {
   return (
     <span
       className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${tone}`}
-      title="Compatibilidade do candidato com a vaga (mesmo cálculo do contratante)"
+      title="Compatibilidade do candidato com a vaga (mesmo cálculo da empresa)"
     >
       {score}% compatível
     </span>

@@ -129,7 +129,7 @@ const COLUNAS: Array<{
   {
     bucket: "awaitingSelection",
     titulo: "Aguardando seleção",
-    chamada: "tem candidato — o contratante precisa escolher",
+    chamada: "tem candidato — a empresa precisa escolher",
     cor: "#D97706",
     corFundo: "#FFFBEB",
   },
@@ -1433,7 +1433,7 @@ export function VacancyBoard({
             className="inline-block h-2.5 w-2.5 rounded-sm"
             aria-hidden
           />
-          contratante já avisado nesta etapa
+          empresa já avisada nesta etapa
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#F97316]" aria-hidden />

@@ -42,7 +42,7 @@ function VacancyRow({ v }: { v: VacancyListItem }) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="break-words text-sm font-medium text-[#1d1d1b]">
-            {v.contractorName ?? "Contratante sem nome"}
+            {v.contractorName ?? "Empresa sem nome"}
           </p>
           <p className="break-words text-xs text-[#737373]">
             {v.title || v.serviceType || "Vaga"} · {shortDateTimeBrasilia(v.startTime)}

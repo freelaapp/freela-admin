@@ -142,7 +142,7 @@ const PIX_KEY_TYPE_LABELS: Record<string, string> = {
 
 /** O aviso do "Colocar na vaga" (também perguntado no "Liberar e colocar"). */
 function acceptConfirmText(nome: string): string {
-  return `Colocar ${nome} nesta vaga?\n\nÉ o mesmo que o contratante aceitar: quando a vaga completa, os outros candidatos são dispensados, e o contratante é avisado para pagar.`;
+  return `Colocar ${nome} nesta vaga?\n\nÉ o mesmo que a empresa aceitar: quando a vaga completa, os outros candidatos são dispensados, e a empresa é avisada para pagar.`;
 }
 
 function mapVacancyStatus(status: string) {
@@ -181,20 +181,20 @@ function contractorPaymentHeading(v: VacancyItem): string {
     // No cancelamento o estorno pode ser só a metade: não dá para dizer que o valor voltou.
     if (v.paymentRefunded) {
       return cancelada
-        ? "Contratante pagou à plataforma (houve estorno, veja o Financeiro)"
-        : "Contratante pagou à plataforma e o valor voltou";
+        ? "Empresa pagou à plataforma (houve estorno, veja o Financeiro)"
+        : "Empresa pagou à plataforma e o valor voltou";
     }
     // `PAID` vale também para o estornado. Na falta confirmada o dinheiro costuma voltar, mas nem sempre
     // (o repasse já era devido, ou o estorno falhou), e a API antiga não diz qual: o texto serve aos dois casos.
     return faltaConfirmada(v.ops)
-      ? "Contratante pagou à plataforma (estorno, se houve, no Financeiro)"
-      : "Contratante pagou à plataforma";
+      ? "Empresa pagou à plataforma (estorno, se houve, no Financeiro)"
+      : "Empresa pagou à plataforma";
   }
   if (v.paymentStatus === "PENDING" || v.paymentStatus === "NONE") {
-    return "Contratante vai pagar (quando escolher o freelancer)";
+    return "Empresa vai pagar (quando escolher o freelancer)";
   }
   // API anterior ao campo: não afirma nem que pagou nem que vai pagar.
-  return "Contratante paga à plataforma";
+  return "Empresa paga à plataforma";
 }
 
 function mapVacancyToRow(v: VacancyItem) {
@@ -396,7 +396,7 @@ export default function JobsPage() {
     }
     try {
       await acceptCandidacy.mutateAsync(candidacyId);
-      toast.success(`${nome} foi colocado(a) na vaga. O contratante foi avisado.`);
+      toast.success(`${nome} foi colocado(a) na vaga. A empresa foi avisada.`);
     } catch (err) {
       const api = apiErrorOf(err);
       if (api.status === 422 && api.code === "SUPPORT_AUTHORIZATION_REQUIRED") {
@@ -415,7 +415,7 @@ export default function JobsPage() {
           ...request,
           place: async () => {
             await acceptCandidacy.mutateAsync(candidacyId);
-            toast.success(`${nome} foi colocado(a) na vaga. O contratante foi avisado.`);
+            toast.success(`${nome} foi colocado(a) na vaga. A empresa foi avisada.`);
           },
         });
         return;
@@ -1271,7 +1271,7 @@ export default function JobsPage() {
             confirmPlace: acceptConfirmText(nome),
             place: async () => {
               await acceptCandidacy.mutateAsync(candidacy.id);
-              toast.success(`${nome} foi colocado(a) na vaga. O contratante foi avisado.`);
+              toast.success(`${nome} foi colocado(a) na vaga. A empresa foi avisada.`);
             },
           }),
         );
@@ -1785,7 +1785,7 @@ export default function JobsPage() {
                           rel="noopener noreferrer"
                           className="inline-flex min-h-8 items-center rounded-md border border-green-200 bg-green-50 px-2.5 text-xs font-medium text-green-700 transition-colors hover:bg-green-100"
                         >
-                          WhatsApp do contratante
+                          WhatsApp da empresa
                         </a>
                       )}
                     </span>
@@ -1986,7 +1986,7 @@ export default function JobsPage() {
                   {modalDetalhes.money.decomposed && (
                     <p className="text-[10px] text-green-800 mt-0.5">
                       INSS a recolher à parte: {formatCents(modalDetalhes.money.inssCents)} —
-                      provisionado em nome do freelancer e recolhido pelo contratante
+                      provisionado em nome do freelancer e recolhido pela empresa
                       (guia/eSocial), fora da plataforma. Não é cobrado aqui e não sai do
                       repasse.
                     </p>
@@ -2021,7 +2021,7 @@ export default function JobsPage() {
                 if (!contractor) return null;
                 return (
                   <div className="bg-[#f7f7f7] rounded-lg p-3 space-y-2">
-                    <p className="text-[#737373] text-xs font-medium uppercase tracking-wide">Contato do Contratante</p>
+                    <p className="text-[#737373] text-xs font-medium uppercase tracking-wide">Contato da Empresa</p>
                     <div className="flex flex-col gap-1.5">
                       {contractor.contactPhone && (
                         <a
@@ -2325,7 +2325,7 @@ export default function JobsPage() {
                   value={cancelReason}
                   onChange={(e) => setCancelReason(e.target.value)}
                   rows={3}
-                  placeholder="Ex.: Fraude detectada no contratante; vaga duplicada por erro; solicitacao formal do contratante via suporte..."
+                  placeholder="Ex.: Fraude detectada na empresa; vaga duplicada por erro; solicitacao formal da empresa via suporte..."
                   className="w-full rounded-lg border border-[#e5e5e5] px-3 py-2 text-sm text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-red-500/30"
                   disabled={cancelMutation.isPending}
                 />
@@ -2395,7 +2395,7 @@ export default function JobsPage() {
             <DialogTitle>Desvincular freelancer</DialogTitle>
             <DialogDescription>
               O freelancer será removido desta vaga e notificado. Se a vaga estava preenchida,
-              ela volta a ficar aberta para novos candidatos. O pagamento do contratante e o job
+              ela volta a ficar aberta para novos candidatos. O pagamento da empresa e o job
               agendado são mantidos. Bloqueado se já houve check-in, job iniciado ou repasse.
             </DialogDescription>
           </DialogHeader>
@@ -2430,7 +2430,7 @@ export default function JobsPage() {
                   value={removeReason}
                   onChange={(e) => setRemoveReason(e.target.value)}
                   rows={3}
-                  placeholder="Ex.: freelancer desistiu; troca solicitada pelo contratante..."
+                  placeholder="Ex.: freelancer desistiu; troca solicitada pela empresa..."
                   className="w-full rounded-lg border border-[#e5e5e5] px-3 py-2 text-sm text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-red-500/30"
                   disabled={removeCandidacyMutation.isPending}
                 />
@@ -2551,7 +2551,7 @@ export default function JobsPage() {
           confirmLabel="Colocar na vaga"
           onConfirm={async (authorization) => {
             await acceptCandidacy.mutateAsync({ candidacyId: acceptAuthorizing.candidacyId, authorization });
-            toast.success(`${acceptAuthorizing.nome} foi colocado(a) na vaga. O contratante foi avisado.`);
+            toast.success(`${acceptAuthorizing.nome} foi colocado(a) na vaga. A empresa foi avisada.`);
           }}
           onClose={() => setAcceptAuthorizing(null)}
         />

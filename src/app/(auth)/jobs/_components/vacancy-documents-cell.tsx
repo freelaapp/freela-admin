@@ -88,7 +88,7 @@ export function VacancyDocumentsCell({
       if (res.status === "FAILED") {
         toast.error(`A prefeitura recusou de novo: ${res.failureReason ?? "sem motivo informado"}`);
       } else {
-        toast.success("NF-e reenviada. A prefeitura responde em alguns minutos; a nota vai por e-mail ao contratante.");
+        toast.success("NF-e reenviada. A prefeitura responde em alguns minutos; a nota vai por e-mail à empresa.");
       }
       qc.invalidateQueries({ queryKey: ["admin", "vacancies"] });
       qc.invalidateQueries({ queryKey: ["admin", "casa-vacancies"] });

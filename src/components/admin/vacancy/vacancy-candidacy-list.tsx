@@ -335,7 +335,7 @@ export function VacancyCandidacyList({
                 Aprovado por{" "}
                 {c.approvedBy.name ??
                   c.approvedBy.email ??
-                  "credencial do contratante"}
+                  "credencial da empresa"}
               </span>
               <span className="ml-1 rounded bg-green-100 px-1 py-px text-[9px] font-semibold uppercase tracking-wide text-green-700">
                 {c.approvedBy.role === "ADMIN"
@@ -483,7 +483,7 @@ export function VacancyCandidacyList({
             </button>
           )}
         {/*
-          Colocar na vaga: o suporte aceita no lugar do contratante
+          Colocar na vaga: o suporte aceita no lugar da empresa
           (pedido do dono, 24/09/2026). É o mesmo aceite do cliente —
           a vaga fecha, os outros candidatos são dispensados e o
           contratante recebe o aviso para pagar.
@@ -496,7 +496,7 @@ export function VacancyCandidacyList({
             title={
               isRotationBlocked(c.rotation)
                 ? "No limite de turnos com esta empresa: só passa com liberação de um super-admin"
-                : "Aceita este candidato no lugar do contratante"
+                : "Aceita este candidato no lugar da empresa"
             }
           >
             {accepting ? (

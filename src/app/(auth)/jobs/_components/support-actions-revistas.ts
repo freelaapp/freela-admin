@@ -180,7 +180,7 @@ export function acoesRevistas(v: VagaRevista, agora: number, opts: OpcoesRevista
     } else {
       // B8–B11: com candidato pendente.
       acoes.push(
-        dado("cobrar_escolha", "urgente", "Some sozinha quando o contratante escolher."),
+        dado("cobrar_escolha", "urgente", "Some sozinha quando a empresa escolher."),
         conversa("conferir_disponibilidade", atencaoAte(48, faltaH)),
         conversa("sugerir_candidatos", atencaoAte(24, faltaH)),
         conversa("ligar_contratante_escolha", atencaoAte(6, faltaH), { atalho: "ligarContratante" }),
@@ -206,7 +206,7 @@ export function acoesRevistas(v: VagaRevista, agora: number, opts: OpcoesRevista
         acoes.push(
           dado("conferir_pago_sem_servico", "urgente", "Some sozinha quando o serviço for criado.", {
             label: "Conferir: pago e sem serviço criado",
-            hint: "O contratante pagou, mas o serviço não foi criado. Sem ele, ninguém consegue iniciar. Abra a vaga e avise a equipe técnica.",
+            hint: "A empresa pagou, mas o serviço não foi criado. Sem ele, ninguém consegue iniciar. Abra a vaga e avise a equipe técnica.",
             atalho: "abrirVaga",
           }),
         );
@@ -233,7 +233,7 @@ export function acoesRevistas(v: VagaRevista, agora: number, opts: OpcoesRevista
       // Fila ou só com o fluxo em disputa (a chave do caso pode estar desligada).
       acoes.push(
         dado("decidir_presenca_turno", "urgente", "Some sozinha quando o suporte decidir.", {
-          label: `Decidir a presença: o contratante diz que ${nome} não está lá`,
+          label: `Decidir a presença: a empresa diz que ${nome} não está lá`,
           hint: `Fale com os dois antes de decidir. Até a decisão, o pagamento de ${nome} fica retido.`,
           atalho: "decidirPresenca",
           rotuloAtalho: "Decidir a presença",
@@ -248,7 +248,7 @@ export function acoesRevistas(v: VagaRevista, agora: number, opts: OpcoesRevista
         acoes.push(
           dado("ligar_nao_iniciou", agora - inicio >= 15 * MIN ? "urgente" : "atencao", "Some sozinha quando o serviço for iniciado.", {
             label: `Ligar para ${nome}: ainda não iniciou`,
-            hint: `O turno começou e ${nome} não tocou em Iniciar serviço. Ligue: se já está lá, peça para tocar em Iniciar; se não vai chegar, avise o contratante.`,
+            hint: `O turno começou e ${nome} não tocou em Iniciar serviço. Ligue: se já está lá, peça para tocar em Iniciar; se não vai chegar, avise a empresa.`,
             atalho: "ligarFreelancer",
             atalhoExtra: "whatsappFreelancer",
           }),
@@ -268,8 +268,8 @@ export function acoesRevistas(v: VagaRevista, agora: number, opts: OpcoesRevista
         // B23: início automático pela localização — confirmar com o contratante.
         acoes.push({
           id: "confirmar_inicio_automatico",
-          label: `Confirmar com o contratante que ${nome} está lá`,
-          hint: `O sistema iniciou o serviço pela localização do app de ${nome}. Confirme com o contratante que ${nome} está lá.`,
+          label: `Confirmar com a empresa que ${nome} está lá`,
+          hint: `O sistema iniciou o serviço pela localização do app de ${nome}. Confirme com a empresa que ${nome} está lá.`,
           criticaAbaixoDeHoras: null,
           atalho: "whatsappContratante",
           nivel: "atencao",
@@ -290,7 +290,7 @@ export function acoesRevistas(v: VagaRevista, agora: number, opts: OpcoesRevista
       acoes.push(
         dado("repor_freelancer", "urgente", "Some sozinha quando houver novo titular, a vaga for cancelada ou o turno acabar.", {
           label: "Repor o freelancer",
-          hint: "A vaga ficou sem ninguém. Ache alguém do mesmo cargo perto do local e avise o contratante.",
+          hint: "A vaga ficou sem ninguém. Ache alguém do mesmo cargo perto do local e avise a empresa.",
           atalho: "acharNoMapa",
           rotuloAtalho: "Achar substituto no mapa",
         }),
@@ -310,7 +310,7 @@ export function acoesRevistas(v: VagaRevista, agora: number, opts: OpcoesRevista
       acoes.push(
         dado("ouvir_freelancer_falta", caso?.escalatedAt ? "urgente" : "atencao", `Some sozinha quando ${nome} responder ou o suporte decidir.`, {
           label: `Ouvir ${nome} sobre a falta`,
-          hint: `O contratante disse que ${nome} não foi. Ouça ${nome} antes do prazo: depois dele, o caso sobe para urgente.`,
+          hint: `A empresa disse que ${nome} não foi. Ouça ${nome} antes do prazo: depois dele, o caso sobe para urgente.`,
           atalho: "whatsappFreelancer",
         }),
       );
@@ -331,9 +331,9 @@ export function acoesRevistas(v: VagaRevista, agora: number, opts: OpcoesRevista
       const by = ops.presence?.startedBy ?? null;
       const vaiAoSuporte = (!by || by === "SYSTEM_GEO") && agora - fim >= 100 * MIN;
       acoes.push(
-        dado("lembrar_confirmar_presenca", vaiAoSuporte ? "urgente" : "atencao", "Some sozinha quando o contratante responder.", {
-          label: "Lembrar o contratante de confirmar a presença",
-          hint: `O turno acabou e o contratante ainda não disse se ${nome} foi.`,
+        dado("lembrar_confirmar_presenca", vaiAoSuporte ? "urgente" : "atencao", "Some sozinha quando a empresa responder.", {
+          label: "Lembrar a empresa de confirmar a presença",
+          hint: `O turno acabou e a empresa ainda não disse se ${nome} foi.`,
           atalho: "whatsappContratante",
         }),
       );
@@ -341,7 +341,7 @@ export function acoesRevistas(v: VagaRevista, agora: number, opts: OpcoesRevista
       // B30, B31: só com a presença confirmada (P13: falta não pede avaliação).
       if (ops.feedback && !ops.feedback.contractor) {
         acoes.push(
-          dado("pedir_avaliacao_contratante", agora - fim >= DIA ? "urgente" : "atencao", "Some sozinha quando o contratante avaliar.", {
+          dado("pedir_avaliacao_contratante", agora - fim >= DIA ? "urgente" : "atencao", "Some sozinha quando a empresa avaliar.", {
             hint: "A avaliação ajuda a escolher os próximos freelancers. Peça logo ao fim do turno.",
           }),
         );

@@ -41,7 +41,7 @@ const REASON_META: Record<
   },
   // Vaga sem candidato → o contratante aceitou o valor sugerido pelo Freela.
   RAISE_SUGGESTION_ACCEPT: {
-    label: "Aumento sugerido aceito pelo contratante",
+    label: "Aumento sugerido aceito pela empresa",
     Icon: HandCoins,
     negotiation: true,
   },
@@ -116,7 +116,7 @@ function PriceHistoryRow({
           {clock.dateTime(entry.calculatedAt)}
         </p>
         <p className="mt-1 text-[12px] tabular-nums text-[#1d1d1b]">
-          Contratante paga{" "}
+          Empresa paga{" "}
           <span className="font-semibold">
             {formatCents(entry.chargeAmountInCents)}
           </span>

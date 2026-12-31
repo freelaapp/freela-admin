@@ -118,7 +118,7 @@ export function CandidateFacts({
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span
           className="inline-flex items-center gap-1"
-          title="Média das avaliações que os contratantes deram a este freelancer"
+          title="Média das avaliações que as empresas deram a este freelancer"
         >
           <Star
             className={`h-3.5 w-3.5 ${hasRating ? "fill-[#eca826] text-[#eca826]" : "text-[#c4c4c4]"}`}

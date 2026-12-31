@@ -35,7 +35,7 @@ export const MENSAGENS: Record<string, string> = {
     "Olá! Tudo bem? Aqui é o suporte da Freela.\n\n" +
     "Apareceu uma vaga de {cargo} em {empresa} no dia {data}, {turno}. " +
     "Lembrei de você pelo seu histórico na plataforma — tem disponibilidade?\n\n" +
-    "Se tiver, se candidata pelo app que eu já sigo com o contratante.",
+    "Se tiver, se candidata pelo app que eu já sigo com a empresa.",
 
   alinhar_contratante_alcance:
     "Olá, {contato}! Sobre a vaga de {cargo} de {data} ({turno}):\n\n" +
@@ -57,7 +57,7 @@ export const MENSAGENS: Record<string, string> = {
   alinhar_deslocamento:
     "Olá, {freelancer}! Aqui é o suporte da Freela.\n\n" +
     "Você foi escolhido para a vaga de {cargo} em {empresa}, {data}, {turno}. " +
-    "O pagamento do contratante está em confirmação — já pode ir se deslocando para não atrasar. " +
+    "O pagamento da empresa está em confirmação — já pode ir se deslocando para não atrasar. " +
     "Qualquer mudança eu te aviso por aqui na hora.",
 
   cobrar_confirmacao:
@@ -84,9 +84,9 @@ export const MENSAGENS: Record<string, string> = {
   orientar_conduta:
     "Ótimo, {freelancer}! Boa sorte no serviço 💪\n\n" +
     "Três coisas que fazem a diferença na sua avaliação:\n" +
-    "• Siga as orientações e as regras do contratante\n" +
+    "• Siga as orientações e as regras da empresa\n" +
     "• Evite o celular durante o turno\n" +
-    "• No fim, o contratante te avalia — nota boa é o que te traz mais vagas",
+    "• No fim, a empresa te avalia — nota boa é o que te traz mais vagas",
 
   checar_contratante_turno:
     "Olá, {contato}! Passando para saber se está tudo certo com o {freelancer} aí em {empresa}.\n\n" +
@@ -99,7 +99,7 @@ export const MENSAGENS: Record<string, string> = {
 
   pedir_avaliacao_freela:
     "Olá, {freelancer}! Obrigado pelo serviço em {empresa} 🙌\n\n" +
-    "Pode avaliar o contratante no app? É assim que a gente sabe quais locais valem a pena para os próximos freelas.",
+    "Pode avaliar a empresa no app? É assim que a gente sabe quais locais valem a pena para os próximos freelas.",
 };
 
 /**

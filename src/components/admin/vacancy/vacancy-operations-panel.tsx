@@ -770,7 +770,7 @@ function AvisoSemSuplente({
             className={`${BTN_GRADE} border-green-200 text-green-800 hover:bg-green-50`}
           >
             <MessageCircle className="h-3.5 w-3.5" aria-hidden />
-            WhatsApp do contratante
+            WhatsApp da empresa
           </a>
         ) : null;
       case "RECOLOCAR":

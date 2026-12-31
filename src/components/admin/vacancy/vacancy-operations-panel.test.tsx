@@ -562,7 +562,7 @@ describe("Quem vai trabalhar: selos, ordem de chamada e aviso de falta de suplen
     const aviso = screen.getByTestId("aviso-sem-suplente");
     expect(aviso).toHaveTextContent("Sem suplente para chamar. O prazo dos suplentes acabou às 17h45.");
     expect(within(aviso).getByRole("link", { name: /Achar substituto no mapa/ })).toHaveAttribute("href", "/mapa?vaga=v1&dia=2026-11-29&repor=1");
-    expect(within(aviso).getByRole("link", { name: /WhatsApp do contratante/ })).toHaveAttribute("href", "https://wa.me/5511955556666");
+    expect(within(aviso).getByRole("link", { name: /WhatsApp da empresa/ })).toHaveAttribute("href", "https://wa.me/5511955556666");
     expect(screen.getByTestId("contagem-da-vaga")).toHaveTextContent("1 titular e 0 suplentes agora");
     // O "Desvincular da vaga" continua à vista.
     expect(screen.getByRole("button", { name: "Desvincular da vaga: Ana Souza" })).toBeVisible();

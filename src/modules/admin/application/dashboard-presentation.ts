@@ -257,10 +257,10 @@ export function buildPeriodGroups(data: AdminDashboard): DashboardCardGroup[] {
         ),
         count(
           "P2",
-          "Cadastro de contratantes",
+          "Cadastro de empresas",
           i.contractorSignups,
-          "contas de contratante criadas",
-          `Cadastros de contratante ativos (Empresa + Casa), cada usuário uma vez, pela data do primeiro cadastro de contratante; ${EXCLUSION_NOTE}.`,
+          "contas de empresa criadas",
+          `Cadastros de empresa ativos (Empresa + Casa), cada usuário uma vez, pela data do primeiro cadastro de empresa; ${EXCLUSION_NOTE}.`,
         ),
       ],
     },
@@ -326,12 +326,12 @@ export function buildPeriodGroups(data: AdminDashboard): DashboardCardGroup[] {
       cards: [
         ratioCard(
           "P7",
-          "% de contratantes que abrem a 1ª vaga",
+          "% de empresas que abrem a 1ª vaga",
           i.contractorActivation,
           "percent",
           (r) =>
-            `Dos ${formatInteger(r.denominator)} contratantes cadastrados em ${label}, ${formatInteger(r.numerator)} já publicaram ao menos uma vaga = ${formatPercent(r.value)}. Quem se cadastrou nos últimos dias ainda pode publicar.`,
-          `Contratantes cadastrados no período (data do primeiro cadastro de contratante) com ao menos uma vaga publicada até agora, em qualquer produto. A safra do período anterior teve mais tempo para publicar, então a variação tende a sair menor; ${EXCLUSION_NOTE}.`,
+            `Das ${formatInteger(r.denominator)} empresas cadastradas em ${label}, ${formatInteger(r.numerator)} já publicaram ao menos uma vaga = ${formatPercent(r.value)}. Quem se cadastrou nos últimos dias ainda pode publicar.`,
+          `Empresas cadastradas no período (data do primeiro cadastro de empresa) com ao menos uma vaga publicada até agora, em qualquer produto. A safra do período anterior teve mais tempo para publicar, então a variação tende a sair menor; ${EXCLUSION_NOTE}.`,
           (r) => `${ratioCaption(r)} cadastrados`,
         ),
         ratioCard(
@@ -346,14 +346,14 @@ export function buildPeriodGroups(data: AdminDashboard): DashboardCardGroup[] {
         ),
         ratioCard(
           "P6",
-          "Contratação média por contratante",
+          "Contratação média por empresa",
           i.hiresPerContractor,
           "decimal",
           (r) =>
-            `${formatInteger(r.numerator)} contratações concluídas ÷ ${formatInteger(r.denominator)} contratantes que contrataram em ${label} = ${formatDecimal(r.value, 1)}.`,
-          `Contratação = freelancer escolhido numa vaga com o serviço concluído no período (uma vaga com 3 freelancers conta 3). Divide só pelos contratantes com ao menos uma contratação concluída no período. Empresa + Casa; ${EXCLUSION_NOTE}.`,
+            `${formatInteger(r.numerator)} contratações concluídas ÷ ${formatInteger(r.denominator)} empresas que contrataram em ${label} = ${formatDecimal(r.value, 1)}.`,
+          `Contratação = freelancer escolhido numa vaga com o serviço concluído no período (uma vaga com 3 freelancers conta 3). Divide só pelas empresas com ao menos uma contratação concluída no período. Empresa + Casa; ${EXCLUSION_NOTE}.`,
           (r) =>
-            `${formatInteger(r.numerator)} contratações ÷ ${formatInteger(r.denominator)} ${pluralize(r.denominator, "contratante", "contratantes")}`,
+            `${formatInteger(r.numerator)} contratações ÷ ${formatInteger(r.denominator)} ${pluralize(r.denominator, "empresa", "empresas")}`,
         ),
       ],
     },
@@ -365,21 +365,21 @@ export function buildPeriodGroups(data: AdminDashboard): DashboardCardGroup[] {
           "P11",
           "Avaliação da plataforma",
           i.platformRating,
-          "que os contratantes deram ao Freela",
-          "Nota do sistema: a 5ª pergunta da avaliação do contratante (0 a 5), a mesma da tela Avaliações. Empresa + Casa, média ponderada pela quantidade, pela data da avaliação; contas internas e vagas de QA ficam fora.",
+          "que as empresas deram ao Freela",
+          "Nota do sistema: a 5ª pergunta da avaliação da empresa (0 a 5), a mesma da tela Avaliações. Empresa + Casa, média ponderada pela quantidade, pela data da avaliação; contas internas e vagas de QA ficam fora.",
         ),
         ratingCard(
           "P12",
           "Avaliação média dos freelancers",
           i.freelancerRating,
-          "que os contratantes deram aos freelancers",
-          "Avaliações escritas pelos contratantes (nota geral), pela data da avaliação. Empresa + Casa, média ponderada pela quantidade; contas internas e vagas de QA ficam fora.",
+          "que as empresas deram aos freelancers",
+          "Avaliações escritas pelas empresas (nota geral), pela data da avaliação. Empresa + Casa, média ponderada pela quantidade; contas internas e vagas de QA ficam fora.",
         ),
         ratingCard(
           "P13",
-          "Avaliação média dos contratantes",
+          "Avaliação média das empresas",
           i.contractorRating,
-          "que os freelancers deram aos contratantes",
+          "que os freelancers deram às empresas",
           "Avaliações escritas pelos freelancers, pela data da avaliação. Empresa + Casa, média ponderada pela quantidade; contas internas e vagas de QA ficam fora.",
         ),
       ],
@@ -675,12 +675,12 @@ export function buildTotalCards(data: AdminDashboard): Omit<DashboardCardModel, 
     },
     {
       id: "T2",
-      title: "Total de contratantes cadastrados",
+      title: "Total de empresas cadastradas",
       value: formatInteger(t.contractors),
       meta: "Desde o início",
       details: {
-        calc: `${formatInteger(t.contractors)} contas de contratante ativas, cada usuário uma vez mesmo se usar os dois produtos.`,
-        source: `Cadastros de contratante de Empresa + Casa; ${EXCLUSION_NOTE}.`,
+        calc: `${formatInteger(t.contractors)} contas de empresa ativas, cada usuário uma vez mesmo se usar os dois produtos.`,
+        source: `Cadastros de empresa de Empresa + Casa; ${EXCLUSION_NOTE}.`,
       },
     },
     ...(t.gmvCents !== undefined
@@ -749,8 +749,8 @@ export const STAGE_DEFINITIONS: Record<
   },
   S3: {
     title: "Vagas faltando escolher o freela",
-    enters: "Tem ao menos uma candidatura pendente e o contratante ainda não escolheu. Vaga de várias posições com parte escolhida fica aqui (etapa mais atrasada).",
-    leaves: "O contratante escolhe o freelancer de todas as posições.",
+    enters: "Tem ao menos uma candidatura pendente e a empresa ainda não escolheu. Vaga de várias posições com parte escolhida fica aqui (etapa mais atrasada).",
+    leaves: "A empresa escolhe o freelancer de todas as posições.",
   },
   S4: {
     title: "Vagas aguardando pagamento",

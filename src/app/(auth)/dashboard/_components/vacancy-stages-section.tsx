@@ -230,7 +230,7 @@ function StageDialog({
                       )}
                     </p>
                     <p className="text-xs text-[#737373] break-words">
-                      {v.contractorName ?? "Contratante sem nome"}
+                      {v.contractorName ?? "Empresa sem nome"}
                       {v.city ? ` · ${v.city}` : ""} · {v.module === "HOME_SERVICES" ? "Casa" : "Empresa"}
                     </p>
                   </div>

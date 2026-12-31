@@ -131,7 +131,7 @@ describe("cards do período", () => {
     expect(c.value).toBe("32,4%");
     expect(c.caption).toBe("12 de 37 cadastrados");
     expect(c.meta).toBe("novembro/2026 até agora · sem comparação vs. 01/10 a 17/10");
-    expect(c.details.calc).toContain("Dos 37 contratantes cadastrados");
+    expect(c.details.calc).toContain("Das 37 empresas cadastradas");
     expect(c.details.calc).toContain("Em 01/10 a 17/10: — (0 de 0 cadastrados)");
   });
 

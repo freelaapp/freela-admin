@@ -195,7 +195,7 @@ export interface SupportAction {
 export const ACOES_SEMPRE: SupportAction[] = [
   {
     id: "saudacao",
-    label: "Enviar saudação ao contratante",
+    label: "Enviar saudação à empresa",
     hint: "Agradecer a abertura da vaga, se apresentar como o suporte que vai acompanhar e garantir a melhor experiência com o freela.",
     criticaAbaixoDeHoras: Infinity,
     atalho: "whatsappContratante",
@@ -248,7 +248,7 @@ export const ACOES_POR_ETAPA: Partial<Record<VacancyBucket, SupportAction[]>> = 
     },
     {
       id: "alinhar_contratante_alcance",
-      label: "Alinhar com o contratante o alcance da vaga",
+      label: "Alinhar com a empresa o alcance da vaga",
       hint: "Sem candidato às vésperas, avise e proponha ajuste: valor, horário, requisitos.",
       criticaAbaixoDeHoras: 6,
       atalho: "whatsappContratante",
@@ -261,8 +261,8 @@ export const ACOES_POR_ETAPA: Partial<Record<VacancyBucket, SupportAction[]>> = 
   awaitingSelection: [
     {
       id: "cobrar_escolha",
-      label: "Cobrar a escolha do contratante",
-      hint: "Manda o aviso de etapa no WhatsApp do contratante. Sem escolha, a vaga não anda.",
+      label: "Cobrar a escolha da empresa",
+      hint: "Manda o aviso de etapa no WhatsApp da empresa. Sem escolha, a vaga não anda.",
       criticaAbaixoDeHoras: Infinity,
       atalho: "cobrarEscolha",
     },
@@ -274,14 +274,14 @@ export const ACOES_POR_ETAPA: Partial<Record<VacancyBucket, SupportAction[]>> = 
     },
     {
       id: "sugerir_candidatos",
-      label: "Sugerir ao contratante os melhores disponíveis",
+      label: "Sugerir à empresa os melhores disponíveis",
       hint: "Indique nome, reputação e histórico. Escolher fica mais fácil com dois ou três nomes na mão.",
       criticaAbaixoDeHoras: 24,
       atalho: "whatsappContratante",
     },
     {
       id: "ligar_contratante_escolha",
-      label: "Ligar para o contratante",
+      label: "Ligar para a empresa",
       hint: "Perto do horário da vaga, WhatsApp não resolve — ligue.",
       criticaAbaixoDeHoras: 6,
     },
@@ -294,7 +294,7 @@ export const ACOES_POR_ETAPA: Partial<Record<VacancyBucket, SupportAction[]>> = 
   awaitingPayment: [
     {
       id: "cobrar_pagamento",
-      label: "Cobrar o pagamento do contratante",
+      label: "Cobrar o pagamento da empresa",
       hint: "Manda o aviso de etapa no WhatsApp. Sem pagamento não nasce o job e a vaga cai sozinha no horário.",
       criticaAbaixoDeHoras: Infinity,
       atalho: "cobrarPagamento",
@@ -302,7 +302,7 @@ export const ACOES_POR_ETAPA: Partial<Record<VacancyBucket, SupportAction[]>> = 
     {
       id: "realinhar_horario",
       label: "Realinhar horário de entrada e saída",
-      hint: "Se o pagamento atrasou a ponto de apertar o turno, acerte com o contratante antes de o freela sair de casa.",
+      hint: "Se o pagamento atrasou a ponto de apertar o turno, acerte com a empresa antes de o freela sair de casa.",
       criticaAbaixoDeHoras: 12,
       atalho: "whatsappContratante",
     },
@@ -315,7 +315,7 @@ export const ACOES_POR_ETAPA: Partial<Record<VacancyBucket, SupportAction[]>> = 
     },
     {
       id: "ligar_contratante_pagamento",
-      label: "Ligar para o contratante",
+      label: "Ligar para a empresa",
       hint: "Faltando poucas horas, ligue: é a última janela antes do cancelamento automático.",
       criticaAbaixoDeHoras: 2,
     },
@@ -362,13 +362,13 @@ export const ACOES_POR_ETAPA: Partial<Record<VacancyBucket, SupportAction[]>> = 
     {
       id: "orientar_conduta",
       label: "Orientar a conduta no serviço",
-      hint: "Seguir as orientações do contratante, não ficar no celular, e lembrar que ao final tem avaliação — é ela que traz mais vagas para ele.",
+      hint: "Seguir as orientações da empresa, não ficar no celular, e lembrar que ao final tem avaliação — é ela que traz mais vagas para ele.",
       criticaAbaixoDeHoras: null,
       atalho: "whatsappFreelancer",
     },
     {
       id: "checar_contratante_turno",
-      label: "Conferir com o contratante durante o turno",
+      label: "Conferir com a empresa durante o turno",
       hint: "Uma passada no meio do turno: está tudo certo com o freela? Problema pequeno se resolve durante, não depois.",
       criticaAbaixoDeHoras: null,
       atalho: "whatsappContratante",
@@ -379,7 +379,7 @@ export const ACOES_POR_ETAPA: Partial<Record<VacancyBucket, SupportAction[]>> = 
   completedAwaitingReview: [
     {
       id: "pedir_avaliacao_contratante",
-      label: "Pedir a avaliação do contratante",
+      label: "Pedir a avaliação da empresa",
       hint: "A avaliação ajuda a escolher os próximos freelancers e alimenta a plataforma com quem é bom. Peça logo ao fim do turno.",
       criticaAbaixoDeHoras: Infinity,
       atalho: "whatsappContratante",
@@ -387,7 +387,7 @@ export const ACOES_POR_ETAPA: Partial<Record<VacancyBucket, SupportAction[]>> = 
     {
       id: "pedir_avaliacao_freela",
       label: "Pedir a avaliação do freelancer",
-      hint: "O outro lado da nota: é como a base aprende quais contratantes valem a pena.",
+      hint: "O outro lado da nota: é como a base aprende quais empresas valem a pena.",
       criticaAbaixoDeHoras: null,
       atalho: "whatsappFreelancer",
     },

@@ -44,7 +44,7 @@ function Botao({
     return (
       <a href={link} target="_blank" rel="noopener noreferrer" className={BTN}>
         <MessageCircle className="h-3.5 w-3.5" aria-hidden />
-        {paraFreela ? "WhatsApp do freelancer" : "WhatsApp do contratante"}
+        {paraFreela ? "WhatsApp do freelancer" : "WhatsApp da empresa"}
       </a>
     );
   }
@@ -54,7 +54,7 @@ function Botao({
     return (
       <a href={`tel:${tel}`} className={BTN}>
         <Phone className="h-3.5 w-3.5" aria-hidden />
-        {a === "ligarFreelancer" ? "Ligar para o freelancer" : "Ligar para o contratante"}
+        {a === "ligarFreelancer" ? "Ligar para o freelancer" : "Ligar para a empresa"}
       </a>
     );
   }

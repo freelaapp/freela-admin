@@ -198,7 +198,7 @@ const confirmar = () => screen.getByRole("button", { name: /Confirmar cancelamen
 describe("Cancelar vaga no Admin com a regra das 3 horas", () => {
   it("chave desligada (prévia 404 = null): o diálogo é o de hoje e o corpo não leva campo novo", async () => {
     abrirCancelar();
-    expect(screen.getByText("Estorno ao contratante")).toBeInTheDocument();
+    expect(screen.getByText("Estorno à empresa")).toBeInTheDocument();
     expect(screen.queryByTestId("cancellation-rule-picker")).not.toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText(/Fraude detectada/), { target: { value: "vaga duplicada por erro" } });
     fireEvent.click(confirmar());
@@ -214,7 +214,7 @@ describe("Cancelar vaga no Admin com a regra das 3 horas", () => {
     cancelo.preview = { data: preview, isLoading: false };
     abrirCancelar();
     expect(screen.getByTestId("cancellation-rule-picker")).toBeInTheDocument();
-    expect(screen.queryByText("Estorno ao contratante")).not.toBeInTheDocument();
+    expect(screen.queryByText("Estorno à empresa")).not.toBeInTheDocument();
     expect(screen.getByTestId("rule-lines")).toHaveTextContent("O freelancer recebe R$ 50,00");
     fireEvent.change(screen.getByPlaceholderText(/Fraude detectada/), { target: { value: "a empresa pediu pelo telefone" } });
     fireEvent.click(confirmar());

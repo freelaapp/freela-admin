@@ -134,7 +134,7 @@ describe("painel com a área de trabalho do suporte", () => {
     const banner = screen.getByRole("alert");
     expect(banner).toHaveTextContent("ação(ões) crítica(s) pendente(s) em 1 vaga(s)");
     // A ação em si, não só a contagem: é ela que diz o que fazer.
-    expect(banner).toHaveTextContent("Enviar saudação ao contratante");
+    expect(banner).toHaveTextContent("Enviar saudação à empresa");
     expect(banner).toHaveTextContent("Divulgar de novo no grupo de WhatsApp");
   });
 
@@ -147,14 +147,14 @@ describe("painel com a área de trabalho do suporte", () => {
     expect(gaveta).toHaveTextContent("Aberta · sem candidato");
 
     fireEvent.click(
-      within(gaveta).getByRole("checkbox", { name: "Enviar saudação ao contratante" }),
+      within(gaveta).getByRole("checkbox", { name: "Enviar saudação à empresa" }),
     );
 
     // Quem ticou e quando ficam registrados — checklist anônimo não sustenta
     // conversa de turno.
     await waitFor(() => expect(gaveta).toHaveTextContent("Ana"));
     await waitFor(() =>
-      expect(screen.getByRole("alert")).not.toHaveTextContent("Enviar saudação ao contratante"),
+      expect(screen.getByRole("alert")).not.toHaveTextContent("Enviar saudação à empresa"),
     );
   });
 
@@ -163,7 +163,7 @@ describe("painel com a área de trabalho do suporte", () => {
     fireEvent.click(within(screen.getByRole("alert")).getByText(/Garçom · Coco Bambu/));
     fireEvent.click(
       within(screen.getByRole("dialog")).getByRole("checkbox", {
-        name: "Enviar saudação ao contratante",
+        name: "Enviar saudação à empresa",
       }),
     );
     await waitFor(() => expect(backend.store.some((t) => t.actionId === "saudacao")).toBe(true));
@@ -171,7 +171,7 @@ describe("painel com a área de trabalho do suporte", () => {
     unmount();
     renderBoard();
     await waitFor(() =>
-      expect(screen.getByRole("alert")).not.toHaveTextContent("Enviar saudação ao contratante"),
+      expect(screen.getByRole("alert")).not.toHaveTextContent("Enviar saudação à empresa"),
     );
   });
 
@@ -189,7 +189,7 @@ describe("painel com a área de trabalho do suporte", () => {
     fireEvent.click(within(screen.getByRole("alert")).getByText(/Garçom · Coco Bambu/));
     fireEvent.click(
       within(screen.getByRole("dialog")).getByRole("checkbox", {
-        name: "Enviar saudação ao contratante",
+        name: "Enviar saudação à empresa",
       }),
     );
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());

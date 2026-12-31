@@ -78,7 +78,7 @@ export function formatStepAt(iso: string, shift?: VacancyShift): string {
 const ROADMAP_STEPS = [
   { key: "created", label: "Vaga criada", hint: "Publicada e aberta a candidaturas" },
   { key: "candidates", label: "Candidaturas recebidas", hint: "Freelancers se candidataram à vaga" },
-  { key: "hired", label: "Freelancer contratado", hint: "Contratante escolheu um freelancer" },
+  { key: "hired", label: "Freelancer contratado", hint: "A empresa escolheu um freelancer" },
   { key: "paid", label: "Pagamento confirmado · agendada", hint: "Job agendado após o pagamento" },
   {
     key: "confirmed",
@@ -87,7 +87,7 @@ const ROADMAP_STEPS = [
   },
   { key: "inProgress", label: "Serviço em andamento", hint: "Freelancer fez check-in no local" },
   { key: "completed", label: "Serviço concluído", hint: "Check-out realizado" },
-  { key: "reviewed", label: "Avaliações concluídas", hint: "Contratante e freelancer se avaliaram" },
+  { key: "reviewed", label: "Avaliações concluídas", hint: "Empresa e freelancer se avaliaram" },
 ] as const;
 
 // Índice do passo mais avançado que a vaga já alcançou no caminho feliz.
