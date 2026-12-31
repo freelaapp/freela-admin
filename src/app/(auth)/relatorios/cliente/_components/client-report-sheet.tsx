@@ -263,7 +263,7 @@ export const ClientReportSheet = forwardRef<HTMLDivElement, { report: ClientRepo
         </div>
 
         <footer className={css.footer}>
-          <div>Freela Serviços de Aplicativos Ltda · www.freelaservicosapp.com</div>
+          <div>Freela Serviços de Aplicativos Ltda · www.freelafood.com.br</div>
           <div>Gerado pelo painel admin em {formatInstantDate(r.generatedAt)}</div>
         </footer>
       </article>

@@ -73,6 +73,7 @@ describe("Relatório do cliente", () => {
     expect(inSheet.getByText("sem dado")).toBeInTheDocument();
     expect(inSheet.getByText("sem avaliações no período")).toBeInTheDocument();
     expect(inSheet.getByText("Gerado pelo painel admin em 15/12/2026")).toBeInTheDocument();
+    expect(inSheet.getByText("Freela Serviços de Aplicativos Ltda · www.freelafood.com.br")).toBeInTheDocument();
 
     fireEvent.click(exportButton());
     await waitFor(() =>
