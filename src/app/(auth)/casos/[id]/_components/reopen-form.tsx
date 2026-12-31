@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { staleReason, useCaseDecision } from "@/modules/admin/application/use-case-decision";
 import type { CaseChoiceView, CaseGroup } from "@/modules/admin/infrastructure/cases-api";
 
-import { DecisionProblem, TOUCH } from "../../_components/case-states";
+import { DecisionProblem, FOCUS, TOUCH } from "../../_components/case-states";
 import { EffectList } from "./effect-list";
 import { NoteField, shortNote } from "./note-field";
 
@@ -60,6 +60,11 @@ export function AsideForm(props: AsideProps) {
   // A opção some quando vale. Se voltar, é outro pedido: o formulário recomeça.
   const gone = useRef(false);
   const done = state.kind === "done";
+  // O campo e o botão somem quando vale: o foco vai para a frase, e não para o começo da página.
+  const result = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (done) result.current?.focus();
+  }, [done]);
   const offered = !!option;
   const { reset } = decision;
   useEffect(() => {
@@ -74,7 +79,7 @@ export function AsideForm(props: AsideProps) {
 
   if (state.kind === "done") {
     return (
-      <div role="status" className="space-y-2">
+      <div ref={result} role="status" tabIndex={-1} className={`space-y-2 rounded ${FOCUS}`}>
         {/* Deu certo: os efeitos já dizem o que aconteceu, e a frase repetiria. */}
         {(state.outcome?.result !== "CONFIRMED" || state.outcome.effects.length === 0) && (
           <p>{state.outcome?.message ?? props.sent}</p>

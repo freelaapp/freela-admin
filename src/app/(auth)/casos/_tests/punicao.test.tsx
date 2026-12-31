@@ -446,6 +446,8 @@ describe("desfazer (10.3)", () => {
     api.decideCase.mockResolvedValue(answered({ message: text, effects: [{ ok: true, text }] }));
     click("Desfazer a decisão");
     expect(await screen.findAllByText(text)).toHaveLength(1);
+    // O campo e o botão sumiram: quem usa teclado ou leitor de tela segue da frase, não do começo.
+    expect(screen.getByText(text).closest('[role="status"]')).toHaveFocus();
   });
 
   it("vale também quando a decisão foi tomada fora da Central", async () => {
