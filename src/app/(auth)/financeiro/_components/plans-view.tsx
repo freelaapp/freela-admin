@@ -77,7 +77,7 @@ export function PlansView({ range }: { range: { from: string; to: string } }) {
   const planLabel = (code: string, row?: { planName?: string; display?: PlanDisplay }) => {
     const known = data.storesByPlan.find((p) => p.planCode === code);
     return planName(code, {
-      display: row?.display ?? known?.display,
+      display: row?.display,
       name: row?.planName ?? known?.planName,
     });
   };

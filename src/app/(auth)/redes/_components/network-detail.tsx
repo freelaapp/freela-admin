@@ -100,7 +100,7 @@ export function NetworkDetailView({
       {back}
       <PageHeader
         title={data.name}
-        description={`${data.storeCount} loja(s) · dono: ${data.owner.displayName ?? "—"} · matriz no plano ${planName(data.owner.planCode, data.owner)}`}
+        description={`${data.storeCount} loja(s) · dono: ${data.owner.displayName ?? "—"} · matriz no plano ${planName(data.owner.planCode, { display: data.owner.display })}`}
         action={
           <div className="flex flex-wrap gap-2 justify-end">
             <Button variant="outline" onClick={() => setAdding((v) => !v)}>
@@ -153,7 +153,7 @@ export function NetworkDetailView({
                   {store.city ? `${store.city}/${store.uf ?? "?"}` : "—"}
                 </TableCell>
                 <TableCell>
-                  <Badge variant="outline">{planName(store.planCode, store)}</Badge>
+                  <Badge variant="outline">{planName(store.planCode, { display: store.display })}</Badge>
                 </TableCell>
                 <TableCell>
                   {store.feeWaiver ? (
@@ -176,7 +176,7 @@ export function NetworkDetailView({
                       <span className="block text-xs text-neutral-500">
                         {nominalFeePercent(store.planCode) === 0
                           ? "plano já sem taxa"
-                          : `turno depois: ${nominalFeePercent(store.planCode) ?? "?"}% (${planName(store.planCode, store)})`}
+                          : `turno depois: ${nominalFeePercent(store.planCode) ?? "?"}% (${planName(store.planCode, { display: store.display })})`}
                       </span>
                     </>
                   ) : (

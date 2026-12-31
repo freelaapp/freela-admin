@@ -92,4 +92,11 @@ describe("NetworkList", () => {
     expect(screen.getByText("Premium 30")).toBeTruthy();
     expect(screen.queryByText("PREMIUM_30")).toBeNull();
   });
+
+  it("código novo sem o nome na API: nunca mostra o nome da rede no lugar do plano", () => {
+    hook.data = { items: [{ ...network, planCode: "PREMIUM_30" }], page: 1, pageSize: 20, total: 1 };
+    render(<NetworkList onOpenNetwork={vi.fn()} />);
+    expect(screen.getByText("PREMIUM_30")).toBeTruthy();
+    expect(screen.getAllByText("The Best Açaí")).toHaveLength(1);
+  });
 });

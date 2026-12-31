@@ -103,7 +103,7 @@ function NetworkCard({ network, onOpen }: { network: NetworkListItem; onOpen: (o
             {network.owner.email ? ` · ${network.owner.email}` : ""}
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Badge variant="outline">{planName(network.planCode, network)}</Badge>
+            <Badge variant="outline">{planName(network.planCode, { display: network.display })}</Badge>
             <Badge variant="muted">{network.storeCount} loja(s)</Badge>
             {waiver && (
               <Badge variant="success">

@@ -90,6 +90,12 @@ describe("NetworkDetailView: planos novos", () => {
     expect(screen.queryByText(/%/)).toBeNull();
   });
 
+  it("código novo sem o nome na API: nunca mostra o nome da loja no lugar do plano", () => {
+    show({ ...nova, display: undefined, displayName: "Loja Centro", name: "Loja Centro" });
+    expect(screen.getByText("PREMIUM_15")).toBeTruthy();
+    expect(screen.getAllByText("Loja Centro")).toHaveLength(1);
+  });
+
   it("rede antiga: igual", () => {
     show(original);
     expect(screen.getByText("Premium")).toBeTruthy();
