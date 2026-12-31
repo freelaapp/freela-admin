@@ -183,7 +183,7 @@ export default function AvaliacoesPage() {
         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
           row.role === "PROVIDER" ? "bg-blue-500/10 text-blue-500" : "bg-purple-500/10 text-purple-500"
         }`}>
-          {row.role === "PROVIDER" ? "Freelancer" : "Contratante"}
+          {row.role === "PROVIDER" ? "Freelancer" : "Empresa"}
         </span>
       ),
     },
@@ -192,7 +192,7 @@ export default function AvaliacoesPage() {
 
   return (
     <div>
-      <PageHeader title="Avaliações" description="Avaliações entre freelancers e contratantes (nas duas direções)" />
+      <PageHeader title="Avaliações" description="Avaliações entre freelancers e empresas (nas duas direções)" />
 
       {/* Seletor de módulo (BR | Casa) — a tabela reflete o módulo selecionado */}
       <div className="inline-flex rounded-lg bg-[#f7f7f7] p-1 mb-4" role="group" aria-label="Módulo">

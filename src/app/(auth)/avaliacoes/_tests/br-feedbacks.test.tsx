@@ -268,7 +268,7 @@ describe("/avaliacoes: Bares e Restaurantes em páginas (L05)", () => {
     await screen.findByText("Ana Modelo");
     fireEvent.click(screen.getByRole("button", { name: "Freela em Casa" }));
     expect(screen.getByPlaceholderText("Buscar por autor...")).toBeInTheDocument();
-    expect(screen.getByText("Nota dada por contratantes · 0 avaliações · Freela em Casa")).toBeInTheDocument();
+    expect(screen.getByText("Nota dada por empresas · 0 avaliações · Freela em Casa")).toBeInTheDocument();
     expect(screen.queryByText("Ana Modelo")).not.toBeInTheDocument();
   });
 });

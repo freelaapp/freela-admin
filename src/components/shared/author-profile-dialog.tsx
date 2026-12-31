@@ -120,7 +120,7 @@ export function AuthorProfileDialog({ open, onOpenChange, author, contact }: Aut
                     : "bg-purple-500/10 text-purple-500"
                 }`}
               >
-                {author.role === "PROVIDER" ? "Freelancer" : "Contratante"}
+                {author.role === "PROVIDER" ? "Freelancer" : "Empresa"}
               </span>
             )}
           </div>

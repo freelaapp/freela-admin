@@ -155,7 +155,7 @@ const NOUN = { one: "freelancer", many: "freelancers", gender: "m" as const, the
 /** No histórico, quem avaliou o freelancer é sempre o contratante. */
 function historyToAuthor(job: ProviderHistoryItem): AuthorProfile {
   return {
-    name: job.authorName ?? "Contratante",
+    name: job.authorName ?? "Empresa",
     role: "CONTRACTOR",
     avatarUrl: job.authorAvatarUrl ?? null,
     companyName: job.authorCompanyName ?? null,

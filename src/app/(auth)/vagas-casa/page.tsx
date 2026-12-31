@@ -210,14 +210,14 @@ export default function VagasCasaPage() {
   async function handleAcceptCandidacy(candidacyId: string, nome: string) {
     if (
       !window.confirm(
-        `Colocar ${nome} nesta vaga?\n\nÉ o mesmo que o contratante aceitar: quando a vaga completa, os outros candidatos são dispensados, e o contratante é avisado para pagar.`,
+        `Colocar ${nome} nesta vaga?\n\nÉ o mesmo que quem publicou a vaga aceitar: quando a vaga completa, os outros candidatos são dispensados, e quem publicou é avisado para pagar.`,
       )
     ) {
       return;
     }
     try {
       await acceptCandidacy.mutateAsync(candidacyId);
-      toast.success(`${nome} foi colocado(a) na vaga. O contratante foi avisado.`);
+      toast.success(`${nome} foi colocado(a) na vaga. Quem publicou a vaga foi avisado.`);
     } catch (err) {
       toast.error(getAxiosErrorMessage(err, "Não foi possível colocar na vaga."));
     }
@@ -581,7 +581,7 @@ export default function VagasCasaPage() {
     <div>
       <PageHeader
         title="Vagas — Freela em Casa"
-        description="Vagas de serviços domésticos publicadas pelos contratantes"
+        description="Vagas de serviços domésticos publicadas no Freela em Casa"
       />
       <div className="mb-4 flex justify-end">
         <button
@@ -877,7 +877,7 @@ export default function VagasCasaPage() {
                   value={cancelReason}
                   onChange={(e) => setCancelReason(e.target.value)}
                   rows={3}
-                  placeholder="Ex.: Fraude detectada no contratante; vaga duplicada por erro; solicitação formal do contratante via suporte..."
+                  placeholder="Ex.: Fraude detectada na conta que publicou; vaga duplicada por erro; solicitação formal de quem publicou, via suporte..."
                   className="w-full rounded-lg border border-[#e5e5e5] px-3 py-2 text-sm text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-red-500/30"
                   disabled={cancelMutation.isPending}
                 />
@@ -911,7 +911,7 @@ export default function VagasCasaPage() {
                 <DialogDescription>
                   O freelancer sera removido desta vaga e notificado. Se a vaga
                   estava preenchida, ela volta a ficar aberta para novos
-                  candidatos. O pagamento do contratante e o job agendado sao
+                  candidatos. O pagamento de quem publicou e o job agendado sao
                   mantidos. Bloqueado se ja houve check-in, job iniciado ou
                   repasse.
                 </DialogDescription>
@@ -934,7 +934,7 @@ export default function VagasCasaPage() {
                       value={removeReason}
                       onChange={(e) => setRemoveReason(e.target.value)}
                       rows={3}
-                      placeholder="Ex.: freelancer desistiu; troca solicitada pelo contratante..."
+                      placeholder="Ex.: freelancer desistiu; troca solicitada por quem publicou..."
                       className="w-full rounded-lg border border-[#e5e5e5] px-3 py-2 text-sm text-[#1d1d1b] focus:outline-none focus:ring-2 focus:ring-red-500/30"
                       disabled={removeCandidacyMutation.isPending}
                     />

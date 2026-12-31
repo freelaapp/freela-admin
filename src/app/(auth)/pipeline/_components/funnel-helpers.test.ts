@@ -282,6 +282,6 @@ describe("campanha de sistema do Pipeline na tela de Campanhas", () => {
     expect(PIPELINE_AUDIENCE).toBe("CRM_PIPELINE");
     expect(audienceLabel("CRM_PIPELINE")).toBe("Pipeline (mensagens enviadas uma a uma)");
     // Os públicos de sempre não mudam.
-    expect(audienceLabel("CONTRACTORS_ALL")).toBe("Todos os contratantes");
+    expect(audienceLabel("CONTRACTORS_ALL")).toBe("Todas as empresas");
   });
 });

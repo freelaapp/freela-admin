@@ -123,7 +123,7 @@ function actorPhrase(entry: SettingsHistoryEntry): string {
     return entry.actorName ? `pelo admin ${entry.actorName}` : "pelo admin";
   }
   if (entry.actorKind === "SYSTEM") return "pelo sistema";
-  return "pelo contratante";
+  return "pela empresa";
 }
 
 /** A entrada mais nova de cada chave (a trilha vem do mais novo para o mais velho). */
@@ -194,7 +194,7 @@ export function groupHistory(entries: SettingsHistoryEntry[]): HistoryGroup[] {
 export function historyActorLabel(entry: SettingsHistoryEntry): string {
   if (entry.actorKind === "ADMIN") return `${entry.actorName ?? "Admin"} (admin)`;
   if (entry.actorKind === "SYSTEM") return "Freela (automático)";
-  return entry.actorName ? `${entry.actorName} (contratante, dono)` : "Contratante (dono)";
+  return entry.actorName ? `${entry.actorName} (empresa, dono)` : "Empresa (dono)";
 }
 
 /** "11/10/2026 15:20 · Maria Souza (admin)" ou "... · João Dono (contratante, dono) · app". */

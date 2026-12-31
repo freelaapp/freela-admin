@@ -20,18 +20,18 @@ import { SUPER_ADMIN_ONLY_HINT } from "./super-admin-hint";
 
 /** C1–C18 da spec fase 2 §6, em linguagem do dia a dia. */
 export const LEGACY_CUT_ITEMS: string[] = [
-  "Aviso ao freelancer quando o contratante desfaz a seleção",
+  "Aviso ao freelancer quando a empresa desfaz a seleção",
   "Lembrete de 30 minutos para o freelancer confirmar",
   "“Seu serviço começa em breve” (1 hora antes)",
   "Códigos de check-in e check-out por WhatsApp",
-  "“O freelancer confirmou” no WhatsApp particular do contratante (o grupo dedicado continua)",
+  "“O freelancer confirmou” no WhatsApp particular da empresa (o grupo dedicado continua)",
   "“O freelancer compareceu?” fora do modelo oficial",
   "Lembrete de 24 horas para confirmar a presença",
   "Guia “Sua vaga foi publicada”",
   "Guia depois do pagamento",
-  "Boas-vindas ao contratante (passa a ser por e-mail)",
+  "Boas-vindas à empresa (passa a ser por e-mail)",
   "Freelancer cancelou antes do pagamento",
-  "Contrato: aviso de 30 minutos e cancelamento para o contratante",
+  "Contrato: aviso de 30 minutos e cancelamento para a empresa",
   "Aviso de infração (ficam e-mail e push)",
   "Plano vencido (passa a ser e-mail e push)",
   "eSocial S-2300 por serviço (vira resumo semanal por e-mail)",

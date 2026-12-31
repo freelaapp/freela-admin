@@ -212,7 +212,7 @@ function SettingsForm({
               {!chosen.hasLinkButton && (
                 <p className="flex items-start gap-2 text-xs text-[#b45309]">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  Este modelo não tem botão de link: o contratante só chega ao
+                  Este modelo não tem botão de link: a empresa só chega ao
                   marketing se responder a mensagem (pela resposta automática
                   abaixo).
                 </p>
@@ -262,7 +262,7 @@ function SettingsForm({
             </p>
           ) : (
             <p className="text-xs text-[#737373]">
-              É para este número que o contratante vai ao tocar no botão do
+              É para este número que a empresa vai ao tocar no botão do
               modelo ou ao responder a mensagem. O número oficial não é atendido
               por pessoas.
               {usingSupport &&

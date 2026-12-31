@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -137,6 +137,24 @@ describe("na tela é empresa, não contratante", () => {
     expect(pdf).toContain("doc.text(`Freela Food · ${contractor.companyName");
     expect(pdf).toContain('contractor.companyName || "empresa"');
     expect(pdf).not.toMatch(/pelo contratante,|"contratante"/);
+  });
+
+  it("nenhuma tela escreve o nome antigo", () => {
+    // Sem comentário. Só a palavra solta: `contratanteTelefone`, `r.contratantes` e
+    // `"CONTRATANTE"` são nomes de código e ficam. "Contratantes — Casa" está escondido.
+    const antigo = /(^|[\s>("'`])([Cc]ontratantes?|CONTRATANTES)(?=$|[\s.,;!?()<…"'`{])/;
+    const sobras: string[] = [];
+    for (const caminho of readdirSync(resolve(process.cwd(), "src"), { recursive: true, encoding: "utf8" })) {
+      if (!/\.tsx?$/.test(caminho) || /\.test\.|__tests__|_tests|contratantes-casa/.test(caminho)) continue;
+      const linhas = ler(`src/${caminho}`)
+        .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ""))
+        .split("\n");
+      linhas.forEach((linha, i) => {
+        const semComentario = linha.replace(/(^|\s)\/\/.*$/, "").replace('"Contratantes — Casa"', "");
+        if (antigo.test(semComentario)) sobras.push(`${caminho}:${i + 1}: ${linha.trim()}`);
+      });
+    }
+    expect(sobras).toEqual([]);
   });
 
   it("entrada do consultor", () => {

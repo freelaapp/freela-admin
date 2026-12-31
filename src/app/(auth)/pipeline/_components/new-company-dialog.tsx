@@ -86,13 +86,13 @@ export function NewCompanyDialog({
         <DialogHeader>
           <DialogTitle>Nova empresa</DialogTitle>
           <DialogDescription>
-            Cadastre um lead manualmente ou vincule a um contratante já cadastrado no app.
+            Cadastre um lead manualmente ou vincule a uma empresa já cadastrada no app.
           </DialogDescription>
         </DialogHeader>
 
         {/* Buscar contratante existente */}
         <div className="space-y-1.5">
-          <Label>Vincular contratante já cadastrado (opcional)</Label>
+          <Label>Vincular empresa já cadastrada (opcional)</Label>
           <div className="relative">
             <Search className="absolute left-2.5 top-2.5 w-4 h-4 text-[#737373]" />
             <Input
@@ -104,7 +104,7 @@ export function NewCompanyDialog({
           </div>
           {linkedUserId && (
             <div className="flex items-center gap-2 text-xs text-green-700 bg-green-50 rounded-md px-2 py-1">
-              <Link2 className="w-3.5 h-3.5" /> Vinculado a um contratante existente
+              <Link2 className="w-3.5 h-3.5" /> Vinculado a uma empresa existente
               <button type="button" onClick={() => setLinkedUserId(null)} className="ml-auto text-[#737373] hover:text-[#1d1d1b]">
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -114,7 +114,7 @@ export function NewCompanyDialog({
             <div className="max-h-40 overflow-y-auto rounded-md border border-[#e5e5e5] divide-y divide-[#f0f0f0]">
               {isFetching && <p className="px-3 py-2 text-xs text-[#737373]">Buscando…</p>}
               {!isFetching && matches.length === 0 && (
-                <p className="px-3 py-2 text-xs text-[#737373]">Nenhum contratante encontrado.</p>
+                <p className="px-3 py-2 text-xs text-[#737373]">Nenhuma empresa encontrada.</p>
               )}
               {matches.map((c) => (
                 <button

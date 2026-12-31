@@ -165,7 +165,7 @@ export function messageStatusLine(card: PipelineCard, now: Date = new Date()): s
       return `Não chegou: ${card.messageFailureReason ?? "a Meta não entregou."}`;
     case "UNCERTAIN":
       // Sem resposta da Meta não há o que acompanhar depois: só o contratante sabe se chegou.
-      return "A Meta não respondeu: a mensagem pode ter sido enviada. Confirme com o contratante antes de mandar de novo.";
+      return "A Meta não respondeu: a mensagem pode ter sido enviada. Confirme com a empresa antes de mandar de novo.";
     case "REPLIED":
       return `Respondeu ${card.messageRepliedAt ? formatSentAt(card.messageRepliedAt, now) : ""}`.trim() + vezes;
     case "READ":

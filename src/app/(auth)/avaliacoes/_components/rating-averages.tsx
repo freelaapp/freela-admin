@@ -52,19 +52,19 @@ export function ReceivedRatingCards({
         title="Nota média dos freelancers"
         value={formatAverage(resumo.freelancers.average)}
         icon={Star}
-        meta={`Nota dada por contratantes · ${formatReviewCount(resumo.freelancers.count)} · ${moduleLabel}`}
-        help="Média das notas (de 1 a 5) que os CONTRATANTES deram aos freelancers neste módulo. O Dashboard junta Bares e Casa e conta só desde o lançamento; aqui entram todas as avaliações do módulo selecionado."
+        meta={`Nota dada por empresas · ${formatReviewCount(resumo.freelancers.count)} · ${moduleLabel}`}
+        help="Média das notas (de 1 a 5) que as EMPRESAS deram aos freelancers neste módulo. O Dashboard junta Bares e Casa e conta só desde o lançamento; aqui entram todas as avaliações do módulo selecionado."
         details={{
           calc: describeAverageCalc(resumo.freelancers),
-          source: fonte("contratantes"),
+          source: fonte("empresas"),
         }}
       />
       <KpiCard
-        title="Nota média dos contratantes"
+        title="Nota média das empresas"
         value={formatAverage(resumo.contractors.average)}
         icon={Building2}
         meta={`Nota dada por freelancers · ${formatReviewCount(resumo.contractors.count)} · ${moduleLabel}`}
-        help="Média das notas (de 1 a 5) que os FREELANCERS deram aos contratantes neste módulo. O Dashboard junta Bares e Casa e conta só desde o lançamento; aqui entram todas as avaliações do módulo selecionado."
+        help="Média das notas (de 1 a 5) que os FREELANCERS deram às empresas neste módulo. O Dashboard junta Bares e Casa e conta só desde o lançamento; aqui entram todas as avaliações do módulo selecionado."
         details={{
           calc: describeAverageCalc(resumo.contractors),
           source: fonte("freelancers"),

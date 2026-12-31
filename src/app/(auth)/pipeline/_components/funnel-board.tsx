@@ -76,13 +76,13 @@ export function FunnelBoard() {
   }
 
   if (isLoading) {
-    return <p className="text-sm text-[#737373]">Carregando funil de contratantes…</p>;
+    return <p className="text-sm text-[#737373]">Carregando funil de empresas…</p>;
   }
 
   if (isError) {
     return (
       <div className="text-sm text-[#737373]">
-        <p>Não foi possível carregar o funil de contratantes.</p>
+        <p>Não foi possível carregar o funil de empresas.</p>
         <Button variant="outline" size="sm" className="mt-2" onClick={() => refetch()}>
           Tentar de novo
         </Button>
@@ -154,7 +154,7 @@ export function FunnelBoard() {
         </div>
         {board && (
           <span className="text-xs text-[#737373]">
-            {board.totalContractors} contratante{board.totalContractors === 1 ? "" : "s"} no
+            {board.totalContractors} empresa{board.totalContractors === 1 ? "" : "s"} no
             período{term ? " com essa busca" : ""}{isFetching ? " — atualizando…" : ""}
           </span>
         )}
@@ -296,7 +296,7 @@ export function FunnelBoard() {
                   />
                   {col.cards.length === 0 && (
                     <p className="text-[11px] text-[#c4c4c4] text-center py-3">
-                      Nenhum contratante nesta etapa
+                      Nenhuma empresa nesta etapa
                     </p>
                   )}
                 </div>

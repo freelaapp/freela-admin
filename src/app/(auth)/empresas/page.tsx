@@ -309,7 +309,7 @@ export default function EmpresasPage() {
           <>
             <DialogHeader>
               <DialogTitle>Detalhes da Empresa</DialogTitle>
-              <DialogDescription>Informações completas da empresa contratante.</DialogDescription>
+              <DialogDescription>Informações completas da empresa.</DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
               <div className="flex items-center gap-3">
@@ -488,7 +488,7 @@ export default function EmpresasPage() {
           <>
             <DialogHeader>
               <DialogTitle>Excluir conta</DialogTitle>
-              <DialogDescription>Usuário deste contratante não encontrado.</DialogDescription>
+              <DialogDescription>Usuário desta empresa não encontrado.</DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <Button variant="outline" onClick={closeModal}>Fechar</Button>
@@ -505,7 +505,7 @@ export default function EmpresasPage() {
               <DialogHeader>
                 <DialogTitle>Abrir vaga</DialogTitle>
                 <DialogDescription>
-                  Publica uma vaga por hora em nome do contratante.
+                  Publica uma vaga por hora em nome da empresa.
                 </DialogDescription>
               </DialogHeader>
               <div className="flex items-start gap-3 p-3 rounded-lg bg-amber-50 border border-amber-100">
@@ -619,7 +619,7 @@ export default function EmpresasPage() {
     <div>
       <PageHeader
         title="Empresas"
-        description="Empresas contratantes do módulo Bares & Restaurantes (Freela em Casa fica fora desta lista)"
+        description="Empresas do módulo Bares & Restaurantes (Freela em Casa fica fora desta lista)"
       />
       <WhenQueryClient>
         <ContractorTermsSummaryLine />
@@ -1044,7 +1044,7 @@ function BlockedManager({
         <DialogTitle>Freelancers bloqueados — {companyName}</DialogTitle>
         <DialogDescription>
           Bloqueio silencioso: o freelancer não fica sabendo e as candidaturas dele não aparecem
-          para este contratante. Candidatura já aceita continua visível.
+          para esta empresa. Candidatura já aceita continua visível.
         </DialogDescription>
       </DialogHeader>
 

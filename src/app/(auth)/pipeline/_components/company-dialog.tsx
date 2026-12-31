@@ -136,7 +136,7 @@ export function CompanyDialog({
               {company.phone && <span className="flex items-center gap-1"><Phone className="w-3.5 h-3.5" />{company.phone}</span>}
               {company.email && <span className="flex items-center gap-1"><Mail className="w-3.5 h-3.5" />{company.email}</span>}
               {company.linkedContractorUserId && (
-                <span className="flex items-center gap-1 text-green-700"><Link2 className="w-3.5 h-3.5" />Contratante cadastrado</span>
+                <span className="flex items-center gap-1 text-green-700"><Link2 className="w-3.5 h-3.5" />Empresa cadastrada</span>
               )}
             </div>
 

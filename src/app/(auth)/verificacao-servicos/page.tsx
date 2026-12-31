@@ -75,7 +75,7 @@ const PROVIDER_LABEL: Record<string, string> = {
 };
 
 const ATTENDANCE_STATUS_LABEL: Record<string, string> = {
-  PENDING_CONTRACTOR_CONFIRMATION: "Aguardando contratante",
+  PENDING_CONTRACTOR_CONFIRMATION: "Aguardando empresa",
   PENDING_PROVIDER_CONFIRMATION: "Aguardando freelancer",
   SUPPORT_TICKET_REQUESTED: "Com o suporte",
 };
@@ -688,7 +688,7 @@ export default function VerificacaoServicosPage() {
                 <h2 className="font-semibold text-[#1d1d1b]">Presença em aberto</h2>
               </div>
               <div className="grid grid-cols-3 gap-3">
-                <Contagem rotulo="Aguardando contratante" valor={dados.attendance.pendingContractor} tone="idle" />
+                <Contagem rotulo="Aguardando empresa" valor={dados.attendance.pendingContractor} tone="idle" />
                 <Contagem rotulo="Contestadas" valor={dados.attendance.contested} tone="warn" />
                 <Contagem rotulo="Com o suporte" valor={dados.attendance.supportTickets} tone="down" />
               </div>
@@ -706,7 +706,7 @@ export default function VerificacaoServicosPage() {
             <div className="mb-3">
               <h2 className="font-semibold text-[#1d1d1b]">Contestações de presença</h2>
               <p className="text-xs text-[#737373]">
-                O contratante disse que o freelancer não foi. Resolver decide: compareceu (conclui e repassa) ou não compareceu (estorna e aplica a infração).
+                A empresa disse que o freelancer não foi. Resolver decide: compareceu (conclui e repassa) ou não compareceu (estorna e aplica a infração).
               </p>
             </div>
             {jobForaDaLista && (
@@ -749,7 +749,7 @@ export default function VerificacaoServicosPage() {
                       </div>
                     ),
                   },
-                  { header: "Contratante", accessor: (row) => row.contractorName ?? "—" },
+                  { header: "Empresa", accessor: (row) => row.contractorName ?? "—" },
                   { header: "Freelancer", accessor: (row) => row.providerName ?? "—" },
                   {
                     header: "Situação",
@@ -768,7 +768,7 @@ export default function VerificacaoServicosPage() {
                     sortAccessor: (row) => new Date(row.openedAt),
                   },
                   {
-                    header: "O que o contratante disse",
+                    header: "O que a empresa disse",
                     accessor: (row) => (
                       <p className="max-w-xs truncate text-[#737373]" title={row.contractorReason ?? undefined}>
                         {row.contractorReason ?? "—"}
@@ -797,7 +797,7 @@ export default function VerificacaoServicosPage() {
             <DialogTitle>Resolver contestação</DialogTitle>
             <DialogDescription>
               {emResolucao?.providerName ?? "Freelancer"} em &ldquo;{emResolucao?.vacancyTitle ?? "vaga"}&rdquo; —
-              contratante {emResolucao?.contractorName ?? "—"}.
+              empresa {emResolucao?.contractorName ?? "—"}.
             </DialogDescription>
           </DialogHeader>
 
@@ -805,7 +805,7 @@ export default function VerificacaoServicosPage() {
 
           {emResolucao?.contractorReason && (
             <div className="mb-4 rounded-lg bg-[#f7f7f7] p-3 text-sm">
-              <p className="text-xs font-medium uppercase tracking-wide text-[#737373]">O contratante disse</p>
+              <p className="text-xs font-medium uppercase tracking-wide text-[#737373]">A empresa disse</p>
               <p className="mt-1 text-[#1d1d1b]">{emResolucao.contractorReason}</p>
             </div>
           )}
@@ -837,7 +837,7 @@ export default function VerificacaoServicosPage() {
               />
               <span>
                 <span className="block text-sm font-semibold text-[#1d1d1b]">Não compareceu</span>
-                <span className="block text-xs text-[#737373]">Estorno integral ao contratante e infração NO_SHOW (−5) ao freelancer.</span>
+                <span className="block text-xs text-[#737373]">Estorno integral à empresa e infração NO_SHOW (−5) ao freelancer.</span>
               </span>
             </label>
           </fieldset>

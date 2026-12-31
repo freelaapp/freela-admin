@@ -61,7 +61,7 @@ const ESTILO_COLUNA: Record<FixedJobKanbanStage, { cor: string; corFundo: string
   SELECTED: {
     cor: "#D97706",
     corFundo: "#FFFBEB",
-    chamada: "escolhidos pelo contratante",
+    chamada: "escolhidos pela empresa",
   },
   INTERVIEW: {
     cor: "#2563EB",

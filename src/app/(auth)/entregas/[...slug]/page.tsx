@@ -5,7 +5,7 @@ export default function EntregasEmBrevePage() {
     <ComingSoon
       title="Entregas"
       description="Vertical em construção"
-      reason="O Freela Entregas está em captação de cadastro (entregadores e contratantes). A API já existe e tem o mesmo formato da de Fretes — quando quisermos, estas telas ligam do mesmo jeito."
+      reason="O Freela Entregas está em captação de cadastro (entregadores e empresas). A API já existe e tem o mesmo formato da de Fretes — quando quisermos, estas telas ligam do mesmo jeito."
     />
   );
 }

@@ -32,14 +32,14 @@ describe("RatingAverages", () => {
     const freelancers = within(cardOf("Nota média dos freelancers"));
     expect(freelancers.getByText("4,00")).toBeInTheDocument();
     expect(
-      freelancers.getByText("Nota dada por contratantes · 3 avaliações · Bares e Restaurantes"),
+      freelancers.getByText("Nota dada por empresas · 3 avaliações · Bares e Restaurantes"),
     ).toBeInTheDocument();
     expect(
       freelancers.getByText("Conta: soma das 3 notas (12) ÷ 3 avaliações = 4,00"),
     ).toBeInTheDocument();
-    expect(freelancers.getByText(/^Fonte: todas as avaliações de Bares e Restaurantes escritas por contratantes/)).toBeInTheDocument();
+    expect(freelancers.getByText(/^Fonte: todas as avaliações de Bares e Restaurantes escritas por empresas/)).toBeInTheDocument();
 
-    const contratantes = within(cardOf("Nota média dos contratantes"));
+    const contratantes = within(cardOf("Nota média das empresas"));
     expect(contratantes.getByText("3,50")).toBeInTheDocument();
     expect(
       contratantes.getByText("Nota dada por freelancers · 2 avaliações · Bares e Restaurantes"),
@@ -55,7 +55,7 @@ describe("RatingAverages", () => {
     const freelancers = within(cardOf("Nota média dos freelancers"));
     expect(freelancers.getByText("—")).toBeInTheDocument();
     expect(
-      freelancers.getByText("Nota dada por contratantes · 0 avaliações · Freela em Casa"),
+      freelancers.getByText("Nota dada por empresas · 0 avaliações · Freela em Casa"),
     ).toBeInTheDocument();
     expect(
       freelancers.getByText("Conta: nenhuma avaliação nesta direção ainda, então não há média"),

@@ -200,11 +200,11 @@ describe("PreferencesDialog — aba Burocracias", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  it("linha 'Desligado pelo contratante em {dd/mm hh:mm} (app)' quando o updatedBy é o contratante", async () => {
+  it("linha 'Desligado pela empresa em {dd/mm hh:mm} (app)' quando o updatedBy é o contratante", async () => {
     renderDialog();
 
     expect(
-      await screen.findByText("Desligado pelo contratante em 10/10 14:32 (app)."),
+      await screen.findByText("Desligado pela empresa em 10/10 14:32 (app)."),
     ).toBeInTheDocument();
   });
 
@@ -290,12 +290,12 @@ describe("PreferencesDialog — aba Histórico", () => {
     expect(screen.getAllByText('Motivo: "Contrato comercial assinado em 10/10"')).toHaveLength(1);
 
     expect(
-      screen.getByText("10/10/2026 14:32 · João Dono (contratante, dono) · app"),
+      screen.getByText("10/10/2026 14:32 · João Dono (empresa, dono) · app"),
     ).toBeInTheDocument();
     expect(screen.getByText("Lembretes do INSS: ligado → desligado")).toBeInTheDocument();
 
     expect(
-      screen.getByText("05/10/2026 09:00 · João Dono (contratante, dono) · cadastro, web"),
+      screen.getByText("05/10/2026 09:00 · João Dono (empresa, dono) · cadastro, web"),
     ).toBeInTheDocument();
     expect(screen.getByText("Contrato assinado: ligado (escolha do cadastro)")).toBeInTheDocument();
   });

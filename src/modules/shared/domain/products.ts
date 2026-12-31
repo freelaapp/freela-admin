@@ -88,7 +88,7 @@ const FRETES_NAV: NavItem[] = [
 const ENTREGAS_NAV: NavItem[] = [
   { label: "Dashboard", icon: LayoutDashboard, path: "/entregas", comingSoon: true },
   { label: "Entregadores", icon: Users, path: "/entregas/entregadores", comingSoon: true },
-  { label: "Contratantes", icon: Building2, path: "/entregas/contratantes", comingSoon: true },
+  { label: "Empresas", icon: Building2, path: "/entregas/contratantes", comingSoon: true },
   { label: "Entregas", icon: Package, path: "/entregas/entregas", comingSoon: true },
   { label: "Relatórios", icon: ClipboardList, path: "/entregas/relatorios", comingSoon: true },
 ];

@@ -117,7 +117,7 @@ function rowOf(table: ReturnType<typeof within>, name: string) {
 
 /** A tabela do computador (a lista também é desenhada em cartões para o celular). */
 async function desktop() {
-  await screen.findByText(/cadastrados há mais de 30 dias/);
+  await screen.findByText(/empresas cadastradas há mais de 30 dias/);
   return within(screen.getByTestId("data-table-desktop"));
 }
 

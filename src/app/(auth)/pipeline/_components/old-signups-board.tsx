@@ -96,7 +96,7 @@ export function OldSignupsBoard() {
 
   const columns: Column<Row>[] = [
     {
-      header: "Contratante",
+      header: "Empresa",
       mobile: "title",
       sortable: true,
       sortAccessor: (row) => row.name,
@@ -157,7 +157,7 @@ export function OldSignupsBoard() {
     {
       header: "Contratações",
       headerTitle:
-        "Vagas pagas e não canceladas deste contratante, nos dois módulos (Bares e Casa), desde o cadastro.",
+        "Vagas pagas e não canceladas desta empresa, nos dois módulos (Bares e Casa), desde o cadastro.",
       sortable: true,
       sortAccessor: (row) => row.hiringsCount,
       accessor: (row) => <span className="text-sm text-[#1d1d1b]">{row.hiringsCount}</span>,
@@ -165,7 +165,7 @@ export function OldSignupsBoard() {
     {
       header: "Mensagem",
       headerTitle:
-        "O que este contratante já recebeu: a mensagem do Pipeline (e o que a Meta confirmou) e campanhas por WhatsApp.",
+        "O que esta empresa já recebeu: a mensagem do Pipeline (e o que a Meta confirmou) e campanhas por WhatsApp.",
       sortable: true,
       sortAccessor: (row) => (row.lastMessageSentAt ? new Date(row.lastMessageSentAt) : null),
       accessor: (row) => {
@@ -220,12 +220,12 @@ export function OldSignupsBoard() {
       {/* Todo número diz o que é, a conta e de onde veio. */}
       <div className="mb-4 rounded-xl border border-[#e5e5e5] bg-white px-4 py-3">
         <p className="text-sm text-[#1d1d1b]">
-          <strong>{data.total}</strong> contratante{data.total === 1 ? "" : "s"} cadastrado
+          <strong>{data.total}</strong> empresa{data.total === 1 ? "" : "s"} cadastrada
           {data.total === 1 ? "" : "s"} há mais de {data.days} dias
           {isFetching ? " — atualizando…" : ""}
         </p>
         <p className="mt-0.5 text-xs text-[#737373]">
-          Conta: contas de contratante ativas com cadastro até {formatYmd(data.registeredUntil)} (hoje
+          Conta: contas de empresa ativas com cadastro até {formatYmd(data.registeredUntil)} (hoje
           menos {data.days} dias, no horário de Brasília). Quem tem cadastro em Bares e em Casa conta
           uma vez. Os mais novos aparecem no funil, na aba Pipeline.
         </p>
@@ -260,10 +260,10 @@ export function OldSignupsBoard() {
         searchPlaceholder="Buscar nome, cidade, ramo, telefone…"
         controlledSearch={{ value: filters.q, onChange: (q) => patch({ q }) }}
         defaultSort={{ index: 3, direction: "desc" }}
-        caption="Cadastros antigos de contratantes, com o que cada um já recebeu"
+        caption="Cadastros antigos de empresas, com o que cada um já recebeu"
         emptyMessage={
           cards.length === 0
-            ? "Nenhum contratante cadastrado há mais de 30 dias."
+            ? "Nenhuma empresa cadastrada há mais de 30 dias."
             : "Nenhum cadastro com esses filtros."
         }
         filters={

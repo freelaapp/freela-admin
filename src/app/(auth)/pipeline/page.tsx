@@ -24,7 +24,7 @@ export default function PipelinePage() {
     <div>
       <PageHeader
         title="Pipeline"
-        description="Funil de contratantes — do cadastro novo ao cliente fidelizado"
+        description="Funil de empresas — do cadastro novo ao cliente fidelizado"
       />
 
       <Tabs value={tab} onValueChange={setTab}>
