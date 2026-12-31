@@ -54,8 +54,8 @@ export function PlansView({ range }: { range: { from: string; to: string } }) {
     placeholderData: keepPreviousData,
     staleTime: 15000,
   });
-  // A API agrupa por plano interno: com a tabela nova valendo, o Premium antigo e os
-  // novos saem na mesma linha. Sem acesso a Assinaturas, a linha fica como hoje.
+  // Sem linha de oferta, a API pode estar juntando o Premium antigo e os novos: aí não
+  // há um preço só. Com uma linha por Premium novo, a do antigo mostra o preço dele.
   const novaActive = useOffers().data?.novaActive === true;
 
   if (isLoading && !data) {
@@ -75,6 +75,8 @@ export function PlansView({ range }: { range: { from: string; to: string } }) {
       </div>
     );
   }
+
+  const hasOfferRows = data.storesByPlan.some((p) => p.display);
 
   // Nome do plano: o da oferta; nos planos de hoje, o rótulo do admin ("Premium" mesmo
   // com a API antiga). Linha sem nome usa o da tabela "Lojas em cada plano".
@@ -167,7 +169,7 @@ export function PlansView({ range }: { range: { from: string; to: string } }) {
                   <td className="py-2 pr-3 font-medium">{planLabel(p.planCode, p)}</td>
                   <td className="py-2 pr-3 tabular-nums">
                     {p.display?.priceLabel ??
-                      (novaActive && p.planCode === "ENTERPRISE"
+                      (novaActive && !hasOfferRows && p.planCode === "ENTERPRISE"
                         ? "Vários preços (ver Assinaturas)"
                         : formatBrl(p.monthlyPriceInCents))}
                   </td>

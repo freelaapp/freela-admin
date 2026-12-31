@@ -118,9 +118,9 @@ describe("PlansView: planos novos", () => {
 });
 
 describe("PlansView: Premium antigo e novos na mesma linha", () => {
-  function renderView() {
+  function renderView(data: unknown = DATA) {
     cleanup();
-    getPlansFinance.mockResolvedValue(DATA);
+    getPlansFinance.mockResolvedValue(data);
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
@@ -134,6 +134,19 @@ describe("PlansView: Premium antigo e novos na mesma linha", () => {
     renderView();
     expect(await screen.findByText("Vários preços (ver Assinaturas)")).toBeInTheDocument();
     expect(screen.queryByRole("cell", { name: /299,00/ })).not.toBeInTheDocument();
+  });
+
+  it("uma linha por Premium novo: a do Premium antigo volta a mostrar o preço dele", async () => {
+    getOffers.mockResolvedValue({ novaActive: true, offers: [] });
+    renderView({
+      ...DATA,
+      storesByPlan: [
+        ...DATA.storesByPlan,
+        { planCode: "PREMIUM_15", planName: "Premium 15", monthlyPriceInCents: 14990, display: { name: "Premium 15", priceLabel: "R$ 149,90 a cada 30 dias" }, stores: 1, active: 1, pastDue: 0, suspended: 0, cancelled: 0 },
+      ],
+    });
+    expect(await screen.findByRole("cell", { name: /299,00/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Vários preços/)).not.toBeInTheDocument();
   });
 
   it("sem acesso a Assinaturas (403): o preço de hoje, sem aviso de erro", async () => {
