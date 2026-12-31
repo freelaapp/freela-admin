@@ -713,13 +713,15 @@ export function prestartNoReplyView(
   };
 }
 
-/** "Já chamamos João e Carla, até 13h30." ou "Não há suplente." (sem hora: a chamada acabou). */
+/** "Já chamamos João e Carla, até 13h30.", "…mas a chamada já acabou." ou "Não há suplente." */
 function calledSentence(call: SupportCaseReserveCall | null, shift?: VacancyShift): string {
   if (!call) return "Não há suplente.";
   const names =
     call.offeredTo.length > 1
       ? `${call.offeredTo.slice(0, -1).join(", ")} e ${call.offeredTo.at(-1)}`
       : call.offeredTo[0];
+  // `FILLED`, `EXHAUSTED` ou `CANCELLED`: ninguém mais vem, e a equipe não pode ficar esperando.
+  if (call.status !== "OPEN") return `Chamamos ${names}, mas a chamada já acabou.`;
   const until = call.expiresAt ? `, até ${hourLabel(new Date(call.expiresAt), shift)}` : "";
   return `Já chamamos ${names}${until}.`;
 }

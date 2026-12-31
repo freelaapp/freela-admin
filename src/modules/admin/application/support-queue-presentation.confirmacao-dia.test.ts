@@ -134,10 +134,14 @@ describe("fluxo da vaga: quem já foi chamado e o telefone de quem chamar (campo
     );
   });
 
-  it("a chamada já acabou: sem hora", () => {
-    expect(summary({ call: call(["João Lima", "Carla Dias"], null, "EXHAUSTED") })).toBe(
-      `${START} Já chamamos João Lima e Carla Dias. ${PHONE}`,
+  it.each(["EXHAUSTED", "FILLED", "CANCELLED"])("a chamada acabou (%s): diz que acabou, sem hora", (status) => {
+    expect(summary({ call: call(["João Lima", "Carla Dias"], null, status) })).toBe(
+      `${START} Chamamos João Lima e Carla Dias, mas a chamada já acabou. ${PHONE}`,
     );
+  });
+
+  it("chamada aberta com o prazo vencido e ainda não fechada: sem hora", () => {
+    expect(summary({ call: call(["João Lima"], null) })).toBe(`${START} Já chamamos João Lima. ${PHONE}`);
   });
 
   it("sem telefone no cadastro: diz, em vez de mostrar um traço", () => {
