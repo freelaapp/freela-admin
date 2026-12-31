@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useConsultantAuth } from "@/modules/consultant/application/use-consultant-auth";
+import { BrandLogo } from "@/components/shared/brand-logo";
 
 export default function ConsultorAppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -51,9 +52,7 @@ export default function ConsultorAppLayout({ children }: { children: React.React
           uma linha própria, de largura inteira (`order-last w-full`). A partir de `sm` volta
           para a mesma linha, entre o logo e o Sair. */}
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1 bg-[#1d1d1b] px-4 py-2 text-white sm:h-16 sm:flex-nowrap sm:gap-4 sm:py-0 lg:px-6">
-        <span className="shrink-0 text-base font-bold tracking-tight sm:text-lg">
-          FREELA <span className="text-[#eca826]">CONSULTOR</span>
-        </span>
+        <BrandLogo fundo="escuro" rotulo="Consultor" />
         {showNav && (
           <nav className="order-last flex w-full items-center gap-1 sm:order-none sm:ml-6 sm:w-auto sm:min-w-0 sm:overflow-x-auto">
             <NavLink

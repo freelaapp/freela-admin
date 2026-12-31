@@ -73,6 +73,7 @@ import {
   type NavItem,
 } from "@/modules/shared/domain/products";
 import { CASES_PERMISSIONS } from "@/modules/auth/domain/permissions";
+import { BrandLogo } from "@/components/shared/brand-logo";
 
 /**
  * Nav da vertical de SERVIÇOS (as rotas ficam na raiz por retrocompatibilidade).
@@ -300,9 +301,7 @@ export function AdminLayout({
       >
         {/* Logo */}
         <div className="flex items-center gap-2 px-6 h-16 border-b border-[#333333]">
-          <span className="text-lg font-bold text-white tracking-tight">
-            FREELA
-          </span>
+          <BrandLogo fundo="escuro" />
           <span className="text-xs font-medium text-[#eca826] bg-[#eca826]/10 px-1.5 py-0.5 rounded">
             {activeProduct.badge}
           </span>
