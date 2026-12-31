@@ -180,8 +180,8 @@ function QuemIndicou({ kind }: { kind?: ReferralItem["referrerKind"] }) {
   if (!kind || kind === "DESCONHECIDO") return null;
   const map = {
     FREELANCER: { label: "Freelancer", cls: "bg-blue-100 text-blue-700" },
-    CONTRATANTE: { label: "Contratante", cls: "bg-purple-100 text-purple-700" },
-    AMBOS: { label: "Freelancer e contratante", cls: "bg-neutral-200 text-neutral-700" },
+    CONTRATANTE: { label: "Empresa", cls: "bg-purple-100 text-purple-700" },
+    AMBOS: { label: "Freelancer e empresa", cls: "bg-neutral-200 text-neutral-700" },
   } as const;
   const { label, cls } = map[kind];
   return (
@@ -299,7 +299,7 @@ export default function IndicacoesPage() {
           </span>
         ) : (
           <span className="text-sm">
-            Indicou {row.referral?.referred?.profile?.name ?? "contratante"}
+            Indicou {row.referral?.referred?.profile?.name ?? "empresa"}
           </span>
         ),
     },
@@ -454,7 +454,7 @@ export default function IndicacoesPage() {
     <div>
       <PageHeader
         title="Indicações"
-        description="Programa Indique e Ganhe — freelancer OU contratante traz um contratante EMPRESA (bar/restaurante) e recebe quando ele contrata. Indicado que se cadastra como freelancer ou como contratante Em Casa não conta."
+        description="Programa Indique e Ganhe — freelancer OU empresa traz uma empresa de bares e restaurantes e recebe quando ela contrata. Indicado que se cadastra como freelancer ou no Freela em Casa não conta."
       />
 
       <ReferralFunnelSection

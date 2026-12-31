@@ -12,7 +12,7 @@ const TYPE_CASES: Array<[Pick<RegistrationItem, "persona" | "module">, string]> 
   [{ persona: "contractor", module: "bars-restaurants" }, "Empresa"],
   [{ persona: "contractor", module: "home-services" }, "Casa"],
   [{ persona: "contractor", module: "freela-em-casa" }, "Casa"],
-  [{ persona: "contractor", module: null }, "Contratante"],
+  [{ persona: "contractor", module: null }, "Empresa"],
   [{ persona: null, module: null }, "—"],
 ];
 

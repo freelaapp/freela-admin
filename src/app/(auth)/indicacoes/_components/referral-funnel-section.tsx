@@ -185,7 +185,7 @@ export function ReferralFunnelSection({
             value={num(m?.vacancies.total)}
             hints={
               m && [
-                `de ${num(m.vacancies.contractors)} contratantes`,
+                `de ${num(m.vacancies.contractors)} empresas`,
                 `Empresa ${num(m.vacancies.byModule["bars-restaurants"])} · Casa ${num(m.vacancies.byModule["home-services"])}`,
               ]
             }

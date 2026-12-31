@@ -37,11 +37,11 @@ describe("Novo cadastro (consultor) — Freela em Casa encerrado", () => {
 
   it("contratante não oferece mais 'Serviços (Freela em Casa)' e nasce como empresa", async () => {
     renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Contratante" }));
+    fireEvent.click(screen.getByRole("button", { name: "Empresa" }));
 
     expect(screen.queryByText(/Freela em Casa/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
-    expect(screen.getByText(/Contratante = empresa \(bar ou restaurante\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Empresa = bar ou restaurante/)).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Nome completo"), { target: { value: "Bar do Zé" } });
     fireEvent.change(screen.getByLabelText("Telefone (WhatsApp)"), { target: { value: "85 99999-8888" } });

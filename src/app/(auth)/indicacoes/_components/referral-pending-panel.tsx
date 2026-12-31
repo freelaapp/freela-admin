@@ -9,7 +9,7 @@ const KIND_PLURAL = {
   EMPRESA: "viraram empresa",
   SEM_PERFIL: "só criaram o login",
   FREELANCER: "viraram freelancer",
-  CASA: "viraram contratante Em Casa",
+  CASA: "viraram cadastro Em Casa",
 } as const;
 
 /**

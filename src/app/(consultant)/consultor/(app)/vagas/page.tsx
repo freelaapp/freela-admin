@@ -87,7 +87,7 @@ export default function ConsultorVagasPage() {
     <div>
       <PageHeader
         title="Vagas dos meus clientes"
-        description="Acompanhe as vagas abertas, candidaturas e contratações dos contratantes que você cadastrou"
+        description="Acompanhe as vagas abertas, candidaturas e contratações das empresas que você cadastrou"
       />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
@@ -179,7 +179,7 @@ function VacancyCard({
   closed?: boolean;
   onViewCandidacies?: () => void;
 }) {
-  const contractor = v.contractorCompanyName || v.contractorName || "Contratante";
+  const contractor = v.contractorCompanyName || v.contractorName || "Empresa";
   const job = v.job;
 
   return (

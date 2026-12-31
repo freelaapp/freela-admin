@@ -5,7 +5,7 @@ export function registrationTypeLabel(item: Pick<RegistrationItem, "persona" | "
   if (item.persona === "contractor") {
     if (item.module === "home-services" || item.module === "freela-em-casa") return "Casa";
     if (item.module === "bars-restaurants") return "Empresa";
-    return "Contratante";
+    return "Empresa";
   }
   return "—";
 }

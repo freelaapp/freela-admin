@@ -111,7 +111,7 @@ describe("Meus cadastros (consultor)", () => {
     renderPage();
     await screen.findAllByText("Bar do Zé");
 
-    fireEvent.click(screen.getByRole("radio", { name: "Contratantes" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Empresas" }));
 
     await waitFor(() =>
       expect(api.listRegistrationsApi).toHaveBeenLastCalledWith({

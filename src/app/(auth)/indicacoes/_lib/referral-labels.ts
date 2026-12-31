@@ -82,7 +82,7 @@ export const PENDING_REASON: Record<
   NAO_E_EMPRESA: {
     label: "Não é empresa — não conta",
     detail:
-      "A conta virou freelancer ou contratante Em Casa. O programa só paga quando quem chega é empresa (bar/restaurante).",
+      "A conta virou freelancer ou cadastro do Freela em Casa. O programa só paga quando quem chega é empresa (bar/restaurante).",
     tone: "dead",
   },
   PRAZO_ENCERRADO: {
@@ -177,7 +177,7 @@ const REJECTION_LABEL: Record<string, string> = {
   INDICADO_NAO_E_CONTRATANTE_EMPRESA: "Indicado não é empresa",
   INDICADOR_NAO_E_FREELANCER: "Quem indicou não era freelancer (regra antiga)",
   INDICADOR_SEM_CADASTRO_DE_FREELANCER_NEM_CONTRATANTE:
-    "Quem indicou não tem cadastro de freelancer nem de contratante",
+    "Quem indicou não tem cadastro de freelancer nem de empresa",
 };
 
 export function rejectionLabel(reason: string | null | undefined): string {

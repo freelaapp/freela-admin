@@ -169,14 +169,14 @@ export default function ConsultorCadastrarPage() {
               Freelancer
             </TypeButton>
             <TypeButton active={persona === "contractor"} onClick={() => setPersona("contractor")}>
-              Contratante
+              Empresa
             </TypeButton>
           </div>
         </div>
 
         {persona === "contractor" && (
           <p className="text-xs text-[#737373]">
-            Contratante = empresa (bar ou restaurante) que vai publicar vagas.
+            Empresa = bar ou restaurante que vai publicar vagas.
           </p>
         )}
 

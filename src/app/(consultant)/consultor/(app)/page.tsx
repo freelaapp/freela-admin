@@ -27,7 +27,7 @@ const SEARCH_DEBOUNCE_MS = 300;
 const TYPE_OPTIONS: ChoicePillOption<RegistrationTypeFilter>[] = [
   { value: "all", label: "Todos" },
   { value: "freelancer", label: "Freelancers" },
-  { value: "contractor", label: "Contratantes" },
+  { value: "contractor", label: "Empresas" },
 ];
 
 function StatusPill({ status }: { status: RegistrationItem["status"] }) {
@@ -102,7 +102,7 @@ export default function ConsultorDashboardPage() {
     <div>
       <PageHeader
         title="Meus cadastros"
-        description="Freelancers e contratantes que você trouxe"
+        description="Freelancers e empresas que você trouxe"
         action={<NewRegistrationButton />}
       />
 
@@ -114,13 +114,13 @@ export default function ConsultorDashboardPage() {
             title="Empresas"
             value={String(totals.contractors)}
             icon={Building2}
-            help="Contratantes do Freela Empresas e do Freela em Casa."
+            help="Contas do Freela Empresas e do Freela em Casa."
           />
           <KpiCard
             title="Empresas com vaga"
             value={String(totals.contractorsWithVacancy)}
             icon={Briefcase}
-            help="Contratantes que já publicaram pelo menos uma vaga."
+            help="Empresas que já publicaram pelo menos uma vaga."
           />
         </div>
       )}
