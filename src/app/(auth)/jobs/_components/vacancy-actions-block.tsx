@@ -129,7 +129,8 @@ export function VacancyActionsBlock({
                 >
                   {urgente ? "urgente" : "atenção"}
                 </span>
-                <span className="min-w-0 flex-1 font-medium text-[#1d1d1b]">{acao.label}</span>
+                {/* No celular o rótulo ocupa a linha inteira e o botão desce: lado a lado, o texto quebrava palavra por palavra. */}
+                <span className="min-w-0 basis-full font-medium text-[#1d1d1b] sm:basis-0 sm:flex-1">{acao.label}</span>
                 <Botao
                   acao={acao}
                   freelancerTelefone={freelancerTelefone}

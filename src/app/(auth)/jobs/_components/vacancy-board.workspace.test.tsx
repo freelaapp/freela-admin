@@ -123,6 +123,12 @@ describe("painel com a área de trabalho do suporte", () => {
     expect(screen.getAllByText("telefone indisponível").length).toBeGreaterThan(0);
   });
 
+  it("a busca do painel acha a função com ou sem acento", () => {
+    renderBoard([vaga({ cargo: "Garçom/Garçonete" })]);
+    fireEvent.change(screen.getByPlaceholderText("Buscar vaga, estabelecimento, freela…"), { target: { value: "garcom" } });
+    expect(screen.getAllByText(/Garçom\/Garçonete/).length).toBeGreaterThan(0);
+  });
+
   it("acusa no banner vermelho a ação crítica que ainda não foi feita", () => {
     renderBoard();
     const banner = screen.getByRole("alert");

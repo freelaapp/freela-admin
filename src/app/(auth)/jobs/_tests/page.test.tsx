@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   avulsa: null as VacancyItem | null,
   vacancies: undefined as VacancyItem[] | undefined,
   isSuperAdmin: false,
+  roles: [] as { slug: string; name: string; aliases?: string[] }[],
   contactIds: [] as (string | undefined)[],
   contact: undefined as { contactPhone: string; contactEmail: string | null; contactName: string | null } | undefined,
   contactError: false,
@@ -19,7 +20,7 @@ const state = vi.hoisted(() => ({
   retryContacts: vi.fn(),
   outreachFalhou: false,
   retryOutreach: vi.fn(),
-  boardRows: [] as { contratanteTelefone?: string | null; contratanteTelefoneEstado?: string | null }[],
+  boardRows: [] as { cargo?: string; contratanteTelefone?: string | null; contratanteTelefoneEstado?: string | null }[],
 }));
 const { mutation } = vi.hoisted(() => ({
   mutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -64,7 +65,7 @@ vi.mock("@/modules/admin/application/use-vacancy-reserves", async (importOrigina
   ...(await importOriginal<object>()),
   useVacancyReserves: () => ({ data: undefined }),
 }));
-vi.mock("@/modules/admin/application/use-admin-catalog", () => ({ useCatalogRoles: () => ({ data: [] }) }));
+vi.mock("@/modules/admin/application/use-admin-catalog", () => ({ useCatalogRoles: () => ({ data: state.roles }) }));
 vi.mock("@/modules/admin/application/use-vacancy-feedbacks", () => ({
   useVacancyFeedbacks: () => ({ data: [], isLoading: false }),
 }));
@@ -221,6 +222,19 @@ describe("Vagas Empresa — modal 'Detalhes da vaga'", () => {
     fireEvent.click(screen.getAllByTitle("Ver")[0]);
     expect(state.contactIds.filter(Boolean)).toContain("c1");
     expect(screen.getAllByRole("link", { name: /bar@exemplo.com/ })[0]).toHaveAttribute("href", "mailto:bar@exemplo.com");
+  });
+
+  it("a função aparece pelo nome do catálogo, no painel e nos detalhes, e não pelo código", () => {
+    state.roles = [{ slug: "garcom", name: "Garçom/Garçonete" }];
+    state.vacancies = [vaga({ serviceType: "garcom" })];
+    render(ui());
+    expect(state.boardRows[0]).toMatchObject({ cargo: "Garçom/Garçonete" });
+    abrirTabela();
+    fireEvent.click(screen.getAllByTitle("Ver")[0]);
+    const resumo = screen.getByTestId("resumo-vaga");
+    expect(resumo).toHaveTextContent("Garçom/Garçonete");
+    expect(resumo).not.toHaveTextContent("garcom");
+    state.roles = [];
   });
 
   it("o contato falhou: não passa por 'sem telefone', e dá para tentar de novo", () => {

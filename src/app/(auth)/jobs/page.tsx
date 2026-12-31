@@ -1175,7 +1175,7 @@ export default function JobsPage() {
           // Residual API-6: "Desfazer início automático" (a rota exige JOBS, como esta tela).
           undoAutoStartVacancyId: hasPermission?.("JOBS") === true ? modalDetalhes.raw.id : undefined,
           vacancy: {
-            role: modalDetalhes.cargo,
+            role: cargoLabel(modalDetalhes.cargo),
             company: modalDetalhes.empresa,
             when: `${modalDetalhes.data} · ${modalDetalhes.horario}`,
             address: modalDetalhes.cidade !== "N/A" ? modalDetalhes.cidade : null,
@@ -1210,7 +1210,7 @@ export default function JobsPage() {
       }
       // O "zoom" do candidato (foto clicada) mostra o trabalho junto com a pessoa.
       vacancy={{
-        role: modalDetalhes.cargo,
+        role: cargoLabel(modalDetalhes.cargo),
         company: modalDetalhes.empresa,
         when: `${modalDetalhes.data} · ${modalDetalhes.horario}`,
         address: modalDetalhes.cidade !== "N/A" ? modalDetalhes.cidade : null,
@@ -1229,7 +1229,7 @@ export default function JobsPage() {
             company={modalDetalhes.empresa}
             billingMode={contactOf(modalDetalhes.raw.contractorId)?.billingMode}
             valueLabel={modalDetalhes.valor}
-            subtitle={`${modalDetalhes.cargo} · ${modalDetalhes.data}, ${modalDetalhes.horario}`}
+            subtitle={`${cargoLabel(modalDetalhes.cargo)} · ${modalDetalhes.data}, ${modalDetalhes.horario}`}
             choose={chooseFlow}
           />
         ) : undefined
@@ -1438,7 +1438,7 @@ export default function JobsPage() {
             bucket: r.bucket,
             empresa: r.empresa,
             grandesRedes: r.grandesRedes,
-            cargo: r.cargo,
+            cargo: cargoLabel(r.cargo),
             cidade: r.cidade,
             candidatos: r.candidatos,
             // Já formatados aqui: o painel não faz conta nem formata data, para
@@ -1716,7 +1716,7 @@ export default function JobsPage() {
                   <GrandesRedesBadge isGrandesRedes={modalDetalhes.grandesRedes} className="ml-2 align-middle" />
                   <span className="font-normal text-[#737373]">
                     {" · "}
-                    {modalDetalhes.cargo}
+                    {cargoLabel(modalDetalhes.cargo)}
                     {" · "}
                     {modalDetalhes.data}
                     {" · "}
@@ -1814,7 +1814,7 @@ export default function JobsPage() {
                     null
                   }
                   contexto={{
-                    cargo: modalDetalhes.cargo,
+                    cargo: cargoLabel(modalDetalhes.cargo),
                     empresa: modalDetalhes.empresa,
                     data: modalDetalhes.data,
                     turno: modalDetalhes.horario,
@@ -1908,7 +1908,7 @@ export default function JobsPage() {
                 </div>
                 <div className="bg-[#f7f7f7] rounded-lg p-3">
                   <p className="text-[#737373]">Cargo</p>
-                  <p className="font-semibold text-[#1d1d1b]">{modalDetalhes.cargo}</p>
+                  <p className="font-semibold text-[#1d1d1b]">{cargoLabel(modalDetalhes.cargo)}</p>
                 </div>
                 <div className="bg-[#f7f7f7] rounded-lg p-3">
                   <p className="text-[#737373]">Quantidade</p>
@@ -2292,7 +2292,7 @@ export default function JobsPage() {
                 <p className="text-[#737373] text-xs uppercase tracking-wide">Vaga</p>
                 <p className="font-semibold text-[#1d1d1b]">{cancelTarget.empresa}</p>
                 <p className="text-xs text-[#737373]">
-                  {cancelTarget.cargo} • {cancelTarget.data} • {cancelTarget.horario}
+                  {cargoLabel(cancelTarget.cargo)} • {cancelTarget.data} • {cancelTarget.horario}
                 </p>
               </div>
               {cancelPreview.isLoading ? (

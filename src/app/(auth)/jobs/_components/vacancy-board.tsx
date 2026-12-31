@@ -432,11 +432,11 @@ export function presencaSemDecisao(v: BoardVacancy): boolean {
 
 /** A vaga casa com o texto da busca do painel (cargo, empresa, cidade, id ou freelancer). Vazio casa com tudo. */
 function casaComTexto(v: BoardVacancy, texto: string): boolean {
-  const q = texto.trim().toLowerCase();
+  // Sem acento dos dois lados: "garcom" acha "Garçom/Garçonete".
+  const semAcento = (t: string) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  const q = semAcento(texto.trim());
   if (!q) return true;
-  return [v.cargo, v.empresa, v.cidade, v.id, v.freelancer ?? ""].some((campo) =>
-    campo.toLowerCase().includes(q),
-  );
+  return [v.cargo, v.empresa, v.cidade, v.id, v.freelancer ?? ""].some((campo) => semAcento(campo).includes(q));
 }
 
 /**
