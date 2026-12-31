@@ -6,6 +6,9 @@ import { describe, expect, it, vi } from "vitest";
 const getPlansFinance = vi.hoisted(() => vi.fn());
 vi.mock("@/modules/admin/infrastructure/plans-finance-api", () => ({ getPlansFinance }));
 
+const getOffers = vi.hoisted(() => vi.fn().mockResolvedValue(null));
+vi.mock("@/modules/admin/infrastructure/offers-api", () => ({ getOffers }));
+
 import { PlansView } from "./plans-view";
 
 const DATA = {
@@ -111,5 +114,32 @@ describe("PlansView: planos novos", () => {
     expect(screen.getByText(/Premium 15 · mensalidade \(1\)/)).toBeInTheDocument();
     expect(screen.getByText(/Premium 15 → Premium 50/)).toBeInTheDocument();
     expect(screen.queryByText(/PREMIUM_/)).not.toBeInTheDocument();
+  });
+});
+
+describe("PlansView: Premium antigo e novos na mesma linha", () => {
+  function renderView() {
+    cleanup();
+    getPlansFinance.mockResolvedValue(DATA);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <PlansView range={{ from: "2026-11-01", to: "2026-11-30" }} />
+      </QueryClientProvider>,
+    );
+  }
+
+  it("com a tabela nova valendo, a linha Premium não mostra um preço só", async () => {
+    getOffers.mockResolvedValue({ novaActive: true, offers: [] });
+    renderView();
+    expect(await screen.findByText("Vários preços (ver Assinaturas)")).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: /299,00/ })).not.toBeInTheDocument();
+  });
+
+  it("sem acesso a Assinaturas (403): o preço de hoje, sem aviso de erro", async () => {
+    getOffers.mockRejectedValue(new Error("403"));
+    renderView();
+    expect(await screen.findByRole("cell", { name: /299,00/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Vários preços/)).not.toBeInTheDocument();
   });
 });

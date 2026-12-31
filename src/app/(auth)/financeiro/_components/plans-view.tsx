@@ -2,6 +2,7 @@
 
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
+import { useOffers } from "@/modules/admin/application/use-admin-offers";
 import { formatBrl } from "@/modules/admin/application/invoice-presentation";
 import { planName, type PlanDisplay } from "@/modules/admin/domain/plan-display";
 import { getPlansFinance } from "@/modules/admin/infrastructure/plans-finance-api";
@@ -53,6 +54,9 @@ export function PlansView({ range }: { range: { from: string; to: string } }) {
     placeholderData: keepPreviousData,
     staleTime: 15000,
   });
+  // A API agrupa por plano interno: com a tabela nova valendo, o Premium antigo e os
+  // novos saem na mesma linha. Sem acesso a Assinaturas, a linha fica como hoje.
+  const novaActive = useOffers().data?.novaActive === true;
 
   if (isLoading && !data) {
     return (
@@ -161,7 +165,12 @@ export function PlansView({ range }: { range: { from: string; to: string } }) {
               {data.storesByPlan.map((p) => (
                 <tr key={p.planCode} className="border-t border-[#f0f0f0]">
                   <td className="py-2 pr-3 font-medium">{planLabel(p.planCode, p)}</td>
-                  <td className="py-2 pr-3 tabular-nums">{p.display?.priceLabel ?? formatBrl(p.monthlyPriceInCents)}</td>
+                  <td className="py-2 pr-3 tabular-nums">
+                    {p.display?.priceLabel ??
+                      (novaActive && p.planCode === "ENTERPRISE"
+                        ? "Vários preços (ver Assinaturas)"
+                        : formatBrl(p.monthlyPriceInCents))}
+                  </td>
                   <td className="py-2 pr-3 tabular-nums">{p.stores}</td>
                   <td className="py-2 pr-3 tabular-nums">{p.active}</td>
                   <td className="py-2 pr-3 tabular-nums">{p.pastDue}</td>
