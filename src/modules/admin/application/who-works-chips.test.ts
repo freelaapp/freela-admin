@@ -478,3 +478,24 @@ describe("fluxo da vaga: dois suplentes chamados juntos", () => {
     );
   });
 });
+
+describe("vaga congelada (ops.presence.paymentUnderReview)", () => {
+  const congelada = (agora = "20:00") => {
+    const base = comPresenca("SHIFT_ENDED_AWAITING_CONTRACTOR", {}, {}, agora);
+    return { ...base, ops: { ...base.ops, presence: { ...base.ops.presence!, paymentUnderReview: true as const } } };
+  };
+
+  it("o selo diz Congelada, que o pagamento está parado, e leva à decisão", () => {
+    const c = seloDoTitular(congelada());
+    expect(c).toMatchObject({ kind: "A_CONFIRMAR", texto: "Congelada", icone: "⚠", tone: "alert" });
+    expect(c.detalhe).toContain("ninguém disse se Maria foi. O pagamento está parado");
+    expect(c.detalhe).not.toContain("Falta a empresa");
+    expect(c.link?.href).toBe("/verificacao-servicos?job=job-1");
+  });
+
+  it("sem o campo, o selo é o de hoje", () => {
+    const c = seloDoTitular(comPresenca("SHIFT_ENDED_AWAITING_CONTRACTOR", {}, {}, "20:00"));
+    expect(c).toMatchObject({ kind: "A_CONFIRMAR", texto: "A confirmar", tone: "wait" });
+    expect(c.detalhe).toContain("Falta a empresa dizer se Maria foi.");
+  });
+});

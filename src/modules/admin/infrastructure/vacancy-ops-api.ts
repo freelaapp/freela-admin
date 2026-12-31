@@ -46,6 +46,8 @@ export interface PresenceView {
   startedAt: string | null;
   /** ISO do fim efetivo do turno, só depois que ele passou. */
   shiftEndedAt: string | null;
+  /** Vaga congelada: o pagamento está parado até alguém dizer se a pessoa foi. Ausente = não está. */
+  paymentUnderReview?: true;
 }
 
 export interface VacancyOpsSupportCase {

@@ -141,7 +141,17 @@ export function seloDoTitular(ctx: OpsContext, prestartCheck?: VacancyPrestartCh
     return { kind: "FOI", texto: "Foi", icone: "✓", tone: "ok", detalhe: passoCompareceu(ctx).text };
   }
 
-  // 4. A confirmar (o turno acabou e a empresa ainda não disse).
+  // 4. A confirmar (o turno acabou e a empresa ainda não disse). Congelada: mesma espécie, outro texto.
+  if (ops.presence?.paymentUnderReview) {
+    return {
+      kind: "A_CONFIRMAR",
+      texto: "Congelada",
+      icone: "⚠",
+      tone: "alert",
+      detalhe: `O turno acabou às ${horaBr(ctx.shift.endTime)} e ninguém disse se ${nome} foi. O pagamento está parado até alguém dizer. ${passoInicio(ctx).text}.`,
+      link: { href: ctx.reviewHref, label: "Decidir em Verificação de serviços" },
+    };
+  }
   if (stage === "SHIFT_ENDED_AWAITING_CONTRACTOR" || attStatus === "PENDING_CONTRACTOR_CONFIRMATION") {
     return {
       kind: "A_CONFIRMAR",
