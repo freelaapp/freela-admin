@@ -60,7 +60,7 @@ export default function DashboardPage() {
     <div className="min-w-0">
       <PageHeader
         title="Dashboard"
-        description="PMO FREELA — Painel Gerencial"
+        description="Freela Food — Painel Gerencial"
         action={
           <Link
             href="/dashboard/operacao"

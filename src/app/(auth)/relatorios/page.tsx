@@ -229,7 +229,7 @@ export default function RelatoriosPage() {
             )}
 
             <div className="text-center text-xs text-[#737373] pt-4 border-t border-[#e5e5e5]">
-              Freela Admin — Relatório gerado automaticamente
+              Freela Food Admin — Relatório gerado automaticamente
             </div>
           </div>
 

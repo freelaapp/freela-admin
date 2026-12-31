@@ -6,7 +6,7 @@ const LINK = "https://freelaservicos.com.br/cadastro?ref=ANDRE2K";
 describe("buildReferralShareText", () => {
   it("usa o texto aprovado com o link no fim", () => {
     expect(buildReferralShareText(LINK)).toBe(
-      "Faça seu cadastro no Freela Serviços pelo meu link: https://freelaservicos.com.br/cadastro?ref=ANDRE2K",
+      "Faça seu cadastro na Freela Food pelo meu link: https://freelaservicos.com.br/cadastro?ref=ANDRE2K",
     );
   });
 });

@@ -1,4 +1,4 @@
-export const REFERRAL_SHARE_PREFIX = "Faça seu cadastro no Freela Serviços pelo meu link:";
+export const REFERRAL_SHARE_PREFIX = "Faça seu cadastro na Freela Food pelo meu link:";
 
 export function buildReferralShareText(link: string): string {
   return `${REFERRAL_SHARE_PREFIX} ${link}`;
