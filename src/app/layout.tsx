@@ -1,22 +1,16 @@
 import type { Metadata } from "next";
-import { Geist, Poppins } from "next/font/google";
+import { Inter } from "next/font/google";
 import { Providers } from "./providers";
 import "./globals.css";
 
-const geist = Geist({
+const inter = Inter({
   subsets: ["latin"],
-  variable: "--font-sans",
-});
-
-const poppins = Poppins({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-display",
+  variable: "--font-inter",
 });
 
 export const metadata: Metadata = {
-  title: "Freela Admin — Painel Gerencial",
-  description: "Dashboard administrativo da plataforma Freela",
+  title: "Freela Food Admin",
+  description: "Dashboard administrativo da plataforma Freela Food",
 };
 
 export default function RootLayout({
@@ -25,8 +19,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR">
-      <body className={`${geist.variable} ${poppins.variable} antialiased`}>
+    <html lang="pt-BR" className={inter.variable}>
+      <body className="antialiased">
         <Providers>{children}</Providers>
       </body>
     </html>
