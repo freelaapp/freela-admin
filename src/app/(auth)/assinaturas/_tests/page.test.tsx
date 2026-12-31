@@ -719,3 +719,49 @@ describe("Assinaturas — janela da empresa na tabela nova", () => {
     expect(screen.queryByText("Vip", { ignore: "option" })).not.toBeInTheDocument();
   });
 });
+
+describe("Assinaturas — Taxas a conferir e trocas de plano", () => {
+  const FEES = {
+    items: [{ vacancyId: "v-1", reviewReason: "TO_RETURN", storeName: "Bar do Zé" }],
+    unreadable: 0,
+  };
+
+  it("API de hoje: sem abas, e a lista de taxas nem é pedida", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: "Gerenciar" });
+    await waitFor(() => expect(offersApi.getOffers).toHaveBeenCalled());
+
+    expect(screen.queryByRole("button", { name: /Taxas a conferir/ })).not.toBeInTheDocument();
+    expect(offersApi.listFeesToReview).not.toHaveBeenCalled();
+  });
+
+  it("com a tabela nova: a aba diz quantas são e abre a lista", async () => {
+    offersApi.getOffers.mockResolvedValue(OFFERS);
+    offersApi.listFeesToReview.mockResolvedValue(FEES);
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Taxas a conferir (1)" }));
+
+    expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Buscar empresa")).not.toBeInTheDocument();
+  });
+
+  it("empresa da tabela antiga: sem as trocas de plano", async () => {
+    offersApi.getOffers.mockResolvedValue(OFFERS);
+    offersApi.getOfferChanges.mockResolvedValue([]);
+    renderPage();
+    await openStore();
+
+    expect(offersApi.getOfferChanges).not.toHaveBeenCalled();
+    expect(screen.queryByText("Trocas de plano")).not.toBeInTheDocument();
+  });
+
+  it("empresa da tabela nova: com as trocas de plano", async () => {
+    useNovaStore();
+    offersApi.getOfferChanges.mockResolvedValue([]);
+    renderPage();
+    await openNovaStore();
+
+    expect(await screen.findByText("Nenhuma troca de plano registrada.")).toBeInTheDocument();
+  });
+});

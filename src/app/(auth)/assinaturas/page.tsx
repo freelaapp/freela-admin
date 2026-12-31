@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ChoicePills } from "@/components/ui/choice-pills";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
   DialogContent,
@@ -43,7 +44,7 @@ import {
   useSubscriptionMutations,
   useSubscriptions,
 } from "@/modules/admin/application/use-admin-subscriptions";
-import { useOffers } from "@/modules/admin/application/use-admin-offers";
+import { useFeesToReview, useOffers } from "@/modules/admin/application/use-admin-offers";
 import {
   PLAN_LABEL,
   assignablePlanOptions,
@@ -88,7 +89,9 @@ import {
   CardStopConfirmDialog,
   type CardGuardedAction,
 } from "./_components/card-stop-confirm-dialog";
+import { FeesToReviewTab } from "./_components/fees-to-review-tab";
 import { FixedJobTrialSection } from "./_components/fixed-job-trial-section";
+import { OfferChangesSection } from "./_components/offer-changes-section";
 import { PlanCardSection } from "./_components/plan-card-section";
 import { PlanPixSection } from "./_components/plan-pix-section";
 import { PlanPriceSection } from "./_components/plan-price-section";
@@ -245,6 +248,14 @@ export default function AssinaturasPage() {
   const meta = data?.meta;
   const columns = novaActive ? 9 : 8;
 
+  // Só com a API que tem as rotas novas. A aba aparece com a tabela nova valendo,
+  // ou se sobrou taxa para olhar depois de a chave ser desligada.
+  const fees = useFeesToReview(!!offers.data);
+  const feeCount = (fees.data?.items.length ?? 0) + (fees.data?.unreadable ?? 0);
+  const showFees = feeCount > 0 || (novaActive && (!!fees.data || fees.isError));
+  const [tab, setTab] = useState("stores");
+  const activeTab = showFees ? tab : "stores";
+
   const submitSearch = (e: React.FormEvent) => {
     e.preventDefault();
     setPage(1);
@@ -258,173 +269,193 @@ export default function AssinaturasPage() {
         description="Plano de cada empresa, cota do mês e cortesias. Toda ação fica registrada."
       />
 
-      <form onSubmit={submitSearch} className="flex flex-wrap items-end gap-3 mb-5">
-        <div className="flex-1 min-w-[220px]">
-          <Label htmlFor="busca">Buscar empresa</Label>
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
-            <Input
-              id="busca"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Nome fantasia, nome da loja ou CNPJ"
-              className="pl-9"
-            />
-          </div>
-        </div>
-        <div className="w-[190px]">
-          <Label htmlFor="plano">Plano</Label>
-          <NativeSelect
-            id="plano"
-            value={planFilter}
-            onChange={(e) => {
-              setPlanFilter(e.target.value as PlanCode | "");
-              setPage(1);
-            }}
-          >
-            <option value="">Todos</option>
-            {(Object.keys(PLAN_LABEL) as PlanCode[]).map((code) => (
-              <option key={code} value={code}>
-                {PLAN_LABEL[code]}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
-        {novaActive && (
-          <div className="w-[210px]">
-            <Label htmlFor="tabela">Tabela</Label>
-            <NativeSelect
-              id="tabela"
-              value={tableFilter}
-              onChange={(e) => {
-                setTableFilter(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">Todas</option>
-              <option value="legada_2025">{LEGACY_TABLE_LABEL}</option>
-              <option value={NOVA_PRICE_TABLE}>{NOVA_TABLE_LABEL}</option>
-            </NativeSelect>
-          </div>
+      <Tabs value={activeTab} onValueChange={setTab}>
+        {showFees && (
+          <TabsList className="mb-4 h-auto max-w-full flex-wrap">
+            <TabsTrigger value="stores" aria-pressed={activeTab === "stores"} className="min-h-10">
+              Empresas
+            </TabsTrigger>
+            <TabsTrigger value="fees" aria-pressed={activeTab === "fees"} className="min-h-10">
+              {fees.data ? `Taxas a conferir (${feeCount})` : "Taxas a conferir"}
+            </TabsTrigger>
+          </TabsList>
         )}
-        <Button type="submit" variant="secondary">
-          Filtrar
-        </Button>
-      </form>
 
-      <div className="rounded-lg border border-[#e5e5e5] bg-white overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Empresa</TableHead>
-              <TableHead>CNPJ</TableHead>
-              <TableHead>Plano</TableHead>
-              {novaActive && <TableHead>Tabela</TableHead>}
-              <TableHead>Vagas no mês</TableHead>
-              <TableHead>Ciclo até</TableHead>
-              <TableHead>Cortesia</TableHead>
-              <TableHead>Teste vaga fixa</TableHead>
-              <TableHead className="text-right">Ações</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isLoading && (
-              <TableRow>
-                <TableCell colSpan={columns} className="text-center py-10 text-neutral-500">
-                  <Loader2 className="w-4 h-4 animate-spin inline mr-2" />
-                  Carregando…
-                </TableCell>
-              </TableRow>
+        <TabsContent value="fees">
+          <FeesToReviewTab />
+        </TabsContent>
+
+        <TabsContent value="stores" className="mt-0">
+          <form onSubmit={submitSearch} className="flex flex-wrap items-end gap-3 mb-5">
+            <div className="flex-1 min-w-[220px]">
+              <Label htmlFor="busca">Buscar empresa</Label>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
+                <Input
+                  id="busca"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder="Nome fantasia, nome da loja ou CNPJ"
+                  className="pl-9"
+                />
+              </div>
+            </div>
+            <div className="w-[190px]">
+              <Label htmlFor="plano">Plano</Label>
+              <NativeSelect
+                id="plano"
+                value={planFilter}
+                onChange={(e) => {
+                  setPlanFilter(e.target.value as PlanCode | "");
+                  setPage(1);
+                }}
+              >
+                <option value="">Todos</option>
+                {(Object.keys(PLAN_LABEL) as PlanCode[]).map((code) => (
+                  <option key={code} value={code}>
+                    {PLAN_LABEL[code]}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+            {novaActive && (
+              <div className="w-[210px]">
+                <Label htmlFor="tabela">Tabela</Label>
+                <NativeSelect
+                  id="tabela"
+                  value={tableFilter}
+                  onChange={(e) => {
+                    setTableFilter(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="">Todas</option>
+                  <option value="legada_2025">{LEGACY_TABLE_LABEL}</option>
+                  <option value={NOVA_PRICE_TABLE}>{NOVA_TABLE_LABEL}</option>
+                </NativeSelect>
+              </div>
             )}
+            <Button type="submit" variant="secondary">
+              Filtrar
+            </Button>
+          </form>
 
-            {!isLoading && rows.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={columns} className="text-center py-10 text-neutral-500">
-                  Nenhuma empresa encontrada.
-                </TableCell>
-              </TableRow>
-            )}
-
-            {rows.map((row) => (
-              <TableRow key={row.storeId}>
-                <TableCell className="font-medium">
-                  {/* Nome fantasia na frente (o mesmo de Empresas, Vagas e Pipeline);
-                      o nome da loja embaixo só quando é outro. */}
-                  <StoreName row={row} />
-                </TableCell>
-                <TableCell className="tabular-nums text-neutral-600">{fmtCnpj(row.cnpj)}</TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-2">
-                    <PlanBadge code={row.planCode} offer={row} />
-                    {row.scheduledPlanCode && (
-                      <span className="text-xs text-neutral-500">
-                        → {codeName(row.scheduledPlanCode, offers.data?.offers)}
-                      </span>
-                    )}
-                    {row.feeWaiver && (
-                      <Badge variant="success" className="tabular-nums" title="Semana sem taxa: vale para turnos até essa data">
-                        {waiverBadgeLabel(row.feeWaiver)}
-                      </Badge>
-                    )}
-                  </div>
-                </TableCell>
-                {novaActive && (
-                  <TableCell className="whitespace-nowrap text-neutral-600">
-                    {priceTableLabel(row)}
-                  </TableCell>
+          <div className="rounded-lg border border-[#e5e5e5] bg-white overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Empresa</TableHead>
+                  <TableHead>CNPJ</TableHead>
+                  <TableHead>Plano</TableHead>
+                  {novaActive && <TableHead>Tabela</TableHead>}
+                  <TableHead>Vagas no mês</TableHead>
+                  <TableHead>Ciclo até</TableHead>
+                  <TableHead>Cortesia</TableHead>
+                  <TableHead>Teste vaga fixa</TableHead>
+                  <TableHead className="text-right">Ações</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {isLoading && (
+                  <TableRow>
+                    <TableCell colSpan={columns} className="text-center py-10 text-neutral-500">
+                      <Loader2 className="w-4 h-4 animate-spin inline mr-2" />
+                      Carregando…
+                    </TableCell>
+                  </TableRow>
                 )}
-                <TableCell>
-                  <QuotaCellView row={row} />
-                </TableCell>
-                <TableCell className="tabular-nums text-neutral-600">
-                  {fmtDate(row.currentPeriodEnd)}
-                </TableCell>
-                <TableCell>
-                  {row.underCourtesy ? (
-                    <Badge variant="success">até {fmtDate(row.courtesyUntil)}</Badge>
-                  ) : (
-                    <span className="text-neutral-400">—</span>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <FixedJobTrialCell trial={row.fixedJobTrial} />
-                </TableCell>
-                <TableCell className="text-right">
-                  <Button size="sm" variant="outline" onClick={() => setSelected(row)}>
-                    Gerenciar
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
 
-      {meta && meta.totalPages > 1 && (
-        <div className="flex items-center justify-between mt-4 text-sm text-neutral-600">
-          <span>
-            {meta.total} empresa(s) · página {meta.page} de {meta.totalPages}
-          </span>
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={meta.page <= 1}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              Anterior
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={meta.page >= meta.totalPages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Próxima
-            </Button>
+                {!isLoading && rows.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={columns} className="text-center py-10 text-neutral-500">
+                      Nenhuma empresa encontrada.
+                    </TableCell>
+                  </TableRow>
+                )}
+
+                {rows.map((row) => (
+                  <TableRow key={row.storeId}>
+                    <TableCell className="font-medium">
+                      {/* Nome fantasia na frente (o mesmo de Empresas, Vagas e Pipeline);
+                          o nome da loja embaixo só quando é outro. */}
+                      <StoreName row={row} />
+                    </TableCell>
+                    <TableCell className="tabular-nums text-neutral-600">{fmtCnpj(row.cnpj)}</TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <PlanBadge code={row.planCode} offer={row} />
+                        {row.scheduledPlanCode && (
+                          <span className="text-xs text-neutral-500">
+                            → {codeName(row.scheduledPlanCode, offers.data?.offers)}
+                          </span>
+                        )}
+                        {row.feeWaiver && (
+                          <Badge variant="success" className="tabular-nums" title="Semana sem taxa: vale para turnos até essa data">
+                            {waiverBadgeLabel(row.feeWaiver)}
+                          </Badge>
+                        )}
+                      </div>
+                    </TableCell>
+                    {novaActive && (
+                      <TableCell className="whitespace-nowrap text-neutral-600">
+                        {priceTableLabel(row)}
+                      </TableCell>
+                    )}
+                    <TableCell>
+                      <QuotaCellView row={row} />
+                    </TableCell>
+                    <TableCell className="tabular-nums text-neutral-600">
+                      {fmtDate(row.currentPeriodEnd)}
+                    </TableCell>
+                    <TableCell>
+                      {row.underCourtesy ? (
+                        <Badge variant="success">até {fmtDate(row.courtesyUntil)}</Badge>
+                      ) : (
+                        <span className="text-neutral-400">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <FixedJobTrialCell trial={row.fixedJobTrial} />
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button size="sm" variant="outline" onClick={() => setSelected(row)}>
+                        Gerenciar
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           </div>
-        </div>
-      )}
+
+          {meta && meta.totalPages > 1 && (
+            <div className="flex items-center justify-between mt-4 text-sm text-neutral-600">
+              <span>
+                {meta.total} empresa(s) · página {meta.page} de {meta.totalPages}
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={meta.page <= 1}
+                  onClick={() => setPage((p) => p - 1)}
+                >
+                  Anterior
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={meta.page >= meta.totalPages}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  Próxima
+                </Button>
+              </div>
+            </div>
+          )}
+
+        </TabsContent>
+      </Tabs>
 
       <ManageDialog row={selected} onClose={() => setSelected(null)} />
     </div>
@@ -915,6 +946,8 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
               </div>
               )}
             </section>
+
+            {nova && <OfferChangesSection key={`offers-${row.storeId}`} storeId={row.storeId} />}
 
             {/* ── Histórico ─────────────────────────────────────── */}
             <section className="border-t border-neutral-200 pt-5">
