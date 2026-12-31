@@ -64,6 +64,7 @@ import {
   type ProviderHealth,
   type SchedulerHealth,
 } from "@/modules/admin/infrastructure/system-health-api";
+import { formatRating } from "@/lib/rating";
 import { jobIdFromSearch } from "./job-deep-link";
 
 const PROVIDER_LABEL: Record<string, string> = {
@@ -674,7 +675,7 @@ export default function VerificacaoServicosPage() {
               <p className="text-3xl font-bold tabular-nums text-[#1d1d1b]" style={{ fontFamily: "var(--font-display)" }}>
                 {dados.systemScore.avg30d === null || dados.systemScore.avg30d === undefined
                   ? "—"
-                  : dados.systemScore.avg30d.toFixed(1)}
+                  : formatRating(dados.systemScore.avg30d)}
                 <span className="ml-1 text-base font-normal text-[#737373]">/ 5</span>
               </p>
               <p className="text-sm text-[#737373]">

@@ -1,3 +1,4 @@
+import { formatCents } from "@/lib/money";
 import type { AdminMetrics, ContractorItem } from "../infrastructure/admin-api";
 import type { FreelancersReport } from "../infrastructure/admin-lists-api";
 
@@ -23,7 +24,6 @@ interface Sources {
 }
 
 const NA = "N/A";
-const brl = (cents: number) => `R$ ${(cents / 100).toFixed(2)}`;
 
 const WHOLE_BASE = "Estes números agora contam a base inteira. Antes contavam só os 500 cadastros mais novos.";
 const count = (n: number) => n.toLocaleString("pt-BR");
@@ -57,7 +57,7 @@ export function buildGeneralReport(
               { label: "Vagas Abertas (só Bares & Restaurantes)", value: String(metrics.openVacancies) },
               { label: "Jobs Concluídos (só Bares & Restaurantes)", value: String(metrics.completedJobs) },
               { label: "Total Usuários (global)", value: String(metrics.totalUsers) },
-              { label: "Faturamento bruto (global, acumulado)", value: brl(metrics.totalRevenue) },
+              { label: "Faturamento bruto (global, acumulado)", value: formatCents(metrics.totalRevenue) },
             ],
           }
         : null;
@@ -96,7 +96,7 @@ export function buildGeneralReport(
                   c.companyName || c.contactName || NA,
                   c.city || NA,
                   String(c.jobs),
-                  c.ticketMedio ? brl(c.ticketMedio) : NA,
+                  c.ticketMedio ? formatCents(c.ticketMedio) : NA,
                 ]),
             },
           }
@@ -157,7 +157,7 @@ export function buildGeneralReport(
           { label: "Jobs Cancelados", value: String(metrics.cancelledJobs) },
           {
             label: "Taxa de cancelamento de vagas",
-            value: total > 0 ? `${((metrics.cancelledVacancies / total) * 100).toFixed(1)}%` : NA,
+            value: total > 0 ? `${((metrics.cancelledVacancies / total) * 100).toFixed(1).replace(".", ",")}%` : NA,
             note: "canceladas ÷ (abertas + fechadas + canceladas)",
           },
         ],

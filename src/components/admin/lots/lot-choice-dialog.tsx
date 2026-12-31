@@ -33,6 +33,7 @@ import {
 } from "@/modules/admin/application/lot-choice-presentation";
 import { askText } from "@/modules/admin/application/lot-lines-presentation";
 import type { LotChoiceResult } from "@/modules/admin/infrastructure/lot-choice-api";
+import { formatRating } from "@/lib/rating";
 
 /**
  * A4: "Escolher pelo lote". O admin marca quem entra numa função e confirma. Ação de escrita:
@@ -226,7 +227,7 @@ export function LotChoiceDialog({
                                 )}
                                 <span className="block text-xs text-[#737373]">
                                   {c.provider.completedServices} serviços
-                                  {c.provider.averageRating !== null ? ` · nota ${c.provider.averageRating.toFixed(1)}` : ""}
+                                  {c.provider.averageRating !== null ? ` · nota ${formatRating(c.provider.averageRating)}` : ""}
                                   {c.lastAskOutcome === "NO_ANSWER" ? " · não respondeu antes" : ""}
                                 </span>
                                 {why && <span className="block text-xs text-[#8a5a00]">{why}</span>}

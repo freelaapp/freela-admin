@@ -16,6 +16,7 @@ import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-canc
 import type { ContractorItem } from "@/modules/admin/infrastructure/admin-api";
 import type { ContractorSaveLocation } from "@/modules/admin/infrastructure/address-review-api";
 import { formatPhoneMask } from "@/modules/consultant/application/phone-mask";
+import { formatCents } from "@/lib/money";
 import { resolveContactPhoneForSave } from "../_lib/contact-phone";
 import { cepError as cepErrorOf, formatCepMask } from "../_lib/cep";
 import { LocationSaveResult } from "./location-save-result";
@@ -66,7 +67,7 @@ export function EditContractorPanel({
   const [contactPhoneError, setContactPhoneError] = useState<string | null>(null);
   const [cepError, setCepError] = useState<string | null>(null);
   const [savedLocation, setSavedLocation] = useState<ContractorSaveLocation | null>(null);
-  const ticket = contractor.ticketMedio ? `R$ ${(contractor.ticketMedio / 100).toFixed(2)}` : "N/A";
+  const ticket = contractor.ticketMedio ? formatCents(contractor.ticketMedio) : "N/A";
 
   const handleSaveEdit = async () => {
     // Contato só vai quando mudou — e aí precisa passar na régua BR (fixo aceito).

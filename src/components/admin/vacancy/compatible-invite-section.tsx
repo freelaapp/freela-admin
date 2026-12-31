@@ -12,6 +12,7 @@ import {
 } from "@/modules/admin/application/use-vacancy-outreach";
 import type { CompatibleInviteResult } from "@/modules/admin/infrastructure/vacancy-outreach-api";
 import { releaseTargetOfRow } from "@/modules/admin/application/rotation-presentation";
+import { formatRating } from "@/lib/rating";
 import { RotationBadgeLine, isRotationBlocked } from "./rotation-badge";
 import { RotationReleaseHost, type RotationReleaseRequest } from "./rotation-release-host";
 
@@ -168,7 +169,7 @@ export function CompatibleInviteSection({
                           {c.averageRating != null && (
                             <span className="inline-flex items-center gap-0.5">
                               <Star className="h-3 w-3 fill-[#eca826] text-[#eca826]" />
-                              {c.averageRating.toFixed(1)}
+                              {formatRating(c.averageRating)}
                             </span>
                           )}
                           <span>

@@ -66,6 +66,7 @@ import {
   termsAcceptanceLine,
 } from "@/modules/admin/application/contractor-terms-presentation";
 import { GrandesRedesBadge } from "@/components/shared/grandes-redes-badge";
+import { formatRating } from "@/lib/rating";
 import { ContractorDetail } from "./_components/contractor-detail";
 import { OpenVacancy } from "./_components/open-vacancy";
 
@@ -234,7 +235,7 @@ export default function EmpresasPage() {
       accessor: (row) => (
         <span className="inline-flex items-center gap-1 text-sm">
           <Star aria-hidden="true" className="w-3.5 h-3.5 text-[#eca826] fill-[#eca826]" />
-          {row.avaliacao ? row.avaliacao.toFixed(1) : "—"}
+          {row.avaliacao ? formatRating(row.avaliacao) : "—"}
         </span>
       ),
     },
@@ -344,7 +345,7 @@ export default function EmpresasPage() {
                 </div>
                 <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                   <Star className="w-4 h-4 text-[#eca826]" />
-                  {full.avaliacao ? `${full.avaliacao.toFixed(1)} / 5.0` : "—"}
+                  {full.avaliacao ? `${formatRating(full.avaliacao)} / 5,0` : "—"}
                 </div>
               </div>
               <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">

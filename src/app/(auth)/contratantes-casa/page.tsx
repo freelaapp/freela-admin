@@ -26,6 +26,7 @@ import { SignupOriginBadges } from "@/components/admin/signup-origin-badges";
 import { formatInstantDate } from "@/lib/date.utils";
 import { formatPhoneBr } from "@/lib/utils";
 import { downloadCsv } from "@/lib/csv";
+import { formatRating } from "@/lib/rating";
 
 function fullAddress(c: CasaContractorItem): string {
   const line = [c.street, c.number].filter(Boolean).join(", ");
@@ -93,7 +94,7 @@ export default function ContratantesCasaPage() {
       c.uf ?? "",
       fullAddress(c),
       formatSignupOrigin(c),
-      c.rating != null ? c.rating.toFixed(1).replace(".", ",") : "",
+      c.rating != null ? formatRating(c.rating) : "",
       c.isActive ? "Ativo" : "Inativo",
       c.createdAt ? formatInstantDate(c.createdAt) : "",
     ]);
@@ -142,7 +143,7 @@ export default function ContratantesCasaPage() {
       accessor: (row: Row) => (
         <span className="inline-flex items-center gap-1 text-sm">
           <Star className="w-3.5 h-3.5 text-[#eca826] fill-[#eca826]" />
-          {row.avaliacao > 0 ? row.avaliacao.toFixed(1) : "—"}
+          {row.avaliacao > 0 ? formatRating(row.avaliacao) : "—"}
         </span>
       ),
     },
@@ -256,7 +257,7 @@ export default function ContratantesCasaPage() {
                   </div>
                   <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                     <Star className="w-4 h-4 text-[#eca826]" />
-                    {selected.avaliacao > 0 ? `${selected.avaliacao.toFixed(1)} / 5.0` : "—"}
+                    {selected.avaliacao > 0 ? `${formatRating(selected.avaliacao)} / 5,0` : "—"}
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">

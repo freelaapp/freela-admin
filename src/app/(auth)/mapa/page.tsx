@@ -42,6 +42,7 @@ import { SupportSendDialog } from "../jobs/_components/support-send-dialog";
 import { whatsappLink } from "../jobs/_components/support-messages";
 import { LeafletMap } from "./_components/leaflet-map";
 import { VacancyClockNote } from "@/lib/vacancy-clock-context";
+import { formatRating } from "@/lib/rating";
 
 /**
  * Mapa (pedido do Diego, 27/11/2026): as vagas do dia no mapa, com titular, suplentes e os
@@ -474,7 +475,7 @@ export default function MapaPage() {
                   <div className="truncate font-semibold">{p.name ?? "Freelancer"}</div>
                   <div className="flex items-center gap-1 text-xs text-[#64748B]">
                     <Star className="h-3 w-3 text-amber-500" />
-                    {p.averageRating !== null ? `${p.averageRating.toFixed(1)} (${p.totalRatings})` : "sem avaliações"}
+                    {p.averageRating !== null ? `${formatRating(p.averageRating)} (${p.totalRatings})` : "sem avaliações"}
                     {" · "}{p.city ?? "cidade não informada"}
                   </div>
                 </div>

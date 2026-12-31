@@ -6,6 +6,7 @@ import type {
   VacancyFeedbacksResponse,
 } from "@/modules/admin/infrastructure/admin-api";
 import { formatVacancyDate } from "@/lib/date.utils";
+import { formatRating } from "@/lib/rating";
 
 /**
  * Avaliações cruzadas da vaga (contratante ↔ freelancer), no modal de detalhes.
@@ -46,7 +47,7 @@ function FeedbackPanel({
             />
           ))}
         </div>
-        <span className="text-xs font-semibold text-[#1d1d1b]">{entry.rating.toFixed(1)}</span>
+        <span className="text-xs font-semibold text-[#1d1d1b]">{formatRating(entry.rating)}</span>
       </div>
       {entry.comment && entry.comment.trim().length > 0 ? (
         <p className="text-xs text-[#1d1d1b] whitespace-pre-wrap break-words">{entry.comment}</p>

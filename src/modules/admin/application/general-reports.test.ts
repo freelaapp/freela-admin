@@ -61,7 +61,7 @@ describe("relatórios gerais", () => {
   it("empresas: todas, por jobs, com ticket em reais", () => {
     const contractors = [company({ jobs: 1 }), company({ companyName: null, jobs: 7, ticketMedio: 15050 })];
     expect(buildGeneralReport("empresas", { contractors })!.table!.rows).toEqual([
-      ["Contato", "Osasco", "7", "R$ 150.50"],
+      ["Contato", "Osasco", "7", "R$ 150,50"],
       ["Empresa", "Osasco", "1", "N/A"],
     ]);
   });
@@ -92,7 +92,7 @@ describe("relatórios gerais", () => {
 
   it("cancelamentos: taxa sobre abertas + fechadas + canceladas, com a conta ao lado", () => {
     const rate = buildGeneralReport("cancelamentos", { metrics })!.cards![2];
-    expect(rate.value).toBe("30.0%");
+    expect(rate.value).toBe("30,0%");
     expect(rate.note).toBe("canceladas ÷ (abertas + fechadas + canceladas)");
   });
 });

@@ -67,6 +67,7 @@ import { formatVacancyDate, formatInstantDate } from "@/lib/date.utils";
 import { formatPhoneBr } from "@/lib/utils";
 import { useAreaGuard } from "@/modules/auth/application/use-area-guard";
 import { ExcluirUsuarioPanel } from "@/components/admin/excluir-usuario-dialog";
+import { formatRating } from "@/lib/rating";
 
 type ModalType = "view" | "edit" | "ban" | "history" | "cargos" | "delete" | "priority" | null;
 
@@ -463,7 +464,7 @@ function FreelancersContent() {
       accessor: (row) => (
         <span className="inline-flex items-center gap-1 whitespace-nowrap">
           <Star aria-hidden="true" className="w-3.5 h-3.5 text-[#eca826] fill-[#eca826]" />
-          {row.avaliacao > 0 ? row.avaliacao.toFixed(1).replace(".", ",") : "—"} · {row.trabalhos}{" "}
+          {row.avaliacao > 0 ? formatRating(row.avaliacao) : "—"} · {row.trabalhos}{" "}
           {row.trabalhos === 1 ? "vaga" : "vagas"}
         </span>
       ),
@@ -573,7 +574,7 @@ function FreelancersContent() {
                 </div>
                 <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                   <Star className="w-4 h-4 text-[#eca826]" />
-                  {selectedItem.avaliacao > 0 ? `${selectedItem.avaliacao.toFixed(1)} / 5.0` : "—"}
+                  {selectedItem.avaliacao > 0 ? `${formatRating(selectedItem.avaliacao)} / 5,0` : "—"}
                 </div>
                 <div className="flex items-center gap-2 text-sm text-[#1d1d1b]">
                   <Briefcase className="w-4 h-4 text-[#737373]" />

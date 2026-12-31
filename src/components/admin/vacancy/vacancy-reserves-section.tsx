@@ -42,6 +42,7 @@ import { RotationBadgeLine, isRotationBlocked } from "./rotation-badge";
 import { ApproveOnBehalfDialog } from "@/app/(auth)/fila-do-suporte/_components/approve-on-behalf-dialog";
 import { ReserveAutoSwapNotice } from "./reserve-auto-swap-notice";
 import { SupportAuthorizationDialog } from "@/app/(auth)/fila-do-suporte/_components/support-authorization-dialog";
+import { formatRating } from "@/lib/rating";
 
 /**
  * F2.1 (brecha F2-R7): com a chave da F2 ligada, a API responde 422 com este código quando o
@@ -151,7 +152,7 @@ function linhaPessoa(p: {
 }) {
   const partes: string[] = [];
   if (typeof p.averageRating === "number" && p.averageRating > 0)
-    partes.push(`★ ${p.averageRating.toFixed(1)}`);
+    partes.push(`★ ${formatRating(p.averageRating)}`);
   if (typeof p.matchScore === "number")
     partes.push(`${Math.round(p.matchScore)}% compatível`);
   if (p.city) partes.push(p.city);
