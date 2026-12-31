@@ -322,6 +322,7 @@ describe("PreferencesDialog — aba Histórico", () => {
     vi.mocked(getContractorSettingsHistory).mockResolvedValue([
       billingSave("b1", "billing_mode", "PREPAID", "INVOICED_7"),
       billingSave("b2", "billing_email", null, "contas@bardoze.com.br"),
+      billingSave("b3", "contact_email", "antigo@bardoze.com.br", "novo@bardoze.com.br"),
     ]);
     renderDialog();
 
@@ -331,6 +332,9 @@ describe("PreferencesDialog — aba Histórico", () => {
     expect(screen.getByText("Modo de cobrança: Pré-pago → Faturado semanal")).toBeInTheDocument();
     expect(
       screen.getByText("E-mail do financeiro: (vazio) → contas@bardoze.com.br"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("E-mail de contato: antigo@bardoze.com.br → novo@bardoze.com.br"),
     ).toBeInTheDocument();
     expect(screen.getAllByText('Motivo: "Contrato comercial assinado em 10/10"')).toHaveLength(1);
   });

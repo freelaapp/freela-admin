@@ -206,10 +206,11 @@ export function historyHeadLine(entry: SettingsHistoryEntry): string {
   return parts.join(" · ");
 }
 
-/** Campos da cobrança na mesma trilha (Fase 3): rótulo e como ler o valor. */
+/** Campos da cobrança e do contato na mesma trilha: rótulo e como ler o valor. */
 const BILLING_FIELD_LABEL: Record<string, string> = {
   billing_mode: "Modo de cobrança",
   billing_email: "E-mail do financeiro",
+  contact_email: "E-mail de contato",
 };
 
 const BILLING_MODE_HISTORY_LABEL: Record<string, string> = {
