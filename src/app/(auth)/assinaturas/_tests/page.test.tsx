@@ -773,6 +773,15 @@ describe("Assinaturas — janela da empresa na tabela nova", () => {
     );
   });
 
+  it("os dois botões da confirmação têm altura de dedo no celular", async () => {
+    useNovaStore();
+    await pedirDescida();
+
+    for (const name of ["Agendar troca", "Voltar"]) {
+      expect(screen.getByRole("button", { name })).toHaveClass("h-11", "sm:h-9");
+    }
+  });
+
   it("sem motivo: o erro fica ao lado do campo e nada é pedido", async () => {
     useNovaStore();
     await pedirDescida();

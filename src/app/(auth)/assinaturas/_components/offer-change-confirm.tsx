@@ -101,10 +101,10 @@ export function OfferChangeConfirm({
         )}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={busy} onClick={confirm}>
+        <Button className="h-11 sm:h-9" disabled={busy} onClick={confirm}>
           {undo ? "Desfazer a troca" : immediate ? "Trocar agora" : "Agendar troca"}
         </Button>
-        <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
+        <Button className="h-11 sm:h-9" variant="ghost" disabled={busy} onClick={onCancel}>
           Voltar
         </Button>
       </div>
