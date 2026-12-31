@@ -66,7 +66,7 @@ describe("indicadores da diretoria", () => {
       "Abriu a 1ª vaga",
       "Tempo até a 1ª vaga",
       "Acessou",
-      "Ativo",
+      "Ativa",
       "Vagas por empresa ativa",
       "Vagas preenchidas",
       "Voltou",
@@ -105,27 +105,27 @@ describe("indicadores da diretoria", () => {
   });
 
   it("parcelas do período, no texto pedido", () => {
-    expect(parts(CONTRACTOR_INDICATORS, "Abriu a 1ª vaga")).toBe("2 de 5 cadastrados");
+    expect(parts(CONTRACTOR_INDICATORS, "Abriu a 1ª vaga")).toBe("2 de 5 cadastradas");
     expect(parts(CONTRACTOR_INDICATORS, "Tempo até a 1ª vaga")).toBe("entre 2 que abriram");
-    expect(parts(CONTRACTOR_INDICATORS, "Vagas por empresa ativa")).toBe("3 vagas ÷ 2 ativos");
+    expect(parts(CONTRACTOR_INDICATORS, "Vagas por empresa ativa")).toBe("3 vagas ÷ 2 ativas");
     expect(parts(CONTRACTOR_INDICATORS, "Vagas preenchidas")).toBe("2 de 3 vagas");
-    expect(parts(CONTRACTOR_INDICATORS, "Voltou")).toBe("1 de 1 ativo do período anterior (100%)");
+    expect(parts(CONTRACTOR_INDICATORS, "Voltou")).toBe("1 de 1 ativa do período anterior (100%)");
     expect(parts(FREELANCER_INDICATORS, "Candidaturas por freela ativo")).toBe("2 candidaturas ÷ 2 ativos");
     expect(parts(FREELANCER_INDICATORS, "Serviços por freela")).toBe("3 serviços ÷ 2 freelas que trabalharam");
     expect(parts(FREELANCER_INDICATORS, "Candidatou e não trabalhou")).toBe("1 de 2 ativos (50%)");
     expect(parts(FREELANCER_INDICATORS, "Voltou")).toBe("1 de 1 que trabalhou antes (100%)");
     // Contagens e dinheiro não têm conta para mostrar.
-    for (const label of ["Cadastrou", "Ativo", "Faturamento", "Receita do Freela"]) {
+    for (const label of ["Cadastrou", "Ativa", "Faturamento", "Receita do Freela"]) {
       expect(parts(CONTRACTOR_INDICATORS, label)).toBeNull();
     }
   });
 
   it("parcelas do anterior: singular, base 0 sem % e 'voltou' contra o período antes do anterior", () => {
-    expect(parts(CONTRACTOR_INDICATORS, "Abriu a 1ª vaga", "previous")).toBe("1 de 3 cadastrados");
+    expect(parts(CONTRACTOR_INDICATORS, "Abriu a 1ª vaga", "previous")).toBe("1 de 3 cadastradas");
     expect(parts(CONTRACTOR_INDICATORS, "Tempo até a 1ª vaga", "previous")).toBe("entre 1 que abriu");
-    expect(parts(CONTRACTOR_INDICATORS, "Vagas por empresa ativa", "previous")).toBe("1 vaga ÷ 1 ativo");
+    expect(parts(CONTRACTOR_INDICATORS, "Vagas por empresa ativa", "previous")).toBe("1 vaga ÷ 1 ativa");
     expect(parts(CONTRACTOR_INDICATORS, "Voltou", "previous")).toBe(
-      "0 de 2 ativos do período antes do anterior (0%)",
+      "0 de 2 ativas do período antes do anterior (0%)",
     );
     expect(parts(FREELANCER_INDICATORS, "Voltou", "previous")).toBe(
       "0 de 0 que trabalharam no período antes do anterior",
@@ -152,7 +152,7 @@ describe("indicadores da diretoria", () => {
       'Registro de acessos (medido desde 07/10/2026; antes disso aparece "—")',
     );
     expect(indicatorSource(accessed, null)).toBe('Registro de acessos (ainda sem medição; aparece "—")');
-    expect(indicatorSource(byLabel(CONTRACTOR_INDICATORS, "Ativo"), "2026-10-07")).toBe(
+    expect(indicatorSource(byLabel(CONTRACTOR_INDICATORS, "Ativa"), "2026-10-07")).toBe(
       "Vagas abertas no período (data de criação), por empresa",
     );
     const before = SAMPLE_OVERVIEW_BEFORE_MEASUREMENT.indicators as EngagementIndicators;

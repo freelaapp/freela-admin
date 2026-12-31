@@ -214,13 +214,13 @@ export const CONTRACTOR_INDICATORS: IndicatorDef[] = [
   {
     key: "contractors.firstVacancyPct",
     label: "Abriu a 1ª vaga",
-    how: "% dos cadastrados no período que já abriram ao menos 1 vaga (até hoje)",
-    source: "Cadastros do período × vagas abertas por eles (qualquer data)",
+    how: "% das cadastradas no período que já abriram ao menos 1 vaga (até hoje)",
+    source: "Cadastros do período × vagas abertas por elas (qualquer data)",
     kind: "pct",
     higherIsBetter: true,
     pick: (i) => i.contractors.firstVacancyPct,
     parts: (i, side) =>
-      share(i.contractors.firstVacancyCount, i.contractors.signedUp, side, ["cadastrado", "cadastrados"]),
+      share(i.contractors.firstVacancyCount, i.contractors.signedUp, side, ["cadastrada", "cadastradas"]),
   },
   {
     key: "contractors.medianDaysToFirstVacancy",
@@ -238,7 +238,7 @@ export const CONTRACTOR_INDICATORS: IndicatorDef[] = [
   {
     key: "contractors.accessed",
     label: "Acessou",
-    how: "Quantos entraram no app ou no site no período",
+    how: "Quantas entraram no app ou no site no período",
     source: "Registro de acessos",
     kind: "int",
     higherIsBetter: true,
@@ -247,8 +247,8 @@ export const CONTRACTOR_INDICATORS: IndicatorDef[] = [
   },
   {
     key: "contractors.active",
-    label: "Ativo",
-    how: "Quantos abriram ao menos 1 vaga no período",
+    label: "Ativa",
+    how: "Quantas abriram ao menos 1 vaga no período",
     source: "Vagas abertas no período (data de criação), por empresa",
     kind: "int",
     higherIsBetter: true,
@@ -263,7 +263,7 @@ export const CONTRACTOR_INDICATORS: IndicatorDef[] = [
     higherIsBetter: true,
     pick: (i) => i.contractors.vacanciesPerActive,
     parts: (i, side) =>
-      division(i.contractors.vacancies, i.contractors.active, side, ["vaga", "vagas"], ["ativo", "ativos"]),
+      division(i.contractors.vacancies, i.contractors.active, side, ["vaga", "vagas"], ["ativa", "ativas"]),
   },
   {
     key: "contractors.filledPct",
@@ -278,7 +278,7 @@ export const CONTRACTOR_INDICATORS: IndicatorDef[] = [
   {
     key: "contractors.returned",
     label: "Voltou",
-    how: "Dos ativos no período anterior, quantos abriram vaga de novo",
+    how: "Das ativas no período anterior, quantas abriram vaga de novo",
     source: "Vagas abertas no período anterior e no atual",
     kind: "int",
     higherIsBetter: true,
@@ -290,8 +290,8 @@ export const CONTRACTOR_INDICATORS: IndicatorDef[] = [
         i.contractors.returnedBase,
         side,
         side === "current"
-          ? ["ativo do período anterior", "ativos do período anterior"]
-          : ["ativo do período antes do anterior", "ativos do período antes do anterior"],
+          ? ["ativa do período anterior", "ativas do período anterior"]
+          : ["ativa do período antes do anterior", "ativas do período antes do anterior"],
         i.contractors.returnedPct,
       ),
   },

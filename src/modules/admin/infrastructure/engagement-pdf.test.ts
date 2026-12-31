@@ -67,9 +67,9 @@ describe("PDF do painel", () => {
       "Abriu a 1ª vaga",
       "40%",
       "33,3% (+20%)",
-      "Período: 2 de 5 cadastrados · Anterior: 1 de 3 cadastrados",
-      "% dos cadastrados no período que já abriram ao menos 1 vaga (até hoje)",
-      "Cadastros do período × vagas abertas por eles (qualquer data)",
+      "Período: 2 de 5 cadastradas · Anterior: 1 de 3 cadastradas",
+      "% das cadastradas no período que já abriram ao menos 1 vaga (até hoje)",
+      "Cadastros do período × vagas abertas por elas (qualquer data)",
     ]);
     expect(textCalls).toContain("Candidatou e não trabalhou");
     expect(textCalls).toContain("Juiz de Fora - MG");

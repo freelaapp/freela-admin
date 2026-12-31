@@ -32,13 +32,13 @@ describe("IndicatorTable", () => {
       expect(within(row).getByText("40%")).toBeInTheDocument();
       expect(within(row).getByText("33,3%")).toBeInTheDocument();
       expect(within(row).getByText("+20%")).toHaveClass("text-green-500");
-      expect(within(row).getByText("2 de 5 cadastrados")).toBeInTheDocument();
-      expect(within(row).getByText("1 de 3 cadastrados")).toBeInTheDocument();
+      expect(within(row).getByText("2 de 5 cadastradas")).toBeInTheDocument();
+      expect(within(row).getByText("1 de 3 cadastradas")).toBeInTheDocument();
       expect(
-        within(row).getByText("% dos cadastrados no período que já abriram ao menos 1 vaga (até hoje)"),
+        within(row).getByText("% das cadastradas no período que já abriram ao menos 1 vaga (até hoje)"),
       ).toBeInTheDocument();
       expect(
-        within(row).getByText("Cadastros do período × vagas abertas por eles (qualquer data)"),
+        within(row).getByText("Cadastros do período × vagas abertas por elas (qualquer data)"),
       ).toBeInTheDocument();
     }
   });

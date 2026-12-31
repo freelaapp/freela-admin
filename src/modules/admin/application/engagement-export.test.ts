@@ -49,9 +49,9 @@ describe("Excel do painel", () => {
       "Abriu a 1ª vaga (%)",
       40,
       33.3,
-      "Período: 2 de 5 cadastrados · Anterior: 1 de 3 cadastrados",
-      "% dos cadastrados no período que já abriram ao menos 1 vaga (até hoje)",
-      "Cadastros do período × vagas abertas por eles (qualquer data)",
+      "Período: 2 de 5 cadastradas · Anterior: 1 de 3 cadastradas",
+      "% das cadastradas no período que já abriram ao menos 1 vaga (até hoje)",
+      "Cadastros do período × vagas abertas por elas (qualquer data)",
     ]);
     expect(find(contratante.rows, "Tempo até a 1ª vaga (dias)")?.slice(1, 4)).toEqual([
       4.5,
@@ -91,7 +91,7 @@ describe("Excel do painel", () => {
       null,
       null,
       "Período: sem medição neste período · Anterior: sem medição neste período",
-      "Quantos entraram no app ou no site no período",
+      "Quantas entraram no app ou no site no período",
       ACCESS_SOURCE,
     ]);
     expect(sheets[3].rows).toHaveLength(31);
@@ -180,7 +180,7 @@ describe("tabelas do PDF", () => {
       "Abriu a 1ª vaga",
       "40%",
       "33,3% (+20%)",
-      "Período: 2 de 5 cadastrados · Anterior: 1 de 3 cadastrados",
+      "Período: 2 de 5 cadastradas · Anterior: 1 de 3 cadastradas",
     ]);
     expect(row("Tempo até a 1ª vaga")?.slice(1, 3)).toEqual(["4,5 dias", "2 dias (+125%)"]);
     expect(row("Vagas por empresa ativa")?.slice(1, 3)).toEqual(["1,50", "1,00 (+50%)"]);
@@ -209,7 +209,7 @@ describe("tabelas do PDF", () => {
       "—",
       "—",
       "Período: sem medição neste período · Anterior: sem medição neste período",
-      "Quantos entraram no app ou no site no período",
+      "Quantas entraram no app ou no site no período",
       ACCESS_SOURCE,
     ]);
     expect(cityTable(SAMPLE_OVERVIEW_BEFORE_MEASUREMENT).rows[0]).toEqual([

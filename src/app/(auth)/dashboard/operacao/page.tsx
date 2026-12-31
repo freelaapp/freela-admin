@@ -437,7 +437,7 @@ export default function OperacaoPage() {
   // momento vs acumulado histórico — sem o rótulo o painel induz a erro.
   const row1 = [
     { title: "Freelancers Cadastrados", value: String(m.totalFreelancers), icon: UserCheck, meta: "Global · acumulado", help: "Toda conta de freelancer já criada na plataforma (BR + Casa) que não foi banida. Não mede atividade — é cadastro acumulado." },
-    { title: "Empresas Cadastradas", value: String(m.totalCompanies), icon: Building2, meta: "Global · ativos", help: "Empresas ativas (no Casa, também pessoas), contando cada uma só uma vez mesmo se estiver nos dois módulos." },
+    { title: "Empresas Cadastradas", value: String(m.totalCompanies), icon: Building2, meta: "Global · ativas", help: "Empresas ativas (no Casa, também pessoas), contando cada uma só uma vez mesmo se estiver nos dois módulos." },
     { title: "Novos Freelancers (Mês)", value: String(m.newFreelancersThisMonth), icon: RefreshCw, meta: "Global · mês atual", help: "Contas de freelancer criadas do dia 1º deste mês até agora (mês-calendário, não 30 dias corridos)." },
     usuariosAtivosCard,
   ];
