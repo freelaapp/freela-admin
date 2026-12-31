@@ -559,6 +559,8 @@ export default function EmpresasPage() {
             contractorUserId={ownerUserId}
             companyName={nameOf(selectedItem)}
             companyDocument={full.cnpj}
+            // Planos novos: sem os campos da tabela nova, a tela é a de hoje.
+            company={full}
             // Sem o campo (API anterior), nenhuma frase sobre o bloqueio.
             blockEnabled={full.billingStanding?.blockEnabled}
             onClose={closeModal}

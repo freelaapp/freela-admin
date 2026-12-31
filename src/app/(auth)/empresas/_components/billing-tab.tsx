@@ -16,6 +16,13 @@ import {
 } from "@/modules/admin/application/use-admin-billing-mode";
 import { useAdminContractorSettings } from "@/modules/admin/application/use-admin-contractor-settings";
 import { closeHourLabelOf } from "@/modules/admin/application/invoice-presentation";
+import {
+  isNovaStore,
+  planName,
+  priceTableLabel,
+  readOfferFields,
+  type OfferFields,
+} from "@/modules/admin/domain/plan-display";
 import { apiErrorOf } from "@/modules/admin/infrastructure/api-error";
 import type {
   BillingMode,
@@ -54,6 +61,8 @@ export interface BillingTabProps {
    * ameaça bloqueio. Ausente (API sem o campo): nenhuma frase sobre o bloqueio.
    */
   blockEnabled?: boolean;
+  /** A empresa como veio da API. Sem os campos da tabela nova = tela de hoje. */
+  company?: OfferFields;
   onClose: () => void;
   /** "Corrigir cadastro": abre o modal "Editar Empresa". */
   onEditCompany?: () => void;
@@ -66,6 +75,46 @@ export interface BillingTabProps {
  * não pegar ninguém de surpresa.
  */
 export function BillingTab(props: BillingTabProps) {
+  const company = readOfferFields(props.company);
+  const nova = isNovaStore(company);
+  if (!nova) return <BillingContent {...props} prepaidOnly={false} />;
+  return (
+    <div className="space-y-4">
+      <CompanyPlan company={company!} />
+      <BillingContent {...props} prepaidOnly />
+    </div>
+  );
+}
+
+/** Tabela e plano da empresa da tabela nova, com os textos da API. */
+function CompanyPlan({ company }: { company: OfferFields }) {
+  const name = company.publicPlanCode
+    ? planName(company.publicPlanCode, company)
+    : company.display?.name;
+  return (
+    <dl className="grid grid-cols-1 gap-2 rounded-lg border border-[#e5e5e5] p-3 text-sm sm:grid-cols-2">
+      <div>
+        <dt className="text-xs text-[#737373]">Tabela de preço</dt>
+        <dd className="font-semibold text-[#1d1d1b]">{priceTableLabel(company)}</dd>
+      </div>
+      {name && (
+        <div>
+          <dt className="text-xs text-[#737373]">Plano</dt>
+          <dd className="font-semibold text-[#1d1d1b]">{name}</dd>
+          {company.display?.priceLabel && (
+            <dd className="text-xs text-[#737373]">{company.display.priceLabel}</dd>
+          )}
+        </div>
+      )}
+    </dl>
+  );
+}
+
+/** Texto do 409 `PRICING_TABLE_PREPAID_ONLY` da API, para dizer antes de alguém tentar. */
+const PREPAID_ONLY_MESSAGE =
+  "Conta da tabela nova ainda não pode ser faturada: cada vaga é paga antes.";
+
+function BillingContent(props: BillingTabProps & { prepaidOnly: boolean }) {
   const billing = useAdminBillingMode(props.contractorUserId);
   // Sem FINANCE o GET da cobrança responde 403: o modo vem das preferências.
   const forbidden = apiErrorOf(billing.error).status === 403;
@@ -178,7 +227,8 @@ function BillingForm({
   onClose,
   onEditCompany,
   onFeatureDisabled,
-}: BillingTabProps & { view: BillingModeSettings; onFeatureDisabled: () => void }) {
+  prepaidOnly,
+}: BillingTabProps & { prepaidOnly: boolean; view: BillingModeSettings; onFeatureDisabled: () => void }) {
   const baseId = useId();
   const emailId = `${baseId}-email`;
   const reasonId = `${baseId}-reason`;
@@ -195,6 +245,10 @@ function BillingForm({
   // 422 BILLING_REQUIRES_COMPANY_DATA: o cadastro mudou depois de a aba abrir.
   const [serverMissing, setServerMissing] = useState<CompanyDataField[] | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // 409 PRICING_TABLE_PREPAID_ONLY: a mensagem da API fica na tela.
+  const [refused, setRefused] = useState<string | null>(null);
+  const prepaidNotice = refused ?? (prepaidOnly ? PREPAID_ONLY_MESSAGE : null);
+  const prepaidNoticeId = `${baseId}-prepaid-only`;
   const update = useUpdateAdminBillingMode(contractorUserId);
 
   const missing = view.requirements.missing;
@@ -240,6 +294,11 @@ function BillingForm({
         setServerMissing(fields);
         return;
       }
+      if (code === "PRICING_TABLE_PREPAID_ONLY") {
+        setRefused(message ?? PREPAID_ONLY_MESSAGE);
+        setSelected(view.mode);
+        return;
+      }
       // A chave foi desligada entre abrir e salvar: estado calmo, não erro.
       if (code === "FEATURE_DISABLED") {
         onFeatureDisabled();
@@ -283,12 +342,26 @@ function BillingForm({
 
         <fieldset className="space-y-2">
           <legend className="mb-2 text-sm font-semibold text-[#1d1d1b]">Modo de cobrança</legend>
+          {prepaidNotice && (
+            <p
+              id={prepaidNoticeId}
+              role={refused ? "alert" : undefined}
+              className="flex items-start gap-2 rounded-lg border border-[#e5e5e5] bg-[#f7f7f7] p-3 text-sm text-[#525252]"
+            >
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#737373]" aria-hidden="true" />
+              <span>{prepaidNotice}</span>
+            </p>
+          )}
           {BILLING_MODES.map((mode) => {
             const optionId = `${baseId}-${mode}`;
             const descriptionId = `${optionId}-description`;
             const missingId = `${optionId}-missing`;
             // Com cadastro incompleto, só dá para ficar onde está (ou voltar ao pré-pago).
-            const blocked = isInvoicedMode(mode) && mode !== view.mode && missing.length > 0;
+            const invoicedChange = isInvoicedMode(mode) && mode !== view.mode;
+            const tableBlocked = invoicedChange && prepaidNotice !== null;
+            const blocked = invoicedChange && !tableBlocked && missing.length > 0;
+            const disabled = blocked || tableBlocked;
+            const extraId = tableBlocked ? prepaidNoticeId : blocked ? missingId : null;
             return (
               <div
                 key={mode}
@@ -304,12 +377,12 @@ function BillingForm({
                     name={`${baseId}-mode`}
                     value={mode}
                     checked={selected === mode}
-                    disabled={blocked}
+                    disabled={disabled}
                     onChange={() => {
                       setSelected(mode);
                       setServerMissing(null);
                     }}
-                    aria-describedby={blocked ? `${descriptionId} ${missingId}` : descriptionId}
+                    aria-describedby={extraId ? `${descriptionId} ${extraId}` : descriptionId}
                     className="mt-1 h-4 w-4 shrink-0 accent-[#eca826]"
                   />
                   <div className="min-w-0">
@@ -317,7 +390,7 @@ function BillingForm({
                       htmlFor={optionId}
                       className={cn(
                         "text-sm font-medium text-[#1d1d1b]",
-                        blocked ? "cursor-not-allowed opacity-60" : "cursor-pointer",
+                        disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
                       )}
                     >
                       {BILLING_MODE_OPTION[mode]}
@@ -398,30 +471,32 @@ function BillingForm({
           </fieldset>
         )}
 
-        <section aria-labelledby={`${baseId}-req`} className="space-y-1.5">
-          <h3 id={`${baseId}-req`} className="text-sm font-semibold text-[#1d1d1b]">
-            Para faturar, o cadastro precisa de:
-          </h3>
-          <ul className="space-y-1">
-            {requirements.map((row) => (
-              <li key={row.key} className="flex items-start gap-1.5 text-sm">
-                {row.ok ? (
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#15803d]" aria-hidden="true" />
-                ) : (
-                  <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#b91c1c]" aria-hidden="true" />
-                )}
-                <span className={row.ok ? "text-[#1d1d1b]" : "font-medium text-[#b91c1c]"}>
-                  {row.text}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {missing.length > 0 && onEditCompany && (
-            <Button variant="outline" size="sm" onClick={onEditCompany} className="mt-1">
-              Corrigir cadastro
-            </Button>
-          )}
-        </section>
+        {!prepaidNotice && (
+          <section aria-labelledby={`${baseId}-req`} className="space-y-1.5">
+            <h3 id={`${baseId}-req`} className="text-sm font-semibold text-[#1d1d1b]">
+              Para faturar, o cadastro precisa de:
+            </h3>
+            <ul className="space-y-1">
+              {requirements.map((row) => (
+                <li key={row.key} className="flex items-start gap-1.5 text-sm">
+                  {row.ok ? (
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#15803d]" aria-hidden="true" />
+                  ) : (
+                    <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#b91c1c]" aria-hidden="true" />
+                  )}
+                  <span className={row.ok ? "text-[#1d1d1b]" : "font-medium text-[#b91c1c]"}>
+                    {row.text}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {missing.length > 0 && onEditCompany && (
+              <Button variant="outline" size="sm" onClick={onEditCompany} className="mt-1">
+                Corrigir cadastro
+              </Button>
+            )}
+          </section>
+        )}
 
         <div className="space-y-1.5">
           <Label htmlFor={emailId}>E-mail do financeiro (opcional)</Label>

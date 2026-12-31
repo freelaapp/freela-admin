@@ -35,6 +35,7 @@ import {
   REASON_ERROR,
 } from "../_lib/paperwork-presentation";
 import { BillingTab } from "./billing-tab";
+import type { OfferFields } from "@/modules/admin/domain/plan-display";
 
 export type PreferencesTabKey = "burocracias" | "cobranca" | "historico";
 type TabKey = PreferencesTabKey;
@@ -61,6 +62,7 @@ export function PreferencesDialog({
   companyName,
   companyDocument,
   blockEnabled,
+  company,
   onClose,
   onEditCompany,
   initialTab = "burocracias",
@@ -71,6 +73,8 @@ export function PreferencesDialog({
   companyDocument?: string | null;
   /** Chave do bloqueio por atraso (lista de Empresas, API-3e). */
   blockEnabled?: boolean;
+  /** Tabela e plano da empresa (planos novos). Ausente = tela de hoje. */
+  company?: OfferFields;
   onClose: () => void;
   /** "Corrigir cadastro" da aba Cobrança: abre o modal "Editar Empresa". */
   onEditCompany?: () => void;
@@ -162,6 +166,7 @@ export function PreferencesDialog({
             companyName={companyName}
             companyDocument={companyDocument}
             blockEnabled={blockEnabled}
+            company={company}
             onClose={onClose}
             onEditCompany={onEditCompany}
           />

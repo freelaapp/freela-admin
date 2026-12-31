@@ -518,3 +518,68 @@ describe("BillingTab — agenda da fatura (27/10/2026)", () => {
     expect(screen.queryByLabelText("Vencimento")).not.toBeInTheDocument();
   });
 });
+
+const NOVA = {
+  priceTable: "nova_v2",
+  priceTableLabel: "Tabela nova",
+  publicPlanCode: "PREMIUM_15",
+  display: { name: "Premium 15", priceLabel: "R$ 149,90 a cada 30 dias" },
+};
+const PREPAID_ONLY = "Conta da tabela nova ainda não pode ser faturada: cada vaga é paga antes.";
+const INVOICED_RADIOS = [
+  'Faturado semanal ("boleto 7")',
+  'Faturado quinzenal ("boleto 15")',
+  'Faturado mensal ("boleto 30")',
+];
+
+describe("BillingTab — planos novos", () => {
+  it("empresa nova: mostra tabela e plano, desliga o faturamento e diz o porquê", async () => {
+    renderTab({ company: NOVA });
+    await screen.findByRole("group", { name: "Modo de cobrança" });
+
+    expect(screen.getByText("Tabela nova")).toBeInTheDocument();
+    expect(screen.getByText("Premium 15")).toBeInTheDocument();
+    expect(screen.getByText("R$ 149,90 a cada 30 dias")).toBeInTheDocument();
+    for (const name of INVOICED_RADIOS) expect(screen.getByRole("radio", { name })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /Pré-pago/ })).toBeEnabled();
+    expect(screen.getByText(PREPAID_ONLY)).toBeInTheDocument();
+    expect(screen.queryByText("Para faturar, o cadastro precisa de:")).not.toBeInTheDocument();
+  });
+
+  it("empresa nova sem acesso ao Financeiro: a tabela e o plano continuam à vista", async () => {
+    vi.mocked(getBillingModeSettings).mockRejectedValue(
+      apiError(403, { code: "FORBIDDEN", message: "Sem permissão." }),
+    );
+    renderTab({ company: NOVA });
+    await screen.findByText("Só quem tem acesso ao Financeiro muda o modo de cobrança.");
+
+    expect(screen.getByText("Premium 15")).toBeInTheDocument();
+  });
+
+  it("empresa antiga (sem os campos): nada de tabela e o faturamento como hoje", async () => {
+    renderTab({ company: {} });
+    await screen.findByRole("group", { name: "Modo de cobrança" });
+
+    expect(screen.queryByText(/Tabela/)).not.toBeInTheDocument();
+    expect(screen.queryByText(PREPAID_ONLY)).not.toBeInTheDocument();
+    for (const name of INVOICED_RADIOS) expect(screen.getByRole("radio", { name })).toBeEnabled();
+  });
+
+  it("409 PRICING_TABLE_PREPAID_ONLY: mostra a mensagem da API, volta ao modo atual e desliga", async () => {
+    vi.mocked(updateBillingMode).mockRejectedValue(
+      apiError(409, { code: "PRICING_TABLE_PREPAID_ONLY", message: "Mensagem que veio da API." }),
+    );
+    renderTab();
+
+    fireEvent.click(await screen.findByRole("radio", { name: 'Faturado semanal ("boleto 7")' }));
+    fireEvent.change(reasonField(), { target: { value: "Contrato comercial assinado" } });
+    fireEvent.click(saveButton());
+    fireEvent.click(screen.getByRole("button", { name: "Ligar faturado semanal" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Mensagem que veio da API.");
+    expect(screen.getByRole("radio", { name: /Pré-pago/ })).toBeChecked();
+    for (const name of INVOICED_RADIOS) expect(screen.getByRole("radio", { name })).toBeDisabled();
+    expect(saveButton()).toBeDisabled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+});

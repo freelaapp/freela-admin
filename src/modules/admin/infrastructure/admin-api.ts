@@ -11,6 +11,7 @@ import type { ApproveOnBehalfBody, ReserveApprovalRequest } from "./reserve-appr
 import type { RotationView } from "./rotation-api";
 import type { VacancyNfseInvoice } from "./vacancy-documents-api";
 import type { VacancyOps } from "./vacancy-ops-api";
+import type { OfferFields } from "../domain/plan-display";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
 
@@ -254,7 +255,7 @@ export async function getAdminMetrics(params?: AdminMetricsParams): Promise<Admi
 
 // ─── Contractors (Empresas) ─────────────────────────────────────────────────
 
-export interface ContractorItem {
+export interface ContractorItem extends OfferFields {
   id: string;
   userId: string;
   companyName: string | null;
