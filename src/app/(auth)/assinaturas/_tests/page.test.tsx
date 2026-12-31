@@ -1,7 +1,8 @@
 import "@testing-library/jest-dom";
 import * as React from "react";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AxiosError, type AxiosResponse } from "axios";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -444,6 +445,7 @@ describe("Assinaturas — estender, trocar direto e cortesia com Pix da renovaç
     await screen.findByText(/Trocar o plano aqui cancela esse Pix/);
 
     const trocar = screen.getByRole("radiogroup", { name: "Trocar de plano" });
+    expect(screen.queryByLabelText("Motivo da troca")).not.toBeInTheDocument();
     fireEvent.click(within(trocar).getByRole("radio", { name: "Vip" }));
 
     await waitFor(() =>
@@ -591,6 +593,9 @@ function useNovaStore(quota: Record<string, unknown> = { ...QUOTA, cycle: CYCLE 
   );
 }
 
+const writeReason = (value: string) =>
+  fireEvent.change(screen.getByLabelText("Motivo da troca"), { target: { value } });
+
 async function openNovaStore() {
   fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
   await screen.findByRole("heading", { name: "Trocar de plano" });
@@ -712,9 +717,12 @@ describe("Assinaturas — janela da empresa na tabela nova", () => {
     // Nada troca no primeiro clique: a tela pergunta antes.
     expect(api.assignPlan).not.toHaveBeenCalled();
     expect(screen.getByText(/Trocar para Premium 30\? Vale na hora, sem Pix\./)).toBeInTheDocument();
+    writeReason("  A empresa pediu  ");
     fireEvent.click(screen.getByRole("button", { name: "Trocar agora" }));
 
-    await waitFor(() => expect(api.assignPlan).toHaveBeenCalledWith("store-1", "PREMIUM_30"));
+    await waitFor(() =>
+      expect(api.assignPlan).toHaveBeenCalledWith("store-1", "PREMIUM_30", true, "A empresa pediu"),
+    );
     expect(screen.queryByText("Vip", { ignore: "option" })).not.toBeInTheDocument();
     expect(screen.queryByText(/sem cobrança/)).not.toBeInTheDocument();
   });
@@ -727,7 +735,7 @@ describe("Assinaturas — janela da empresa na tabela nova", () => {
     expect(api.assignPlan).not.toHaveBeenCalled();
   }
 
-  it("descer de plano: agenda para o fim do ciclo, e diz isso", async () => {
+  it("descer de plano: no fim do ciclo vem marcado, agenda e diz isso", async () => {
     api.assignPlan.mockResolvedValue({
       cancelledPendingCharges: 0,
       cancelledRenewalCharges: 0,
@@ -737,31 +745,92 @@ describe("Assinaturas — janela da empresa na tabela nova", () => {
     useNovaStore();
     await pedirDescida();
 
-    fireEvent.click(screen.getByRole("button", { name: "Agendar para o fim do ciclo" }));
+    expect(screen.getByRole("radio", { name: /No fim do ciclo/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Agora/ })).not.toBeChecked();
+    writeReason("A empresa pediu");
+    fireEvent.click(screen.getByRole("button", { name: "Agendar troca" }));
 
-    await waitFor(() => expect(api.assignPlan).toHaveBeenCalledWith("store-1", "FREE", false));
+    await waitFor(() =>
+      expect(api.assignPlan).toHaveBeenCalledWith("store-1", "FREE", false, "A empresa pediu"),
+    );
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith("Troca agendada para o fim do ciclo."),
     );
+    await waitFor(() => expect(screen.queryByLabelText("Motivo da troca")).not.toBeInTheDocument());
   });
 
-  it("descer na hora só com o botão próprio, e o aviso do que se perde", async () => {
+  it("descer na hora só escolhendo Agora, com o aviso do que se perde", async () => {
     useNovaStore();
     await pedirDescida();
     expect(screen.getByText(/perde o plano atual no meio do ciclo/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Aplicar agora" }));
+    fireEvent.click(screen.getByRole("radio", { name: /Agora/ }));
+    writeReason("Erro no cadastro");
+    fireEvent.click(screen.getByRole("button", { name: "Trocar agora" }));
 
-    await waitFor(() => expect(api.assignPlan).toHaveBeenCalledWith("store-1", "FREE"));
+    await waitFor(() =>
+      expect(api.assignPlan).toHaveBeenCalledWith("store-1", "FREE", true, "Erro no cadastro"),
+    );
   });
 
-  it("voltar não troca nada", async () => {
+  it("sem motivo: o erro fica ao lado do campo e nada é pedido", async () => {
     useNovaStore();
     await pedirDescida();
+    writeReason("   ");
+    fireEvent.click(screen.getByRole("button", { name: "Agendar troca" }));
+
+    const campo = screen.getByLabelText("Motivo da troca");
+    expect(campo).toHaveAttribute("aria-invalid", "true");
+    expect(campo).toHaveAttribute("maxlength", "300");
+    expect(campo).toHaveAccessibleDescription(/Escreva o motivo da troca\./);
+    expect(api.assignPlan).not.toHaveBeenCalled();
+  });
+
+  it("409 da API: mostra a frase dela e guarda o que foi digitado", async () => {
+    const message = "O próximo ciclo desta empresa já está pago no Premium 15.";
+    api.assignPlan.mockRejectedValue(
+      new AxiosError("409", "ERR_BAD_REQUEST", undefined, undefined, {
+        status: 409,
+        data: { error: { code: "PLAN_CHANGE_UNAVAILABLE", message } },
+      } as AxiosResponse),
+    );
+    useNovaStore();
+    await pedirDescida();
+    writeReason("A empresa pediu");
+    fireEvent.click(screen.getByRole("button", { name: "Agendar troca" }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(screen.getByLabelText("Motivo da troca")).toHaveValue("A empresa pediu");
+    expect(screen.getByRole("button", { name: "Agendar troca" })).toBeEnabled();
+  });
+
+  it("toque duplo: um pedido só", async () => {
+    api.assignPlan.mockReturnValue(new Promise(() => {}));
+    useNovaStore();
+    await pedirDescida();
+    writeReason("A empresa pediu");
+    const botao = screen.getByRole("button", { name: "Agendar troca" });
+    act(() => {
+      botao.click();
+      botao.click();
+    });
+
+    await waitFor(() => expect(api.assignPlan).toHaveBeenCalled());
+    expect(api.assignPlan).toHaveBeenCalledTimes(1);
+  });
+
+  it("voltar não troca nada e esquece o motivo", async () => {
+    useNovaStore();
+    await pedirDescida();
+    writeReason("A empresa pediu");
     fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
 
-    expect(screen.queryByRole("button", { name: "Aplicar agora" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Motivo da troca")).not.toBeInTheDocument();
     expect(api.assignPlan).not.toHaveBeenCalled();
+    const planos = screen.getByRole("radiogroup", { name: "Trocar de plano" });
+    fireEvent.click(within(planos).getByText("Grátis"));
+    expect(screen.getByLabelText("Motivo da troca")).toHaveValue("");
   });
 
   it("sem a lista de ofertas: não oferece os planos antigos", async () => {

@@ -100,10 +100,19 @@ export function useSubscriptionMutations(storeId: string | null) {
   };
 
   const changePlan = useMutation({
-    mutationFn: (vars: { storeId: string; planCode: PlanCode; immediate?: boolean }) =>
-      vars.immediate === false
+    mutationFn: (vars: {
+      storeId: string;
+      planCode: PlanCode;
+      immediate?: boolean;
+      reason?: string;
+    }) => {
+      if (vars.reason) {
+        return assignPlan(vars.storeId, vars.planCode, vars.immediate ?? true, vars.reason);
+      }
+      return vars.immediate === false
         ? assignPlan(vars.storeId, vars.planCode, false)
-        : assignPlan(vars.storeId, vars.planCode),
+        : assignPlan(vars.storeId, vars.planCode);
+    },
     onSuccess: (data) => {
       invalidate();
       const changed = data.scheduled ? "Troca agendada para o fim do ciclo." : "Plano alterado.";

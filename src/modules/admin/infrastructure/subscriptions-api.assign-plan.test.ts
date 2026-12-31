@@ -28,4 +28,14 @@ describe("assignPlan", () => {
     http.patch.mockResolvedValue({ data: { data: { planCode: "FREE", scheduledPlanCode: null } } });
     expect((await assignPlan("s1", "FREE", false)).scheduled).toBeUndefined();
   });
+
+  it("tabela nova: o motivo vai no corpo", async () => {
+    http.patch.mockResolvedValue({ data: { data: { planCode: "PREMIUM_30", scheduledPlanCode: null } } });
+    await assignPlan("s1", "PREMIUM_30", true, "A empresa pediu");
+    expect(http.patch).toHaveBeenCalledWith("/s1", {
+      planCode: "PREMIUM_30",
+      immediate: true,
+      reason: "A empresa pediu",
+    });
+  });
 });

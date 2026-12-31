@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   BadgePercent,
@@ -45,6 +45,7 @@ import {
   useSubscriptions,
 } from "@/modules/admin/application/use-admin-subscriptions";
 import { useFeesToReview, useOffers } from "@/modules/admin/application/use-admin-offers";
+import { getAxiosErrorMessage } from "@/modules/admin/application/use-admin-cancel-vacancy";
 import {
   PLAN_LABEL,
   assignablePlanOptions,
@@ -92,6 +93,7 @@ import {
 } from "./_components/card-stop-confirm-dialog";
 import { FeesToReviewTab } from "./_components/fees-to-review-tab";
 import { FixedJobTrialSection } from "./_components/fixed-job-trial-section";
+import { OfferChangeConfirm } from "./_components/offer-change-confirm";
 import { OfferChangesSection } from "./_components/offer-changes-section";
 import { PlanCardSection } from "./_components/plan-card-section";
 import { PlanPixSection } from "./_components/plan-pix-section";
@@ -510,6 +512,7 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
   const [pendingPlan, setPendingPlan] = useState<PlanCode | null>(null);
   // Tabela nova: a troca escolhida espera a confirmação (presa à loja em que foi pedida).
   const [asked, setAsked] = useState<{ storeId: string; planCode: PlanCode } | null>(null);
+  const changingPlan = useRef(false);
   // Loja com cartão ligado (ou link do cartão esperando o cadastro): trocar de
   // plano, dar cortesia e estender o ciclo desligam o cartão, então pedem
   // confirmação com o aviso. Sem cartão, ou API sem o recurso: um clique, como antes.
@@ -576,12 +579,25 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
   const novaOptions = offerPlanOptions(offers.data?.offers);
   const novaCurrent = detail?.publicPlanCode ?? row.publicPlanCode ?? "";
   const askedPlan = asked?.storeId === row.storeId ? asked.planCode : null;
-  const changeNovaPlan = (planCode: PlanCode, immediate: boolean) => {
-    setAsked(null);
-    setPendingPlan(planCode);
+  // Trava do toque duplo: `isPending` só muda no próximo desenho da tela.
+  const sendPlanChange = (
+    vars: { planCode: PlanCode; immediate?: boolean; reason?: string },
+    onSuccess?: () => void,
+    onRefused?: (message: string) => void,
+  ) => {
+    if (changingPlan.current) return;
+    changingPlan.current = true;
+    setPendingPlan(vars.planCode);
     changePlan.mutate(
-      { storeId: row.storeId, planCode, ...(immediate ? {} : { immediate }) },
-      { onSettled: () => setPendingPlan(null) },
+      { storeId: row.storeId, ...vars },
+      {
+        onSuccess,
+        onError: (e) => onRefused?.(getAxiosErrorMessage(e, "Erro ao alterar o plano.")),
+        onSettled: () => {
+          changingPlan.current = false;
+          setPendingPlan(null);
+        },
+      },
     );
   };
 
@@ -820,7 +836,7 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                 {nova ? (
                   <>
                     <p className="text-sm text-neutral-600">
-                      A troca não gera Pix. Você confirma antes; ao descer, dá para deixar para o fim do ciclo.
+                      A troca não gera Pix. Você confirma e diz o motivo; ao descer, dá para deixar para o fim do ciclo.
                     </p>
                     {offers.isPending ? (
                       <p className="text-sm text-neutral-500">Carregando os planos…</p>
@@ -840,47 +856,21 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                       />
                     )}
                     {askedPlan && (
-                      <div className="space-y-2 rounded-lg border border-neutral-300 p-3 text-sm">
-                        {isUpgrade(novaCurrent, askedPlan) ? (
-                          <>
-                            <p>
-                              Trocar para {codeName(askedPlan, offers.data?.offers)}? Vale na hora, sem Pix.
-                            </p>
-                            <div className="flex flex-wrap gap-2">
-                              <Button size="sm" disabled={busy} onClick={() => changeNovaPlan(askedPlan, true)}>
-                                Trocar agora
-                              </Button>
-                              <Button size="sm" variant="outline" onClick={() => setAsked(null)}>
-                                Voltar
-                              </Button>
-                            </div>
-                          </>
-                        ) : (
-                          <>
-                            <p>
-                              Mudar para {codeName(askedPlan, offers.data?.offers)}? Agendada, a troca espera o
-                              fim do ciclo. Aplicada agora, vale na hora, sem Pix: a empresa perde o plano atual
-                              no meio do ciclo.
-                            </p>
-                            <div className="flex flex-wrap gap-2">
-                              <Button size="sm" disabled={busy} onClick={() => changeNovaPlan(askedPlan, false)}>
-                                Agendar para o fim do ciclo
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={busy}
-                                onClick={() => changeNovaPlan(askedPlan, true)}
-                              >
-                                Aplicar agora
-                              </Button>
-                              <Button size="sm" variant="ghost" onClick={() => setAsked(null)}>
-                                Voltar
-                              </Button>
-                            </div>
-                          </>
-                        )}
-                      </div>
+                      <OfferChangeConfirm
+                        key={row.storeId}
+                        planCode={askedPlan}
+                        planLabel={codeName(askedPlan, offers.data?.offers)}
+                        upgrade={isUpgrade(novaCurrent, askedPlan)}
+                        busy={busy}
+                        onCancel={() => setAsked(null)}
+                        onConfirm={(immediate, reason, onRefused) =>
+                          sendPlanChange(
+                            { planCode: askedPlan, immediate, reason },
+                            () => setAsked(null),
+                            onRefused,
+                          )
+                        }
+                      />
                     )}
                   </>
                 ) : (
@@ -898,13 +888,9 @@ function ManageDialog({ row, onClose }: { row: SubscriptionRow | null; onClose: 
                       value={pendingPlan ?? detail.plan.code}
                       disabled={cardBusy}
                       onChange={(planCode) =>
-                        guardCard(`Trocar o plano para ${planName(planCode)}?`, () => {
-                          setPendingPlan(planCode);
-                          changePlan.mutate(
-                            { storeId: row.storeId, planCode },
-                            { onSettled: () => setPendingPlan(null) },
-                          );
-                        })
+                        guardCard(`Trocar o plano para ${planName(planCode)}?`, () =>
+                          sendPlanChange({ planCode }),
+                        )
                       }
                     />
                   </>

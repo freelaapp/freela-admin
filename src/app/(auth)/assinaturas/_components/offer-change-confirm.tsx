@@ -1,0 +1,105 @@
+"use client";
+
+import * as React from "react";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+
+export const REASON_MAX = 300;
+const REASON_REQUIRED = "Escreva o motivo da troca.";
+
+/**
+ * Confirmação da troca de plano de empresa da tabela nova. A API exige o motivo;
+ * descer espera o fim do ciclo, salvo se a equipe escolher "Agora". O que foi
+ * digitado fica enquanto a confirmação estiver aberta, mesmo com recusa.
+ */
+export function OfferChangeConfirm({
+  planCode,
+  planLabel,
+  upgrade,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  planCode: string;
+  planLabel: string;
+  upgrade: boolean;
+  busy: boolean;
+  onConfirm: (immediate: boolean, reason: string, onRefused: (message: string) => void) => void;
+  onCancel: () => void;
+}) {
+  const [reason, setReason] = React.useState("");
+  // Guardado por plano: escolher outro plano volta ao padrão e tira o erro antigo.
+  const [nowFor, setNowFor] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<{ planCode: string; text: string } | null>(null);
+  const now = nowFor === planCode;
+  const errorText = error?.planCode === planCode ? error.text : null;
+  const immediate = upgrade || now;
+
+  const confirm = () => {
+    const text = reason.trim();
+    if (!text) return setError({ planCode, text: REASON_REQUIRED });
+    setError(null);
+    onConfirm(immediate, text, (message) => setError({ planCode, text: message }));
+  };
+
+  const choice = (value: boolean, title: string, detail: string) => (
+    <label className="flex cursor-pointer items-start gap-2">
+      <input
+        type="radio"
+        name="quando-trocar"
+        className="mt-1 accent-[#1d1d1b]"
+        checked={now === value}
+        disabled={busy}
+        onChange={() => setNowFor(value ? planCode : null)}
+      />
+      <span>
+        <span className="font-medium">{title}</span>
+        <span className="block text-neutral-600">{detail}</span>
+      </span>
+    </label>
+  );
+
+  return (
+    <div className="space-y-3 rounded-lg border border-neutral-300 p-3 text-sm">
+      {upgrade ? (
+        <p>Trocar para {planLabel}? Vale na hora, sem Pix.</p>
+      ) : (
+        <fieldset className="space-y-2">
+          <legend className="mb-2">Mudar para {planLabel}. Quando?</legend>
+          {choice(false, "No fim do ciclo", "A empresa fica no plano atual até o ciclo acabar.")}
+          {choice(true, "Agora", "Vale na hora, sem Pix: a empresa perde o plano atual no meio do ciclo.")}
+        </fieldset>
+      )}
+      <div className="space-y-1">
+        <Label htmlFor="motivo-troca">Motivo da troca</Label>
+        <textarea
+          id="motivo-troca"
+          rows={2}
+          maxLength={REASON_MAX}
+          value={reason}
+          disabled={busy}
+          aria-invalid={errorText ? true : undefined}
+          aria-describedby={errorText ? "motivo-troca-erro" : undefined}
+          onChange={(e) => {
+            setReason(e.target.value);
+            setError(null);
+          }}
+          className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-[#eca826]/30 disabled:opacity-50 sm:text-sm aria-[invalid=true]:border-red-500"
+        />
+        {errorText && (
+          <p id="motivo-troca-erro" role="alert" className="text-red-600">
+            {errorText}
+          </p>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" disabled={busy} onClick={confirm}>
+          {immediate ? "Trocar agora" : "Agendar troca"}
+        </Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
+          Voltar
+        </Button>
+      </div>
+    </div>
+  );
+}

@@ -235,13 +235,21 @@ function cancelledOf(data: unknown): PlanPixCancelled {
 
 const courtesyStartsAtSchema = z.object({ courtesyStartsAt: z.string() });
 
-/** `immediate: false` agenda a descida de plano para o fim do ciclo (contrato 02, 1.7). */
+/**
+ * `immediate: false` agenda a descida de plano para o fim do ciclo (contrato 02, 1.7).
+ * `reason` é obrigatório na tabela nova e recusado (400) na antiga: só vai quando vier.
+ */
 export async function assignPlan(
   storeId: string,
   planCode: PlanCode,
   immediate = true,
+  reason?: string,
 ): Promise<PlanPixCancelled> {
-  const res = await subscriptionsApi.patch(`/${storeId}`, { planCode, immediate });
+  const res = await subscriptionsApi.patch(`/${storeId}`, {
+    planCode,
+    immediate,
+    ...(reason ? { reason } : {}),
+  });
   const cancelled = cancelledOf(res.data?.data);
   const scheduled = !immediate && typeof res.data?.data?.scheduledPlanCode === "string";
   return scheduled ? { ...cancelled, scheduled } : cancelled;
