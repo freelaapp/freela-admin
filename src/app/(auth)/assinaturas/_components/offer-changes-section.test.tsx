@@ -47,6 +47,14 @@ describe("Trocas de plano da loja", () => {
     expect(api.getOfferChanges).toHaveBeenCalledWith("store-1");
   });
 
+  it("data e hora de Brasília, sem segundos", async () => {
+    api.getOfferChanges.mockResolvedValue([
+      { createdAt: "2027-01-06T01:00:00.000Z", source: "ADMIN", toName: "Grátis" },
+    ]);
+    renderSection();
+    expect(await screen.findByText(/^05\/01\/2027,? 22:00$/)).toBeInTheDocument();
+  });
+
   it("vazio", async () => {
     api.getOfferChanges.mockResolvedValue([]);
     renderSection();

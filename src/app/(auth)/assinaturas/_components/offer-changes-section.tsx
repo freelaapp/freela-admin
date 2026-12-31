@@ -3,6 +3,7 @@
 import { Loader2 } from "lucide-react";
 
 import { useOfferChanges } from "@/modules/admin/application/use-admin-offers";
+import { formatInstantDateTime } from "@/lib/date.utils";
 import { planName } from "@/modules/admin/domain/plan-display";
 import type { AdminOfferChange } from "@/modules/admin/infrastructure/offers-api";
 
@@ -22,11 +23,6 @@ function movement(change: AdminOfferChange): string {
   const to = nameOf(change.toName, change.toPlanCode) ?? "Plano sem nome na resposta";
   return from ? `${from} → ${to}` : to;
 }
-
-const when = (iso: string) => {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("pt-BR");
-};
 
 /** Histórico de trocas de plano de uma empresa da tabela nova. */
 export function OfferChangesSection({ storeId }: { storeId: string }) {
@@ -61,7 +57,7 @@ export function OfferChangesSection({ storeId }: { storeId: string }) {
               </span>
               {change.reason && <span className="text-neutral-500">· {change.reason}</span>}
               <span className="ml-auto text-neutral-400 tabular-nums">
-                {when(change.createdAt)}
+                {formatInstantDateTime(change.createdAt)}
                 {change.actorEmail ? ` · ${change.actorEmail}` : ""}
               </span>
             </li>
