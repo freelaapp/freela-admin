@@ -712,7 +712,6 @@ describe("Assinaturas — janela da empresa na tabela nova", () => {
   });
 
   async function pedirDescida() {
-    useNovaStore();
     renderPage();
     await openNovaStore();
     const planos = await screen.findByRole("radiogroup", { name: "Trocar de plano" });
@@ -727,6 +726,7 @@ describe("Assinaturas — janela da empresa na tabela nova", () => {
       cardStopped: false,
       scheduled: true,
     });
+    useNovaStore();
     await pedirDescida();
 
     fireEvent.click(screen.getByRole("button", { name: "Agendar para o fim do ciclo" }));
@@ -738,6 +738,7 @@ describe("Assinaturas — janela da empresa na tabela nova", () => {
   });
 
   it("descer na hora só com o botão próprio, e o aviso do que se perde", async () => {
+    useNovaStore();
     await pedirDescida();
     expect(screen.getByText(/perde o plano atual no meio do ciclo/)).toBeInTheDocument();
 
@@ -747,6 +748,7 @@ describe("Assinaturas — janela da empresa na tabela nova", () => {
   });
 
   it("voltar não troca nada", async () => {
+    useNovaStore();
     await pedirDescida();
     fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
 
