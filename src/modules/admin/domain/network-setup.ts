@@ -256,7 +256,8 @@ export function grantSummaryText(
   selected: ReadonlySet<string>,
   untilDate: string,
 ): string {
-  const picked = stores.filter((s) => selected.has(s.storeId));
+  // Loja da tabela nova a API pula: não entra na conta nem na lista.
+  const picked = stores.filter((s) => selected.has(s.storeId) && !isNovaStore(s));
   const extending = picked.filter((s) => grantRowKind(s, untilDate) === "extends");
   const shortening = picked.filter((s) => grantRowKind(s, untilDate) === "shortens");
   let text = `${picked.length} loja(s) ficam sem taxa em turnos até ${formatYmdWithWeekday(untilDate)}.`;

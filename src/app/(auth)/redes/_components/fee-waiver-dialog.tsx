@@ -32,6 +32,7 @@ import {
   waiverRangeText,
   waiverUntilDate,
 } from "@/modules/admin/domain/network-setup";
+import { isNovaStore } from "@/modules/admin/domain/plan-display";
 import type { NetworkStore } from "@/modules/admin/infrastructure/networks-api";
 import type {
   FeeWaiverGrantResult,
@@ -85,7 +86,7 @@ function StoreChecklist({
           return (
             <label
               key={s.storeId}
-              className={`flex items-center gap-3 px-3 py-2 text-sm ${blocked ? "opacity-50" : "cursor-pointer hover:bg-neutral-50"}`}
+              className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm ${blocked ? "opacity-50" : "cursor-pointer hover:bg-neutral-50"}`}
             >
               <input
                 type="checkbox"
@@ -156,7 +157,12 @@ export function FeeWaiverDialog({
   const untilDate = useMemo(() => (days ? waiverUntilDate(days, openedAt) : null), [days, openedAt]);
   // Sem marcação manual, a pré-seleção acompanha os dias (loja com semana mais longa não é marcada).
   const [manual, setManual] = useState<Set<string> | null>(initialSelected ? new Set(initialSelected) : null);
-  const selected = useMemo(() => manual ?? new Set(preselectStoreIds(stores, untilDate)), [manual, stores, untilDate]);
+  // A API pula loja da tabela nova: mesmo marcada antes (fim do assistente), ela sai.
+  const novaIds = useMemo(() => new Set(stores.filter(isNovaStore).map((s) => s.storeId)), [stores]);
+  const selected = useMemo(() => {
+    const picked = manual ?? new Set(preselectStoreIds(stores, untilDate));
+    return new Set([...picked].filter((id) => !novaIds.has(id)));
+  }, [manual, novaIds, stores, untilDate]);
   const setSelection = (ids: string[]) => setManual(new Set(ids));
   const toggle = (id: string) => {
     const next = new Set(selected);
@@ -167,6 +173,7 @@ export function FeeWaiverDialog({
   const canSubmit = selected.size > 0 && !!untilDate && isValidNote(note) && !grant.isPending;
   const names = new Map(stores.map((s) => [s.storeId, storeLabel(s)]));
   const onlyNew = !!initialSelected;
+  const onlyNewCount = initialSelected?.filter((id) => !novaIds.has(id)).length ?? 0;
 
   const submit = async () => {
     if (!untilDate) return;
@@ -189,7 +196,7 @@ export function FeeWaiverDialog({
         <DialogHeader>
           <DialogTitle>
             {onlyNew
-              ? `Semana sem taxa para as ${initialSelected.length} lojas novas da rede ${networkName}`
+              ? `Semana sem taxa para as ${onlyNewCount} lojas novas da rede ${networkName}`
               : `Semana sem taxa para as lojas da rede ${networkName}`}
           </DialogTitle>
           <DialogDescription>
@@ -239,8 +246,14 @@ export function FeeWaiverDialog({
               onToggle={toggle}
               onAll={() => setSelection(preselectStoreIds(stores, untilDate))}
               onNone={() => setSelection([])}
-              disabledFor={(s) => (s.isActive ? null : "Inativa")}
-              noteFor={(s) => grantRowNote(s, untilDate)}
+              disabledFor={(s) =>
+                !s.isActive ? "Inativa" : isNovaStore(s) ? "Tabela nova: a semana sem taxa não vale" : null
+              }
+              noteFor={(s) => {
+                if (!s.isActive || !isNovaStore(s)) return grantRowNote(s, untilDate);
+                // O motivo já está no bloqueio: aqui fica só o nome do plano.
+                return s.display ? { text: s.display.name, tone: "info" } : null;
+              }}
             />
 
             <p className="text-xs text-neutral-500">
