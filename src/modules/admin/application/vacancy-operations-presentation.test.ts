@@ -91,14 +91,14 @@ describe("os 5 passos do Titular (telas.md a.6)", () => {
       arrivalCheck: { askedAt: iso("18:15"), answer: "NOT_ARRIVED", answeredAt: iso("18:17"), outcome: null, autoStartedAt: null, autoStartUndoneAt: null },
     });
     expect(passoChegada(ctx({ now: brt("18:30"), ops: naoChegou })).text).toBe(
-      "O contratante disse que não chegou, às 18h17",
+      "A empresa disse que não chegou, às 18h17",
     );
     const sinal = detalhe({ arrivalSignal: { text: "Chegou às 17h52, a 80 m (app)", status: "INSIDE", capturedAt: iso("17:52") } });
     expect(passoChegada(ctx({ operations: sinal }))).toMatchObject({ icon: "✓", text: "Chegou às 17h52, a 80 m (app)" });
     const marcou = opsCom({
       arrivalCheck: { askedAt: iso("18:15"), answer: "ARRIVED", answeredAt: iso("18:16"), outcome: "STARTED", autoStartedAt: null, autoStartUndoneAt: null },
     });
-    expect(passoChegada(ctx({ now: brt("18:30"), ops: marcou })).text).toBe("O contratante marcou que chegou, às 18h16");
+    expect(passoChegada(ctx({ now: brt("18:30"), ops: marcou })).text).toBe("A empresa marcou que chegou, às 18h16");
     expect(passoChegada(ctx())).toMatchObject({ icon: "○", text: "Sem sinal de chegada" });
   });
 
@@ -118,7 +118,7 @@ describe("os 5 passos do Titular (telas.md a.6)", () => {
       "Iniciou às 18h02, sem localização",
     );
     expect(passoInicio(ctx({ now: brt("19:00"), operations: start("CONTRACTOR", null, null) })).text).toBe(
-      "Iniciado pelo contratante às 18h02",
+      "Iniciado pela empresa às 18h02",
     );
     const sistema = detalhe({
       arrivalSignal: { text: "Chegou às 17h52, a 80 m (app)", status: "INSIDE", capturedAt: iso("17:52") },
@@ -142,7 +142,7 @@ describe("os 5 passos do Titular (telas.md a.6)", () => {
   });
 
   it("5. compareceu?: antes do fim, perguntado, NÃO, disputa, decidido, falta", () => {
-    expect(passoCompareceu(ctx()).text).toBe("Compareceu? Pergunta ao contratante depois do fim do turno (23h)");
+    expect(passoCompareceu(ctx()).text).toBe("Compareceu? Pergunta à empresa depois do fim do turno (23h)");
     const flow = (status: string, extra: Record<string, unknown> = {}) =>
       opsCom({
         attendance: {
@@ -157,16 +157,16 @@ describe("os 5 passos do Titular (telas.md a.6)", () => {
       });
     const depois = brt("23:50");
     expect(passoCompareceu(ctx({ now: depois, ops: flow("PENDING_CONTRACTOR_CONFIRMATION") })).text).toBe(
-      "O contratante ainda não respondeu (perguntado às 23h30)",
+      "A empresa ainda não respondeu (perguntada às 23h30)",
     );
     const nao = passoCompareceu(ctx({ now: depois, ops: flow("PENDING_PROVIDER_CONFIRMATION", { contractorDecision: false }) }));
-    expect(nao.text).toBe("O contratante disse que não foi · esperando Ana responder");
+    expect(nao.text).toBe("A empresa disse que não foi · esperando Ana responder");
     expect(nao.link?.href).toBe("/verificacao-servicos?job=job-1");
     expect(passoCompareceu(ctx({ now: depois, ops: flow("SUPPORT_TICKET_REQUESTED") })).text).toBe(
       "Com o suporte: decidir a presença",
     );
     expect(passoCompareceu(ctx({ now: depois, ops: flow("REPASSE_RELEASED", { contractorDecision: true }) })).text).toBe(
-      "O contratante confirmou a presença",
+      "A empresa confirmou a presença",
     );
     expect(passoCompareceu(ctx({ now: depois, ops: flow("REPASSE_RELEASED", { adminOutcome: "ATTENDED" }) })).text).toBe(
       "O suporte confirmou a presença",
@@ -184,7 +184,7 @@ describe("os 5 passos do Titular (telas.md a.6)", () => {
       openSupportCases: [{ id: "c1", reason: "ATTENDANCE_DISPUTE", status: "OPEN", openedAt: iso("18:40"), escalatedAt: null }],
     });
     expect(passoCompareceu(ctx({ now: brt("19:00"), ops })).text).toBe(
-      "Com o suporte: o contratante disse às 18h40 que Ana não está lá",
+      "Com o suporte: a empresa disse às 18h40 que Ana não está lá",
     );
   });
 });
@@ -193,7 +193,7 @@ describe("bloco Agora (telas.md a.7)", () => {
   it("antes do início: confirmado × não confirmado × sem pagamento", () => {
     expect(agoraFrase(ctx({ confirmedAt: iso("14:10") })).text).toBe("Começa em 2h10 (18h). Ana confirmou às 14h10.");
     expect(agoraFrase(ctx())).toMatchObject({ icon: "⚠", text: "Começa em 2h10 (18h). Ana ainda não confirmou." });
-    expect(agoraFrase(ctx({ paymentStatus: "PENDING" })).text).toBe("Começa em 2h10 (18h). Falta o pagamento do contratante.");
+    expect(agoraFrase(ctx({ paymentStatus: "PENDING" })).text).toBe("Começa em 2h10 (18h). Falta o pagamento da empresa.");
   });
 
   it("turno começou e não iniciou; empresa perguntada aos +15", () => {
@@ -204,7 +204,7 @@ describe("bloco Agora (telas.md a.7)", () => {
       arrivalCheck: { askedAt: iso("18:15"), answer: null, answeredAt: null, outcome: null, autoStartedAt: null, autoStartUndoneAt: null },
     });
     expect(agoraFrase(ctx({ now: brt("18:20"), ops: perguntado })).text).toBe(
-      "O turno começou há 20 min. O contratante foi perguntado às 18h15 se Ana chegou.",
+      "O turno começou há 20 min. A empresa foi perguntada às 18h15 se Ana chegou.",
     );
   });
 
@@ -215,7 +215,7 @@ describe("bloco Agora (telas.md a.7)", () => {
       reserves: [{ position: 1, candidacyId: "c-joao", name: "João Lima", status: "OFFERED" }],
     });
     expect(agoraFrase(ctx({ now: brt("18:20"), ops, operations: ops })).text).toBe(
-      "Ana não chegou (contratante, 18h17). João, suplente 1, foi chamado.",
+      "Ana não chegou (empresa, 18h17). João, suplente 1, foi chamado.",
     );
   });
 
@@ -231,7 +231,7 @@ describe("bloco Agora (telas.md a.7)", () => {
     );
     const empresa = opsCom({ presence: presencaCom("STARTED", "x", { startedBy: "CONTRACTOR", startedAt: iso("18:16") }) });
     expect(agoraFrase(ctx({ now: brt("20:16"), ops: empresa })).text).toBe(
-      "Em andamento. O contratante marcou que Ana chegou, às 18h16. Termina em 2h44 (23h).",
+      "Em andamento. A empresa marcou que Ana chegou, às 18h16. Termina em 2h44 (23h).",
     );
   });
 
@@ -241,28 +241,28 @@ describe("bloco Agora (telas.md a.7)", () => {
       openSupportCases: [{ id: "c1", reason: "ATTENDANCE_DISPUTE", status: "OPEN", openedAt: iso("18:40"), escalatedAt: null }],
     });
     expect(agoraFrase(ctx({ now: brt("19:00"), ops })).text).toBe(
-      "Com o suporte. O contratante disse às 18h40 que Ana não está lá. O pagamento de Ana fica retido até a decisão.",
+      "Com o suporte. A empresa disse às 18h40 que Ana não está lá. O pagamento de Ana fica retido até a decisão.",
     );
     const nao = opsCom({
       attendance: { status: "PENDING_PROVIDER_CONFIRMATION", autoReleaseStage: null, contractorDecision: false, providerDecision: null, adminOutcome: null, openedAt: iso("23:30") },
     });
-    expect(agoraFrase(ctx({ now: brt("23:50"), ops: nao })).text).toBe("O contratante disse que Ana não foi. Esperando Ana responder.");
+    expect(agoraFrase(ctx({ now: brt("23:50"), ops: nao })).text).toBe("A empresa disse que Ana não foi. Esperando Ana responder.");
     const ticket = opsCom({
       attendance: { status: "SUPPORT_TICKET_REQUESTED", autoReleaseStage: null, contractorDecision: false, providerDecision: true, adminOutcome: null, openedAt: iso("23:30") },
     });
-    expect(agoraFrase(ctx({ now: brt("23:50"), ops: ticket })).text).toBe("Com o suporte. Ana diz que foi; o contratante diz que não.");
+    expect(agoraFrase(ctx({ now: brt("23:50"), ops: ticket })).text).toBe("Com o suporte. Ana diz que foi; a empresa diz que não.");
   });
 
   it("turno acabou sem resposta; concluída; falta confirmada", () => {
     const fim = opsCom({ presence: presencaCom("SHIFT_ENDED_AWAITING_CONTRACTOR", "x") });
     expect(agoraFrase(ctx({ now: brt("23:45"), ops: fim })).text).toBe(
-      "O turno acabou há 45 min (23h). Falta o contratante confirmar se Ana foi.",
+      "O turno acabou há 45 min (23h). Falta a empresa confirmar se Ana foi.",
     );
     const ok = opsCom({
       presence: presencaCom("ATTENDED", "x"),
       attendance: { status: "REPASSE_RELEASED", autoReleaseStage: null, contractorDecision: true, providerDecision: null, adminOutcome: null, openedAt: iso("23:30") },
     });
-    expect(agoraFrase(ctx({ now: brt("23:50"), ops: ok })).text).toBe("Concluída. O contratante confirmou a presença.");
+    expect(agoraFrase(ctx({ now: brt("23:50"), ops: ok })).text).toBe("Concluída. A empresa confirmou a presença.");
     const falta = opsCom({ presence: presencaCom("NO_SHOW_CONFIRMED", "x") });
     expect(agoraFrase(ctx({ now: brt("23:50"), ops: falta }))).toMatchObject({ icon: "✕", text: "Falta confirmada." });
   });
@@ -282,7 +282,7 @@ describe("bloco Agora (telas.md a.7)", () => {
     const acabou = opsCom({ presence: presencaCom("SHIFT_ENDED_AWAITING_CONTRACTOR", "x") });
     const depois = agoraFrase(ctx({ nome: null, semTitular: true, now: brt("23:45"), ops: acabou })).text;
     expect(depois).toBe("O turno acabou há 45 min (23h). A vaga ficou sem titular.");
-    expect(depois).not.toMatch(/Falta o contratante confirmar/);
+    expect(depois).not.toMatch(/Falta a empresa confirmar/);
   });
 
   // Revisão ADM-5: a contestação da empresa (até 48 h depois) não some atrás do "Concluída".
@@ -294,7 +294,7 @@ describe("bloco Agora (telas.md a.7)", () => {
     });
     expect(agoraFrase(ctx({ now: brt("10:00", "30"), ops: contestada }))).toMatchObject({
       icon: "⚠",
-      text: "Concluída. O contratante confirmou a presença, mas há uma contestação da empresa aberta.",
+      text: "Concluída. A empresa confirmou a presença, mas há uma contestação dela aberta.",
       tone: "alert",
     });
   });
@@ -325,7 +325,7 @@ describe("avisos do suporte no cartão do Titular", () => {
     expect(linhas.map((l) => l.text)).toEqual([
       "Caso no suporte: Não chegou desde 18h20",
       "Caso no suporte: Corte diário desde 28/11, 16h30",
-      "O contratante contestou este serviço",
+      "A empresa contestou este serviço",
     ]);
     expect(linhas.every((l) => l.icon === "⚠" && l.tone === "alert")).toBe(true);
     expect(linhas[0].link).toEqual({ href: "/fila-do-suporte", label: "Abrir o caso" });
@@ -432,7 +432,7 @@ describe("desfazer o início automático (residual API-6)", () => {
     expect(podeDesfazerInicioAutomatico(ctx({ now: brt("18:30"), operations: ok, ops: ok, semTitular: true }))).toBe(false);
   });
 
-  it("depois do desfazer, nenhuma frase diz que foi o contratante (pode ter sido o suporte)", () => {
+  it("depois do desfazer, nenhuma frase diz que foi a empresa (pode ter sido o suporte)", () => {
     const check = { askedAt: null, answer: "NOT_ARRIVED" as const, answeredAt: iso("18:40"), outcome: "CALLED", autoStartedAt: iso("18:15"), autoStartUndoneAt: iso("18:40") };
     const ops = detalhe({
       ...autoStart({ undoneAt: iso("18:40") }),
@@ -444,10 +444,10 @@ describe("desfazer o início automático (residual API-6)", () => {
     expect(passoChegada(c).text).toBe("Avisaram que não chegou, às 18h40 (início automático desfeito)");
     expect(passoInicio(c).text).toBe("Início automático desfeito às 18h40: avisaram que Ana não estava lá");
     expect(agoraFrase(c).text).toBe("Ana não chegou (início automático desfeito, 18h40). João, suplente 1, foi chamado.");
-    for (const t of [passoChegada(c).text, passoInicio(c).text, agoraFrase(c).text]) expect(t).not.toMatch(/contratante/);
+    for (const t of [passoChegada(c).text, passoInicio(c).text, agoraFrase(c).text]) expect(t).not.toMatch(/a empresa|contratante/i);
     // Sem o desfazer, o "Não chegou" da empresa continua como hoje.
     const empresa = opsCom({ arrivalCheck: { ...check, autoStartedAt: null, autoStartUndoneAt: null } });
-    expect(passoChegada(ctx({ now: brt("18:45"), ops: empresa })).text).toBe("O contratante disse que não chegou, às 18h40");
+    expect(passoChegada(ctx({ now: brt("18:45"), ops: empresa })).text).toBe("A empresa disse que não chegou, às 18h40");
   });
 
   it("confirmação: a prova do início e o que acontece", () => {
@@ -455,7 +455,7 @@ describe("desfazer o início automático (residual API-6)", () => {
     const conf = desfazerConfirmacao(ctx({ now: brt("18:30"), operations: ok, ops: ok }));
     expect(conf.titulo).toBe("Desfazer o início automático de Ana?");
     expect(conf.prova).toBe(
-      "O sistema iniciou o serviço às 18h15 pela localização do app de Ana (o app marcou a chegada às 17h52). Use só quando o contratante avisar que Ana não está lá: confira com ele antes.",
+      "O sistema iniciou o serviço às 18h15 pela localização do app de Ana (o app marcou a chegada às 17h52). Use só quando a empresa avisar que Ana não está lá: confira com a empresa antes.",
     );
     expect(conf.consequencias).toEqual([
       "o serviço volta a agendado (o início das 18h15 é desfeito);",
@@ -466,7 +466,7 @@ describe("desfazer o início automático (residual API-6)", () => {
     // Sem o sinal dentro do raio: a prova sem o parêntese.
     const semSinal = { ...ok, arrivalSignal: null };
     expect(desfazerConfirmacao(ctx({ now: brt("18:30"), operations: semSinal, ops: semSinal })).prova).toBe(
-      "O sistema iniciou o serviço às 18h15 pela localização do app de Ana. Use só quando o contratante avisar que Ana não está lá: confira com ele antes.",
+      "O sistema iniciou o serviço às 18h15 pela localização do app de Ana. Use só quando a empresa avisar que Ana não está lá: confira com a empresa antes.",
     );
   });
 
@@ -489,13 +489,13 @@ describe("desfazer o início automático (residual API-6)", () => {
     ).toBe("Início desfeito. Registramos que Ana não chegou e chamamos João (suplente 1), que tem até 18h55 para aceitar.");
     expect(
       desfazerResultado("Ana Souza", { outcome: "UNDONE_NOT_ARRIVED", consequence: { kind: "CALLED", reserveFirstName: null, position: null, expiresAt: null, approvalRequestId: "ap-1" }, reportedAt: iso("18:40") }, now),
-    ).toBe("Início desfeito. Registramos que Ana não chegou. A chamada do suplente espera o OK do contratante.");
+    ).toBe("Início desfeito. Registramos que Ana não chegou. A chamada do suplente espera o OK da empresa.");
     expect(
       desfazerResultado("Ana Souza", { outcome: "UNDONE_NOT_ARRIVED", consequence: { kind: "CALLED", reserveFirstName: null, position: null, expiresAt: null }, reportedAt: iso("18:40") }, now),
     ).toBe("Início desfeito. Registramos que Ana não chegou e abrimos a chamada do suplente.");
     expect(
       desfazerResultado("Ana Souza", { outcome: "UNDONE_NOT_ARRIVED", consequence: { kind: "NO_RESERVE", supportNewsBy: iso("19:10"), canCallAnother: false }, reportedAt: iso("18:40") }, now),
-    ).toBe("Início desfeito. Registramos que Ana não chegou. A vaga não tem suplente agora: o caso está na Fila do suporte (o contratante espera notícia até 19h10).");
+    ).toBe("Início desfeito. Registramos que Ana não chegou. A vaga não tem suplente agora: o caso está na Fila do suporte (a empresa espera notícia até 19h10).");
     expect(
       desfazerResultado("Ana Souza", { outcome: "UNDONE_NOT_ARRIVED", consequence: { kind: "NO_RESERVE", supportNewsBy: null, canCallAnother: false }, reportedAt: iso("18:40") }, now),
     ).toBe("Início desfeito. Registramos que Ana não chegou. A vaga não tem suplente agora.");

@@ -131,7 +131,7 @@ export function seloDoTitular(ctx: OpsContext, prestartCheck?: VacancyPrestartCh
     if (attStatus === "REFUND_REQUESTED") detalhe = passoCompareceu(ctx).text;
     else if (stage === "NOT_ARRIVED_REPORTED") {
       const quando = check?.answeredAt ? ` ${aHora(check.answeredAt, ctx.now, ctx.tzShiftMinutes)}` : "";
-      detalhe = `O contratante avisou${quando} que ${nome} não chegou. Fica registrada uma falta; ${nome} pode contestar.`;
+      detalhe = `A empresa avisou${quando} que ${nome} não chegou. Fica registrada uma falta; ${nome} pode contestar.`;
     } else detalhe = "Falta confirmada pelo suporte.";
     return { kind: "NAO_FOI", texto: "Não foi", icone: "✕", tone: "bad", detalhe };
   }
@@ -148,7 +148,7 @@ export function seloDoTitular(ctx: OpsContext, prestartCheck?: VacancyPrestartCh
       texto: "A confirmar",
       icone: "○",
       tone: "wait",
-      detalhe: `O turno acabou às ${horaBr(ctx.shift.endTime)}. Falta o contratante dizer se ${nome} foi. ${passoInicio(ctx).text}.`,
+      detalhe: `O turno acabou às ${horaBr(ctx.shift.endTime)}. Falta a empresa dizer se ${nome} foi. ${passoInicio(ctx).text}.`,
     };
   }
 
@@ -226,7 +226,7 @@ function chegou(ctx: OpsContext): PersonChip {
   const base =
     sinal?.status === "INSIDE" && sinal.text?.trim()
       ? sinal.text.trim()
-      : `O contratante marcou que chegou${check?.answeredAt ? `, ${aHora(check.answeredAt, ctx.now, ctx.tzShiftMinutes)}` : ""}`;
+      : `A empresa marcou que chegou${check?.answeredAt ? `, ${aHora(check.answeredAt, ctx.now, ctx.tzShiftMinutes)}` : ""}`;
   return {
     kind: "CHEGOU",
     texto: "Chegou",
@@ -259,7 +259,7 @@ function aindaNaoIniciou(ctx: OpsContext, check?: VacancyPrestartCheck | null): 
   );
   const perguntado = ctx.ops.arrivalCheck;
   if (perguntado?.askedAt && !perguntado.answer) {
-    partes.push(`O contratante foi perguntado às ${horaBr(perguntado.askedAt, ctx.tzShiftMinutes)} e ainda não respondeu.`);
+    partes.push(`A empresa foi perguntada às ${horaBr(perguntado.askedAt, ctx.tzShiftMinutes)} e ainda não respondeu.`);
   }
   const antes = confirmouDetalhe(ctx, check);
   if (antes) partes.push(`${antes}.`);

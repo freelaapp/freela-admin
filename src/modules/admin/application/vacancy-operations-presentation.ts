@@ -171,14 +171,14 @@ export function passoChegada(ctx: OpsContext): OpsLine {
     if (check.autoStartUndoneAt) {
       return { icon: "✕", text: `Avisaram que não chegou${at} (início automático desfeito)`, tone: "bad" };
     }
-    return { icon: "✕", text: `O contratante disse que não chegou${at}`, tone: "bad" };
+    return { icon: "✕", text: `A empresa disse que não chegou${at}`, tone: "bad" };
   }
   if (signal?.text?.trim() && signal.status === "INSIDE") {
     return { icon: "✓", text: signal.text.trim(), tone: "ok" };
   }
   if (check?.answer === "ARRIVED") {
     const at = check.answeredAt ? `, ${aHora(check.answeredAt, ctx.now, ctx.tzShiftMinutes)}` : "";
-    return { icon: "✓", text: `O contratante marcou que chegou${at}`, tone: "ok" };
+    return { icon: "✓", text: `A empresa marcou que chegou${at}`, tone: "ok" };
   }
   if (signal?.text?.trim()) return { icon: "○", text: signal.text.trim(), tone: "wait" };
   return { icon: "○", text: "Sem sinal de chegada", tone: "wait" };
@@ -229,7 +229,7 @@ export function passoInicio(ctx: OpsContext): OpsLine {
     };
   }
   if (startedBy === "CONTRACTOR") {
-    return { icon: "▶", text: `Iniciado pelo contratante às ${hora}`, tone: "progress" };
+    return { icon: "▶", text: `Iniciado pela empresa às ${hora}`, tone: "progress" };
   }
   if (startedBy === "PROVIDER" && start) {
     const d = start.distanceMeters;
@@ -313,7 +313,7 @@ export function desfazerConfirmacao(ctx: OpsContext): {
   const quando = hora ? ` às ${hora}` : "";
   return {
     titulo: `Desfazer o início automático de ${nome}?`,
-    prova: `O sistema iniciou o serviço${quando} pela localização do app de ${nome}${chegada}. Use só quando o contratante avisar que ${nome} não está lá: confira com ele antes.`,
+    prova: `O sistema iniciou o serviço${quando} pela localização do app de ${nome}${chegada}. Use só quando a empresa avisar que ${nome} não está lá: confira com a empresa antes.`,
     consequencias: [
       hora ? `o serviço volta a agendado (o início das ${hora} é desfeito);` : "o serviço volta a agendado (o início é desfeito);",
       `segue o caminho do "Não chegou": registramos uma falta para ${nome}, que pode contestar;`,
@@ -362,7 +362,7 @@ export function desfazerResultado(nomeCompleto: string | null, r: UndoAutoStartR
   const c = r.consequence;
   if (!c) return `${base}. O suplente ou o caso na Fila saem no próximo minuto.`;
   if (c.kind === "CALLED") {
-    if (c.approvalRequestId) return `${base}. A chamada do suplente espera o OK do contratante.`;
+    if (c.approvalRequestId) return `${base}. A chamada do suplente espera o OK da empresa.`;
     const juntos = chamadosJuntos({ name: c.reserveFirstName, expiresAt: c.expiresAt }, c.alsoOfferedTo);
     if (juntos) {
       return `${base} e chamamos ${juntos.nomes}. ${quemAceitarPrimeiro(juntos.ate, (iso) => horaBr(iso, shift))}`;
@@ -375,7 +375,7 @@ export function desfazerResultado(nomeCompleto: string | null, r: UndoAutoStartR
     return `${base} e abrimos a chamada do suplente.`;
   }
   const noticia = c.supportNewsBy
-    ? `: o caso está na Fila do suporte (o contratante espera notícia até ${horaBr(c.supportNewsBy, shift)})`
+    ? `: o caso está na Fila do suporte (a empresa espera notícia até ${horaBr(c.supportNewsBy, shift)})`
     : "";
   return `${base}. A vaga não tem suplente agora${noticia}.`;
 }
@@ -441,14 +441,14 @@ export function passoCompareceu(ctx: OpsContext): OpsLine {
   if (status === "REPASSE_RELEASED" || status === "EVALUATED_AWAITING_END") {
     if (att?.adminOutcome === "ATTENDED") return { icon: "✓", text: "O suporte confirmou a presença", tone: "ok" };
     if (att?.contractorDecision === true) {
-      return { icon: "✓", text: "O contratante confirmou a presença", tone: "ok" };
+      return { icon: "✓", text: "A empresa confirmou a presença", tone: "ok" };
     }
     return { icon: "✓", text: "Presença confirmada", tone: "ok" };
   }
   if (status === "PENDING_PROVIDER_CONFIRMATION") {
     return {
       icon: "✕",
-      text: `O contratante disse que não foi · esperando ${nome} responder`,
+      text: `A empresa disse que não foi · esperando ${nome} responder`,
       tone: "bad",
       link: DECIDIR(ctx.reviewHref),
     };
@@ -461,14 +461,14 @@ export function passoCompareceu(ctx: OpsContext): OpsLine {
     const abertoNaParede = ms(toWall(caso.openedAt, ctx.tzShiftMinutes));
     const duranteTurno = abertoNaParede !== null && abertoNaParede < fim;
     const text = duranteTurno
-      ? `Com o suporte: o contratante disse ${aHora(caso.openedAt, ctx.now, ctx.tzShiftMinutes)} que ${nome} não está lá`
+      ? `Com o suporte: a empresa disse ${aHora(caso.openedAt, ctx.now, ctx.tzShiftMinutes)} que ${nome} não está lá`
       : "Com o suporte: decidir a presença";
     return { icon: "⚠", text, tone: "alert", link: DECIDIR(ctx.reviewHref) };
   }
   if (status === "PENDING_CONTRACTOR_CONFIRMATION") {
     return {
       icon: "○",
-      text: `O contratante ainda não respondeu (perguntado ${aHora(att!.openedAt, ctx.now, ctx.tzShiftMinutes)})`,
+      text: `A empresa ainda não respondeu (perguntada ${aHora(att!.openedAt, ctx.now, ctx.tzShiftMinutes)})`,
       tone: "wait",
     };
   }
@@ -476,11 +476,11 @@ export function passoCompareceu(ctx: OpsContext): OpsLine {
   if (agoraNaVaga(ctx) < fim) {
     return {
       icon: "○",
-      text: `Compareceu? Pergunta ao contratante depois do fim do turno (${horaBr(ctx.shift.endTime)})`,
+      text: `Compareceu? Pergunta à empresa depois do fim do turno (${horaBr(ctx.shift.endTime)})`,
       tone: "none",
     };
   }
-  return { icon: "○", text: "Compareceu? Ainda não perguntado ao contratante", tone: "wait" };
+  return { icon: "○", text: "Compareceu? Ainda não perguntado à empresa", tone: "wait" };
 }
 
 // ─── Bloco "Agora" ──────────────────────────────────────────────────────────
@@ -503,14 +503,14 @@ export function agoraFrase(ctx: OpsContext): OpsLine {
   if (status === "PENDING_PROVIDER_CONFIRMATION") {
     return {
       icon: "⚠",
-      text: `O contratante disse que ${nome} não foi. Esperando ${nome} responder.`,
+      text: `A empresa disse que ${nome} não foi. Esperando ${nome} responder.`,
       tone: "alert",
     };
   }
   if (status === "SUPPORT_TICKET_REQUESTED") {
     return {
       icon: "⚠",
-      text: `Com o suporte. ${nome} diz que foi; o contratante diz que não.`,
+      text: `Com o suporte. ${nome} diz que foi; a empresa diz que não.`,
       tone: "alert",
     };
   }
@@ -519,7 +519,7 @@ export function agoraFrase(ctx: OpsContext): OpsLine {
     if (aberto !== null && aberto < fim) {
       return {
         icon: "⚠",
-        text: `Com o suporte. O contratante disse ${aHora(caso.openedAt, ctx.now, ctx.tzShiftMinutes)} que ${nome} não está lá. O pagamento de ${nome} fica retido até a decisão.`,
+        text: `Com o suporte. A empresa disse ${aHora(caso.openedAt, ctx.now, ctx.tzShiftMinutes)} que ${nome} não está lá. O pagamento de ${nome} fica retido até a decisão.`,
         tone: "alert",
       };
     }
@@ -556,21 +556,21 @@ export function agoraFrase(ctx: OpsContext): OpsLine {
       return {
         icon: "⚠",
         text: confirmou
-          ? "Concluída. O contratante confirmou a presença, mas há uma contestação da empresa aberta."
+          ? "Concluída. A empresa confirmou a presença, mas há uma contestação dela aberta."
           : "Concluída, mas há uma contestação da empresa aberta.",
         tone: "alert",
       };
     }
     return {
       icon: "✓",
-      text: confirmou ? "Concluída. O contratante confirmou a presença." : "Concluída.",
+      text: confirmou ? "Concluída. A empresa confirmou a presença." : "Concluída.",
       tone: "ok",
     };
   }
   if (stage === "SHIFT_ENDED_AWAITING_CONTRACTOR") {
     return {
       icon: "⚠",
-      text: `O turno acabou há ${tempoFalado(now - fim)} (${horaBr(ctx.shift.endTime)}). Falta o contratante confirmar se ${nome} foi.`,
+      text: `O turno acabou há ${tempoFalado(now - fim)} (${horaBr(ctx.shift.endTime)}). Falta a empresa confirmar se ${nome} foi.`,
       tone: "alert",
     };
   }
@@ -582,7 +582,7 @@ export function agoraFrase(ctx: OpsContext): OpsLine {
     if (by === "SYSTEM_GEO" && startedAt) {
       como = `Iniciado automaticamente pela localização às ${horaBr(startedAt, ctx.tzShiftMinutes)}.`;
     } else if (by === "CONTRACTOR" && startedAt) {
-      como = `O contratante marcou que ${nome} chegou, às ${horaBr(startedAt, ctx.tzShiftMinutes)}.`;
+      como = `A empresa marcou que ${nome} chegou, às ${horaBr(startedAt, ctx.tzShiftMinutes)}.`;
     } else {
       // "Iniciou às 18h02, pelo app, a 80 m do local" → "Ana iniciou às 18h02, pelo app, a 80 m do local."
       como = `${nome} ${passo.text.charAt(0).toLowerCase()}${passo.text.slice(1)}.`;
@@ -600,7 +600,7 @@ export function agoraFrase(ctx: OpsContext): OpsLine {
           : " O suplente foi chamado."
         : "";
     // Residual API-6: depois do desfazer do início automático, o aviso pode ter sido do suporte.
-    const quem = check?.autoStartUndoneAt ? "início automático desfeito" : "contratante";
+    const quem = check?.autoStartUndoneAt ? "início automático desfeito" : "empresa";
     return { icon: "⚠", text: `${nome} não chegou (${quem}${quando}).${suplente}`, tone: "alert" };
   }
   if (stage === "AWAITING_START" && inicio !== null) {
@@ -608,7 +608,7 @@ export function agoraFrase(ctx: OpsContext): OpsLine {
     if (check?.askedAt && !check.answer) {
       return {
         icon: "⚠",
-        text: `O turno começou há ${tempoFalado(now - inicio)}. O contratante foi perguntado às ${horaBr(check.askedAt, ctx.tzShiftMinutes)} se ${nome} chegou.`,
+        text: `O turno começou há ${tempoFalado(now - inicio)}. A empresa foi perguntada às ${horaBr(check.askedAt, ctx.tzShiftMinutes)} se ${nome} chegou.`,
         tone: "alert",
       };
     }
@@ -621,7 +621,7 @@ export function agoraFrase(ctx: OpsContext): OpsLine {
   if (inicio !== null && now < inicio) {
     const comeca = `Começa em ${tempoFalado(inicio - now)} (${horaBr(ctx.shift.startTime)}).`;
     if (!ops.presence && ctx.paymentStatus && ctx.paymentStatus !== "PAID") {
-      return { icon: "⚠", text: `${comeca} Falta o pagamento do contratante.`, tone: "alert" };
+      return { icon: "⚠", text: `${comeca} Falta o pagamento da empresa.`, tone: "alert" };
     }
     if (ctx.confirmedAt) {
       return { icon: "○", text: `${comeca} ${nome} confirmou ${aHora(ctx.confirmedAt, ctx.now, ctx.tzShiftMinutes)}.`, tone: "none" };
@@ -660,7 +660,7 @@ export function avisosDoSuporte(ctx: OpsContext): OpsLine[] {
   if (ctx.ops.openContestation) {
     linhas.push({
       icon: "⚠",
-      text: "O contratante contestou este serviço",
+      text: "A empresa contestou este serviço",
       tone: "alert",
       link: { href: "/contestacoes", label: "Abrir a contestação" },
     });

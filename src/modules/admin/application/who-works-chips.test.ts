@@ -95,7 +95,7 @@ describe("seloDoTitular: a tabela de 12 regras", () => {
     );
     expect(aviso.kind).toBe("NAO_FOI");
     expect(aviso.detalhe).toBe(
-      "O contratante avisou às 9h52 que Maria não chegou. Fica registrada uma falta; Maria pode contestar.",
+      "A empresa avisou às 9h52 que Maria não chegou. Fica registrada uma falta; Maria pode contestar.",
     );
   });
 
@@ -109,7 +109,7 @@ describe("seloDoTitular: a tabela de 12 regras", () => {
   it("4. A confirmar: o turno acabou e a empresa não disse", () => {
     const c = seloDoTitular(comPresenca("SHIFT_ENDED_AWAITING_CONTRACTOR", {}, {}, "17:40"));
     expect(c).toMatchObject({ kind: "A_CONFIRMAR", texto: "A confirmar" });
-    expect(c.detalhe).toContain("O turno acabou às 17h30. Falta o contratante dizer se Maria foi.");
+    expect(c.detalhe).toContain("O turno acabou às 17h30. Falta a empresa dizer se Maria foi.");
   });
 
   it("5. Em andamento (e não 'Trabalhando')", () => {
@@ -139,7 +139,7 @@ describe("seloDoTitular: a tabela de 12 regras", () => {
       }),
     );
     expect(empresa.kind).toBe("CHEGOU");
-    expect(empresa.detalhe).toContain("O contratante marcou que chegou, às 9h47.");
+    expect(empresa.detalhe).toContain("A empresa marcou que chegou, às 9h47.");
   });
 
   it("7. Disse que não vai (com a decisão da empresa)", () => {
@@ -172,7 +172,7 @@ describe("seloDoTitular: a tabela de 12 regras", () => {
     expect(c).toMatchObject({ kind: "AINDA_NAO_INICIOU", texto: "Ainda não iniciou", icone: "⚠", tone: "bad" });
     expect(c.texto).not.toBe("Confirmou");
     expect(c.detalhe).toContain("O turno começou há 1h (9h30). Sem sinal de chegada.");
-    expect(c.detalhe).toContain("O contratante foi perguntado às 9h45 e ainda não respondeu.");
+    expect(c.detalhe).toContain("A empresa foi perguntada às 9h45 e ainda não respondeu.");
     expect(c.detalhe).toContain("Confirmou em 05/12, às 20h34");
     expect(c.detalhe).toContain("Confirmação do dia: vai (18h, app)");
   });

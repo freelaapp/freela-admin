@@ -480,7 +480,7 @@ describe("bloco Quem vai trabalhar (telas.md a.5)", () => {
     const avisos = within(screen.getByTestId("cartao-titular")).getByRole("list", { name: "Avisos do suporte" });
     expect(avisos).toHaveTextContent("Caso no suporte: Não chegou desde 18h20");
     expect(within(avisos).getByRole("link", { name: "Abrir o caso" })).toHaveAttribute("href", "/fila-do-suporte");
-    expect(avisos).toHaveTextContent("O contratante contestou este serviço");
+    expect(avisos).toHaveTextContent("A empresa contestou este serviço");
     expect(within(avisos).getByRole("link", { name: "Abrir a contestação" })).toHaveAttribute("href", "/contestacoes");
   });
 
