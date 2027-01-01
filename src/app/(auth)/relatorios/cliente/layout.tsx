@@ -1,14 +1,13 @@
 import { Inter, Montserrat } from "next/font/google";
 
 // As duas fontes do documento (pedido, item 5). Ficam aqui, e não no layout geral, para só esta tela baixar.
+// Sem `weight`, vem a versão variável: com pesos fixos, a resposta do Google às vezes para o `next build`.
 const montserrat = Montserrat({
   subsets: ["latin"],
-  weight: ["700", "800"],
   variable: "--font-report-title",
 });
 const inter = Inter({
   subsets: ["latin"],
-  weight: ["400", "600", "700"],
   variable: "--font-report-text",
 });
 
